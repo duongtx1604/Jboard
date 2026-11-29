@@ -60,9 +60,16 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
 
     private val tag = "IOSInputMethodService"
     private val bottomGapDrawable = BottomGapDrawable()
+    private val mainHandler = Handler(Looper.getMainLooper())
     private val locationBuf = IntArray(2)
     private val screenBuf = IntArray(2)
     private var gapRetryPending = false
+    /**
+     * Whether the system allows cross-window blur (Android 12+). Battery Saver and the
+     * "Remove animations" accessibility switch turn it off, in which case the keyboard
+     * falls back to the solid canvas so text stays readable.
+     */
+    private var crossWindowBlurAvailable = false
     private var lastLoggedOverlap = Int.MIN_VALUE
     private var lastLoggedBelowWindow = Int.MIN_VALUE
     private var lastLoggedContentBottom = Int.MIN_VALUE
@@ -201,22 +208,54 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             win.isNavigationBarContrastEnforced = false
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            // Blur-behind is deliberately not applied any more: the window now spans
-            // the full screen (see expandSoftInputWindow), so FLAG_BLUR_BEHIND would
-            // blur the entire app behind the keyboard instead of just the strip
-            // below the key rows. The frosted translucent background keeps the
-            // liquid-glass look on its own.
+            // Real "Liquid Glass": hardware-accelerated window BACKGROUND blur (Android 12+).
+            // The blur is clipped to the window background drawable (BottomGapDrawable),
+            // which paints only the keyboard region — unlike FLAG_BLUR_BEHIND, which would
+            // blur the entire app behind the now full-screen IME window.
             try {
                 win.clearFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+                win.windowManager.addCrossWindowBlurEnabledListener(
+                    java.util.concurrent.Executor { runnable -> mainHandler.post(runnable) },
+                    java.util.function.Consumer<Boolean> { enabled ->
+                        crossWindowBlurAvailable = enabled
+                        applyLiquidGlassWindowEffects()
+                    }
+                )
             } catch (_: Throwable) {}
         }
+        applyLiquidGlassWindowEffects()
+    }
+
+    /** True when the frosted glass effect should render (pref on + Android 12+ + system blur available). */
+    private fun isLiquidGlassActive(): Boolean =
+        preferences.backgroundBlurEnabled &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            crossWindowBlurAvailable
+
+    /** Glass canvas: the theme canvas colour at a translucency that lets the blur show through. */
+    private fun glassCanvasColor(): Int =
+        ColorUtils.setAlphaComponent(currentTheme.keyboardBackground, 205)
+
+    /** Applies or removes the window background blur and repaints canvas translucency accordingly. */
+    private fun applyLiquidGlassWindowEffects() {
+        val win = window?.window ?: return
+        val active = isLiquidGlassActive()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            try {
+                // ~32dp radius ≈ the "frosted glass" density Google recommends (80px on a 2.6x screen)
+                win.setBackgroundBlurRadius(if (active) (resources.displayMetrics.density * 32).toInt() else 0)
+            } catch (_: Throwable) {}
+        }
+        applyCurrentTheme()
     }
 
     @Suppress("DEPRECATION")
     private fun applySystemBarColors() {
         val win = window?.window ?: return
         // Opaque so the navigation-bar area cannot read as a see-through gap.
-        val bg = opaqueBackground()
+        // With Liquid Glass active the same translucent glass tint is used instead,
+        // because the background blur keeps the strip frosted and readable.
+        val bg = if (isLiquidGlassActive()) glassCanvasColor() else opaqueBackground()
         bottomGapDrawable.color = bg
         // Pre-Android 15: the system draws the nav bar outside our window, so tint it.
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
@@ -750,6 +789,12 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             bottomGapDrawable.fillTop = contentBottom
             bottomGapDrawable.invalidateSelf()
         }
+        // 2b. The frosted glass region spans the whole keyboard content (rounded top).
+        val contentTopInWindow = locationBuf[1]
+        if (bottomGapDrawable.glassTop != contentTopInWindow) {
+            bottomGapDrawable.glassTop = contentTopInWindow
+            bottomGapDrawable.invalidateSelf()
+        }
 
         // 3. Diagnostics (issue #1): log the measured geometry whenever it changes.
         //    Capture with: adb logcat -s IOSInputMethodService
@@ -797,6 +842,8 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     private fun applyCurrentTheme() {
         val density = resources.displayMetrics.density
         val topRadius = 24f * density
+        // Liquid Glass: translucent canvas when the system blur is active, solid otherwise
+        val canvasColor = if (isLiquidGlassActive()) glassCanvasColor() else currentTheme.keyboardBackground
         val radii = floatArrayOf(
             topRadius, topRadius, // top-left
             topRadius, topRadius, // top-right
@@ -806,9 +853,14 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         rootLayout?.background = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadii = radii
-            setColor(currentTheme.keyboardBackground)
+            setColor(canvasColor)
             setStroke(0, Color.TRANSPARENT)
         }
+        // The window background drawable carries the same tint over the whole keyboard
+        // region (including the navigation-bar strip), and the system background blur
+        // is clipped to exactly that shape.
+        bottomGapDrawable.glassCornerRadius = 24f * density
+        bottomGapDrawable.glassColor = canvasColor
         rootLayout?.outlineProvider = object : ViewOutlineProvider() {
             override fun getOutline(view: View, outline: Outline) {
                 outline.setRoundRect(0, 0, view.width, view.height + (topRadius * 2).toInt(), topRadius)

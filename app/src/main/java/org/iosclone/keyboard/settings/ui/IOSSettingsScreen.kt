@@ -1,6 +1,5 @@
 package org.iosclone.keyboard.settings.ui
 
-import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -91,7 +90,12 @@ fun IOSSettingsScreen(prefs: KeyboardPreferences, onAutoUpdateChanged: (Boolean)
     var translationEnabled by remember { mutableStateOf(prefs.translationEnabled) }
     var targetLanguage by remember { mutableStateOf(prefs.translationTargetLang) }
 
-    Scaffold(
+    // iOS-style action sheets & alerts (replace the old system AlertDialogs)
+    var sheetSpec by remember { mutableStateOf<IOSActionSheetSpec?>(null) }
+    var alertSpec by remember { mutableStateOf<IOSAlertSpec?>(null) }
+
+    Box(Modifier.fillMaxSize()) {
+        Scaffold(
         topBar = {
             TopAppBar(
                 title = {
@@ -145,26 +149,23 @@ fun IOSSettingsScreen(prefs: KeyboardPreferences, onAutoUpdateChanged: (Boolean)
                     title = "Theme",
                     trailingText = themeMode.name.lowercase().replaceFirstChar { it.uppercase() },
                     onClick = {
-                        val options = arrayOf("Match System", "iOS Light", "iOS Dark")
-                        val currentIdx = when (themeMode) {
-                            ThemeMode.SYSTEM -> 0
-                            ThemeMode.LIGHT -> 1
-                            ThemeMode.DARK -> 2
-                        }
-                        AlertDialog.Builder(context)
-                            .setTitle("Select Theme")
-                            .setSingleChoiceItems(options, currentIdx) { dialog, which ->
-                                val newMode = when (which) {
-                                    1 -> ThemeMode.LIGHT
-                                    2 -> ThemeMode.DARK
-                                    else -> ThemeMode.SYSTEM
-                                }
-                                themeMode = newMode
-                                prefs.themeMode = newMode
-                                dialog.dismiss()
+                        sheetSpec = IOSActionSheetSpec(
+                            title = "Select Theme",
+                            options = listOf("Match System", "iOS Light", "iOS Dark"),
+                            selectedIndex = when (themeMode) {
+                                ThemeMode.SYSTEM -> 0
+                                ThemeMode.LIGHT -> 1
+                                ThemeMode.DARK -> 2
                             }
-                            .setNegativeButton("Cancel", null)
-                            .show()
+                        ) { which ->
+                            val newMode = when (which) {
+                                1 -> ThemeMode.LIGHT
+                                2 -> ThemeMode.DARK
+                                else -> ThemeMode.SYSTEM
+                            }
+                            themeMode = newMode
+                            prefs.themeMode = newMode
+                        }
                     }
                 )
                 IOSSettingsSliderRow(
@@ -334,24 +335,22 @@ fun IOSSettingsScreen(prefs: KeyboardPreferences, onAutoUpdateChanged: (Boolean)
                     title = "Gemini API Key",
                     trailingText = if (geminiApiKey.isNotBlank()) "Configured" else "Not Set",
                     onClick = {
-                        val input = android.widget.EditText(context).apply {
-                            setText(prefs.geminiApiKey)
-                            hint = "Paste Gemini API Key"
-                            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
-                        }
-                        AlertDialog.Builder(context)
-                            .setTitle("Gemini API Key")
-                            .setMessage("Enter your Google Gemini API key to power Apple Intelligence Writing Tools with zero battery drain.")
-                            .setView(input)
-                            .setPositiveButton("Save") { _, _ ->
-                                val key = input.text.toString().trim()
-                                prefs.geminiApiKey = key
-                                geminiApiKey = key
+                        alertSpec = IOSAlertSpec(
+                            title = "Gemini API Key",
+                            message = "Enter your Google Gemini API key to power Apple Intelligence Writing Tools with zero battery drain.",
+                            inputInitial = prefs.geminiApiKey,
+                            inputHint = "Paste Gemini API Key",
+                            inputPassword = true,
+                            confirmText = "Save",
+                            dismissText = "Cancel",
+                            neutralText = "Get Key",
+                            onConfirm = { key ->
+                                prefs.geminiApiKey = key.trim()
+                                geminiApiKey = key.trim()
                                 prefs.writingToolsSetupDeclined = false
-                                android.widget.Toast.makeText(context, "API Key saved", android.widget.Toast.LENGTH_SHORT).show()
-                            }
-                            .setNegativeButton("Cancel", null)
-                            .setNeutralButton("Get Key") { _, _ ->
+                                Toast.makeText(context, "API Key saved", Toast.LENGTH_SHORT).show()
+                            },
+                            onNeutral = {
                                 try {
                                     val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://aistudio.google.com/app/apikey")).apply {
                                         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -359,7 +358,7 @@ fun IOSSettingsScreen(prefs: KeyboardPreferences, onAutoUpdateChanged: (Boolean)
                                     context.startActivity(intent)
                                 } catch (_: Exception) {}
                             }
-                            .show()
+                        )
                     }
                 )
                 IOSSettingsToggleRow(
@@ -375,11 +374,10 @@ fun IOSSettingsScreen(prefs: KeyboardPreferences, onAutoUpdateChanged: (Boolean)
                     title = "Text Replacement",
                     trailingText = "Shortcuts",
                     onClick = {
-                        AlertDialog.Builder(context)
-                            .setTitle("Text Replacement")
-                            .setMessage("Shortcuts like 'omw' expand into 'On my way!' automatically upon pressing space.")
-                            .setPositiveButton("OK", null)
-                            .show()
+                        alertSpec = IOSAlertSpec(
+                            title = "Text Replacement",
+                            message = "Shortcuts like 'omw' expand into 'On my way!' automatically upon pressing space."
+                        )
                     },
                     showDivider = false
                 )
@@ -392,20 +390,17 @@ fun IOSSettingsScreen(prefs: KeyboardPreferences, onAutoUpdateChanged: (Boolean)
                     title = "Primary Layout",
                     trailingText = activeLanguage.displayName,
                     onClick = {
-                        val layouts = LanguageLayout.entries.toTypedArray()
-                        val names = layouts.map { it.displayName }.toTypedArray()
-                        val currentIdx = layouts.indexOf(activeLanguage)
-
-                        AlertDialog.Builder(context)
-                            .setTitle("Select Keyboard Layout")
-                            .setSingleChoiceItems(names, currentIdx) { dialog, which ->
-                                val selected = layouts[which]
-                                activeLanguage = selected
-                                prefs.activeLanguage = selected
-                                dialog.dismiss()
-                            }
-                            .setNegativeButton("Cancel", null)
-                            .show()
+                        val layouts = LanguageLayout.entries
+                        val names = layouts.map { it.displayName }
+                        sheetSpec = IOSActionSheetSpec(
+                            title = "Select Keyboard Layout",
+                            options = names,
+                            selectedIndex = layouts.indexOf(activeLanguage)
+                        ) { which ->
+                            val selected = layouts[which]
+                            activeLanguage = selected
+                            prefs.activeLanguage = selected
+                        }
                     },
                     showDivider = true
                 )
@@ -477,19 +472,16 @@ fun IOSSettingsScreen(prefs: KeyboardPreferences, onAutoUpdateChanged: (Boolean)
                     title = "Target Language",
                     trailingText = targetLanguage.uppercase(),
                     onClick = {
-                        val targets = arrayOf("Spanish (es)", "French (fr)", "German (de)", "Russian (ru)", "Arabic (ar)")
-                        val codes = arrayOf("es", "fr", "de", "ru", "ar")
-                        val currentIdx = codes.indexOf(targetLanguage).coerceAtLeast(0)
-
-                        AlertDialog.Builder(context)
-                            .setTitle("Select Target Language")
-                            .setSingleChoiceItems(targets, currentIdx) { dialog, which ->
-                                targetLanguage = codes[which]
-                                prefs.translationTargetLang = codes[which]
-                                dialog.dismiss()
-                            }
-                            .setNegativeButton("Cancel", null)
-                            .show()
+                        val targets = listOf("Spanish (es)", "French (fr)", "German (de)", "Russian (ru)", "Arabic (ar)")
+                        val codes = listOf("es", "fr", "de", "ru", "ar")
+                        sheetSpec = IOSActionSheetSpec(
+                            title = "Select Target Language",
+                            options = targets,
+                            selectedIndex = codes.indexOf(targetLanguage).coerceAtLeast(0)
+                        ) { which ->
+                            targetLanguage = codes[which]
+                            prefs.translationTargetLang = codes[which]
+                        }
                     },
                     showDivider = false
                 )
@@ -528,11 +520,10 @@ fun IOSSettingsScreen(prefs: KeyboardPreferences, onAutoUpdateChanged: (Boolean)
                     onClick = {
                         val path = org.iosclone.keyboard.emoji.EmojiStickerHelper.exportEmojiFontToDownloads(context)
                         if (path != null) {
-                            AlertDialog.Builder(context)
-                                .setTitle("Font Exported Successfully")
-                                .setMessage("AppleColorEmoji.ttf was saved to:\n\n$path\n\n${if (isNothing) "You can now apply it using zFont 3 with Shizuku (no root needed on Nothing OS) or Magisk." else "You can now apply it via zFont 3 in 1 tap."}")
-                                .setPositiveButton("OK", null)
-                                .show()
+                            alertSpec = IOSAlertSpec(
+                                title = "Font Exported Successfully",
+                                message = "AppleColorEmoji.ttf was saved to:\n\n$path\n\n${if (isNothing) "You can now apply it using zFont 3 with Shizuku (no root needed on Nothing OS) or Magisk." else "You can now apply it via zFont 3 in 1 tap."}"
+                            )
                         } else {
                             Toast.makeText(context, "Failed to export font", Toast.LENGTH_SHORT).show()
                         }
@@ -545,17 +536,15 @@ fun IOSSettingsScreen(prefs: KeyboardPreferences, onAutoUpdateChanged: (Boolean)
                         title = "How to Apply iOS Emojis on Nothing Phone",
                         subtitle = "3-step rootless guide for Nothing OS & all apps",
                         onClick = {
-                            AlertDialog.Builder(context)
-                                .setTitle("Nothing Phone iOS Emoji Guide (No Root)")
-                                .setMessage(
-                                    "To get authentic iOS emojis inside Notes, Instagram, and all apps system-wide:\n\n" +
+                            alertSpec = IOSAlertSpec(
+                                title = "Nothing Phone iOS Emoji Guide (No Root)",
+                                message = "To get authentic iOS emojis inside Notes, Instagram, and all apps system-wide:\n\n" +
                                     "1. Tap 'Export iOS 26.4 Emoji Font' above.\n\n" +
                                     "2. Install zFont 3 and Shizuku from Google Play.\n\n" +
                                     "3. In zFont 3, tap 'Load Custom Font', pick 'iOS_26.4_AppleColorEmoji.ttf' from your Downloads folder, and tap 'Apply (Shizuku)'.\n\n" +
-                                    "All apps across Nothing OS (Notes, Instagram, WhatsApp) will now render Apple iOS emojis natively!"
-                                )
-                                .setPositiveButton("Got It", null)
-                                .show()
+                                    "All apps across Nothing OS (Notes, Instagram, WhatsApp) will now render Apple iOS emojis natively!",
+                                confirmText = "Got It"
+                            )
                         },
                         showDivider = false
                     )
@@ -591,67 +580,60 @@ fun IOSSettingsScreen(prefs: KeyboardPreferences, onAutoUpdateChanged: (Boolean)
                                         onConflict = { apk ->
                                             updateProgress = -1
                                             updateSubtitle = "Reinstall required"
-                                            AlertDialog.Builder(context)
-                                                .setTitle("Remove Old Version First")
-                                                .setMessage(
-                                                    "The installed copy of iOS Keyboard was signed with a different key " +
-                                                        "(builds before 1.3.0 used a random key), so Android can't update it in place.\n\n" +
-                                                        "Tap Continue: the update is saved to your Downloads folder and Android will ask to " +
-                                                        "uninstall the old copy. Then open the saved APK to install the new version. " +
-                                                        "This is a one-time step — future updates install normally."
-                                                )
-                                                .setPositiveButton("Continue") { _, _ ->
-                                                    val saved = AppUpdateChecker.startConflictResolution(context, apk)
-                                                    Toast.makeText(
-                                                        context,
-                                                        if (saved != null) "Saved to $saved" else "After uninstalling, download the APK from GitHub Releases",
-                                                        Toast.LENGTH_LONG
-                                                    ).show()
-                                                }
-                                                .setNegativeButton("Cancel", null)
-                                                .show()
+                                            alertSpec = IOSAlertSpec(
+                                                title = "Remove Old Version First",
+                                                message = "The installed copy of iOS Keyboard was signed with a different key " +
+                                                    "(builds before 1.3.0 used a random key), so Android can't update it in place.\n\n" +
+                                                    "Tap Continue: the update is saved to your Downloads folder and Android will ask to " +
+                                                    "uninstall the old copy. Then open the saved APK to install the new version. " +
+                                                    "This is a one-time step — future updates install normally.",
+                                                confirmText = "Continue",
+                                                dismissText = "Cancel"
+                                            ) {
+                                                val saved = AppUpdateChecker.startConflictResolution(context, apk)
+                                                Toast.makeText(
+                                                    context,
+                                                    if (saved != null) "Saved to $saved" else "After uninstalling, download the APK from GitHub Releases",
+                                                    Toast.LENGTH_LONG
+                                                ).show()
+                                            }
                                         },
                                         onError = { err ->
                                             updateProgress = -1
                                             updateSubtitle = "Download failed"
-                                            AlertDialog.Builder(context)
-                                                .setTitle("Update Download Failed")
-                                                .setMessage("In-app download was interrupted: $err\n\nWould you like to open your browser to download the APK directly?")
-                                                .setPositiveButton("Open Browser") { _, _ ->
-                                                    AppUpdateChecker.openInBrowser(context, url)
-                                                }
-                                                .setNegativeButton("Cancel", null)
-                                                .show()
+                                            alertSpec = IOSAlertSpec(
+                                                title = "Update Download Failed",
+                                                message = "In-app download was interrupted: $err\n\nWould you like to open your browser to download the APK directly?",
+                                                confirmText = "Open Browser",
+                                                dismissText = "Cancel",
+                                                onConfirm = { AppUpdateChecker.openInBrowser(context, url) }
+                                            )
                                         }
                                     )
                                 }
 
                                 if (info.hasUpdate && info.apkDownloadUrl != null) {
                                     updateSubtitle = "Update available: ${info.latestVersion}"
-                                    AlertDialog.Builder(context)
-                                        .setTitle("Software Update Available")
-                                        .setMessage("A new version (${info.latestVersion}) of iOS Keyboard is available.\n\nRelease Notes:\n${info.releaseNotes}\n\nWould you like to download and install now?")
-                                        .setPositiveButton("Update Now") { _, _ ->
-                                            downloadAction(info.apkDownloadUrl)
-                                        }
-                                        .setNeutralButton("Browser") { _, _ ->
-                                            AppUpdateChecker.openInBrowser(context, info.apkDownloadUrl)
-                                        }
-                                        .setNegativeButton("Later", null)
-                                        .show()
+                                    alertSpec = IOSAlertSpec(
+                                        title = "Software Update Available",
+                                        message = "A new version (${info.latestVersion}) of iOS Keyboard is available.\n\nRelease Notes:\n${info.releaseNotes}\n\nWould you like to download and install now?",
+                                        confirmText = "Update Now",
+                                        dismissText = "Later",
+                                        neutralText = "Browser",
+                                        onConfirm = { downloadAction(info.apkDownloadUrl) },
+                                        onNeutral = { AppUpdateChecker.openInBrowser(context, info.apkDownloadUrl) }
+                                    )
                                 } else if (info.apkDownloadUrl != null) {
                                     updateSubtitle = "iOS Keyboard is up to date (${info.latestVersion})"
-                                    AlertDialog.Builder(context)
-                                        .setTitle("Latest Version Installed")
-                                        .setMessage("You have the latest version (${info.latestVersion}). Would you like to reinstall or update from the latest build?")
-                                        .setPositiveButton("Reinstall") { _, _ ->
-                                            downloadAction(info.apkDownloadUrl)
-                                        }
-                                        .setNeutralButton("Browser") { _, _ ->
-                                            AppUpdateChecker.openInBrowser(context, info.apkDownloadUrl)
-                                        }
-                                        .setNegativeButton("Cancel", null)
-                                        .show()
+                                    alertSpec = IOSAlertSpec(
+                                        title = "Latest Version Installed",
+                                        message = "You have the latest version (${info.latestVersion}). Would you like to reinstall or update from the latest build?",
+                                        confirmText = "Reinstall",
+                                        dismissText = "Cancel",
+                                        neutralText = "Browser",
+                                        onConfirm = { downloadAction(info.apkDownloadUrl) },
+                                        onNeutral = { AppUpdateChecker.openInBrowser(context, info.apkDownloadUrl) }
+                                    )
                                 } else {
                                     updateSubtitle = "iOS Keyboard is up to date (v$currentVersion)"
                                     Toast.makeText(context, "iOS Keyboard is up to date (v$currentVersion)", Toast.LENGTH_SHORT).show()
@@ -698,11 +680,10 @@ fun IOSSettingsScreen(prefs: KeyboardPreferences, onAutoUpdateChanged: (Boolean)
                     title = "100% Offline Privacy Guarantee",
                     subtitle = "No keylogging, zero telemetry, full offline guarantee",
                     onClick = {
-                        AlertDialog.Builder(context)
-                            .setTitle("Privacy Guarantee")
-                            .setMessage("iOS Keyboard for Android is engineered with privacy as a foundational principle. Keystrokes, passwords, and clipboard data are processed entirely on-device and never leave your phone. Zero network analytics or tracking.")
-                            .setPositiveButton("OK", null)
-                            .show()
+                        alertSpec = IOSAlertSpec(
+                            title = "Privacy Guarantee",
+                            message = "iOS Keyboard for Android is engineered with privacy as a foundational principle. Keystrokes, passwords, and clipboard data are processed entirely on-device and never leave your phone. Zero network analytics or tracking."
+                        )
                     }
                 )
                 IOSSettingsActionRow(
@@ -741,10 +722,13 @@ fun IOSSettingsScreen(prefs: KeyboardPreferences, onAutoUpdateChanged: (Boolean)
                     showChevron = true,
                     showDivider = false,
                     onClick = {
-                        AlertDialog.Builder(context)
-                            .setTitle("Uninstall iOS Keyboard?")
-                            .setMessage("Your learned vocabulary, autocorrect habits, and custom dictionaries will be safely backed up to Documents/iOSKeyboard so you will NOT lose them if you reinstall.\n\nProceed to uninstall?")
-                            .setPositiveButton("Backup & Uninstall") { _, _ ->
+                        alertSpec = IOSAlertSpec(
+                            title = "Uninstall iOS Keyboard?",
+                            message = "Your learned vocabulary, autocorrect habits, and custom dictionaries will be safely backed up to Documents/iOSKeyboard so you will NOT lose them if you reinstall.\n\nProceed to uninstall?",
+                            confirmText = "Backup & Uninstall",
+                            dismissText = "Cancel",
+                            destructive = true,
+                            onConfirm = {
                                 org.iosclone.keyboard.dictionary.UserDictionaryBackupHelper.backup(
                                     context,
                                     org.iosclone.keyboard.dictionary.UserDictionaryDb.getInstance(context)
@@ -756,13 +740,20 @@ fun IOSSettingsScreen(prefs: KeyboardPreferences, onAutoUpdateChanged: (Boolean)
                                 }
                                 context.startActivity(uninstallIntent)
                             }
-                            .setNegativeButton("Cancel", null)
-                            .show()
+                        )
                     }
                 )
             }
 
             Spacer(modifier = Modifier.height(36.dp))
+        }
+    }
+
+        sheetSpec?.let { spec ->
+            IOSActionSheet(spec) { sheetSpec = null }
+        }
+        alertSpec?.let { spec ->
+            IOSAlertDialog(spec) { alertSpec = null }
         }
     }
 }
