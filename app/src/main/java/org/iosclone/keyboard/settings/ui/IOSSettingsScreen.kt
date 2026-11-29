@@ -80,7 +80,6 @@ fun IOSSettingsScreen(prefs: KeyboardPreferences, onAutoUpdateChanged: (Boolean)
     var updateSubtitle by remember { mutableStateOf("v$currentVersion (Current)") }
     var autoUpdate by remember { mutableStateOf(prefs.autoUpdateEnabled) }
     var autoUpdateWifiOnly by remember { mutableStateOf(prefs.autoUpdateWifiOnly) }
-    var backgroundBlur by remember { mutableStateOf(prefs.backgroundBlurEnabled) }
     var updateProgress by remember { mutableIntStateOf(-1) }
     var geminiApiKey by remember { mutableStateOf(prefs.geminiApiKey) }
 
@@ -188,15 +187,6 @@ fun IOSSettingsScreen(prefs: KeyboardPreferences, onAutoUpdateChanged: (Boolean)
                         prefs.bottomSpacingDp = it.toInt()
                     },
                     valueDisplay = "${bottomSpacing}dp"
-                )
-                IOSSettingsToggleRow(
-                    title = "Background Blur",
-                    subtitle = "Frosted-glass blur behind the keyboard. Turn off to save battery (auto-off in Battery Saver)",
-                    checked = backgroundBlur,
-                    onCheckedChange = {
-                        backgroundBlur = it
-                        prefs.backgroundBlurEnabled = it
-                    }
                 )
                 IOSSettingsToggleRow(
                     title = "Key Popups",
