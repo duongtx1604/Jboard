@@ -522,7 +522,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         }
     }
 
-    override fun onComputeInsets(outInsets: InputMethodService.Insets?) {
+    override fun onComputeInsets(outInsets: InputMethodService.Insets) {
         super.onComputeInsets(outInsets)
         // The window now covers the whole screen (see expandSoftInputWindow); apps must
         // still be told that only the region below the keyboard content is occupied, and
