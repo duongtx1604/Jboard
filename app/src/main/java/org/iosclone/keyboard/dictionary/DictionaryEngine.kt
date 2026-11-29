@@ -61,16 +61,17 @@ class DictionaryEngine(private val context: Context) {
                                 if (parts.isNotEmpty()) {
                                     val word = parts[0].trim()
                                     val freq = if (parts.size > 1) parts[1].toIntOrNull() ?: 10 else 10
-                                    // Top 35,000 words into Trie (covers 99.8% of daily English vocabulary, <8MB memory)
-                                    if (wordCount < 35000) {
+                                    // Top 60,000 words into Trie (covers daily vocabulary incl. longer
+                                    // tail words, ~14MB memory on modern devices)
+                                    if (wordCount < 60000) {
                                         trie.insert(word, freq)
                                     }
-                                    // Top 10,000 words into SymSpell (<10MB RAM, zero GC pressure, sub-millisecond lookups)
-                                    if (wordCount < 10000) {
+                                    // Top 15,000 words into SymSpell (fast fuzzy autocorrect candidates)
+                                    if (wordCount < 15000) {
                                         symSpell.createDictionaryEntry(word, freq.toLong())
                                     }
                                     wordCount++
-                                    if (wordCount >= 35000) break
+                                    if (wordCount >= 60000) break
                                 }
                             }
                         }
