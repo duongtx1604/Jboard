@@ -56,7 +56,6 @@ Both the original and this fork are openly AI-assisted projects, so here's who d
 - **Me ([@Coopsec161](https://github.com/Coopsec161))** fixed the keyboard floating above the navigation bar, added auto-capitalization, worked on the UI, tested everything on my own device, and maintain this fork.
 - **[Vibe](https://vibe.mistral.ai)** (Mistral AI) was the AI assistant I worked with on this fork.
 - **HeliBoard** is among the keyboards that use the full-height window approach this fix is based on.
-- This README was first drafted with Vibe and later reworked with Claude's help.
 
 ## License
 
