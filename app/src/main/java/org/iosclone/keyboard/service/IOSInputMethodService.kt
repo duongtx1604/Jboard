@@ -9,10 +9,10 @@ import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Handler
-import android.os.PowerManager
 import android.os.Looper
 import android.util.DisplayMetrics
 import android.util.Log
+import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
@@ -197,22 +197,16 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             win.isNavigationBarContrastEnforced = false
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            // Blur-behind makes the compositor re-blur whatever is under the keyboard on
-            // every frame. Skip it in Battery Saver or when the user turned it off.
-            val blur = (!::preferences.isInitialized || preferences.backgroundBlurEnabled) && !isPowerSaveMode()
+            // Blur-behind is deliberately not applied any more: the window now spans
+            // the full screen (see expandSoftInputWindow), so FLAG_BLUR_BEHIND would
+            // blur the entire app behind the keyboard instead of just the strip
+            // below the key rows. The frosted translucent background keeps the
+            // liquid-glass look on its own.
             try {
-                if (blur) {
-                    win.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
-                    win.attributes = win.attributes.apply { blurBehindRadius = 60 }
-                } else {
-                    win.clearFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
-                }
+                win.clearFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
             } catch (_: Throwable) {}
         }
     }
-
-    private fun isPowerSaveMode(): Boolean =
-        (getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isPowerSaveMode == true
 
     @Suppress("DEPRECATION")
     private fun applySystemBarColors() {
@@ -251,7 +245,8 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             isSoundEffectsEnabled = true
             layoutParams = FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.WRAP_CONTENT
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM
             )
         }
         frame.addView(rootLayout)
@@ -460,6 +455,92 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         return container
     }
 
+    override fun setInputView(view: View?) {
+        super.setInputView(view)
+        expandSoftInputWindow(view)
+    }
+
+    /**
+     * Expands the SoftInputWindow to the full screen height and bottom-anchors the
+     * input area, the approach used by simple-keyboard / HeliBoard / OpenBoard.
+     *
+     * Depending on Android version, OEM and navigation mode, the system may place the
+     * IME window above the system navigation bar, leaving a transparent system-owned
+     * strip under the keyboard that cannot be painted from inside the IME (issue #1).
+     * A full-height window always reaches the physical bottom edge, and with the
+     * keyboard content bottom-anchored inside it, the whole area under the key rows
+     * belongs to our own view tree and is painted by the keyboard background itself.
+     */
+    private fun expandSoftInputWindow(inputView: View?) {
+        val win = window?.window ?: return
+        val winParams = win.attributes
+        if (winParams.height != ViewGroup.LayoutParams.MATCH_PARENT) {
+            winParams.height = ViewGroup.LayoutParams.MATCH_PARENT
+            win.attributes = winParams
+        }
+        if (inputView == null) return
+        // In non-fullscreen mode the input area and our input view expand to the whole
+        // window and sit at its bottom; in fullscreen mode they stay wrap-content so the
+        // extracted-text area can coexist above. See setInputView and the framework's
+        // internal input_method layout.
+        val layoutHeight =
+            if (isFullscreenMode) ViewGroup.LayoutParams.WRAP_CONTENT
+            else ViewGroup.LayoutParams.MATCH_PARENT
+        val inputArea = win.findViewById<View?>(android.R.id.inputArea)
+        if (inputArea != null) {
+            anchorInputAreaToBottom(inputArea, layoutHeight)
+        }
+        val lp = inputView.layoutParams
+        if (lp != null && lp.height != layoutHeight) {
+            lp.height = layoutHeight
+            inputView.layoutParams = lp
+        }
+    }
+
+    private fun anchorInputAreaToBottom(inputArea: View, height: Int) {
+        when (val lp = inputArea.layoutParams) {
+            is LinearLayout.LayoutParams -> {
+                if (lp.height != height || lp.gravity != Gravity.BOTTOM) {
+                    lp.height = height
+                    lp.gravity = Gravity.BOTTOM
+                    inputArea.layoutParams = lp
+                }
+            }
+            is FrameLayout.LayoutParams -> {
+                if (lp.height != height || lp.gravity != Gravity.BOTTOM) {
+                    lp.height = height
+                    lp.gravity = Gravity.BOTTOM
+                    inputArea.layoutParams = lp
+                }
+            }
+            else -> {
+                if (lp.height != height) {
+                    lp.height = height
+                    inputArea.layoutParams = lp
+                }
+            }
+        }
+    }
+
+    override fun onComputeInsets(outInsets: InputMethodService.Insets?) {
+        super.onComputeInsets(outInsets)
+        // The window now covers the whole screen (see expandSoftInputWindow); apps must
+        // still be told that only the region below the keyboard content is occupied, and
+        // only that region may intercept touches, so taps above the keyboard reach the
+        // app and adjust-resize apps only shrink by the visible keyboard height.
+        val content = rootLayout ?: return
+        if (!content.isAttachedToWindow || content.height == 0) return
+        content.getLocationInWindow(locationBuf)
+        val visibleTop = locationBuf[1].coerceAtLeast(0)
+        val visibleBottom = visibleTop + content.height
+        outInsets.contentTopInsets = visibleTop
+        outInsets.visibleTopInsets = visibleTop
+        if (content.isShown) {
+            outInsets.touchableInsets = InputMethodService.Insets.TOUCHABLE_INSETS_REGION
+            outInsets.touchableRegion.set(0, visibleTop, content.width, visibleBottom)
+        }
+    }
+
     override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
         super.onStartInput(attribute, restarting)
         wordBuffer.clear()
@@ -540,7 +621,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
                 if (!isKnown || undoRecord != null) {
                     val suggestions = dictionaryEngine.getFuzzySuggestions(currentWord, limit = 3)
                     if (suggestions.isNotEmpty() || undoRecord != null) {
-                        val anchor = rootFrame ?: rootLayout ?: return
+                        val anchor = rootLayout ?: rootFrame ?: return
                         if (!anchor.isAttachedToWindow || anchor.windowToken == null) return
                         spellingCalloutView?.showCallout(
                             anchorView = anchor,
@@ -595,6 +676,9 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
      *  3. log the measured geometry, including the system-owned distance between our
      *     window and the physical screen bottom that cannot be painted from inside the
      *     IME, so remaining cases can be diagnosed straight from a bug report.
+     *
+     * Together with expandSoftInputWindow() the window itself always covers the strip
+     * under the key rows, so case 2 applies everywhere.
      */
     private fun updateBottomGap() {
         val win = window?.window ?: return
