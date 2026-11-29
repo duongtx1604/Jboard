@@ -243,8 +243,8 @@ class IOSKeyboardView @JvmOverloads constructor(
         val l = layout ?: return
         val density = resources.displayMetrics.density
 
-        // 1. Keys Rendering (Root container renders translucent blur backdrop)
-        val keyCornerRadius = 8.5f * density
+        // 1. Keys Rendering (Root container renders the frosted canvas)
+        val keyCornerRadius = 9.5f * density
         val shadowOffset = 1.35f * density
 
         for (row in l.rows) {
@@ -334,6 +334,14 @@ class IOSKeyboardView @JvmOverloads constructor(
         keyBgPaint.color = surfaceColor
         keyBgPaint.alpha = (baseBgAlpha * alphaMultiplier).toInt()
         canvas.drawRoundRect(bounds, cornerRadius, cornerRadius, keyBgPaint)
+
+        // Glass rim highlight: subtle luminous edge on every key (iOS Liquid Glass look)
+        if (currentTheme.keyboardGlassStroke != android.graphics.Color.TRANSPARENT) {
+            keyStrokePaint.color = currentTheme.keyboardGlassStroke
+            keyStrokePaint.alpha = (android.graphics.Color.alpha(currentTheme.keyboardGlassStroke) * alphaMultiplier).toInt()
+            keyStrokePaint.strokeWidth = 1f * density
+            canvas.drawRoundRect(bounds, cornerRadius, cornerRadius, keyStrokePaint)
+        }
 
         // Key Content (Icon or Label)
         when (key.keyType) {

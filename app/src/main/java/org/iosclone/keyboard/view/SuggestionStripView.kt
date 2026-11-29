@@ -164,8 +164,8 @@ class SuggestionStripView @JvmOverloads constructor(
                 setMargins(m, 0, m, 0)
             }
             gravity = Gravity.CENTER
-            textSize = if (isCenter) 16.5f else 14.5f
-            typeface = if (isCenter) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+            textSize = if (isCenter) 16f else 15f
+            typeface = Typeface.DEFAULT
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
             setOnClickListener {
@@ -219,11 +219,15 @@ class SuggestionStripView @JvmOverloads constructor(
     private fun updateCenterHighlight() {
         val density = resources.displayMetrics.density
         if (isAutocorrectActive && centerCandidateTv.text.isNotBlank()) {
+            // iOS-style autocorrect pill: rounded, with comfortable horizontal breathing room
+            val padH = (11 * density).toInt()
+            centerCandidateTv.setPadding(padH, 0, padH, 0)
             centerCandidateTv.background = GradientDrawable().apply {
                 setColor(currentTheme.suggestionAutocorrectBackground)
-                cornerRadius = 6f * density
+                cornerRadius = 10f * density
             }
         } else {
+            centerCandidateTv.setPadding(0, 0, 0, 0)
             centerCandidateTv.background = null
         }
     }

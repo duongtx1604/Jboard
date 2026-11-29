@@ -25,11 +25,6 @@ class KeyboardPreferences(context: Context) {
         get() = prefs.getInt("bottom_spacing_dp", 0)
         set(value) = prefs.edit().putInt("bottom_spacing_dp", value).apply()
 
-    /** Window blur behind the keyboard (Android 12+). Costs GPU/battery; auto-off in Battery Saver. */
-    var backgroundBlurEnabled: Boolean
-        get() = prefs.getBoolean("background_blur_enabled", true)
-        set(value) = prefs.edit().putBoolean("background_blur_enabled", value).apply()
-
     /** Automatically check GitHub releases for updates and download/install them. */
     var autoUpdateEnabled: Boolean
         get() = prefs.getBoolean("auto_update_enabled", true)
