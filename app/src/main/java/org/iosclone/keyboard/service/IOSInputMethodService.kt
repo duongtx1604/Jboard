@@ -724,6 +724,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         }
 
         // 3. Diagnostics (issue #1): log the measured geometry whenever it changes.
+        //    Capture with: adb logcat -s IOSInputMethodService
         val belowWindow = (screenBottom - decorScreenBottom).coerceAtLeast(0)
         if (overlap != lastLoggedOverlap || belowWindow != lastLoggedBelowWindow ||
             contentScreenBottom != lastLoggedContentBottom
