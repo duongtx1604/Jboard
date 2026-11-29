@@ -25,6 +25,36 @@ object KeyboardLayoutFactory {
         '/' to listOf("\\")
     )
 
+    /**
+     * Accent variants for a key, localized: German (QWERTZ) puts the umlaut of the
+     * base key first so it is the quickest long-press to reach.
+     */
+    private fun accentsFor(language: LanguageLayout, c: Char, uppercase: Boolean): List<String> {
+        val base = ACCENTS_MAP[c.lowercaseChar()] ?: return emptyList()
+        val ordered = if (language == LanguageLayout.QWERTZ) {
+            val umlaut = when (c.lowercaseChar()) {
+                'a' -> "ä"
+                'o' -> "ö"
+                'u' -> "ü"
+                else -> null
+            }
+            if (umlaut != null) listOf(umlaut) + base.filter { it != umlaut } else base
+        } else {
+            base
+        }
+        return ordered.map { accentVariant(it, uppercase) }
+    }
+
+    /**
+     * Uppercase form of an accent. "ß" upper-cases to the two-character "SS"
+     * (wrong for a single key); use the capital sharp s "ẞ" (U+1E9E) instead.
+     */
+    private fun accentVariant(accent: String, uppercase: Boolean): String = when {
+        !uppercase -> accent
+        accent == "ß" -> "ẞ"
+        else -> accent.uppercase()
+    }
+
     fun createLayout(
         language: LanguageLayout,
         mode: KeyboardMode,
@@ -67,7 +97,7 @@ object KeyboardLayoutFactory {
 
         val row1 = row1Chars.map { c ->
             val charStr = if (uppercase) c.uppercase() else c.toString()
-            val accents = ACCENTS_MAP[c.lowercaseChar()]?.map { if (uppercase) it.uppercase() else it } ?: emptyList()
+            val accents = accentsFor(language, c, uppercase)
             KeyDefinition(
                 code = charStr[0].code,
                 label = charStr,
@@ -79,7 +109,7 @@ object KeyboardLayoutFactory {
 
         val row2 = row2Chars.map { c ->
             val charStr = if (uppercase) c.uppercase() else c.toString()
-            val accents = ACCENTS_MAP[c.lowercaseChar()]?.map { if (uppercase) it.uppercase() else it } ?: emptyList()
+            val accents = accentsFor(language, c, uppercase)
             KeyDefinition(
                 code = charStr[0].code,
                 label = charStr,
@@ -102,7 +132,7 @@ object KeyboardLayoutFactory {
 
         for (c in row3Chars) {
             val charStr = if (uppercase) c.uppercase() else c.toString()
-            val accents = ACCENTS_MAP[c.lowercaseChar()]?.map { if (uppercase) it.uppercase() else it } ?: emptyList()
+            val accents = accentsFor(language, c, uppercase)
             row3Keys.add(
                 KeyDefinition(
                     code = charStr[0].code,

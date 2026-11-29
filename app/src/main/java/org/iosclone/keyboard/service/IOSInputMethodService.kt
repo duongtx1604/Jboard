@@ -21,6 +21,7 @@ import android.view.Window
 import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
+import android.view.inputmethod.InputMethodSubtype
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import androidx.core.graphics.ColorUtils
@@ -1019,6 +1020,17 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         preferences.activeLanguage = currentLanguage
         dictionaryEngine.setLanguage(currentLanguage)
         updateKeyboardLayout()
+    }
+
+    override fun onCurrentInputMethodSubtypeChanged(newSubtype: InputMethodSubtype?) {
+        super.onCurrentInputMethodSubtypeChanged(newSubtype)
+        // Follow the subtype selected in the system input settings (e.g. the German
+        // IME subtype) instead of only switching via the in-keyboard language menu.
+        val locale = newSubtype?.locale?.takeIf { it.isNotBlank() } ?: return
+        val layout = LanguageLayout.fromLocale(locale)
+        if (layout != currentLanguage) {
+            onLanguageSelected(layout)
+        }
     }
 
     override fun onOneHandedModeChange(oneHandedMode: OneHandedMode) {
