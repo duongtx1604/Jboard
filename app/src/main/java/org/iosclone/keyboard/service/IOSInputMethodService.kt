@@ -90,6 +90,9 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
 
     // State
     private var currentMode = KeyboardMode.LOWERCASE
+
+    /** Whether the current text field is suitable for auto-capitalization (no passwords/URIs/e-mails). */
+    private var autoCapEligibleField = false
     private var currentLanguage = LanguageLayout.QWERTY
     private var oneHandedMode = OneHandedMode.NORMAL
     private var currentTheme: ThemeColors = ThemeColors.Light
@@ -573,9 +576,31 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         val isCapWords = (inputType and EditorInfo.TYPE_TEXT_FLAG_CAP_WORDS) != 0
         val isCapCharacters = (inputType and EditorInfo.TYPE_TEXT_FLAG_CAP_CHARACTERS) != 0
 
+        // Auto-capitalization only makes sense in free-text fields; never in passwords,
+        // URIs or e-mail addresses where capitals are wrong or meaningless.
+        val inputClass = inputType and EditorInfo.TYPE_MASK_CLASS
+        val inputVariation = inputType and EditorInfo.TYPE_MASK_VARIATION
+        val noCapVariation = inputVariation == EditorInfo.TYPE_TEXT_VARIATION_URI ||
+            inputVariation == EditorInfo.TYPE_TEXT_VARIATION_EMAIL_ADDRESS ||
+            inputVariation == EditorInfo.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS ||
+            inputVariation == EditorInfo.TYPE_TEXT_VARIATION_PASSWORD ||
+            inputVariation == EditorInfo.TYPE_TEXT_VARIATION_WEB_PASSWORD ||
+            inputVariation == EditorInfo.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+        autoCapEligibleField = inputClass == EditorInfo.TYPE_CLASS_TEXT && !noCapVariation
+        val autoCapWanted = preferences.autoCapitalizationEnabled && autoCapEligibleField
+
+        val textBeforeCursor = try {
+            currentInputConnection?.getTextBeforeCursor(48, 0)?.toString()
+        } catch (e: Exception) {
+            null
+        }
+
         currentMode = when {
             isCapCharacters -> KeyboardMode.CAPS_LOCK
-            isCapSentences || isCapWords -> KeyboardMode.UPPERCASE
+            isCapWords -> KeyboardMode.UPPERCASE
+            // Capitalize when the cursor sits at the start of a field or of a sentence
+            isCapSentences || autoCapWanted ->
+                if (isAtSentenceStart(textBeforeCursor)) KeyboardMode.UPPERCASE else KeyboardMode.LOWERCASE
             else -> KeyboardMode.LOWERCASE
         }
 
@@ -599,6 +624,8 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         // When user taps on a word or moves cursor without active typing in progress
         if (newSelStart == newSelEnd && wordBuffer.isEmpty()) {
             checkCursorWordForSuggestions()
+            // Cursor moved: keep the shift state in sync with the sentence position
+            refreshAutoCapitalization()
         } else {
             spellingCalloutView?.dismiss()
         }
@@ -870,14 +897,21 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
                         keyMatrix = keyMatrix
                     )
                     if (result.isAutocorrectCandidate && result.centerCandidate.isNotEmpty() && !result.centerCandidate.equals(typed, ignoreCase = true)) {
+                        // If the corrected word begins a sentence, capitalize it like the layout would
+                        val replacement =
+                            if (isAtSentenceStart(textBefore.dropLast(typed.length)))
+                                result.centerCandidate.replaceFirstChar { if (it == 'ß') 'ẞ' else it.uppercaseChar() }
+                            else
+                                result.centerCandidate
                         // Replace misspelled word with autocorrect candidate!
                         ic.deleteSurroundingText(typed.length, 0)
-                        ic.commitText(result.centerCandidate + " ", 1)
-                        dictionaryEngine.undoManager.recordReplacement(typed, result.centerCandidate)
-                        dictionaryEngine.onWordCommitted(result.centerCandidate, previousWords.lastOrNull())
+                        ic.commitText(replacement + " ", 1)
+                        dictionaryEngine.undoManager.recordReplacement(typed, replacement)
+                        dictionaryEngine.onWordCommitted(replacement, previousWords.lastOrNull())
                         wordBuffer.clear()
                         currentWordTouches.clear()
                         updateNextWordPredictions()
+                        refreshAutoCapitalization()
                         return
                     }
                 }
@@ -890,6 +924,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
                 wordBuffer.clear()
                 currentWordTouches.clear()
                 updateNextWordPredictions()
+                refreshAutoCapitalization()
             }
 
             KeyType.RETURN -> {
@@ -902,6 +937,9 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
                 wordBuffer.clear()
                 currentWordTouches.clear()
                 suggestionStripView?.clearSuggestions()
+                // After a newline the next sentence usually begins; re-check once the
+                // newline has been committed to the editor.
+                keyboardView?.post { refreshAutoCapitalization() }
             }
 
             KeyType.DICTATION -> {
@@ -1004,6 +1042,61 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         }
         lastShiftPressTime = now
         updateKeyboardLayout()
+    }
+
+    /**
+     * Returns true when the next typed letter should start a capitalized word:
+     * at the start of a field or line, or right after sentence-ending punctuation.
+     * Common abbreviations ("z.B.", "e.g.", "b.") are deliberately not treated as sentence ends.
+     */
+    private fun isAtSentenceStart(textBefore: String?): Boolean {
+        if (textBefore.isNullOrEmpty()) return true
+        val trimmed = textBefore.trimEnd(' ')
+        // The cursor must sit at a word boundary (text ends in a space or newline); otherwise we are mid-word
+        if (trimmed.isEmpty()) return true
+        if (trimmed.last() != '\n' && trimmed.length == textBefore.length) return false
+        var i = trimmed.length - 1
+        // Skip trailing closing quotes and brackets so `."` or `?)` still count as sentence ends
+        while (i >= 0 && (trimmed[i] == '"' || trimmed[i] == '“' || trimmed[i] == '”' ||
+                trimmed[i] == '»' || trimmed[i] == '›' || trimmed[i] == '’' ||
+                trimmed[i] == '\'' || trimmed[i] == ')' || trimmed[i] == ']')
+        ) i--
+        if (i < 0) return false
+        val c = trimmed[i]
+        if (c == '\n') return true
+        if (c == '!' || c == '?' || c == '…' || c == '‼' || c == '⁇') return true
+        if (c == '.') {
+            // Heuristic abbreviation guard: ".<letter>." (z.B., e.g.) or single-letter "b."
+            if (i >= 2 && trimmed[i - 1].isLetter() && trimmed[i - 2] == '.') return false
+            if (i == 1 && trimmed[0].isLetter()) return false
+            return true
+        }
+        return false
+    }
+
+    /**
+     * Re-evaluates the shift state from the text around the cursor and lights the
+     * shift key up when the next word should be capitalized (Gboard/iOS behaviour).
+     * Manual CAPS_LOCK and symbol/number layouts are never touched.
+     */
+    private fun refreshAutoCapitalization() {
+        if (currentMode == KeyboardMode.CAPS_LOCK ||
+            currentMode == KeyboardMode.NUMERIC ||
+            currentMode == KeyboardMode.SYMBOL
+        ) return
+        val wanted = preferences.autoCapitalizationEnabled && autoCapEligibleField
+        val shouldCap = wanted && isAtSentenceStart(
+            try {
+                currentInputConnection?.getTextBeforeCursor(48, 0)?.toString()
+            } catch (e: Exception) {
+                null
+            }
+        )
+        val newMode = if (shouldCap) KeyboardMode.UPPERCASE else KeyboardMode.LOWERCASE
+        if (newMode != currentMode) {
+            currentMode = newMode
+            updateKeyboardLayout()
+        }
     }
 
     override fun onModeChange(mode: KeyboardMode) {

@@ -62,6 +62,7 @@ fun IOSSettingsScreen(prefs: KeyboardPreferences, onAutoUpdateChanged: (Boolean)
     var hapticsIntensity by remember { mutableIntStateOf(prefs.hapticsIntensity) }
 
     var autocorrect by remember { mutableStateOf(prefs.autocorrectEnabled) }
+    var autoCapitalization by remember { mutableStateOf(prefs.autoCapitalizationEnabled) }
     var predictiveText by remember { mutableStateOf(prefs.predictiveTextEnabled) }
     var gestureTyping by remember { mutableStateOf(prefs.gestureTypingEnabled) }
     var doubleSpacePeriod by remember { mutableStateOf(prefs.doubleSpacePeriodEnabled) }
@@ -265,6 +266,15 @@ fun IOSSettingsScreen(prefs: KeyboardPreferences, onAutoUpdateChanged: (Boolean)
                     onCheckedChange = {
                         autocorrect = it
                         prefs.autocorrectEnabled = it
+                    }
+                )
+                IOSSettingsToggleRow(
+                    title = "Auto-Capitalization",
+                    subtitle = "Capitalize the first word of each sentence",
+                    checked = autoCapitalization,
+                    onCheckedChange = {
+                        autoCapitalization = it
+                        prefs.autoCapitalizationEnabled = it
                     }
                 )
                 IOSSettingsToggleRow(

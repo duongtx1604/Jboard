@@ -64,6 +64,11 @@ class KeyboardPreferences(context: Context) {
         get() = prefs.getBoolean("autocorrect_enabled", true)
         set(value) = prefs.edit().putBoolean("autocorrect_enabled", value).apply()
 
+    /** Capitalize the first word of each sentence while typing (like iOS/Gboard). */
+    var autoCapitalizationEnabled: Boolean
+        get() = prefs.getBoolean("auto_capitalization_enabled", true)
+        set(value) = prefs.edit().putBoolean("auto_capitalization_enabled", value).apply()
+
     var predictiveTextEnabled: Boolean
         get() = prefs.getBoolean("predictive_text_enabled", true)
         set(value) = prefs.edit().putBoolean("predictive_text_enabled", value).apply()
