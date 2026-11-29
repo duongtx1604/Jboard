@@ -1,51 +1,63 @@
-# iOS Keyboard for Android (my fork)
+# iOS Keyboard for Android
 
 [![Build](https://github.com/Coopsec161/ios-keyboard-android/actions/workflows/build-apk.yml/badge.svg)](https://github.com/Coopsec161/ios-keyboard-android/actions/workflows/build-apk.yml)
-[![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
+[![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](https://github.com/Coopsec161/ios-keyboard-android/blob/main/LICENSE)
 
-Fork of [qxmcu's ios-keyboard-android](https://github.com/qxmcu/ios-keyboard-android), an iOS-style keyboard for Android. The original is a fun project — qxmcu built it with the help of Claude, and honestly that's half the charm. I liked it enough to make it my daily keyboard, and this fork is where my own additions live.
+An iOS-style keyboard for Android, forked from [qxmcu's ios-keyboard-android](https://github.com/qxmcu/ios-keyboard-android).
 
-## What I changed
+qxmcu built the original with Claude's help, and it's a really cool project. I liked it enough to make it my daily keyboard, and this fork is where my own improvements live.
 
-**Fixed the keyboard floating above the navigation bar.** On my Pixel 7 (GrapheneOS) there was a visible gap between the keyboard and the bottom of the screen, in every app. Looked broken, wasted space.
+## What's different in this fork
 
-Turns out the geometry code in `updateBottomGap()` counted navigation bar insets twice. Two changes fix it:
+- **Fixed the keyboard floating above the navigation bar** (details below)
+- **Auto-capitalization**
+- **UI refinements**
 
-1. Measure insets against the actual on-screen view instead of the window, so they can't be double-counted.
-2. Make the IME window full screen height — the same trick established keyboards like HeliBoard use — so the keyboard sits flush at the bottom edge.
+### The bottom-gap fix
 
-Tested on my Pixel 7 with gesture and 3-button navigation, flush everywhere. The fix is also proposed upstream in [PR #3](https://github.com/qxmcu/ios-keyboard-android/pull/3).
+On my Pixel 7 (GrapheneOS), there was a visible gap between the keyboard and the bottom of the screen in every app. It looked off and wasted space, so I tracked it down.
 
-That's the fork so far. More to come as things annoy me.
+The cause was in the geometry code in `updateBottomGap()`, which counted navigation bar insets twice. Two changes fix it:
+
+1. Insets are now measured against the actual on-screen view instead of the window, so they can't be double-counted.
+2. The IME window is now full screen height, the same approach used by established keyboards like HeliBoard, so the keyboard sits flush against the bottom edge.
+
+I tested this on my Pixel 7 with both gesture and 3-button navigation, and the keyboard sits flush in both. The fix is also proposed upstream in [PR #3](https://github.com/qxmcu/ios-keyboard-android/pull/3).
+
+This is just the start. I'll keep refining things here as I use the keyboard day to day.
 
 ## Screenshots
 
-From my Pixel 7, light and dark. *(Placeholder slots — real shots coming.)*
+From my Pixel 7, in light and dark. More coming soon.
 
 | Light | Dark |
-|---|---|
-| ![Light](docs/screenshots/light.png) | ![Dark](docs/screenshots/dark.png) |
+| --- | --- |
+| [![Light](https://github.com/Coopsec161/ios-keyboard-android/raw/main/docs/screenshots/light.png)](https://github.com/Coopsec161/ios-keyboard-android/blob/main/docs/screenshots/light.png) | [![Dark](https://github.com/Coopsec161/ios-keyboard-android/raw/main/docs/screenshots/dark.png)](https://github.com/Coopsec161/ios-keyboard-android/blob/main/docs/screenshots/dark.png) |
 
 | Flush bottom edge (the fix) | Glide typing |
-|---|---|
-| ![Bottom edge](docs/screenshots/bottom-flush.png) | ![Glide](docs/screenshots/glide.png) |
+| --- | --- |
+| [![Bottom edge](https://github.com/Coopsec161/ios-keyboard-android/raw/main/docs/screenshots/bottom-flush.png)](https://github.com/Coopsec161/ios-keyboard-android/blob/main/docs/screenshots/bottom-flush.png) | [![Glide](https://github.com/Coopsec161/ios-keyboard-android/raw/main/docs/screenshots/glide.png)](https://github.com/Coopsec161/ios-keyboard-android/blob/main/docs/screenshots/glide.png) |
 
 ## Install
 
-Grab the APK from [Releases](https://github.com/Coopsec161/ios-keyboard-android/releases), or a fresh build artifact from the [Actions tab](https://github.com/Coopsec161/ios-keyboard-android/actions) — CI builds one on every push. Install it, then enable the keyboard under **Settings → System → Languages & input → On-screen keyboard** and set it as your input method.
+1. Grab the APK from [Releases](https://github.com/Coopsec161/ios-keyboard-android/releases), or a fresh build from the [Actions tab](https://github.com/Coopsec161/ios-keyboard-android/actions). CI builds one on every push.
+2. Install it.
+3. Enable the keyboard under **Settings → System → Languages & input → On-screen keyboard**, then set it as your input method.
 
 ## Privacy
 
-Fully offline: no network access, no keystroke logging, no telemetry. Learned words and clipboard history stay in the app's private storage on the device.
+Your typing stays on your device. The keyboard is fully offline, with no network access, no keystroke logging, and no telemetry. Learned words and clipboard history live in the app's private storage and nowhere else.
 
 ## Credits
 
-Both sides of this fork are honest AI-assisted projects, so credit where it's due:
+Both the original and this fork are openly AI-assisted projects, so here's who did what:
 
-- **[qxmcu](https://github.com/qxmcu)** — the original keyboard, built with Claude's help. Check it out, it's a cool project.
-- **[Vibe](https://vibe.mistral.ai)** (Mistral AI) — did the work on this fork: found the inset bug, wrote the fix, and wrote this README too. With me testing and pointing it at problems, which is how the original got built as well, so it's only fair.
-- **HeliBoard** — the full-height window approach the fix borrows came from keyboards like it.
+- **[qxmcu](https://github.com/qxmcu)** created the original keyboard, built with Claude's help. Go check it out!
+- **Me ([@Coopsec161](https://github.com/Coopsec161))** fixed the keyboard floating above the navigation bar, added auto-capitalization, worked on the UI, tested everything on my own device, and maintain this fork.
+- **[Vibe](https://vibe.mistral.ai)** (Mistral AI) was the AI assistant I worked with on this fork.
+- **HeliBoard** is among the keyboards that use the full-height window approach this fix is based on.
+- This README was first drafted with Vibe and later reworked with Claude's help.
 
 ## License
 
-Apache 2.0, same as upstream. See [LICENSE](LICENSE).
+Apache 2.0, same as upstream. See [LICENSE](https://github.com/Coopsec161/ios-keyboard-android/blob/main/LICENSE).
