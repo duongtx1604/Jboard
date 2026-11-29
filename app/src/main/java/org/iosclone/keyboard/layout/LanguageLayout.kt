@@ -15,7 +15,13 @@ enum class LanguageLayout(val displayName: String, val localeCode: String) {
 
     companion object {
         fun fromLocale(code: String): LanguageLayout {
-            return entries.firstOrNull { it.localeCode.equals(code, ignoreCase = true) } ?: QWERTY
+            // Exact locale match first ("de_DE"), then language-only match ("de", "en_GB").
+            val language = code.substringBefore('_').substringBefore('-').lowercase()
+            return entries.firstOrNull { it.localeCode.equals(code, ignoreCase = true) }
+                ?: entries.firstOrNull {
+                    it.localeCode.substringBefore('_').substringBefore('-').equals(language, ignoreCase = true)
+                }
+                ?: QWERTY
         }
     }
 }
