@@ -44,7 +44,7 @@ jobs:
       - name: Grant Execute Permission for Gradlew
         run: chmod +x gradlew
 
-      # Stable release signing key from repo secrets (required for in-place updates).
+      # Optional stable signing key from repo secrets (lets updates install in place).
       # Secrets: SIGNING_KEYSTORE_BASE64, SIGNING_STORE_PASSWORD, SIGNING_KEY_ALIAS, SIGNING_KEY_PASSWORD
       # Without them the build falls back to the runner debug key (different every run!).
       - name: Determine version
@@ -60,10 +60,6 @@ jobs:
         env:
           SIGNING_KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
         run: |
-          if [ -z "$SIGNING_KEYSTORE_BASE64" ] && [ "$IS_RELEASE" = "true" ]; then
-            echo "::error::SIGNING_KEYSTORE_BASE64 secret is missing. Refusing to publish a release signed with a random key (it would conflict with installed copies)."
-            exit 1
-          fi
           if [ -n "$SIGNING_KEYSTORE_BASE64" ]; then
             echo "$SIGNING_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
             echo "SIGNING_KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"

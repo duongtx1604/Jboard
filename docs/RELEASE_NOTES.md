@@ -8,7 +8,7 @@
 
 ### Updates
 - **Automatic Updates toggle** (Settings → Software Update). Checks GitHub Releases twice a day — only on Wi-Fi by default and never on low battery — then downloads and installs the new version. On Android 12+ later updates can install silently.
-- **No more "package conflicts with an existing package".** Releases are now signed with one fixed key (older releases were signed with a random key on every build). If a differently-signed copy is found, the app detects it, saves the update to Downloads and walks you through removing the old copy and reinstalling. Using a computer? `./install.sh` does the uninstall + reinstall for you automatically.
+- **Package conflicts handled.** If the installed copy is signed differently from the update ("package conflicts with an existing package"), the app detects it, saves the update to Downloads and walks you through removing the old copy and reinstalling. Using a computer? `./install.sh` does the uninstall + reinstall for you automatically.
 
 ### Performance and battery
 - One short, light haptic pulse per key instead of two stacked vibrations (the old one ran the motor for 26–32 ms on every key press).
@@ -16,4 +16,4 @@
 - The microphone and continuous dictation now stop as soon as the keyboard is hidden.
 - Fewer memory allocations while drawing keys (smoother glide typing, less garbage collection).
 
-> **Upgrading from 1.2.8 or older:** because of the signing-key change, uninstall the old version once, then install this APK. You won't need to do this again for future updates.
+> **Upgrading:** if Android says the package conflicts with an existing one, uninstall the old version first, then install this APK.
