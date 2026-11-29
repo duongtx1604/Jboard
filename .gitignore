@@ -11,3 +11,7 @@
 *.apk
 *.aab
 *.hprof
+
+keystore.properties
+*.jks
+*.keystore

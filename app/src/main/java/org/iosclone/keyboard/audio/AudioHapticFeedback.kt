@@ -148,8 +148,39 @@ class AudioHapticFeedback(private val context: Context) {
      */
     fun performHapticFeedback(type: SoundType, enabled: Boolean, intensityPercent: Int, view: View? = null) {
         if (!enabled || intensityPercent <= 0) return
-
-        // 1. Direct View Haptic Feedback (bypasses device touch feedback toggles when supported)
+        // Battery: previously every key fired BOTH a view haptic AND a 26-32ms high-amplitude
+        // one-shot on the motor (a double buzz). Now we fire exactly one short, crisp pulse.
+        val vib = vibrator
+        if (vib != null && vib.hasVibrator()) {
+            try {
+                val scale = intensityPercent.coerceIn(1, 100) / 100f
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && supportsClickPrimitive) {
+                    val primitive = when (type) {
+                        SoundType.STANDARD -> VibrationEffect.Composition.PRIMITIVE_TICK
+                        SoundType.DELETE, SoundType.RETURN_SPACE -> VibrationEffect.Composition.PRIMITIVE_CLICK
+                    }
+                    val effect = VibrationEffect.startComposition()
+                        .addPrimitive(primitive, (0.35f + 0.65f * scale).coerceIn(0f, 1f))
+                        .compose()
+                    vib.vibrate(effect)
+                    return
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    val durationMs = when (type) {
+                        SoundType.STANDARD -> 8L
+                        SoundType.DELETE -> 10L
+                        SoundType.RETURN_SPACE -> 12L
+                    }
+                    val amplitude = if (vib.hasAmplitudeControl()) (60 + 195 * scale).toInt().coerceIn(1, 255)
+                    else VibrationEffect.DEFAULT_AMPLITUDE
+                    vib.vibrate(VibrationEffect.createOneShot(durationMs, amplitude))
+                    return
+                }
+            } catch (e: Exception) {
+                Log.w(tag, "Vibration failed, falling back to view haptics", e)
+            }
+        }
+        // Fallback: system keyboard haptic via the view.
         if (view != null) {
             try {
                 val flag = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -157,37 +188,19 @@ class AudioHapticFeedback(private val context: Context) {
                 } else {
                     HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING
                 }
-                val constant = when (type) {
-                    SoundType.STANDARD -> HapticFeedbackConstants.KEYBOARD_TAP
-                    SoundType.DELETE -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) HapticFeedbackConstants.KEYBOARD_RELEASE else HapticFeedbackConstants.KEYBOARD_TAP
-                    SoundType.RETURN_SPACE -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) HapticFeedbackConstants.KEYBOARD_PRESS else HapticFeedbackConstants.KEYBOARD_TAP
-                }
-                view.performHapticFeedback(constant, flag)
+                view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, flag)
             } catch (ignored: Exception) {}
         }
+    }
 
-        // 2. Hardware Vibrator pipeline - calibrated createOneShot guarantees sharp LRA pulse on Nothing OS
-        val vib = vibrator ?: return
-        if (!vib.hasVibrator()) return
-
+    private val supportsClickPrimitive: Boolean by lazy {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return@lazy false
         try {
-            val scale = intensityPercent.coerceIn(1, 100) / 100f
-            val (durationMs, amplitude) = when (type) {
-                SoundType.STANDARD -> Pair(26L, (140 + (115 * scale)).toInt().coerceIn(1, 255))
-                SoundType.DELETE -> Pair(28L, (160 + (95 * scale)).toInt().coerceIn(1, 255))
-                SoundType.RETURN_SPACE -> Pair(32L, (180 + (75 * scale)).toInt().coerceIn(1, 255))
-            }
-
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                val effect = VibrationEffect.createOneShot(durationMs, amplitude)
-                vib.vibrate(effect)
-            } else {
-                @Suppress("DEPRECATION")
-                vib.vibrate(durationMs)
-            }
-        } catch (e: Exception) {
-            Log.e(tag, "Vibration failed", e)
-        }
+            vibrator?.areAllPrimitivesSupported(
+                VibrationEffect.Composition.PRIMITIVE_TICK,
+                VibrationEffect.Composition.PRIMITIVE_CLICK
+            ) == true
+        } catch (_: Throwable) { false }
     }
 
     /**
@@ -203,7 +216,8 @@ class AudioHapticFeedback(private val context: Context) {
                 } else {
                     HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING
                 }
-                view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS, flag)
+                // One pulse only (was view haptic + 45ms motor buzz on top).
+                if (view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS, flag)) return
             } catch (ignored: Exception) {}
         }
 

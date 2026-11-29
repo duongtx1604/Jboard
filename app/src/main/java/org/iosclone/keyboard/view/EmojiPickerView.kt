@@ -316,7 +316,7 @@ class EmojiPickerView @JvmOverloads constructor(
     private fun onEmojiClicked(unicode: String) {
         if (!recentEmojis.contains(unicode)) {
             recentEmojis.add(0, unicode)
-            if (recentEmojis.size > 40) recentEmojis.removeLast()
+            if (recentEmojis.size > 40) recentEmojis.removeAt(recentEmojis.lastIndex)
         }
         onEmojiSelected?.invoke(unicode)
     }

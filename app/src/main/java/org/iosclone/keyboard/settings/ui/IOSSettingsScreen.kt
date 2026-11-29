@@ -46,7 +46,7 @@ import org.iosclone.keyboard.theme.ThemeMode
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun IOSSettingsScreen(prefs: KeyboardPreferences) {
+fun IOSSettingsScreen(prefs: KeyboardPreferences, onAutoUpdateChanged: (Boolean) -> Unit = {}) {
     val context = LocalContext.current
     val dark = isSystemInDarkTheme()
     val scrollState = rememberScrollState()
@@ -76,7 +76,11 @@ fun IOSSettingsScreen(prefs: KeyboardPreferences) {
     var bottomSpacing by remember { mutableIntStateOf(prefs.bottomSpacingDp) }
 
     var isCheckingUpdate by remember { mutableStateOf(false) }
-    var updateSubtitle by remember { mutableStateOf("v1.2.8 (Current)") }
+    val currentVersion = remember { AppUpdateChecker.currentVersionName(context) }
+    var updateSubtitle by remember { mutableStateOf("v$currentVersion (Current)") }
+    var autoUpdate by remember { mutableStateOf(prefs.autoUpdateEnabled) }
+    var autoUpdateWifiOnly by remember { mutableStateOf(prefs.autoUpdateWifiOnly) }
+    var backgroundBlur by remember { mutableStateOf(prefs.backgroundBlurEnabled) }
     var updateProgress by remember { mutableIntStateOf(-1) }
     var geminiApiKey by remember { mutableStateOf(prefs.geminiApiKey) }
 
@@ -182,6 +186,15 @@ fun IOSSettingsScreen(prefs: KeyboardPreferences) {
                         prefs.bottomSpacingDp = it.toInt()
                     },
                     valueDisplay = "${bottomSpacing}dp"
+                )
+                IOSSettingsToggleRow(
+                    title = "Background Blur",
+                    subtitle = "Frosted-glass blur behind the keyboard. Turn off to save battery (auto-off in Battery Saver)",
+                    checked = backgroundBlur,
+                    onCheckedChange = {
+                        backgroundBlur = it
+                        prefs.backgroundBlurEnabled = it
+                    }
                 )
                 IOSSettingsToggleRow(
                     title = "Key Popups",
@@ -555,7 +568,7 @@ fun IOSSettingsScreen(prefs: KeyboardPreferences) {
                         isCheckingUpdate = true
                         updateSubtitle = "Checking for releases…"
                         AppUpdateChecker.check(
-                            currentVersion = "1.2.7",
+                            currentVersion = currentVersion,
                             onResult = { info ->
                                 isCheckingUpdate = false
                                 val downloadAction: (String) -> Unit = { url ->
@@ -565,6 +578,29 @@ fun IOSSettingsScreen(prefs: KeyboardPreferences) {
                                         context = context,
                                         downloadUrl = url,
                                         onProgress = { p -> updateProgress = p },
+                                        onConflict = { apk ->
+                                            updateProgress = -1
+                                            updateSubtitle = "Reinstall required"
+                                            AlertDialog.Builder(context)
+                                                .setTitle("Remove Old Version First")
+                                                .setMessage(
+                                                    "The installed copy of iOS Keyboard was signed with a different key " +
+                                                        "(builds before 1.3.0 used a random key), so Android can't update it in place.\n\n" +
+                                                        "Tap Continue: the update is saved to your Downloads folder and Android will ask to " +
+                                                        "uninstall the old copy. Then open the saved APK to install the new version. " +
+                                                        "This is a one-time step — future updates install normally."
+                                                )
+                                                .setPositiveButton("Continue") { _, _ ->
+                                                    val saved = AppUpdateChecker.startConflictResolution(context, apk)
+                                                    Toast.makeText(
+                                                        context,
+                                                        if (saved != null) "Saved to $saved" else "After uninstalling, download the APK from GitHub Releases",
+                                                        Toast.LENGTH_LONG
+                                                    ).show()
+                                                }
+                                                .setNegativeButton("Cancel", null)
+                                                .show()
+                                        },
                                         onError = { err ->
                                             updateProgress = -1
                                             updateSubtitle = "Download failed"
@@ -607,8 +643,8 @@ fun IOSSettingsScreen(prefs: KeyboardPreferences) {
                                         .setNegativeButton("Cancel", null)
                                         .show()
                                 } else {
-                                    updateSubtitle = "iOS Keyboard is up to date (v1.2.7)"
-                                    Toast.makeText(context, "iOS Keyboard is up to date (v1.2.7)", Toast.LENGTH_SHORT).show()
+                                    updateSubtitle = "iOS Keyboard is up to date (v$currentVersion)"
+                                    Toast.makeText(context, "iOS Keyboard is up to date (v$currentVersion)", Toast.LENGTH_SHORT).show()
                                 }
                             },
                             onError = { err ->
@@ -617,9 +653,32 @@ fun IOSSettingsScreen(prefs: KeyboardPreferences) {
                                 Toast.makeText(context, "Unable to check updates: $err", Toast.LENGTH_SHORT).show()
                             }
                         )
-                    },
-                    showDivider = false
+                    }
                 )
+                IOSSettingsToggleRow(
+                    title = "Automatic Updates",
+                    subtitle = "Check GitHub for new releases twice a day and install them",
+                    checked = autoUpdate,
+                    onCheckedChange = {
+                        autoUpdate = it
+                        prefs.autoUpdateEnabled = it
+                        onAutoUpdateChanged(it)
+                    },
+                    showDivider = autoUpdate
+                )
+                if (autoUpdate) {
+                    IOSSettingsToggleRow(
+                        title = "Download on Wi-Fi Only",
+                        subtitle = "Saves mobile data (updates are ~40 MB)",
+                        checked = autoUpdateWifiOnly,
+                        onCheckedChange = {
+                            autoUpdateWifiOnly = it
+                            prefs.autoUpdateWifiOnly = it
+                            onAutoUpdateChanged(autoUpdate)
+                        },
+                        showDivider = false
+                    )
+                }
             }
 
             // Section 10: About & Privacy
@@ -638,7 +697,7 @@ fun IOSSettingsScreen(prefs: KeyboardPreferences) {
                 )
                 IOSSettingsActionRow(
                     title = "Version",
-                    trailingText = "1.2.7 (Apple Intelligence)",
+                    trailingText = "$currentVersion (Apple Intelligence)",
                     showChevron = false,
                     onClick = {}
                 )

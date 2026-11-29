@@ -86,6 +86,13 @@ class IOSKeyboardView @JvmOverloads constructor(
     }
     private val trackpadOverlayPaint = Paint(Paint.ANTI_ALIAS_FLAG)
 
+    // Perf: reused per-frame objects (onDraw runs on every touch move while gliding).
+    private val shadowRect = RectF()
+    private val mediumTypeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+    private val iconTints = mutableMapOf<String, Int>()
+    private val darkBottomIconTint = android.graphics.Color.parseColor("#AEAEB2")
+    private val lightBottomIconTint = android.graphics.Color.parseColor("#48484A")
+
     // Vector drawable cache
     private val iconCache = mutableMapOf<String, Drawable>()
 
@@ -173,6 +180,22 @@ class IOSKeyboardView @JvmOverloads constructor(
         }
     }
 
+    /** Drops pending long-press / key-repeat callbacks (called when the keyboard hides). */
+    fun cancelPendingTouchWork() {
+        mainHandler.removeCallbacksAndMessages(null)
+        pressedKey = null
+        isLongPressActive = false
+        isTrackpadMode = false
+        isGliding = false
+        isContinuousBackspaceActive = false
+        popupOverlay?.hideMagnifier()
+    }
+
+    override fun onDetachedFromWindow() {
+        mainHandler.removeCallbacksAndMessages(null)
+        super.onDetachedFromWindow()
+    }
+
     fun applyTheme(theme: ThemeColors) {
         currentTheme = theme
         invalidate()
@@ -232,7 +255,7 @@ class IOSKeyboardView @JvmOverloads constructor(
         }
 
         // 2. Floating bottom bar buttons (Globe on left, Dictation on right)
-        val bottomIconTint = if (currentTheme.isDark) android.graphics.Color.parseColor("#AEAEB2") else android.graphics.Color.parseColor("#48484A")
+        val bottomIconTint = if (currentTheme.isDark) darkBottomIconTint else lightBottomIconTint
         if (!l.globeButtonBounds.isEmpty) {
             val pressedGlobe = (pressedKey == l.globeKeyDefinition)
             val globeTint = if (pressedGlobe) currentTheme.accentBlue else bottomIconTint
@@ -297,7 +320,7 @@ class IOSKeyboardView @JvmOverloads constructor(
         val baseShadowAlpha = android.graphics.Color.alpha(currentTheme.keyShadow)
         keyShadowPaint.color = currentTheme.keyShadow
         keyShadowPaint.alpha = (baseShadowAlpha * alphaMultiplier).toInt()
-        val shadowRect = RectF(bounds.left, bounds.top + shadowOffset, bounds.right, bounds.bottom + shadowOffset)
+        shadowRect.set(bounds.left, bounds.top + shadowOffset, bounds.right, bounds.bottom + shadowOffset)
         canvas.drawRoundRect(shadowRect, cornerRadius, cornerRadius, keyShadowPaint)
 
         // Key surface background
@@ -336,7 +359,7 @@ class IOSKeyboardView @JvmOverloads constructor(
                 textPaint.color = if (isSpecialBlueReturn) currentTheme.returnKeyText else currentTheme.textPrimary
                 if (isSpecialBlueReturn || (displayLabel.lowercase() != "return" && displayLabel != "↵")) {
                     textPaint.textSize = (if (displayLabel.length > 4) 14f else 15.5f) * density
-                    textPaint.typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+                    textPaint.typeface = mediumTypeface
                     drawCenteredText(canvas, displayLabel, bounds, textPaint)
                 } else {
                     drawKeyIcon(canvas, "ic_return", bounds, currentTheme.textPrimary, density, iconSizeDp = 20f)
@@ -361,7 +384,7 @@ class IOSKeyboardView @JvmOverloads constructor(
                     }
                     secondaryTextPaint.color = currentTheme.textSecondary
                     secondaryTextPaint.textSize = 9.5f * density
-                    secondaryTextPaint.typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+                    secondaryTextPaint.typeface = mediumTypeface
                     canvas.drawText(badge, bounds.right - (12f * density), bounds.bottom - (5.5f * density), secondaryTextPaint)
                 }
             }
@@ -374,7 +397,7 @@ class IOSKeyboardView @JvmOverloads constructor(
             else -> {
                 textPaint.color = currentTheme.textPrimary
                 textPaint.textSize = (if (key.label.length > 1) 16f else 23f) * density
-                textPaint.typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+                textPaint.typeface = mediumTypeface
                 drawCenteredText(canvas, key.label, bounds, textPaint)
             }
         }
@@ -393,7 +416,10 @@ class IOSKeyboardView @JvmOverloads constructor(
         val left = (bounds.centerX() - iconSize / 2f).toInt()
         val top = (bounds.centerY() - iconSize / 2f).toInt()
         drawable.setBounds(left, top, left + iconSize, top + iconSize)
-        drawable.setTint(tintColor)
+        if (iconTints[iconName] != tintColor) {
+            drawable.setTint(tintColor)
+            iconTints[iconName] = tintColor
+        }
         drawable.draw(canvas)
     }
 

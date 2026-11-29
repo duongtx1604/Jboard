@@ -6,10 +6,10 @@ import android.inputmethodservice.InputMethodService
 import android.graphics.Color
 import android.graphics.Outline
 import android.graphics.PixelFormat
-import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Handler
+import android.os.PowerManager
 import android.os.Looper
 import android.util.Log
 import android.view.KeyEvent
@@ -24,6 +24,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import org.iosclone.keyboard.audio.AudioHapticFeedback
 import org.iosclone.keyboard.audio.SoundType
 import org.iosclone.keyboard.clipboard.ClipboardManagerHelper
@@ -55,6 +56,8 @@ import org.iosclone.keyboard.writingtools.WritingToolsBottomSheet
 class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
 
     private val tag = "IOSInputMethodService"
+    private val bottomGapDrawable = BottomGapDrawable()
+    private val locationBuf = IntArray(2)
     private lateinit var preferences: KeyboardPreferences
     private lateinit var themeResolver: KeyboardTheme
     private lateinit var audioHapticFeedback: AudioHapticFeedback
@@ -104,6 +107,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         currentLanguage = preferences.activeLanguage
         dictionaryEngine.setLanguage(currentLanguage)
 
+        org.iosclone.keyboard.settings.UpdateJobService.sync(this)
         clipboardHelper.startListening()
         clipboardHelper.onNewClipAvailable = { clip ->
             Handler(Looper.getMainLooper()).post {
@@ -177,17 +181,42 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     private fun configureWindowTranslucency(win: Window?) {
         if (win == null) return
         win.setFormat(PixelFormat.TRANSLUCENT)
-        win.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-        win.decorView.setBackgroundColor(Color.TRANSPARENT)
+        // Transparent everywhere except the strip *below* our content (the system
+        // navigation-bar / gesture-handle area), which gets the keyboard colour so the
+        // keyboard visually reaches the bottom edge instead of floating over a gap.
+        win.setBackgroundDrawable(bottomGapDrawable)
         win.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            win.isNavigationBarContrastEnforced = false
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            win.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+            // Blur-behind makes the compositor re-blur whatever is under the keyboard on
+            // every frame. Skip it in Battery Saver or when the user turned it off.
+            val blur = (!::preferences.isInitialized || preferences.backgroundBlurEnabled) && !isPowerSaveMode()
             try {
-                win.attributes = win.attributes.apply {
-                    blurBehindRadius = 60
+                if (blur) {
+                    win.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+                    win.attributes = win.attributes.apply { blurBehindRadius = 60 }
+                } else {
+                    win.clearFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
                 }
             } catch (_: Throwable) {}
         }
+    }
+
+    private fun isPowerSaveMode(): Boolean =
+        (getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isPowerSaveMode == true
+
+    @Suppress("DEPRECATION")
+    private fun applySystemBarColors() {
+        val win = window?.window ?: return
+        val bg = currentTheme.keyboardBackground
+        bottomGapDrawable.color = bg
+        // Pre-Android 15: the system draws the nav bar outside our window, so tint it.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+            win.navigationBarColor = bg
+        }
+        WindowInsetsControllerCompat(win, win.decorView).isAppearanceLightNavigationBars = !currentTheme.isDark
     }
 
     override fun onCreateInputView(): View {
@@ -405,26 +434,17 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         val container = rootFrame ?: rootLayout!!
 
         ViewCompat.setOnApplyWindowInsetsListener(container) { _, insets ->
-            applyBottomInsets(insets)
+            container.post { updateBottomGap() }
             insets
         }
-
+        container.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> updateBottomGap() }
         container.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(v: View) {
                 ViewCompat.requestApplyInsets(v)
-                ViewCompat.getRootWindowInsets(v)?.let { insets ->
-                    applyBottomInsets(insets)
-                }
+                v.post { updateBottomGap() }
             }
             override fun onViewDetachedFromWindow(v: View) {}
         })
-
-        window?.window?.decorView?.let { decor ->
-            ViewCompat.setOnApplyWindowInsetsListener(decor) { _, insets ->
-                applyBottomInsets(insets)
-                insets
-            }
-        }
 
         updateKeyboardLayout()
         applyCurrentTheme()
@@ -443,11 +463,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
 
-        rootLayout?.let { root ->
-            ViewCompat.getRootWindowInsets(root)?.let { insets ->
-                applyBottomInsets(insets)
-            }
-        }
+        rootFrame?.post { updateBottomGap() }
 
         // Determine return key label & action
         val imeAction = (info?.imeOptions ?: 0) and EditorInfo.IME_MASK_ACTION
@@ -548,45 +564,44 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         }
     }
 
-    private fun applyBottomInsets(insets: WindowInsetsCompat) {
-        // Android's InputMethodService framework already positions the IME window
-        // above the navigation bar. Using WindowInsetsCompat nav bar insets here
-        // double-counts the offset and causes the keyboard to float above the bottom.
-        // We only need to account for the gesture indicator pill on gesture-navigation
-        // phones, which is typically ~24dp. The tappableElement inset excludes the
-        // transparent gesture area and only reports genuinely tappable system UI.
-        val tappable = insets.getInsets(WindowInsetsCompat.Type.tappableElement()).bottom
-        // On 3-button nav: tappable = nav bar height (but IME framework already above it) → 0 effective
-        // On gesture nav: tappable = 0 (gesture area is not tappable UI)
-        // So we use 0 for the keyboard to sit flush at the bottom of the IME window.
-        val bottomInset = 0
+    /**
+     * Fixes the keyboard "floating" above the bottom of the screen (issue #1).
+     *
+     * Depending on Android version / OEM / navigation mode, the space under our input
+     * view is handled differently:
+     *  - Android 13+ with gesture nav (Pixel, GrapheneOS, ...): the framework reserves a
+     *    navigation-bar frame *inside* the IME window below our view. It is transparent,
+     *    so with our translucent window it showed up as an empty gap.
+     *  - Edge-to-edge without that frame: our view extends under the nav bar and the
+     *    keys would sit underneath the gesture handle / buttons.
+     *
+     * Instead of guessing from inset values (which double-counted before), measure the
+     * real geometry: pad only the part of our view that actually overlaps the nav bar,
+     * and paint whatever is left below our view with the keyboard colour.
+     */
+    private fun updateBottomGap() {
+        val win = window?.window ?: return
+        val decor = win.decorView
+        val frame = rootFrame ?: return
+        val root = rootLayout ?: return
+        if (!frame.isAttachedToWindow || decor.height == 0) return
 
-        keyboardView?.setBottomInset(bottomInset)
+        frame.getLocationInWindow(locationBuf)
+        val contentBottom = locationBuf[1] + frame.height
+        val windowHeight = decor.height
+        val navInset = ViewCompat.getRootWindowInsets(decor)
+            ?.getInsets(WindowInsetsCompat.Type.navigationBars())?.bottom ?: 0
 
-        val density = resources.displayMetrics.density
-        val pickerBaseH = (260 * density).toInt()
-        emojiPickerView?.let { picker ->
-            picker.layoutParams = (picker.layoutParams as? FrameLayout.LayoutParams)?.apply {
-                height = pickerBaseH + bottomInset
-            } ?: FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, pickerBaseH + bottomInset)
-            picker.setPadding(0, 0, 0, bottomInset)
-            picker.requestLayout()
+        // Only the part of our view that is really underneath the nav bar needs padding.
+        val overlap = (contentBottom - (windowHeight - navInset)).coerceIn(0, navInset)
+        if (root.paddingBottom != overlap) {
+            root.setPadding(root.paddingLeft, root.paddingTop, root.paddingRight, overlap)
         }
 
-        clipboardDrawerView?.let { drawer ->
-            drawer.layoutParams = (drawer.layoutParams as? FrameLayout.LayoutParams)?.apply {
-                height = pickerBaseH + bottomInset
-            } ?: FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, pickerBaseH + bottomInset)
-            drawer.setPadding(0, 0, 0, bottomInset)
-            drawer.requestLayout()
-        }
-
-        dictationOverlayView?.let { overlay ->
-            overlay.layoutParams = (overlay.layoutParams as? FrameLayout.LayoutParams)?.apply {
-                height = (240 * density).toInt() + bottomInset
-            } ?: FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, (240 * density).toInt() + bottomInset)
-            overlay.setPadding(0, 0, 0, bottomInset)
-            overlay.requestLayout()
+        // Anything below our view inside the IME window gets the keyboard background.
+        if (bottomGapDrawable.fillTop != contentBottom) {
+            bottomGapDrawable.fillTop = contentBottom
+            bottomGapDrawable.invalidateSelf()
         }
     }
 
@@ -611,6 +626,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             }
         }
         rootLayout?.clipToOutline = true
+        applySystemBarColors()
 
         keyboardView?.applyTheme(currentTheme)
         suggestionStripView?.applyTheme(currentTheme)
@@ -982,6 +998,18 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             wordBuffer.clear()
             updateNextWordPredictions()
         }.show(parent)
+    }
+
+    override fun onFinishInputView(finishingInput: Boolean) {
+        super.onFinishInputView(finishingInput)
+        // Battery: never keep the mic / continuous-dictation restart loop alive
+        // once the keyboard is hidden.
+        if (voiceDictationEngine.isDictationActive) {
+            voiceDictationEngine.stopListening()
+            dictationOverlayView?.visibility = View.GONE
+            keyboardView?.visibility = View.VISIBLE
+        }
+        keyboardView?.cancelPendingTouchWork()
     }
 
     override fun onDestroy() {

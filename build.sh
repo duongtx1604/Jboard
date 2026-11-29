@@ -43,6 +43,7 @@ case "$BUILD_TYPE" in
 esac
 
 echo ""
-echo "To install via adb, run:"
-echo "  adb install -r app/build/outputs/apk/debug/app-debug.apk"
+echo "To install via adb (auto-fixes package conflicts), run:"
+echo "  ./install.sh                # release APK"
+echo "  ./install.sh app/build/outputs/apk/debug/app-debug.apk"
 echo "========================================================"

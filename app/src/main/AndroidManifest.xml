@@ -5,10 +5,20 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- Optional internet permission for user-configured LibreTranslate translation API -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Writing Tools checks connectivity before calling the API (was missing: SecurityException) -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Microphone permission for voice dictation -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- In-app APK update installation permission -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Silent self-updates on Android 12+ (only when we are the installer of record) -->
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
+    <!-- Remove an old, differently-signed copy before reinstalling (signature conflict) -->
+    <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
+    <!-- "Update ready" notifications from the background auto-updater -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Keeps the periodic update check scheduled across reboots -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <!-- Android 11+ Package Visibility Queries for zFont 3 & SpeechRecognizer RecognitionService -->
     <queries>
@@ -66,6 +76,16 @@
         <activity
             android:name=".dictation.DictationPermissionActivity"
             android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:exported="false" />
+
+        <!-- In-app updater: install results + periodic background check -->
+        <receiver
+            android:name=".settings.UpdateInstallReceiver"
+            android:exported="false" />
+
+        <service
+            android:name=".settings.UpdateJobService"
+            android:permission="android.permission.BIND_JOB_SERVICE"
             android:exported="false" />
 
         <!-- FileProvider for iOS Emoji Sticker & Font Export -->

@@ -1,5 +1,8 @@
 package org.iosclone.keyboard.settings
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -13,11 +16,27 @@ class SettingsActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         preferences = KeyboardPreferences(this)
+        UpdateJobService.sync(this)
+        if (preferences.autoUpdateEnabled) requestNotificationPermissionIfNeeded()
 
         setContent {
             IOSSettingsTheme {
-                IOSSettingsScreen(prefs = preferences)
+                IOSSettingsScreen(
+                    prefs = preferences,
+                    onAutoUpdateChanged = { enabled ->
+                        UpdateJobService.sync(this)
+                        if (enabled) requestNotificationPermissionIfNeeded()
+                    }
+                )
             }
+        }
+    }
+
+    private fun requestNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 42)
         }
     }
 }

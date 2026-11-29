@@ -1,12 +1,18 @@
 package org.iosclone.keyboard.settings
 
+import android.app.PendingIntent
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageInfo
+import android.content.pm.PackageInstaller
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
 import android.provider.Settings
 import android.util.Log
-import androidx.core.content.FileProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -18,11 +24,23 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
 
+/**
+ * Checks GitHub releases for new versions and installs them.
+ *
+ * Install path (1.3.0+): Android's PackageInstaller session API instead of the old
+ * ACTION_VIEW intent. That gives us a real result code, so a signature conflict
+ * ("package conflicts with an existing package") is detected and handled with a
+ * remove-and-reinstall flow instead of a dead-end error. On Android 12+ updates can
+ * install silently once this app is the installer of record.
+ */
 object AppUpdateChecker {
 
+    private const val TAG = "AppUpdateChecker"
     private const val GITHUB_LATEST_RELEASE_URL =
         "https://api.github.com/repos/qxmcu/ios-keyboard-android/releases/latest"
+    const val RELEASES_PAGE_URL = "https://github.com/qxmcu/ios-keyboard-android/releases/latest"
 
     data class UpdateInfo(
         val hasUpdate: Boolean,
@@ -31,6 +49,13 @@ object AppUpdateChecker {
         val apkDownloadUrl: String?
     )
 
+    /** Installed versionName, e.g. "1.3.0" (debug builds report the same name). */
+    fun currentVersionName(context: Context): String = try {
+        context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "0"
+    } catch (e: Exception) {
+        "0"
+    }
+
     fun check(
         currentVersion: String,
         onResult: (UpdateInfo) -> Unit,
@@ -38,59 +63,63 @@ object AppUpdateChecker {
     ) {
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                val url = URL(GITHUB_LATEST_RELEASE_URL)
-                val conn = (url.openConnection() as HttpURLConnection).apply {
-                    requestMethod = "GET"
-                    connectTimeout = 15000
-                    readTimeout = 15000
-                    setRequestProperty("Accept", "application/vnd.github.v3+json")
-                    setRequestProperty("User-Agent", "iOS-Keyboard-Android")
-                }
-
-                if (conn.responseCode == HttpURLConnection.HTTP_OK) {
-                    val response = conn.inputStream.bufferedReader().use { it.readText() }
-                    val json = JSONObject(response)
-                    val tagName = json.optString("tag_name", "").trim()
-                    val cleanTag = tagName.removePrefix("v").trim()
-                    val body = json.optString("body", "Bug fixes and performance enhancements.")
-
-                    var downloadUrl: String? = null
-                    val assets = json.optJSONArray("assets")
-                    if (assets != null) {
-                        for (i in 0 until assets.length()) {
-                            val asset = assets.getJSONObject(i)
-                            val name = asset.optString("name", "")
-                            if (name.endsWith(".apk", ignoreCase = true) && !name.contains("debug", ignoreCase = true)) {
-                                downloadUrl = asset.optString("browser_download_url", null)
-                                break
-                            } else if (name.endsWith(".apk", ignoreCase = true) && downloadUrl == null) {
-                                downloadUrl = asset.optString("browser_download_url", null)
-                            }
-                        }
-                    }
-
-                    val isNewer = compareVersions(cleanTag, currentVersion) > 0
-                    withContext(Dispatchers.Main) {
-                        onResult(
-                            UpdateInfo(
-                                hasUpdate = isNewer,
-                                latestVersion = if (tagName.isNotEmpty()) tagName else "v$cleanTag",
-                                releaseNotes = body,
-                                apkDownloadUrl = downloadUrl
-                            )
-                        )
-                    }
-                } else {
-                    withContext(Dispatchers.Main) {
-                        onError("Server returned response code ${conn.responseCode}")
-                    }
-                }
+                val info = checkBlocking(currentVersion)
+                withContext(Dispatchers.Main) { onResult(info) }
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) {
                     onError(e.message ?: "Failed to connect to update server")
                 }
             }
         }
+    }
+
+    /** Synchronous check; call from a background thread. */
+    @Throws(IOException::class)
+    fun checkBlocking(currentVersion: String): UpdateInfo {
+        val conn = (URL(GITHUB_LATEST_RELEASE_URL).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 15000
+            readTimeout = 15000
+            setRequestProperty("Accept", "application/vnd.github+json")
+            setRequestProperty("User-Agent", "iOS-Keyboard-Android")
+        }
+        try {
+            if (conn.responseCode != HttpURLConnection.HTTP_OK) {
+                throw IOException("Server returned response code ${conn.responseCode}")
+            }
+            val response = conn.inputStream.bufferedReader().use { it.readText() }
+            return parseRelease(response, currentVersion)
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    fun parseRelease(json: String, currentVersion: String): UpdateInfo {
+        val obj = JSONObject(json)
+        val tagName = obj.optString("tag_name", "").trim()
+        val cleanTag = tagName.removePrefix("v").trim()
+        val body = obj.optString("body", "").ifBlank { "Bug fixes and performance enhancements." }
+
+        // Prefer the release APK; fall back to any APK.
+        var releaseUrl: String? = null
+        var anyUrl: String? = null
+        val assets = obj.optJSONArray("assets")
+        if (assets != null) {
+            for (i in 0 until assets.length()) {
+                val asset = assets.getJSONObject(i)
+                val name = asset.optString("name", "")
+                if (!name.endsWith(".apk", ignoreCase = true)) continue
+                val url = asset.optString("browser_download_url", "").ifBlank { null } ?: continue
+                if (!name.contains("debug", ignoreCase = true) && releaseUrl == null) releaseUrl = url
+                if (anyUrl == null) anyUrl = url
+            }
+        }
+        return UpdateInfo(
+            hasUpdate = compareVersions(cleanTag, currentVersion) > 0,
+            latestVersion = if (tagName.isNotEmpty()) tagName else "v$cleanTag",
+            releaseNotes = body,
+            apkDownloadUrl = releaseUrl ?: anyUrl
+        )
     }
 
     private fun openConnectionWithRedirects(initialUrl: String, rangeBytes: Long = 0L): Pair<HttpURLConnection, Long> {
@@ -117,10 +146,13 @@ object AppUpdateChecker {
                 redirects++
                 continue
             }
+            if (code >= 400) {
+                conn.disconnect()
+                throw IOException("Download failed: HTTP $code")
+            }
             val totalLength = if (code == HttpURLConnection.HTTP_PARTIAL) {
                 val contentRange = conn.getHeaderField("Content-Range")
-                val totalFromRange = contentRange?.substringAfterLast('/')?.toLongOrNull()
-                totalFromRange ?: (rangeBytes + conn.contentLengthLong)
+                contentRange?.substringAfterLast('/')?.toLongOrNull() ?: (rangeBytes + conn.contentLengthLong)
             } else {
                 conn.contentLengthLong
             }
@@ -129,160 +161,289 @@ object AppUpdateChecker {
         throw IOException("Too many redirects: $redirects")
     }
 
+    private fun updateFileFor(context: Context, downloadUrl: String): File {
+        val dir = File(context.cacheDir, "updates").apply { mkdirs() }
+        val hash = MessageDigest.getInstance("SHA-1").digest(downloadUrl.toByteArray())
+            .joinToString("") { "%02x".format(it) }.take(12)
+        // Clean up APKs from older versions.
+        dir.listFiles()?.forEach { if (!it.name.contains(hash)) it.delete() }
+        return File(dir, "iOSKeyboard-$hash.apk")
+    }
+
+    /**
+     * Downloads (with resume + retries) and returns the APK file. Blocking, call off the main thread.
+     * Already-complete downloads are reused, so background checks don't re-download 40 MB.
+     */
+    @Throws(IOException::class)
+    suspend fun downloadApk(context: Context, downloadUrl: String, onProgress: suspend (Int) -> Unit = {}): File {
+        val targetFile = updateFileFor(context, downloadUrl)
+        val doneMarker = File(targetFile.path + ".done")
+        if (targetFile.exists() && doneMarker.exists()) {
+            onProgress(100)
+            return targetFile
+        }
+
+        var totalExpectedLength = -1L
+        var lastReportedProgress = -1
+        var attempts = 0
+        val maxAttempts = 5
+        var lastException: Exception? = null
+
+        while (attempts < maxAttempts) {
+            attempts++
+            var conn: HttpURLConnection? = null
+            try {
+                val existingBytes = if (targetFile.exists()) targetFile.length() else 0L
+                if (totalExpectedLength > 0L && existingBytes >= totalExpectedLength) break
+
+                val (activeConn, totalLength) = openConnectionWithRedirects(downloadUrl, existingBytes)
+                conn = activeConn
+                if (totalLength > 0L) totalExpectedLength = totalLength
+
+                val isAppend = conn.responseCode == HttpURLConnection.HTTP_PARTIAL && existingBytes > 0L
+                if (!isAppend && targetFile.exists()) targetFile.delete()
+
+                var totalRead = if (isAppend) existingBytes else 0L
+                conn.inputStream.use { input ->
+                    FileOutputStream(targetFile, isAppend).use { output ->
+                        val buffer = ByteArray(64 * 1024)
+                        while (true) {
+                            val n = input.read(buffer)
+                            if (n == -1) break
+                            output.write(buffer, 0, n)
+                            totalRead += n
+                            if (totalExpectedLength > 0L) {
+                                val progress = ((totalRead * 100) / totalExpectedLength).toInt().coerceIn(0, 99)
+                                if (progress != lastReportedProgress) {
+                                    lastReportedProgress = progress
+                                    onProgress(progress)
+                                }
+                            }
+                        }
+                        output.flush()
+                    }
+                }
+                if (totalExpectedLength <= 0L || totalRead >= totalExpectedLength) {
+                    doneMarker.createNewFile()
+                    onProgress(100)
+                    return targetFile
+                }
+            } catch (e: Exception) {
+                lastException = e
+                Log.w(TAG, "Download attempt $attempts failed: ${e.message}, retrying...")
+                delay(1000L * attempts)
+            } finally {
+                conn?.disconnect()
+            }
+        }
+        if (targetFile.exists() && totalExpectedLength > 0 && targetFile.length() >= totalExpectedLength) {
+            doneMarker.createNewFile()
+            return targetFile
+        }
+        throw (lastException as? IOException) ?: IOException("Failed to download APK after $maxAttempts attempts", lastException)
+    }
+
+    /**
+     * Foreground flow used by the Settings screen.
+     * [onConflict] fires when the downloaded APK is signed with a different key than the
+     * installed app (Android would reject it with a package-conflict error).
+     */
     fun downloadAndInstall(
         context: Context,
         downloadUrl: String,
         onProgress: (Int) -> Unit,
-        onError: (String) -> Unit
+        onError: (String) -> Unit,
+        onConflict: (File) -> Unit = { apk -> startConflictResolution(context, apk) }
     ) {
+        val appContext = context.applicationContext
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                val updateDir = File(context.getExternalFilesDir(null), "updates").apply { mkdirs() }
-                val targetFile = File(updateDir, "iOSKeyboard-update.apk")
-
-                var totalExpectedLength = -1L
-                var lastReportedProgress = -1
-                var attempts = 0
-                val maxAttempts = 5
-                var downloadSuccess = false
-                var lastException: Exception? = null
-
-                while (attempts < maxAttempts && !downloadSuccess) {
-                    attempts++
-                    var conn: HttpURLConnection? = null
-                    try {
-                        val existingBytes = if (targetFile.exists()) targetFile.length() else 0L
-                        if (totalExpectedLength > 0L && existingBytes >= totalExpectedLength) {
-                            downloadSuccess = true
-                            break
-                        }
-
-                        val (activeConn, totalLength) = openConnectionWithRedirects(downloadUrl, existingBytes)
-                        conn = activeConn
-                        if (totalLength > 0L) {
-                            totalExpectedLength = totalLength
-                        }
-
-                        val isAppend = conn.responseCode == HttpURLConnection.HTTP_PARTIAL && existingBytes > 0L
-                        if (!isAppend && targetFile.exists()) {
-                            targetFile.delete()
-                        }
-
-                        val initialBytes = if (isAppend) existingBytes else 0L
-                        var totalRead = initialBytes
-
-                        conn.inputStream.use { input ->
-                            FileOutputStream(targetFile, isAppend).use { output ->
-                                val buffer = ByteArray(64 * 1024)
-                                var bytesRead: Int
-
-                                while (input.read(buffer).also { bytesRead = it } != -1) {
-                                    output.write(buffer, 0, bytesRead)
-                                    totalRead += bytesRead
-                                    if (totalExpectedLength > 0L) {
-                                        val progress = ((totalRead * 100) / totalExpectedLength).toInt().coerceIn(0, 99)
-                                        if (progress != lastReportedProgress) {
-                                            lastReportedProgress = progress
-                                            withContext(Dispatchers.Main) {
-                                                onProgress(progress)
-                                            }
-                                        }
-                                    }
-                                }
-                                output.flush()
-                            }
-                        }
-
-                        if (totalExpectedLength <= 0L || totalRead >= totalExpectedLength) {
-                            downloadSuccess = true
-                        }
-                    } catch (e: Exception) {
-                        lastException = e
-                        Log.w("AppUpdateChecker", "Download attempt $attempts failed: ${e.message}, retrying...")
-                        delay(1000L * attempts)
-                    } finally {
-                        conn?.disconnect()
+                val apk = downloadApk(appContext, downloadUrl) { p ->
+                    withContext(Dispatchers.Main) { onProgress(p) }
+                }
+                if (signaturesMatch(appContext, apk) == false) {
+                    withContext(Dispatchers.Main) { onConflict(apk) }
+                    return@launch
+                }
+                if (needsInstallPermission(appContext)) {
+                    withContext(Dispatchers.Main) {
+                        openInstallPermissionSettings(context)
+                        onError("Allow \"Install unknown apps\" for iOS Keyboard, then tap Update again.")
                     }
+                    return@launch
                 }
-
-                if (!downloadSuccess) {
-                    throw lastException ?: IOException("Failed to download APK after $maxAttempts attempts")
-                }
-
-                withContext(Dispatchers.Main) {
-                    onProgress(100)
-                    installApk(context, targetFile)
-                }
+                installWithSession(appContext, apk, background = false)
             } catch (e: Exception) {
-                withContext(Dispatchers.Main) {
-                    onError(e.message ?: "Failed to download update")
-                }
+                Log.e(TAG, "Update failed", e)
+                withContext(Dispatchers.Main) { onError(e.message ?: "Failed to download update") }
             }
         }
     }
 
-    fun installApk(context: Context, apkFile: File) {
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                if (!context.packageManager.canRequestPackageInstalls()) {
-                    val manageIntent = Intent(
-                        Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                        Uri.parse("package:${context.packageName}")
-                    ).apply {
-                        flags = Intent.FLAG_ACTIVITY_NEW_TASK
-                    }
-                    context.startActivity(manageIntent)
-                    return
-                }
-            }
+    fun needsInstallPermission(context: Context): Boolean =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()
 
-            val uri = FileProvider.getUriForFile(
-                context,
-                "${context.packageName}.fileprovider",
-                apkFile
+    fun openInstallPermissionSettings(context: Context) {
+        try {
+            context.startActivity(
+                Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}"))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             )
-            val intent = Intent(Intent.ACTION_VIEW).apply {
-                setDataAndType(uri, "application/vnd.android.package-archive")
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION
-            }
-            context.startActivity(intent)
         } catch (e: Exception) {
-            Log.e("AppUpdateChecker", "Failed to launch package installer", e)
-            try {
-                val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", apkFile)
-                val intent = Intent(Intent.ACTION_VIEW).apply {
-                    setDataAndType(uri, "application/vnd.android.package-archive")
-                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION
-                }
-                context.startActivity(intent)
-            } catch (e2: Exception) {
-                Log.e("AppUpdateChecker", "Fallback installer also failed", e2)
+            Log.e(TAG, "Cannot open install-permission settings", e)
+        }
+    }
+
+    /**
+     * Installs [apk] through a PackageInstaller session. The outcome is delivered to
+     * [UpdateInstallReceiver] (user confirmation, success, or conflict handling).
+     */
+    @Throws(IOException::class)
+    fun installWithSession(context: Context, apk: File, background: Boolean) {
+        val installer = context.packageManager.packageInstaller
+        val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
+            setAppPackageName(context.packageName)
+            setSize(apk.length())
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                // Silent self-update when Android allows it (we're the installer of record).
+                setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
             }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                setPackageSource(PackageInstaller.PACKAGE_SOURCE_DOWNLOADED_FILE)
+            }
+        }
+        val sessionId = installer.createSession(params)
+        try {
+            installer.openSession(sessionId).use { session ->
+                apk.inputStream().use { input ->
+                    session.openWrite("base.apk", 0, apk.length()).use { out ->
+                        input.copyTo(out, 64 * 1024)
+                        session.fsync(out)
+                    }
+                }
+                val statusIntent = Intent(context, UpdateInstallReceiver::class.java).apply {
+                    action = UpdateInstallReceiver.ACTION_INSTALL_STATUS
+                    putExtra(UpdateInstallReceiver.EXTRA_APK_PATH, apk.absolutePath)
+                    putExtra(UpdateInstallReceiver.EXTRA_BACKGROUND, background)
+                }
+                val flags = PendingIntent.FLAG_UPDATE_CURRENT or
+                    (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0)
+                val pending = PendingIntent.getBroadcast(context, sessionId, statusIntent, flags)
+                session.commit(pending.intentSender)
+            }
+        } catch (e: Exception) {
+            try { installer.abandonSession(sessionId) } catch (_: Exception) {}
+            throw (e as? IOException) ?: IOException(e.message, e)
+        }
+    }
+
+    /**
+     * true = same signer, false = different signer (install would conflict),
+     * null = couldn't tell (let the installer decide).
+     */
+    fun signaturesMatch(context: Context, apk: File): Boolean? {
+        return try {
+            val pm = context.packageManager
+            @Suppress("DEPRECATION")
+            val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P)
+                PackageManager.GET_SIGNING_CERTIFICATES else PackageManager.GET_SIGNATURES
+            val archive = pm.getPackageArchiveInfo(apk.absolutePath, flags) ?: return null
+            if (archive.packageName != context.packageName) return null
+            archive.applicationInfo?.apply {
+                sourceDir = apk.absolutePath
+                publicSourceDir = apk.absolutePath
+            }
+            val installed = pm.getPackageInfo(context.packageName, flags)
+            val a = signerDigests(archive)
+            val b = signerDigests(installed)
+            if (a.isEmpty() || b.isEmpty()) null else a.intersect(b).isNotEmpty()
+        } catch (e: Exception) {
+            Log.w(TAG, "Signature check failed", e)
+            null
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun signerDigests(info: PackageInfo): Set<String> {
+        val sigs = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val si = info.signingInfo ?: return emptySet()
+            if (si.hasMultipleSigners()) si.apkContentsSigners else si.signingCertificateHistory
+        } else {
+            info.signatures
+        } ?: return emptySet()
+        val md = MessageDigest.getInstance("SHA-256")
+        return sigs.map { s -> md.digest(s.toByteArray()).joinToString("") { "%02x".format(it) } }.toSet()
+    }
+
+    /**
+     * The installed copy is signed with a different key, so Android can't update it in place.
+     * Save the new APK to Downloads, then ask Android to uninstall the old copy. After that
+     * the user opens the saved APK (or the download link) to install the new version.
+     * (An app can't silently uninstall itself and then reinstall — Android requires a tap.)
+     * Returns where the APK was saved, or null if it couldn't be saved.
+     */
+    fun startConflictResolution(context: Context, apk: File): String? {
+        val saved = saveToDownloads(context, apk)
+        try {
+            @Suppress("DEPRECATION")
+            context.startActivity(
+                Intent(Intent.ACTION_DELETE, Uri.parse("package:${context.packageName}"))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        } catch (e: Exception) {
+            Log.e(TAG, "Cannot launch uninstaller", e)
+            try {
+                context.startActivity(
+                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+            } catch (_: Exception) {}
+        }
+        return saved
+    }
+
+    /** Copies [apk] into the public Downloads folder. Returns a display path or null. */
+    fun saveToDownloads(context: Context, apk: File): String? {
+        val version = context.packageManager.getPackageArchiveInfo(apk.absolutePath, 0)?.versionName ?: "update"
+        val name = "iOSKeyboard-$version.apk"
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val resolver = context.contentResolver
+                val values = ContentValues().apply {
+                    put(MediaStore.Downloads.DISPLAY_NAME, name)
+                    put(MediaStore.Downloads.MIME_TYPE, "application/vnd.android.package-archive")
+                    put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+                }
+                val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return null
+                resolver.openOutputStream(uri)?.use { out -> apk.inputStream().use { it.copyTo(out) } }
+                "Downloads/$name"
+            } else {
+                // Pre-Android 10 would need storage permission; app-private files are wiped on
+                // uninstall, so the user re-downloads from the releases page instead.
+                null
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to save APK to Downloads", e)
+            null
         }
     }
 
     fun openInBrowser(context: Context, url: String) {
         try {
-            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK
-            }
-            context.startActivity(intent)
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         } catch (e: Exception) {
-            Log.e("AppUpdateChecker", "Failed to open browser", e)
+            Log.e(TAG, "Failed to open browser", e)
         }
     }
 
     fun compareVersions(v1: String, v2: String): Int {
-        val parts1 = v1.split(".").mapNotNull { it.toIntOrNull() }
-        val parts2 = v2.split(".").mapNotNull { it.toIntOrNull() }
+        val parts1 = v1.split(".").mapNotNull { it.takeWhile(Char::isDigit).toIntOrNull() }
+        val parts2 = v2.split(".").mapNotNull { it.takeWhile(Char::isDigit).toIntOrNull() }
         val length = maxOf(parts1.size, parts2.size)
-
         for (i in 0 until length) {
             val num1 = parts1.getOrElse(i) { 0 }
             val num2 = parts2.getOrElse(i) { 0 }
-            if (num1 != num2) {
-                return num1.compareTo(num2)
-            }
+            if (num1 != num2) return num1.compareTo(num2)
         }
         return 0
     }

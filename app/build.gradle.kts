@@ -1,8 +1,24 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+
+// Releases must always be signed with the SAME key, or Android refuses to update
+// ("package conflicts with an existing package"). Before 1.3.0, CI signed with the
+// runner's throwaway debug key, so every release had a different signature.
+// The key comes from env vars (CI secrets) or a local keystore.properties file;
+// with neither, builds fall back to the local debug key (fine for development only).
+val keystoreProps = Properties().apply {
+    val f = rootProject.file("keystore.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
+}
+fun signingValue(env: String, prop: String): String? =
+    System.getenv(env)?.takeIf { it.isNotBlank() } ?: keystoreProps.getProperty(prop)?.takeIf { it.isNotBlank() }
+val releaseStorePath = signingValue("SIGNING_KEYSTORE_PATH", "storeFile")
+val hasReleaseKey = releaseStorePath != null && file(releaseStorePath).exists()
 
 android {
     namespace = "org.iosclone.keyboard"
@@ -12,14 +28,26 @@ android {
         applicationId = "org.iosclone.keyboard"
         minSdk = 26
         targetSdk = 35
-        versionCode = 10
-        versionName = "1.2.8"
+        versionCode = 11
+        versionName = "1.3.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
             useSupportLibrary = true
         }
     }
+
+    signingConfigs {
+        if (hasReleaseKey) {
+            create("release") {
+                storeFile = file(releaseStorePath!!)
+                storePassword = signingValue("SIGNING_STORE_PASSWORD", "storePassword")
+                keyAlias = signingValue("SIGNING_KEY_ALIAS", "keyAlias")
+                keyPassword = signingValue("SIGNING_KEY_PASSWORD", "keyPassword")
+            }
+        }
+    }
+    val appSigning = if (hasReleaseKey) signingConfigs.getByName("release") else signingConfigs.getByName("debug")
 
     buildTypes {
         release {
@@ -29,11 +57,12 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            signingConfig = signingConfigs.getByName("debug") // Allows building runnable release APK out-of-the-box
+            signingConfig = appSigning
         }
         debug {
             applicationIdSuffix = ".debug"
             isDebuggable = true
+            signingConfig = appSigning
         }
     }
 
@@ -51,6 +80,7 @@ android {
     }
 
     buildFeatures {
+        buildConfig = true
         compose = true
         viewBinding = true
     }
