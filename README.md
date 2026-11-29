@@ -1,107 +1,65 @@
-# iOS Keyboard for Android — my fork
+# iOS Keyboard for Android (my fork)
 
-[![Fork of qxmcu/ios-keyboard-android](https://img.shields.io/badge/Fork%20of-qxmcu%2Fios--keyboard--android-8A2BE2.svg)](https://github.com/qxmcu/ios-keyboard-android)
-[![Build & Package APK](https://github.com/Coopsec161/ios-keyboard-android/actions/workflows/build-apk.yml/badge.svg)](https://github.com/Coopsec161/ios-keyboard-android/actions/workflows/build-apk.yml)
+[![Build](https://github.com/Coopsec161/ios-keyboard-android/actions/workflows/build-apk.yml/badge.svg)](https://github.com/Coopsec161/ios-keyboard-android/actions/workflows/build-apk.yml)
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
-[![Android: 8.0 – 15+](https://img.shields.io/badge/Platform-Android%208.0%20(API%2026)%20–%2015%2B-brightgreen.svg)](https://developer.android.com)
-[![Privacy: 100% Offline](https://img.shields.io/badge/Privacy-100%25%20Offline%20%26%20Zero--Telemetry-success.svg)](#-privacy-guarantee)
 
-This is my fork of [qxmcu's ios-keyboard-android](https://github.com/qxmcu/ios-keyboard-android), a pixel-perfect open-source clone of the modern iOS keyboard for Android. I use it daily as my only keyboard, and this fork is where I keep the fixes and tweaks I need — starting with one that bugged me enough to dig into Android's inset system myself.
+Fork of [qxmcu's ios-keyboard-android](https://github.com/qxmcu/ios-keyboard-android). If you're looking for the original project, go there — qxmcu wrote the whole keyboard: the Canvas renderer, haptics, sounds, glide typing, autocorrect, all of it. I didn't.
 
-Upstream did the heavy lifting: the whole keyboard, its Canvas rendering engine, haptics, sound, glide typing and autocorrect are qxmcu's work. What you'll find here on top of it is below.
+I just use the thing every day, and one bug drove me crazy enough to do something about it. This fork is where my changes live.
 
----
+## What I changed
 
-## 🔧 What this fork adds
+**The keyboard floated above the navigation bar.** On my Pixel 7 (GrapheneOS) there was a visible gap between the keyboard and the bottom of the screen in every app. Annoying, and it made a beautiful keyboard look broken.
 
-### Fixed: keyboard floating above the navigation bar
-The one thing that kept me from using upstream full-time: on devices like my Pixel 7 (GrapheneOS), the keyboard sat with a visible gap above the bottom edge — it looked broken and wasted screen space in every app.
+I found the cause with a lot of help from AI (more on that below): the geometry code in `updateBottomGap()` counted navigation bar insets twice when it measured the keyboard's position relative to the window. Two changes fix it:
 
-The root cause was the geometry code in `updateBottomGap()` double-counting navigation bar insets when measuring window-relative geometry. The fix:
+1. Measure insets against the actual on-screen view instead of the window, so they can't be double-counted.
+2. Make the IME window full screen height, which is how established keyboards like HeliBoard solve the same problem. The keyboard then docks flush at the bottom edge.
 
-1. **On-screen geometry measurement** — insets are measured against the actual view, so navigation insets are never counted twice.
-2. **Full-height IME window** — the keyboard window is expanded to full screen height, the same battle-tested approach used by keyboards like HeliBoard, so the keyboard docks flush against the bottom edge.
+I tested it on my Pixel 7 with gesture navigation and with 3-button navigation, in every app I regularly use, and it's now flush everywhere. Upstream gets the same fix in [PR #3](https://github.com/qxmcu/ios-keyboard-android/pull/3).
 
-Verified on my Pixel 7 / GrapheneOS with both gesture navigation and 3-button navigation, across every app I tested. The fix is proposed upstream in [PR #3](https://github.com/qxmcu/ios-keyboard-android/pull/3) — I keep this fork current with it either way.
+That's it so far. One bug, properly fixed, rather than a pile of half-tested tweaks.
 
-### Day-to-day usage notes
-- Tested where it matters to me: GrapheneOS, gesture nav, dark and light themes.
-- CI here builds an APK from every push, so I can always grab a fresh build straight from the [Actions tab](https://github.com/Coopsec161/ios-keyboard-android/actions) — no Android Studio needed on the phone-testing days.
+## Screenshots
 
----
+From my Pixel 7, light and dark. *(Placeholder slots — real shots coming.)*
 
-## 📸 Screenshots
-
-Real shots from my Pixel 7, light and dark. *(Slots ready — screenshots land here soon.)*
-
-| Light theme | Dark theme |
+| Light | Dark |
 |---|---|
-| ![Light theme](docs/screenshots/light.png) | ![Dark theme](docs/screenshots/dark.png) |
+| ![Light](docs/screenshots/light.png) | ![Dark](docs/screenshots/dark.png) |
 
-| Flush bottom edge (this fork) | Gesture typing trail |
+| Flush bottom edge (the fix) | Glide typing |
 |---|---|
-| ![Bottom edge](docs/screenshots/bottom-flush.png) | ![Glide typing](docs/screenshots/glide.png) |
+| ![Bottom edge](docs/screenshots/bottom-flush.png) | ![Glide](docs/screenshots/glide.png) |
 
----
+## Install
 
-## ⚡ What the keyboard does (inherited from upstream)
+Grab the APK from [Releases](https://github.com/Coopsec161/ios-keyboard-android/releases), or a build artifact from the [Actions tab](https://github.com/Coopsec161/ios-keyboard-android/actions) (CI builds one on every push). Install it, then enable the keyboard under **Settings → System → Languages & input → On-screen keyboard** and set it as your input method.
 
-| Feature | Details |
-|---|---|
-| **Liquid Glass blur** | iOS 27 Clear/Tinted Glass with hardware-accelerated `FLAG_BLUR_BEHIND` on Android 12+. |
-| **Authentic iOS pebble geometry** | 8.5dp key radii, glass rim highlights, 42dp floating bottom bar. |
-| **iOS 27 Light & Dark themes** | Frosted-canvas light and charcoal dark palettes with auto night sync. |
-| **Apple emoji** | Bundled AppleColorEmoji font (Unicode 17.0), rootless on all devices. |
-| **Apple Intelligence writing tools** | Offline proofread, rewrite, summarize, Genmoji. |
-| **Voice dictation & Siri waveform** | Voice commands ("delete last word", "new paragraph") with animated Siri wave. |
-| **Autocorrect** | N-gram model, adjacent-key penalty, contraction fixer, backspace undo. |
-| **Keystroke audio & haptics** | Low-latency `SoundPool` clicks and per-keystroke `VibrationEffect` micro-impulses. |
-| **Glide typing** | Bezier trail with path-based word scoring. |
-| **Clipboard history** | SQLite drawer with pinning and suggestion chips. |
-| **iOS Settings clone** | Full customization in a Jetpack Compose iOS Settings UI. |
-
----
-
-## 🚀 Install & activate
-
-1. Grab the latest APK from the [Releases](https://github.com/Coopsec161/ios-keyboard-android/releases) of this fork (or an artifact from [Actions](https://github.com/Coopsec161/ios-keyboard-android/actions)).
-2. Install it on your device (allow unknown sources when prompted).
-3. Open **iOS Keyboard**, then enable it under **Manage on-screen keyboards** and set it as your default input method.
-
-Or, via system settings: **Settings → System → Languages & input → On-screen keyboard** (Samsung: **General management → Keyboard list and default**, Xiaomi: **Additional settings → Languages & input → Current keyboard**).
-
----
-
-## 🛠️ Building from source
+Build it yourself:
 
 ```bash
 git clone https://github.com/Coopsec161/ios-keyboard-android.git
 cd ios-keyboard-android
-./gradlew assembleDebug      # app/build/outputs/apk/debug/app-debug.apk
+./gradlew assembleDebug
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-Prerequisites: JDK 17, Android SDK (platform android-35, build-tools 35.0.0). Release builds: `./gradlew assembleRelease`. See the [docs/](docs/) folder for architecture, theme, and gesture-typing deep dives.
+Needs JDK 17 and Android SDK platform 35. Deeper docs (architecture, themes, gesture model) are in [docs/](docs/).
 
----
+## Privacy
 
-## 🔒 Privacy guarantee
+It's fully offline: no network access, no keystroke logging, no telemetry, no analytics SDKs. Learned words and clipboard history stay in the app's private storage on the device.
 
-> Keyboards read everything you type. This one keeps it on your device.
+## Who did what
 
-- **100% offline by default** — keyboard, autocorrect, gestures and emoji all work with zero network access.
-- **Zero keystroke logging** — nothing is stored remotely or transmitted.
-- **No telemetry** — no trackers, no Firebase, no ad SDKs.
-- **Sandboxed storage** — learned words and clipboard history stay in private app storage.
+Being transparent about this, because honestly almost all of the work on this fork was done with AI:
 
----
+- **qxmcu** — the entire keyboard, from scratch. Go star the original.
+- **Mistral AI's Vibe agent** — everything on this fork: diagnosed the inset double-counting bug, wrote and iterated the fix, tested the workflow, and wrote this README (at my direction).
+- **Me** — I found the bug annoying, I verified the fix on my device, and I decide what goes in.
+- **HeliBoard** — the full-height window approach the fix borrows came from keyboards like it.
 
-## 🙏 Credits
+## License
 
-- **[qxmcu](https://github.com/qxmcu)** — everything upstream. This fork would not exist without his keyboard, and his same-day response to the first fix attempt earned a lot of respect.
-- **HeliBoard** — the full-height IME window approach that the bottom-gap fix builds on.
-- The insets fix and this README rework were done with help from [Vibe](https://vibe.mistral.ai), Mistral's coding agent.
-
-## 📄 License
-
-Apache License 2.0 — see [LICENSE](LICENSE), same as upstream.
+Apache 2.0, same as upstream. See [LICENSE](LICENSE).
