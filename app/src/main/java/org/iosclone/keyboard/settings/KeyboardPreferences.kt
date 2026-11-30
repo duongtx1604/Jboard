@@ -104,7 +104,8 @@ class KeyboardPreferences(context: Context) {
         set(value) = prefs.edit().putString("translation_target_lang", value).apply()
 
     var translationEndpoint: String
-        get() = prefs.getString("translation_endpoint", "https://libretranslate.com/translate") ?: "https://libretranslate.com/translate"
+        get() = prefs.getString("translation_endpoint", org.iosclone.keyboard.translate.TranslationEngine.DEFAULT_ENDPOINT)
+            ?: org.iosclone.keyboard.translate.TranslationEngine.DEFAULT_ENDPOINT
         set(value) = prefs.edit().putString("translation_endpoint", value).apply()
 
     var writingToolsEnabled: Boolean
@@ -138,4 +139,52 @@ class KeyboardPreferences(context: Context) {
     var writingToolsSetupDeclined: Boolean
         get() = prefs.getBoolean("writing_tools_setup_declined", false)
         set(value) = prefs.edit().putBoolean("writing_tools_setup_declined", value).apply()
+
+    /** Show the mic in the bar under the keys and allow dictation. */
+    var dictationEnabled: Boolean
+        get() = prefs.getBoolean("dictation_enabled", true)
+        set(value) = prefs.edit().putBoolean("dictation_enabled", value).apply()
+
+    /** Show the clipboard button at the right end of the prediction bar. */
+    var showClipboardButton: Boolean
+        get() = prefs.getBoolean("show_clipboard_button", true)
+        set(value) = prefs.edit().putBoolean("show_clipboard_button", value).apply()
+
+    /**
+     * Keyboards the user has added (like iOS Settings > Keyboards). With more than one,
+     * the globe key appears and tapping it cycles through them.
+     */
+    var enabledLanguages: List<LanguageLayout>
+        get() {
+            val raw = prefs.getString("enabled_languages", null)
+            val list = raw?.split(',')?.mapNotNull { n -> LanguageLayout.entries.firstOrNull { it.name == n } }
+            return if (list.isNullOrEmpty()) listOf(activeLanguage) else list
+        }
+        set(value) = prefs.edit().putString("enabled_languages", value.distinct().joinToString(",") { it.name }).apply()
+
+    /** NORMAL / LEFT_DOCKED / RIGHT_DOCKED, remembered between sessions like on iOS. */
+    var oneHandedMode: org.iosclone.keyboard.layout.OneHandedMode
+        get() = runCatching {
+            org.iosclone.keyboard.layout.OneHandedMode.valueOf(prefs.getString("one_handed_mode", "NORMAL")!!)
+        }.getOrDefault(org.iosclone.keyboard.layout.OneHandedMode.NORMAL)
+        set(value) = prefs.edit().putString("one_handed_mode", value.name).apply()
+
+    /** Split keyboard on wide screens (foldables open, tablets, landscape). */
+    var splitKeyboard: Boolean
+        get() = prefs.getBoolean("split_keyboard", false)
+        set(value) = prefs.edit().putBoolean("split_keyboard", value).apply()
+
+    /** Width of the key area, in percent of the screen (wide screens default to ~75%). */
+    var keyboardWidthPercent: Int
+        get() = prefs.getInt("keyboard_width_percent", 100)
+        set(value) = prefs.edit().putInt("keyboard_width_percent", value.coerceIn(50, 100)).apply()
+
+    /** Horizontal position of a narrowed keyboard: -100 = left edge, 0 = centre, 100 = right edge. */
+    var keyboardHorizontalBias: Int
+        get() = prefs.getInt("keyboard_horizontal_bias", 0)
+        set(value) = prefs.edit().putInt("keyboard_horizontal_bias", value.coerceIn(-100, 100)).apply()
+
+    var recentEmojis: List<String>
+        get() = prefs.getString("recent_emojis", "")!!.split('\u0001').filter { it.isNotEmpty() }
+        set(value) = prefs.edit().putString("recent_emojis", value.take(40).joinToString("\u0001")).apply()
 }

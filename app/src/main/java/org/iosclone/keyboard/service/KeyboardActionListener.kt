@@ -1,5 +1,6 @@
 package org.iosclone.keyboard.service
 
+import android.graphics.RectF
 import org.iosclone.keyboard.dictionary.Trie
 import org.iosclone.keyboard.layout.KeyDefinition
 import org.iosclone.keyboard.layout.KeyboardMode
@@ -10,6 +11,8 @@ interface KeyboardActionListener {
     fun onDelete()
     fun onShiftToggle()
     fun onModeChange(mode: KeyboardMode)
+
+    /** Globe tapped: switch to the next added keyboard. */
     fun onLanguageSwitch()
     fun onLanguageSelected(language: org.iosclone.keyboard.layout.LanguageLayout)
     fun onOneHandedModeChange(oneHandedMode: org.iosclone.keyboard.layout.OneHandedMode)
@@ -17,4 +20,19 @@ interface KeyboardActionListener {
     fun onCursorMoved(deltaSteps: Int)
     fun onGlideTypingCompleted(candidates: List<String>)
     fun getDictionaryTrie(): Trie?
+
+    /** Globe or emoji key held: show the keyboard menu anchored at [anchor] (view coordinates). */
+    fun onGlobeLongPress(anchor: RectF) {}
+
+    /** "⋯" tapped on a wide screen: show Split / Full. */
+    fun onLayoutMenuRequested(anchor: RectF) {}
+
+    /** Trackpad moved vertically by [lines] (negative = up). */
+    fun onCursorMovedVertical(lines: Int) {}
+
+    /** Accent bar shown/updated (items != null) or hidden (items == null). */
+    fun onAccentBar(items: List<String>?, selectedIndex: Int) {}
+
+    /** Space-bar trackpad started or ended. */
+    fun onTrackpadStateChanged(active: Boolean) {}
 }

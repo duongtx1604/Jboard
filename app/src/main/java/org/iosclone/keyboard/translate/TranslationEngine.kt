@@ -11,7 +11,8 @@ import java.net.URL
 class TranslationEngine {
 
     companion object {
-        const val DEFAULT_ENDPOINT = "https://libretranslate.com/translate"
+        const val DEFAULT_ENDPOINT = "https://api.mymemory.translated.net/get"
+        const val LEGACY_LIBRE_ENDPOINT = "https://libretranslate.com/translate"
     }
 
     // Curated offline quick translations for common phrases
@@ -46,7 +47,26 @@ class TranslationEngine {
             return@withContext offlineHit
         }
 
-        // 2. Query LibreTranslate endpoint if reachable
+        // 2a. Free MyMemory API (no key needed) — default endpoint
+        if (apiEndpoint.isBlank() || apiEndpoint.contains("mymemory") || apiEndpoint == LEGACY_LIBRE_ENDPOINT) {
+            try {
+                val q = java.net.URLEncoder.encode(trimmed, "UTF-8")
+                val pair = java.net.URLEncoder.encode("$sourceLang|$targetLang", "UTF-8")
+                val conn = URL("$DEFAULT_ENDPOINT?q=$q&langpair=$pair").openConnection() as HttpURLConnection
+                conn.connectTimeout = 3000
+                conn.readTimeout = 4000
+                if (conn.responseCode == 200) {
+                    val body = conn.inputStream.bufferedReader().use { it.readText() }
+                    val out = JSONObject(body).optJSONObject("responseData")?.optString("translatedText").orEmpty()
+                    if (out.isNotBlank()) return@withContext android.text.Html.fromHtml(out, 0).toString()
+                }
+            } catch (e: Exception) {
+                Log.w("TranslationEngine", "MyMemory translation failed: ${e.message}")
+            }
+            return@withContext trimmed
+        }
+
+        // 2b. Self-hosted LibreTranslate endpoint
         try {
             val url = URL(apiEndpoint)
             val conn = url.openConnection() as HttpURLConnection

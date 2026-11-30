@@ -28,8 +28,8 @@ android {
         applicationId = "org.iosclone.keyboard"
         minSdk = 26
         targetSdk = 35
-        versionCode = 11
-        versionName = "1.3.0"
+        versionCode = 12
+        versionName = "1.4.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -87,6 +87,16 @@ android {
 
     testOptions {
         unitTests.isReturnDefaultValues = true
+        unitTests.isIncludeAndroidResources = true
+        unitTests.all {
+            it.systemProperty("robolectric.graphicsMode", "NATIVE")
+            it.systemProperty("screenshots.dir", rootProject.file("docs/screenshots").absolutePath)
+            it.maxHeapSize = "2g"
+            // Optional Maven mirror for Robolectric's Android jars (set in ~/.gradle/gradle.properties)
+            (project.findProperty("robolectricRepoUrl") as String?)?.let { url ->
+                it.systemProperty("robolectric.dependency.repo.url", url)
+            }
+        }
     }
 }
 
@@ -122,6 +132,9 @@ dependencies {
     // Testing
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
+    testImplementation("org.robolectric:robolectric:4.14.1")
+    testImplementation("androidx.test:core:1.6.1")
+    testImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.6.1")
 }

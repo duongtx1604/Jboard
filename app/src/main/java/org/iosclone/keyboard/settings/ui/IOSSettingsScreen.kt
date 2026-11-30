@@ -68,9 +68,18 @@ fun IOSSettingsScreen(prefs: KeyboardPreferences, onAutoUpdateChanged: (Boolean)
     var spacebarTrackpad by remember { mutableStateOf(prefs.spacebarTrackpadEnabled) }
     var writingTools by remember { mutableStateOf(prefs.writingToolsEnabled) }
     var dictationAutoPunctuation by remember { mutableStateOf(prefs.dictationAutoPunctuation) }
-    var inlinePredictions by remember { mutableStateOf(prefs.inlinePredictionsEnabled) }
+    var dictationEnabled by remember { mutableStateOf(prefs.dictationEnabled) }
+    var showClipboardButton by remember { mutableStateOf(prefs.showClipboardButton) }
+    var enabledLanguages by remember { mutableStateOf(prefs.enabledLanguages) }
+    var widthPercent by remember { mutableIntStateOf(prefs.keyboardWidthPercent) }
+    var horizontalBias by remember { mutableIntStateOf(prefs.keyboardHorizontalBias) }
+    var oneHanded by remember { mutableStateOf(prefs.oneHandedMode) }
+    var splitKeyboard by remember { mutableStateOf(prefs.splitKeyboard) }
+    val appearanceStore = remember { org.iosclone.keyboard.theme.AppearanceStore(context) }
+    var appearance by remember { mutableStateOf(appearanceStore.load()) }
+    var showLanguagePicker by remember { mutableStateOf(false) }
+    val replacements = remember { org.iosclone.keyboard.dictionary.TextReplacementManager(context) }
 
-    var activeLanguage by remember { mutableStateOf(prefs.activeLanguage) }
     var showNumberRow by remember { mutableStateOf(prefs.showNumberRow) }
     var showPeriodKey by remember { mutableStateOf(prefs.showPeriodKey) }
     var bottomSpacing by remember { mutableIntStateOf(prefs.bottomSpacingDp) }
@@ -167,8 +176,27 @@ fun IOSSettingsScreen(prefs: KeyboardPreferences, onAutoUpdateChanged: (Boolean)
                         }
                     }
                 )
+                IOSSettingsToggleRow(
+                    title = "Character Preview",
+                    subtitle = "Show the enlarged letter above your finger",
+                    checked = keyPopups,
+                    onCheckedChange = {
+                        keyPopups = it
+                        prefs.keyPopupsEnabled = it
+                    },
+                    showDivider = false
+                )
+            }
+
+            KeyboardStyleSection(prefs, appearance) {
+                appearance = it
+                appearanceStore.save(it)
+            }
+
+            IOSSectionHeader(title = "Size & Position")
+            IOSGroupedCard {
                 IOSSettingsSliderRow(
-                    title = "Keyboard Height Scale",
+                    title = "Keyboard Height",
                     value = keyHeight * 100f,
                     valueRange = 70f..140f,
                     onValueChange = {
@@ -179,22 +207,67 @@ fun IOSSettingsScreen(prefs: KeyboardPreferences, onAutoUpdateChanged: (Boolean)
                     valueDisplay = "${(keyHeight * 100).toInt()}%"
                 )
                 IOSSettingsSliderRow(
-                    title = "Bottom Spacing / Offset",
+                    title = "Keyboard Width",
+                    value = widthPercent.toFloat(),
+                    valueRange = 50f..100f,
+                    onValueChange = {
+                        widthPercent = it.toInt()
+                        prefs.keyboardWidthPercent = it.toInt()
+                    },
+                    valueDisplay = if (widthPercent >= 100) "Auto" else "$widthPercent%"
+                )
+                if (widthPercent < 100) {
+                    IOSSettingsSliderRow(
+                        title = "Horizontal Position",
+                        value = horizontalBias.toFloat(),
+                        valueRange = -100f..100f,
+                        onValueChange = {
+                            horizontalBias = it.toInt()
+                            prefs.keyboardHorizontalBias = it.toInt()
+                        },
+                        valueDisplay = when {
+                            horizontalBias < -10 -> "Left"
+                            horizontalBias > 10 -> "Right"
+                            else -> "Center"
+                        }
+                    )
+                }
+                IOSSettingsSliderRow(
+                    title = "Bottom Offset",
                     value = bottomSpacing.toFloat(),
-                    valueRange = 0f..32f,
+                    valueRange = 0f..48f,
                     onValueChange = {
                         bottomSpacing = it.toInt()
                         prefs.bottomSpacingDp = it.toInt()
                     },
                     valueDisplay = "${bottomSpacing}dp"
                 )
+                IOSSettingsActionRow(
+                    title = "One-Handed Keyboard",
+                    trailingText = when (oneHanded) {
+                        org.iosclone.keyboard.layout.OneHandedMode.LEFT_DOCKED -> "Left"
+                        org.iosclone.keyboard.layout.OneHandedMode.RIGHT_DOCKED -> "Right"
+                        else -> "Off"
+                    },
+                    onClick = {
+                        val modes = org.iosclone.keyboard.layout.OneHandedMode.entries
+                        sheetSpec = IOSActionSheetSpec(
+                            title = "One-Handed Keyboard",
+                            options = listOf("Off", "Left", "Right"),
+                            selectedIndex = modes.indexOf(oneHanded)
+                        ) { which ->
+                            oneHanded = modes[which]
+                            prefs.oneHandedMode = modes[which]
+                        }
+                    }
+                )
                 IOSSettingsToggleRow(
-                    title = "Key Popups",
-                    subtitle = "Show enlarged magnifier bubble above finger",
-                    checked = keyPopups,
+                    title = "Split Keyboard",
+                    subtitle = "On foldables and tablets, splits the keys toward your thumbs. Also in the keyboard's ⋯ menu.",
+                    checked = splitKeyboard,
                     onCheckedChange = {
-                        keyPopups = it
-                        prefs.keyPopupsEnabled = it
+                        splitKeyboard = it
+                        prefs.splitKeyboard = it
                     },
                     showDivider = false
                 )
@@ -304,17 +377,8 @@ fun IOSSettingsScreen(prefs: KeyboardPreferences, onAutoUpdateChanged: (Boolean)
                     }
                 )
                 IOSSettingsToggleRow(
-                    title = "Inline Predictions",
-                    subtitle = "Suggest word completions inline while typing",
-                    checked = inlinePredictions,
-                    onCheckedChange = {
-                        inlinePredictions = it
-                        prefs.inlinePredictionsEnabled = it
-                    }
-                )
-                IOSSettingsToggleRow(
-                    title = "Apple Intelligence Writing Tools",
-                    subtitle = "Powered by Google Gemini Flash-Lite",
+                    title = "Writing Tools Button",
+                    subtitle = "Siri button in the prediction bar (Proofread, Rewrite, Summarize)",
                     checked = writingTools,
                     onCheckedChange = {
                         writingTools = it
@@ -351,9 +415,64 @@ fun IOSSettingsScreen(prefs: KeyboardPreferences, onAutoUpdateChanged: (Boolean)
                         )
                     }
                 )
+                IOSSettingsActionRow(
+                    title = "Text Replacement",
+                    trailingText = "${replacements.getAllShortcuts().size}",
+                    onClick = {
+                        val all = replacements.getAllShortcuts().toList()
+                        sheetSpec = IOSActionSheetSpec(
+                            title = "Text Replacement",
+                            options = listOf("Add Shortcut…") + all.map { (k, v) -> "$k  →  $v" }
+                        ) { which ->
+                            if (which == 0) {
+                                alertSpec = IOSAlertSpec(
+                                    title = "New Shortcut",
+                                    message = "Type it as  shortcut = phrase  (e.g. omw = On my way!)",
+                                    inputHint = "omw = On my way!",
+                                    inputInitial = "",
+                                    confirmText = "Save",
+                                    dismissText = "Cancel",
+                                    onConfirm = { raw ->
+                                        val parts = raw.split("=", limit = 2).map { it.trim() }
+                                        if (parts.size == 2 && parts[0].isNotEmpty() && parts[1].isNotEmpty()) {
+                                            replacements.addOrUpdateShortcut(parts[0], parts[1])
+                                            Toast.makeText(context, "Shortcut saved", Toast.LENGTH_SHORT).show()
+                                        } else {
+                                            Toast.makeText(context, "Use: shortcut = phrase", Toast.LENGTH_SHORT).show()
+                                        }
+                                    }
+                                )
+                            } else {
+                                val (k, v) = all[which - 1]
+                                alertSpec = IOSAlertSpec(
+                                    title = "Delete “$k”?",
+                                    message = v,
+                                    confirmText = "Delete",
+                                    dismissText = "Cancel",
+                                    destructive = true,
+                                    onConfirm = { replacements.deleteShortcut(k) }
+                                )
+                            }
+                        }
+                    },
+                    showDivider = false
+                )
+            }
+
+            IOSSectionHeader(title = "Dictation")
+            IOSGroupedCard {
                 IOSSettingsToggleRow(
-                    title = "Dictation Auto-Punctuation",
-                    subtitle = "Automatically insert punctuation while speaking",
+                    title = "Enable Dictation",
+                    subtitle = "Shows the mic under the keys",
+                    checked = dictationEnabled,
+                    onCheckedChange = {
+                        dictationEnabled = it
+                        prefs.dictationEnabled = it
+                    }
+                )
+                IOSSettingsToggleRow(
+                    title = "Auto-Capitalization",
+                    subtitle = "Capitalize the first word of each dictated sentence",
                     checked = dictationAutoPunctuation,
                     onCheckedChange = {
                         dictationAutoPunctuation = it
@@ -361,15 +480,17 @@ fun IOSSettingsScreen(prefs: KeyboardPreferences, onAutoUpdateChanged: (Boolean)
                     }
                 )
                 IOSSettingsActionRow(
-                    title = "Text Replacement",
-                    trailingText = "Shortcuts",
+                    title = "Dictation Commands",
+                    showDivider = false,
                     onClick = {
                         alertSpec = IOSAlertSpec(
-                            title = "Text Replacement",
-                            message = "Shortcuts like 'omw' expand into 'On my way!' automatically upon pressing space."
+                            title = "Dictation Commands",
+                            message = "Punctuation: period, comma, exclamation point, question mark, dollar sign, open / close parenthesis, quote / end quote, colon, semicolon, hashtag.\n\n" +
+                                "Formatting: cap, caps on / off, all caps, all caps on / off, no caps on / off, no space, no space on / off, new line, new paragraph.\n\n" +
+                                "Editing: delete word, select all, clear all.\n\n" +
+                                "Stop: tap the mic, say “stop dictation”, or stay silent for 30 seconds."
                         )
-                    },
-                    showDivider = false
+                    }
                 )
             }
 
@@ -377,21 +498,10 @@ fun IOSSettingsScreen(prefs: KeyboardPreferences, onAutoUpdateChanged: (Boolean)
             IOSSectionHeader(title = "Languages & Layouts")
             IOSGroupedCard {
                 IOSSettingsActionRow(
-                    title = "Primary Layout",
-                    trailingText = activeLanguage.displayName,
-                    onClick = {
-                        val layouts = LanguageLayout.entries
-                        val names = layouts.map { it.displayName }
-                        sheetSpec = IOSActionSheetSpec(
-                            title = "Select Keyboard Layout",
-                            options = names,
-                            selectedIndex = layouts.indexOf(activeLanguage)
-                        ) { which ->
-                            val selected = layouts[which]
-                            activeLanguage = selected
-                            prefs.activeLanguage = selected
-                        }
-                    },
+                    title = "Keyboards",
+                    subtitle = "Add more than one to get the globe key",
+                    trailingText = "${enabledLanguages.size}",
+                    onClick = { showLanguagePicker = true },
                     showDivider = true
                 )
                 IOSSettingsToggleRow(
@@ -428,6 +538,15 @@ fun IOSSettingsScreen(prefs: KeyboardPreferences, onAutoUpdateChanged: (Boolean)
                     }
                 )
                 IOSSettingsToggleRow(
+                    title = "Clipboard Button",
+                    subtitle = "Opens your history from the prediction bar",
+                    checked = showClipboardButton,
+                    onCheckedChange = {
+                        showClipboardButton = it
+                        prefs.showClipboardButton = it
+                    }
+                )
+                IOSSettingsToggleRow(
                     title = "Suggest Recent Clipboard in Strip",
                     checked = clipboardAutoSuggest,
                     onCheckedChange = {
@@ -451,7 +570,7 @@ fun IOSSettingsScreen(prefs: KeyboardPreferences, onAutoUpdateChanged: (Boolean)
             IOSGroupedCard {
                 IOSSettingsToggleRow(
                     title = "Inline Translation Bar",
-                    subtitle = "Real-time translation inside keyboard strip",
+                    subtitle = "Translates the sentence you type (uses the free MyMemory service; text is sent online only while this is on)",
                     checked = translationEnabled,
                     onCheckedChange = {
                         translationEnabled = it
@@ -667,18 +786,35 @@ fun IOSSettingsScreen(prefs: KeyboardPreferences, onAutoUpdateChanged: (Boolean)
             IOSSectionHeader(title = "About & Privacy")
             IOSGroupedCard {
                 IOSSettingsActionRow(
-                    title = "100% Offline Privacy Guarantee",
-                    subtitle = "No keylogging, zero telemetry, full offline guarantee",
+                    title = "Privacy",
+                    subtitle = "No keylogging, no telemetry",
                     onClick = {
                         alertSpec = IOSAlertSpec(
                             title = "Privacy Guarantee",
-                            message = "iOS Keyboard for Android is engineered with privacy as a foundational principle. Keystrokes, passwords, and clipboard data are processed entirely on-device and never leave your phone. Zero network analytics or tracking."
+                            message = "Typing, learned words and clipboard history stay on your phone. No analytics, no tracking. The only optional network features are Writing Tools (Gemini, with your own key), Inline Translation and update checks — each can be turned off."
+                        )
+                    }
+                )
+                IOSSettingsActionRow(
+                    title = "Credits",
+                    subtitle = "Includes fixes from Coopsec161's fork",
+                    onClick = {
+                        alertSpec = IOSAlertSpec(
+                            title = "Credits",
+                            message = "Built by qxmcu.\n\nThe bottom-gap fix, German keyboard, auto-capitalization and settings dialog work come from Coopsec161's fork (github.com/Coopsec161/ios-keyboard-android). Thank you!",
+                            confirmText = "OK",
+                            neutralText = "Open Fork",
+                            onNeutral = {
+                                try {
+                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/Coopsec161/ios-keyboard-android")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                                } catch (_: Exception) {}
+                            }
                         )
                     }
                 )
                 IOSSettingsActionRow(
                     title = "Version",
-                    trailingText = "$currentVersion (Apple Intelligence)",
+                    trailingText = currentVersion,
                     showChevron = false,
                     onClick = {}
                 )
@@ -739,6 +875,20 @@ fun IOSSettingsScreen(prefs: KeyboardPreferences, onAutoUpdateChanged: (Boolean)
         }
     }
 
+        if (showLanguagePicker) {
+            IOSMultiSelectSheet(
+                title = "Keyboards",
+                options = LanguageLayout.entries.map { it.displayName },
+                selected = enabledLanguages.map { LanguageLayout.entries.indexOf(it) }.toSet(),
+                onDone = { picked ->
+                    val list = picked.sorted().map { LanguageLayout.entries[it] }.ifEmpty { listOf(LanguageLayout.QWERTY) }
+                    enabledLanguages = list
+                    prefs.enabledLanguages = list
+                    if (prefs.activeLanguage !in list) prefs.activeLanguage = list.first()
+                    showLanguagePicker = false
+                }
+            )
+        }
         sheetSpec?.let { spec ->
             IOSActionSheet(spec) { sheetSpec = null }
         }

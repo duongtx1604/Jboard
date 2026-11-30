@@ -15,7 +15,6 @@ import org.iosclone.keyboard.theme.ThemeColors
 class KeyPopupOverlayView(context: Context) : View(context) {
 
     private val magnifierPopup = KeyMagnifierPopup()
-    private val longPressPopup = LongPressPopup()
 
     private var activeKey: KeyDefinition? = null
     private var isLongPress = false
@@ -50,31 +49,6 @@ class KeyPopupOverlayView(context: Context) : View(context) {
         }
     }
 
-    fun showLongPress(key: KeyDefinition, originView: IOSKeyboardView) {
-        this.keyboardView = originView
-        this.activeKey = key
-        this.isLongPress = true
-        invalidate()
-    }
-
-    fun updateLongPressSelection(touchX: Float, touchY: Float = Float.MAX_VALUE) {
-        val key = activeKey
-        if (isLongPress && key != null) {
-            longPressPopup.updateSelection(touchX, touchY, key)
-            invalidate()
-        }
-    }
-
-    fun getSelectedAccent(key: KeyDefinition): String? {
-        return if (isLongPress) longPressPopup.getSelectedCharacter(key) else null
-    }
-
-    fun hideLongPress() {
-        isLongPress = false
-        activeKey = null
-        longPressPopup.dismiss()
-        invalidate()
-    }
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
@@ -95,11 +69,7 @@ class KeyPopupOverlayView(context: Context) : View(context) {
         canvas.save()
         canvas.translate(offsetX, offsetY)
 
-        if (isLongPress && key.accents.isNotEmpty()) {
-            longPressPopup.draw(canvas, key, origin.width.toFloat(), currentTheme, density)
-        } else {
-            magnifierPopup.draw(canvas, key, currentTheme, density, origin.width.toFloat())
-        }
+        magnifierPopup.draw(canvas, key, currentTheme, density, origin.width.toFloat())
 
         canvas.restore()
     }

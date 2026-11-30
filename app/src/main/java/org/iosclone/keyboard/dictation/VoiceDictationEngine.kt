@@ -52,6 +52,12 @@ class VoiceDictationEngine(private val context: Context) {
     var onStatusChanged: ((String) -> Unit)? = null
     var onPermissionNeeded: (() -> Unit)? = null
 
+    /** Text before the cursor, used for spacing and sentence capitals. */
+    var textBeforeProvider: (() -> String)? = null
+    var autoCapitalize: Boolean = true
+    private val commandProcessor = DictationCommandProcessor()
+    private var lastSpeechAt = 0L
+
     enum class VoiceCommand {
         DELETE_LAST_WORD,
         SELECT_ALL,
@@ -60,21 +66,6 @@ class VoiceDictationEngine(private val context: Context) {
         NEW_PARAGRAPH,
         STOP
     }
-
-    private val spokenPunctuation = mapOf(
-        "comma" to ",",
-        "period" to ".",
-        "full stop" to ".",
-        "question mark" to "?",
-        "exclamation mark" to "!",
-        "exclamation point" to "!",
-        "colon" to ":",
-        "semicolon" to ";",
-        "dash" to "-",
-        "hyphen" to "-",
-        "open quote" to "\"",
-        "close quote" to "\""
-    )
 
     private val spokenEmojis = mapOf(
         "smile emoji" to "😊",
@@ -109,6 +100,8 @@ class VoiceDictationEngine(private val context: Context) {
         }
 
         isDictationActive = true
+        commandProcessor.reset()
+        noteSpeech()
         onDictationStateChanged?.invoke(true)
         startSystemListeningInternal()
     }
@@ -128,6 +121,7 @@ class VoiceDictationEngine(private val context: Context) {
 
     private fun startSystemListeningInternal() {
         if (!isDictationActive) return
+        if (silentTooLong()) { silenceStop.run(); return }
         val appContext = context.applicationContext
 
         try {
@@ -154,12 +148,12 @@ class VoiceDictationEngine(private val context: Context) {
 
             speechRecognizer?.startListening(intent)
             isListening = true
-            onStatusChanged?.invoke("🎙 Listening…")
+            onStatusChanged?.invoke("Listening…")
             onDictationStateChanged?.invoke(true)
         } catch (e: Exception) {
             Log.e(tag, "Failed to start speech recognition: ${e.message}", e)
             isListening = false
-            onStatusChanged?.invoke("🎙 Tap 🎙 to speak")
+            onStatusChanged?.invoke("Listening…")
         }
     }
 
@@ -185,11 +179,12 @@ class VoiceDictationEngine(private val context: Context) {
 
     private fun createListener() = object : RecognitionListener {
         override fun onReadyForSpeech(params: Bundle?) {
-            onStatusChanged?.invoke("🎙 Listening…")
+            onStatusChanged?.invoke("Listening…")
         }
 
         override fun onBeginningOfSpeech() {
-            onStatusChanged?.invoke("🎙 Speaking…")
+            noteSpeech()
+            onStatusChanged?.invoke("Listening…")
         }
 
         override fun onRmsChanged(rmsdB: Float) {
@@ -200,13 +195,14 @@ class VoiceDictationEngine(private val context: Context) {
 
         override fun onEndOfSpeech() {
             isListening = false
-            onStatusChanged?.invoke("🎙 Processing…")
+            onStatusChanged?.invoke("…")
         }
 
         override fun onPartialResults(partialResults: Bundle?) {
             val matches = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
             val partial = matches?.firstOrNull()
             if (!partial.isNullOrBlank()) {
+                noteSpeech()
                 onPartialTextRecognized?.invoke(partial)
                 onStatusChanged?.invoke(partial)
             }
@@ -226,7 +222,7 @@ class VoiceDictationEngine(private val context: Context) {
                 SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> {
                     // Continuous dictation: automatically resume listening after brief silence
                     if (isDictationActive) {
-                        onStatusChanged?.invoke("🎙 Listening…")
+                        onStatusChanged?.invoke("Listening…")
                         mainHandler.postDelayed({
                             if (isDictationActive) {
                                 startSystemListeningInternal()
@@ -246,7 +242,7 @@ class VoiceDictationEngine(private val context: Context) {
                 }
                 else -> {
                     if (isDictationActive) {
-                        onStatusChanged?.invoke("🎙 Tap 🎙 to speak")
+                        onStatusChanged?.invoke("Listening…")
                         mainHandler.postDelayed({
                             if (isDictationActive) {
                                 startSystemListeningInternal()
@@ -279,60 +275,50 @@ class VoiceDictationEngine(private val context: Context) {
     }
 
     private fun processDictatedSpeech(rawText: String) {
+        noteSpeech()
         val lower = rawText.lowercase().trim()
 
-        // 1. Check Voice Editing Commands
-        when {
-            lower == "stop" || lower == "stop dictation" || lower == "done" -> {
-                onCommandRecognized?.invoke(VoiceCommand.STOP)
-                stopListening()
-                return
-            }
-            lower == "delete word" || lower == "delete last word" -> {
-                onCommandRecognized?.invoke(VoiceCommand.DELETE_LAST_WORD)
-                return
-            }
-            lower == "select all" -> {
-                onCommandRecognized?.invoke(VoiceCommand.SELECT_ALL)
-                return
-            }
-            lower == "clear all" || lower == "delete all" -> {
-                onCommandRecognized?.invoke(VoiceCommand.CLEAR_ALL)
-                return
-            }
-            lower == "new line" -> {
-                onCommandRecognized?.invoke(VoiceCommand.NEW_LINE)
-                onTextRecognized?.invoke("\n")
-                return
-            }
-            lower == "new paragraph" -> {
-                onCommandRecognized?.invoke(VoiceCommand.NEW_PARAGRAPH)
-                onTextRecognized?.invoke("\n\n")
-                return
-            }
+        // Editing commands that act on the field rather than insert text
+        when (lower) {
+            "delete word", "delete last word" -> { onCommandRecognized?.invoke(VoiceCommand.DELETE_LAST_WORD); return }
+            "select all" -> { onCommandRecognized?.invoke(VoiceCommand.SELECT_ALL); return }
+            "clear all", "delete all" -> { onCommandRecognized?.invoke(VoiceCommand.CLEAR_ALL); return }
         }
 
-        // 2. Parse Spoken Punctuation and Emojis
-        var formatted = rawText
-
-        for ((phrase, punct) in spokenPunctuation) {
-            val regex = Regex("\\b$phrase\\b", RegexOption.IGNORE_CASE)
-            formatted = formatted.replace(regex, punct)
-        }
-
+        // Spoken emoji ("heart emoji")
+        var text = rawText
         for ((phrase, emoji) in spokenEmojis) {
-            val regex = Regex("\\b$phrase\\b", RegexOption.IGNORE_CASE)
-            formatted = formatted.replace(regex, emoji)
+            text = text.replace(Regex("\\b$phrase\\b", RegexOption.IGNORE_CASE), emoji)
         }
 
-        // Clean up punctuation spacing: "hello , world" -> "hello, world "
-        formatted = formatted.replace(Regex("\\s+([,.:;?!])"), "$1")
-
-        // Add trailing space for natural continuous speaking
-        if (!formatted.endsWith(" ") && !formatted.endsWith("\n")) {
-            formatted += " "
+        val out = commandProcessor.process(text, textBeforeProvider?.invoke() ?: "", autoCapitalize)
+        if (out.text.isNotEmpty()) onTextRecognized?.invoke(out.text)
+        if (out.stop) {
+            onCommandRecognized?.invoke(VoiceCommand.STOP)
+            stopListening()
         }
+    }
 
-        onTextRecognized?.invoke(formatted)
+    /** Remembers that speech was heard and re-arms the 30-second silence stop. */
+    private fun noteSpeech() {
+        lastSpeechAt = android.os.SystemClock.elapsedRealtime()
+        mainHandler.removeCallbacks(silenceStop)
+        mainHandler.postDelayed(silenceStop, SILENCE_TIMEOUT_MS)
+    }
+
+    private val silenceStop = Runnable {
+        if (isDictationActive) {
+            Log.i(tag, "No speech for 30 s, stopping dictation")
+            onCommandRecognized?.invoke(VoiceCommand.STOP)
+            stopListening()
+        }
+    }
+
+    private fun silentTooLong() =
+        android.os.SystemClock.elapsedRealtime() - lastSpeechAt >= SILENCE_TIMEOUT_MS
+
+    companion object {
+        /** iOS stops dictation after 30 seconds of silence. */
+        const val SILENCE_TIMEOUT_MS = 30_000L
     }
 }

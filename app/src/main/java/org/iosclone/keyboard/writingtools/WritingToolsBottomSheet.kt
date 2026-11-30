@@ -28,7 +28,7 @@ import kotlinx.coroutines.launch
 import org.iosclone.keyboard.R
 import org.iosclone.keyboard.settings.KeyboardPreferences
 import org.iosclone.keyboard.theme.ThemeColors
-import org.iosclone.keyboard.view.AppleIntelligenceIconView
+import org.iosclone.keyboard.view.SiriOrbView
 
 /**
  * Pixel-perfect iOS 18 Apple Intelligence Writing Tools UI bottom sheet.
@@ -174,7 +174,7 @@ class WritingToolsBottomSheet(
             setPadding(p, 0, p, 0)
         }
 
-        val aiIcon = AppleIntelligenceIconView(context).apply {
+        val aiIcon = SiriOrbView(context).apply {
             val s = (28 * density).toInt()
             layoutParams = LinearLayout.LayoutParams(s, s).apply {
                 marginEnd = (8 * density).toInt()

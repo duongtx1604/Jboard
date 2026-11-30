@@ -8,6 +8,15 @@ enum class OneHandedMode {
     RIGHT_DOCKED
 }
 
+/**
+ * Key geometry for one keyboard page.
+ *
+ * Proportions follow the iOS 26/27 iPhone keyboard (390 pt wide reference):
+ * 6 pt key gaps, ~3.5 pt side margins, letter keys ~32.8 pt, shift/delete ~1.3×
+ * a letter key, 123 and return ~2.45 key units, and a 46 pt bar under the keys
+ * that holds the globe (or emoji) and dictation buttons. Wide screens (foldables,
+ * tablets) get a narrower, centred key area or a split keyboard.
+ */
 class KeyboardLayout(
     val rows: List<List<KeyDefinition>>,
     val mode: KeyboardMode,
@@ -16,23 +25,59 @@ class KeyboardLayout(
     var oneHandedMode: OneHandedMode = OneHandedMode.NORMAL
     var returnKeyLabel: String = "return"
 
-    // Action button bounds for one-handed docking sidebar
+    /** Two halves pushed to the screen edges (wide screens only). */
+    var split: Boolean = false
+
+    /** Vertical gap between key rows, in dp (set by the view per device class). */
+    var rowGapDp: Float = 11f
+
+    /** Small "EN" style tag drawn on the space bar when several keyboards are added. */
+    var spaceTag: String? = null
+
+    /** Height of the globe/mic bar under the keys, in dp (0 hides it, e.g. landscape phones). */
+    var barHeightDp: Float = 46f
+
+    /** Fraction of the view width used by the key area (1 = full width). */
+    var widthFraction: Float = 1f
+
+    /** -1 = key area at the left edge, 0 = centred, 1 = right edge. */
+    var horizontalBias: Float = 0f
+
+    /** Which button sits at the bottom-left of the bar: GLOBE, EMOJI or null. */
+    var barLeftKey: KeyType? = KeyType.GLOBE
+
+    /** Show the dictation mic at the bottom-right of the bar. */
+    var barShowsMic: Boolean = true
+
+    /** Show the "⋯" (Split / Full) button in the bar. */
+    var barShowsLayoutMenu: Boolean = false
+
+    // Chevron strip shown next to a one-handed keyboard; tapping it re-centres.
     val oneHandedSideButtonBounds: RectF = RectF()
 
-    // Floating bottom inset buttons (Globe & Dictation)
+    // Bar buttons
     val globeButtonBounds: RectF = RectF()
     val dictationButtonBounds: RectF = RectF()
+    val layoutMenuButtonBounds: RectF = RectF()
     val globeKeyDefinition = KeyDefinition(code = -10, label = "🌐", keyType = KeyType.GLOBE, weight = 1.0f)
+    val barEmojiKeyDefinition = KeyDefinition(code = -7, label = "🙂", keyType = KeyType.EMOJI, weight = 1.0f)
     val dictationKeyDefinition = KeyDefinition(code = -11, label = "🎙", keyType = KeyType.DICTATION, weight = 1.0f)
+    val layoutMenuKeyDefinition = KeyDefinition(code = -12, label = "⋯", keyType = KeyType.LAYOUT_MENU, weight = 1.0f)
+
+    /** Key area actually used by the keys (for drawing the one-handed chevron etc.). */
+    val keyArea: RectF = RectF()
+
+    /** Height of one key row after the last [measure], in px. */
+    var rowHeight: Float = 0f
+        private set
 
     // Spatial key matrix mapping characters to physical center coordinates
     val keyMatrix: MutableMap<Char, org.iosclone.keyboard.dictionary.KeyCenter> = mutableMapOf()
 
-    /**
-     * Dynamically calculates bounds and touch targets for each key across all rows
-     * with authentic iOS proportions, automatically adapting across all Android phone models
-     * (Nothing Phone, Samsung Galaxy S/A/Ultra/Fold, Google Pixel, etc.).
-     */
+    /** The bar's left button, whichever it currently is. */
+    val barLeftKeyDefinition: KeyDefinition
+        get() = if (barLeftKey == KeyType.EMOJI) barEmojiKeyDefinition else globeKeyDefinition
+
     fun measure(
         viewWidth: Float,
         viewHeight: Float,
@@ -40,250 +85,224 @@ class KeyboardLayout(
         bottomInset: Float = 0f
     ) {
         keyMatrix.clear()
+        globeButtonBounds.setEmpty()
+        dictationButtonBounds.setEmpty()
+        layoutMenuButtonBounds.setEmpty()
+        oneHandedSideButtonBounds.setEmpty()
         if (rows.isEmpty() || viewWidth <= 0 || viewHeight <= 0) return
 
         val widthDp = viewWidth / density
+        val wide = widthDp >= 600f
 
-        // Adaptive gap & margin scaling based on screen width
-        val (horizontalKeyGap, outerHorizontalMargin) = when {
-            widthDp < 350f -> Pair(4.0f * density, 3.0f * density)  // Compact / Fold cover screen
-            widthDp < 400f -> Pair(5.5f * density, 4.0f * density)  // Standard phone (Nothing, Galaxy S24)
-            widthDp < 500f -> Pair(6.5f * density, 6.0f * density)  // Wide phone (Galaxy Ultra, Pro Max)
-            else -> Pair(8.0f * density, 12.0f * density)           // Tablet / Fold inner screen
-        }
+        val gap = when {
+            widthDp < 340f -> 4.5f
+            widthDp < 600f -> 6f
+            else -> 8f
+        } * density
+        val sideMargin = (if (wide) 6f else 3.5f) * density
+        val rowGap = rowGapDp * density
+        val topPadding = 8f * density
+        val keysBottomPadding = 6f * density
+        val barHeight = barHeightDp * density
 
-        val topPadding = 6f * density
-        val verticalRowGap = 10f * density
+        // Key area (width %, auto-narrowing on wide screens, horizontal position)
+        val autoFraction = if (wide && !split && widthFraction >= 0.999f) {
+            (maxOf(600f * density, viewWidth * 0.78f) / viewWidth).coerceAtMost(1f)
+        } else widthFraction.coerceIn(0.4f, 1f)
+        val areaWidth = if (split) viewWidth else viewWidth * autoFraction
+        val areaLeft = (viewWidth - areaWidth) * ((horizontalBias.coerceIn(-1f, 1f) + 1f) / 2f)
 
-        // Dedicated floating bottom bar height (sits cleanly ABOVE system navigation bar)
-        val floatingBarHeight = 42f * density
-        val bottomPadding = bottomInset + floatingBarHeight + (6f * density)
-
+        val keysBottom = viewHeight - bottomInset - barHeight - keysBottomPadding
         val numRows = rows.size
-        val availableKeysHeight = viewHeight - topPadding - bottomPadding - (verticalRowGap * (numRows - 1))
-        val rowHeight = (availableKeysHeight / numRows).coerceIn(36f * density, 52f * density)
+        val available = keysBottom - topPadding - rowGap * (numRows - 1)
+        rowHeight = (available / numRows).coerceAtLeast(24f * density)
 
-        // Tablet / Foldable centering clamp (prevents awkward ultra-wide stretching)
-        val maxKeyboardWidth = if (widthDp > 520f) (480f * density) else viewWidth
-        val baseCenterOffset = (viewWidth - maxKeyboardWidth) / 2f
-
-        // One-handed geometry calculation
-        val oneHandedFactor = 0.82f
-        val effectiveWidth: Float
-        val startXOffset: Float
-
-        when (oneHandedMode) {
-            OneHandedMode.NORMAL -> {
-                effectiveWidth = maxKeyboardWidth
-                startXOffset = baseCenterOffset
-                oneHandedSideButtonBounds.setEmpty()
+        // One-handed docking (phones only; split overrides it)
+        var effLeft = areaLeft
+        var effWidth = areaWidth
+        if (!split) {
+            val dockWidth = areaWidth * 0.84f
+            when (oneHandedMode) {
+                OneHandedMode.NORMAL -> Unit
+                OneHandedMode.LEFT_DOCKED -> {
+                    effWidth = dockWidth
+                    oneHandedSideButtonBounds.set(areaLeft + dockWidth, topPadding, areaLeft + areaWidth, keysBottom)
+                }
+                OneHandedMode.RIGHT_DOCKED -> {
+                    effLeft = areaLeft + areaWidth - dockWidth
+                    effWidth = dockWidth
+                    oneHandedSideButtonBounds.set(areaLeft, topPadding, effLeft, keysBottom)
+                }
             }
-            OneHandedMode.LEFT_DOCKED -> {
-                effectiveWidth = maxKeyboardWidth * oneHandedFactor
-                startXOffset = baseCenterOffset
-                oneHandedSideButtonBounds.set(
-                    baseCenterOffset + effectiveWidth,
-                    topPadding,
-                    baseCenterOffset + maxKeyboardWidth,
-                    viewHeight - bottomPadding
-                )
+        }
+        keyArea.set(effLeft, topPadding, effLeft + effWidth, keysBottom)
+
+        var y = topPadding
+        val hasNumberRow = rows.size >= 5
+        if (split) {
+            val halfWidth = minOf(viewWidth * 0.36f, 340f * density)
+            val leftX = sideMargin
+            val rightX = viewWidth - sideMargin - halfWidth
+            for ((i, row) in rows.withIndex()) {
+                if (row.isEmpty()) continue
+                val type = logicalRowType(i, hasNumberRow)
+                val cut = splitIndex(row, type)
+                val leftKeys = row.subList(0, cut)
+                val rightKeys = row.subList(cut, row.size)
+                placeSplitHalf(leftKeys, type, leftX, y, halfWidth, gap, rowGap, alignRight = false)
+                placeSplitHalf(rightKeys, type, rightX, y, halfWidth, gap, rowGap, alignRight = true)
+                y += rowHeight + rowGap
             }
-            OneHandedMode.RIGHT_DOCKED -> {
-                effectiveWidth = maxKeyboardWidth * oneHandedFactor
-                startXOffset = baseCenterOffset + (maxKeyboardWidth - effectiveWidth)
-                oneHandedSideButtonBounds.set(
-                    baseCenterOffset,
-                    topPadding,
-                    startXOffset,
-                    viewHeight - bottomPadding
-                )
+        } else {
+            val rowWidth = effWidth - sideMargin * 2
+            val x0 = effLeft + sideMargin
+            val standardCols = maxOf(10, rows[if (hasNumberRow) 1 else 0].size)
+            val base = (rowWidth - gap * (standardCols - 1)) / standardCols
+            for ((i, row) in rows.withIndex()) {
+                if (row.isEmpty()) continue
+                placeRow(row, logicalRowType(i, hasNumberRow), x0, y, rowWidth, base, gap, rowGap)
+                y += rowHeight + rowGap
             }
         }
 
-        // Standard number of columns in row 1 (10 for QWERTY/QWERTZ/AZERTY)
-        val standardCols = maxOf(10, rows[0].size)
-        val totalRowWidth = effectiveWidth - (outerHorizontalMargin * 2)
-        val totalStandardGaps = (standardCols - 1) * horizontalKeyGap
-        val baseKeyWidth = (totalRowWidth - totalStandardGaps) / standardCols
-
-        var currentY = topPadding
-
-        val hasNumberRow = (rows.size >= 5)
-        for (rowIndex in rows.indices) {
-            val row = rows[rowIndex]
-            if (row.isEmpty()) continue
-
-            val logicalRowType = when {
-                hasNumberRow && rowIndex == 0 -> 0 // number row
-                hasNumberRow && rowIndex == 1 -> 1 // alpha row 1
-                hasNumberRow && rowIndex == 2 -> 2 // alpha row 2
-                hasNumberRow && rowIndex == 3 -> 3 // shift/del row
-                hasNumberRow && rowIndex == 4 -> 4 // bottom row
-                !hasNumberRow && rowIndex == 0 -> 1 // alpha row 1
-                !hasNumberRow && rowIndex == 1 -> 2 // alpha row 2
-                !hasNumberRow && rowIndex == 2 -> 3 // shift/del row
-                else -> 4 // bottom row
+        // Bar under the keys: globe/emoji bottom-left, mic bottom-right, "⋯" in the middle.
+        if (barHeight > 0f) {
+            val cy = viewHeight - bottomInset - barHeight / 2f
+            val touchW = 52f * density
+            val touchH = barHeight
+            val inset = (if (wide) 34f else 28f) * density
+            val barLeft = if (split) 0f else areaLeft
+            val barRight = if (split) viewWidth else areaLeft + areaWidth
+            if (barLeftKey != null) {
+                val cx = barLeft + inset
+                globeButtonBounds.set(cx - touchW / 2, cy - touchH / 2, cx + touchW / 2, cy + touchH / 2)
             }
-
-            when (logicalRowType) {
-                0, 1 -> {
-                    // Row 0 or 1: standard characters (e.g. 1-0 or Q-P)
-                    val colsInRow = row.size
-                    val keyW = if (colsInRow == standardCols) baseKeyWidth
-                    else (totalRowWidth - (colsInRow - 1) * horizontalKeyGap) / colsInRow
-
-                    var currentX = startXOffset + outerHorizontalMargin
-                    for (key in row) {
-                        setKeyBounds(key, currentX, currentY, keyW, rowHeight, horizontalKeyGap, verticalRowGap)
-                        currentX += keyW + horizontalKeyGap
-                    }
-                }
-                2 -> {
-                    // Row 2: centered with half-key indent (e.g. A S D F G H J K L)
-                    val colsInRow = row.size
-                    if (colsInRow < standardCols) {
-                        val rowContentWidth = (colsInRow * baseKeyWidth) + ((colsInRow - 1) * horizontalKeyGap)
-                        val indent = (totalRowWidth - rowContentWidth) / 2f
-                        var currentX = startXOffset + outerHorizontalMargin + indent
-                        for (key in row) {
-                            setKeyBounds(key, currentX, currentY, baseKeyWidth, rowHeight, horizontalKeyGap, verticalRowGap)
-                            currentX += baseKeyWidth + horizontalKeyGap
-                        }
-                    } else {
-                        val keyW = (totalRowWidth - (colsInRow - 1) * horizontalKeyGap) / colsInRow
-                        var currentX = startXOffset + outerHorizontalMargin
-                        for (key in row) {
-                            setKeyBounds(key, currentX, currentY, keyW, rowHeight, horizontalKeyGap, verticalRowGap)
-                            currentX += keyW + horizontalKeyGap
-                        }
-                    }
-                }
-                3 -> {
-                    // Row 3: Shift on left, Delete on right, characters centered
-                    if (row.size >= 3) {
-                        val leftKey = row.first()
-                        val rightKey = row.last()
-                        val middleKeys = row.subList(1, row.size - 1)
-
-                        val middleCols = middleKeys.size
-                        val middleKeysWidth = (middleCols * baseKeyWidth) + ((middleCols - 1) * horizontalKeyGap)
-                        val remainingWidth = totalRowWidth - middleKeysWidth - (2 * horizontalKeyGap)
-                        val modifierKeyWidth = (remainingWidth / 2f).coerceAtLeast(baseKeyWidth * 1.25f)
-
-                        var currentX = startXOffset + outerHorizontalMargin
-                        // Left modifier (Shift)
-                        setKeyBounds(leftKey, currentX, currentY, modifierKeyWidth, rowHeight, horizontalKeyGap, verticalRowGap)
-                        currentX += modifierKeyWidth + horizontalKeyGap
-
-                        // Middle characters (Z X C V B N M)
-                        for (key in middleKeys) {
-                            setKeyBounds(key, currentX, currentY, baseKeyWidth, rowHeight, horizontalKeyGap, verticalRowGap)
-                            currentX += baseKeyWidth + horizontalKeyGap
-                        }
-
-                        // Right modifier (Delete)
-                        setKeyBounds(rightKey, currentX, currentY, modifierKeyWidth, rowHeight, horizontalKeyGap, verticalRowGap)
-                    } else {
-                        distributeRowEvenly(row, startXOffset + outerHorizontalMargin, currentY, totalRowWidth, rowHeight, horizontalKeyGap, verticalRowGap)
-                    }
-                }
-                else -> {
-                    // Row 4: 123, Emoji, Space, [Period], Return
-                    measureBottomRow(row, startXOffset + outerHorizontalMargin, currentY, totalRowWidth, rowHeight, baseKeyWidth, horizontalKeyGap, verticalRowGap)
-                }
+            if (barShowsMic) {
+                val cx = barRight - inset
+                dictationButtonBounds.set(cx - touchW / 2, cy - touchH / 2, cx + touchW / 2, cy + touchH / 2)
             }
-
-            currentY += rowHeight + verticalRowGap
+            if (barShowsLayoutMenu) {
+                val cx = (barLeft + barRight) / 2f
+                layoutMenuButtonBounds.set(cx - touchW / 2, cy - touchH / 2, cx + touchW / 2, cy + touchH / 2)
+            }
         }
-
-        // Measure floating bottom bar buttons (Globe on left, Dictation on right)
-        // Positioned cleanly in the floating bar ABOVE the system navigation bar
-        val iconTouchW = 44f * density
-        val iconTouchH = 38f * density
-        val bottomIconCenterY = viewHeight - bottomInset - (floatingBarHeight / 2f)
-
-        val globeCenterX = startXOffset + outerHorizontalMargin + (22f * density)
-        globeButtonBounds.set(
-            globeCenterX - (iconTouchW / 2f),
-            bottomIconCenterY - (iconTouchH / 2f),
-            globeCenterX + (iconTouchW / 2f),
-            bottomIconCenterY + (iconTouchH / 2f)
-        )
-        globeKeyDefinition.bounds.set(globeButtonBounds)
-        globeKeyDefinition.touchBounds.set(globeButtonBounds)
-
-        val dictationCenterX = (startXOffset + effectiveWidth) - outerHorizontalMargin - (22f * density)
-        dictationButtonBounds.set(
-            dictationCenterX - (iconTouchW / 2f),
-            bottomIconCenterY - (iconTouchH / 2f),
-            dictationCenterX + (iconTouchW / 2f),
-            bottomIconCenterY + (iconTouchH / 2f)
-        )
-        dictationKeyDefinition.bounds.set(dictationButtonBounds)
-        dictationKeyDefinition.touchBounds.set(dictationButtonBounds)
+        globeKeyDefinition.bounds.set(globeButtonBounds); globeKeyDefinition.touchBounds.set(globeButtonBounds)
+        barEmojiKeyDefinition.bounds.set(globeButtonBounds); barEmojiKeyDefinition.touchBounds.set(globeButtonBounds)
+        dictationKeyDefinition.bounds.set(dictationButtonBounds); dictationKeyDefinition.touchBounds.set(dictationButtonBounds)
+        layoutMenuKeyDefinition.bounds.set(layoutMenuButtonBounds); layoutMenuKeyDefinition.touchBounds.set(layoutMenuButtonBounds)
     }
 
-    private fun measureBottomRow(
-        row: List<KeyDefinition>,
-        startX: Float,
-        currentY: Float,
-        totalRowWidth: Float,
-        rowHeight: Float,
-        baseKeyWidth: Float,
-        horizontalKeyGap: Float,
-        verticalRowGap: Float
+    private fun logicalRowType(index: Int, hasNumberRow: Boolean): Int {
+        val i = if (hasNumberRow) index else index + 1
+        return if (index == rows.lastIndex) 4 else i.coerceAtMost(3)
+    }
+
+    private fun placeRow(
+        row: List<KeyDefinition>, type: Int, x0: Float, y: Float,
+        rowWidth: Float, base: Float, gap: Float, rowGap: Float
     ) {
-        val spaceKey = row.firstOrNull { it.keyType == KeyType.SPACE }
-        if (spaceKey == null) {
-            distributeRowEvenly(row, startX, currentY, totalRowWidth, rowHeight, horizontalKeyGap, verticalRowGap)
-            return
-        }
-
-        // Pre-determine specific widths for known iOS bottom keys
-        val keyWidthMap = mutableMapOf<KeyDefinition, Float>()
-        for (key in row) {
-            when (key.keyType) {
-                KeyType.SWITCH_NUMERIC, KeyType.SWITCH_ALPHA -> keyWidthMap[key] = (baseKeyWidth * 1.35f)
-                KeyType.EMOJI -> keyWidthMap[key] = (baseKeyWidth * 1.15f)
-                KeyType.GLOBE -> keyWidthMap[key] = (baseKeyWidth * 1.15f)
-                KeyType.DICTATION -> keyWidthMap[key] = (baseKeyWidth * 1.0f)
-                KeyType.RETURN -> keyWidthMap[key] = (baseKeyWidth * 1.85f)
-                KeyType.SPACE -> {} // Computed dynamically
-                else -> keyWidthMap[key] = (baseKeyWidth * 1.0f)
+        when (type) {
+            0, 1 -> {
+                val n = row.size
+                val w = (rowWidth - gap * (n - 1)) / n
+                var x = x0
+                for (k in row) { setKeyBounds(k, x, y, w, rowHeight, gap, rowGap); x += w + gap }
             }
-        }
-
-        val totalGaps = (row.size - 1) * horizontalKeyGap
-        val otherKeysWidth = keyWidthMap.values.sum()
-        val availableForSpace = totalRowWidth - otherKeysWidth - totalGaps
-        val calculatedSpaceWidth = availableForSpace.coerceAtLeast(baseKeyWidth * 2.5f)
-        keyWidthMap[spaceKey] = calculatedSpaceWidth
-
-        var currentX = startX
-        for (key in row) {
-            val w = keyWidthMap[key] ?: baseKeyWidth
-            setKeyBounds(key, currentX, currentY, w, rowHeight, horizontalKeyGap, verticalRowGap)
-            currentX += w + horizontalKeyGap
+            2 -> {
+                val n = row.size
+                val content = n * base + (n - 1) * gap
+                if (content <= rowWidth + 0.5f) {
+                    var x = x0 + (rowWidth - content) / 2f
+                    for (k in row) { setKeyBounds(k, x, y, base, rowHeight, gap, rowGap); x += base + gap }
+                } else {
+                    placeRow(row, 1, x0, y, rowWidth, base, gap, rowGap)
+                }
+            }
+            3 -> placeShiftRow(row, x0, y, rowWidth, base, gap, rowGap)
+            else -> placeBottomRow(row, x0, y, rowWidth, base, gap, rowGap)
         }
     }
 
-    private fun distributeRowEvenly(
-        row: List<KeyDefinition>,
-        startX: Float,
-        currentY: Float,
-        totalRowWidth: Float,
-        rowHeight: Float,
-        horizontalKeyGap: Float,
-        verticalRowGap: Float
+    /** Shift + letters + delete; letters keep the letter width and sit centred. */
+    private fun placeShiftRow(row: List<KeyDefinition>, x0: Float, y: Float, rowWidth: Float, base: Float, gap: Float, rowGap: Float) {
+        if (row.size < 3) { placeRow(row, 1, x0, y, rowWidth, base, gap, rowGap); return }
+        val left = row.first()
+        val right = row.last()
+        val middle = row.subList(1, row.size - 1)
+        val modW = base * 1.3f + gap * 0.2f
+        val n = middle.size
+        val sideGap = gap * 1.6f
+        val availMiddle = rowWidth - 2 * modW - 2 * sideGap
+        // Few, wide keys (numbers/symbols page: . , ? ! ') stretch to fill like iOS.
+        val keyW = if (n <= 6) (availMiddle - gap * (n - 1)) / n else minOf(base, (availMiddle - gap * (n - 1)) / n)
+        val middleW = n * keyW + (n - 1) * gap
+        setKeyBounds(left, x0, y, modW, rowHeight, gap, rowGap)
+        var x = x0 + modW + (rowWidth - 2 * modW - middleW) / 2f
+        for (k in middle) { setKeyBounds(k, x, y, keyW, rowHeight, gap, rowGap); x += keyW + gap }
+        setKeyBounds(right, x0 + rowWidth - modW, y, modW, rowHeight, gap, rowGap)
+    }
+
+    /** Width of a bottom-row key in "key units" (1 unit = letter key + gap). */
+    private fun bottomUnits(k: KeyDefinition, row: List<KeyDefinition>): Float? = when (k.keyType) {
+        KeyType.SWITCH_NUMERIC, KeyType.SWITCH_ALPHA ->
+            if (row.any { it.keyType == KeyType.EMOJI || it.keyType == KeyType.DICTATION }) 1.25f else 2.45f
+        KeyType.EMOJI, KeyType.DICTATION -> 1.25f
+        KeyType.RETURN -> 2.45f
+        KeyType.SPACE -> null
+        else -> 1f
+    }
+
+    private fun placeBottomRow(row: List<KeyDefinition>, x0: Float, y: Float, rowWidth: Float, base: Float, gap: Float, rowGap: Float) {
+        val unit = base + gap
+        val widths = row.map { k -> bottomUnits(k, row)?.let { it * unit - gap } }
+        val fixed = widths.filterNotNull().sum()
+        val spaces = widths.count { it == null }
+        val spaceW = if (spaces == 0) 0f else
+            ((rowWidth - fixed - gap * (row.size - 1)) / spaces).coerceAtLeast(base * 2f)
+        var x = x0
+        for ((i, k) in row.withIndex()) {
+            val w = widths[i] ?: spaceW
+            setKeyBounds(k, x, y, w, rowHeight, gap, rowGap)
+            x += w + gap
+        }
+    }
+
+    /** Where a row is cut in two for the split keyboard. */
+    private fun splitIndex(row: List<KeyDefinition>, type: Int): Int {
+        if (type == 4) {
+            val firstSpace = row.indexOfFirst { it.keyType == KeyType.SPACE }
+            if (firstSpace >= 0) return (firstSpace + 1).coerceAtMost(row.size)
+        }
+        return (row.size + 1) / 2
+    }
+
+    private fun placeSplitHalf(
+        keys: List<KeyDefinition>, type: Int, x0: Float, y: Float, halfWidth: Float,
+        gap: Float, rowGap: Float, alignRight: Boolean
     ) {
-        val totalWeight = row.sumOf { it.weight.toDouble() }.toFloat()
-        val totalGaps = (row.size - 1) * horizontalKeyGap
-        val unitW = (totalRowWidth - totalGaps) / totalWeight
-        var currentX = startX
-        for (key in row) {
-            val keyW = key.weight * unitW
-            setKeyBounds(key, currentX, currentY, keyW, rowHeight, horizontalKeyGap, verticalRowGap)
-            currentX += keyW + horizontalKeyGap
+        if (keys.isEmpty()) return
+        val base = (halfWidth - gap * 4) / 5f
+        val unit = base + gap
+        val widths = keys.map { k ->
+            when (k.keyType) {
+                KeyType.SHIFT, KeyType.DELETE, KeyType.SWITCH_SYMBOL -> 1.3f * base
+                KeyType.SWITCH_NUMERIC, KeyType.SWITCH_ALPHA, KeyType.EMOJI, KeyType.DICTATION -> 1.25f * unit - gap
+                KeyType.RETURN -> 2f * unit - gap
+                KeyType.SPACE -> -1f
+                else -> base
+            }
+        }
+        val fixed = widths.filter { it >= 0 }.sum() + gap * (keys.size - 1)
+        val spaceCount = widths.count { it < 0 }
+        val spaceW = if (spaceCount == 0) 0f else ((halfWidth - fixed) / spaceCount).coerceAtLeast(base * 1.5f)
+        val total = widths.sumOf { (if (it < 0) spaceW else it).toDouble() }.toFloat() + gap * (keys.size - 1)
+        // Second letter row is indented half a key like the full keyboard.
+        val indent = if (type == 2) base * 0.5f else 0f
+        var x = if (alignRight) x0 + halfWidth - total - indent else x0 + indent
+        for ((i, k) in keys.withIndex()) {
+            val w = if (widths[i] < 0) spaceW else widths[i]
+            setKeyBounds(k, x, y, w, rowHeight, gap, rowGap)
+            x += w + gap
         }
     }
 
@@ -303,24 +322,19 @@ class KeyboardLayout(
             left + width + (gapX / 2f),
             top + height + (gapY / 2f)
         )
-        if (key.label.length == 1) {
+        if (key.keyType == KeyType.CHARACTER && key.label.length == 1) {
             val ch = key.label[0].lowercaseChar()
             keyMatrix[ch] = org.iosclone.keyboard.dictionary.KeyCenter(left + (width / 2f), top + (height / 2f))
         }
     }
 
     fun findKeyAt(x: Float, y: Float): KeyDefinition? {
-        if (globeButtonBounds.contains(x, y)) {
-            return globeKeyDefinition
-        }
-        if (dictationButtonBounds.contains(x, y)) {
-            return dictationKeyDefinition
-        }
+        if (globeButtonBounds.contains(x, y)) return barLeftKeyDefinition
+        if (dictationButtonBounds.contains(x, y)) return dictationKeyDefinition
+        if (layoutMenuButtonBounds.contains(x, y)) return layoutMenuKeyDefinition
         for (row in rows) {
             for (key in row) {
-                if (key.touchBounds.contains(x, y)) {
-                    return key
-                }
+                if (key.touchBounds.contains(x, y)) return key
             }
         }
         return null

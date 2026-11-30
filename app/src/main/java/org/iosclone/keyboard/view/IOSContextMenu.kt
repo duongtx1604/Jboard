@@ -1,7 +1,7 @@
 package org.iosclone.keyboard.view
 
 import android.content.Context
-import android.graphics.Color
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
@@ -10,239 +10,123 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.PopupWindow
 import android.widget.TextView
-import org.iosclone.keyboard.layout.LanguageLayout
-import org.iosclone.keyboard.layout.OneHandedMode
+import org.iosclone.keyboard.theme.ColorMath
 import org.iosclone.keyboard.theme.ThemeColors
 
 /**
- * Authentic iOS Globe / Emoji long-press context menu popup.
- * Displays keyboard settings, language list with active checkmark,
- * emoji shortcut, and one-handed keyboard dock controls.
+ * iOS 26 style popup menu (globe / emoji long-press, "⋯" on wide screens): a big
+ * rounded glass card with plain text rows, the current choice on a gray pill and
+ * an optional row of icon buttons (the one-handed keyboard positions).
  */
 class IOSContextMenu(
     private val context: Context,
-    private val currentTheme: ThemeColors,
-    private val activeLanguage: LanguageLayout,
-    private val currentOneHandedMode: OneHandedMode,
-    private val onLanguageSelected: (LanguageLayout) -> Unit,
-    private val onEmojiSelected: () -> Unit,
-    private val onSettingsSelected: () -> Unit,
-    private val onOneHandedSelected: (OneHandedMode) -> Unit
+    private val theme: ThemeColors
 ) {
+    data class Item(val title: String, val selected: Boolean = false, val action: () -> Unit)
+    data class IconItem(val icon: String, val selected: Boolean, val description: String, val action: () -> Unit)
 
-    private var popupWindow: PopupWindow? = null
+    private val items = mutableListOf<Item>()
+    private val iconItems = mutableListOf<IconItem>()
+    private var popup: PopupWindow? = null
+    private val d = context.resources.displayMetrics.density
 
-    fun show(anchorView: View, anchorX: Float, anchorY: Float) {
-        val density = context.resources.displayMetrics.density
-        val popupWidth = (240 * density).toInt()
+    fun item(title: String, selected: Boolean = false, action: () -> Unit) = apply { items += Item(title, selected, action) }
+    fun iconItem(icon: String, selected: Boolean, description: String, action: () -> Unit) =
+        apply { iconItems += IconItem(icon, selected, description, action) }
 
+    val isShowing: Boolean get() = popup?.isShowing == true
+    fun dismiss() = popup?.dismiss()
+
+    /** Builds the card (also used directly by screenshot tests). */
+    fun buildContent(): LinearLayout {
+        val panelColor = if (theme.isDark) 0xF22C2C2E.toInt() else 0xF7FFFFFF.toInt()
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            val bg = GradientDrawable().apply {
-                setColor(if (currentTheme.isDark) Color.parseColor("#E62C2C2E") else Color.parseColor("#F5F7F8"))
-                cornerRadius = 14f * density
-                setStroke((1 * density).toInt(), if (currentTheme.isDark) 0x33FFFFFF else 0x22000000)
+            background = GradientDrawable().apply {
+                setColor(panelColor)
+                cornerRadius = 26f * d
+                setStroke(maxOf(1, (0.7f * d).toInt()), if (theme.isDark) 0x29FFFFFF else 0x14000000)
             }
-            background = bg
-            elevation = 16f * density
-            val pad = (6 * density).toInt()
-            setPadding(pad, pad, pad, pad)
+            elevation = 18f * d
+            val p = (8 * d).toInt()
+            setPadding(p, p, p, p)
         }
-
-        // 1. Keyboard Settings...
-        val settingsRow = createMenuItem("Keyboard Settings…", isAction = true) {
-            popupWindow?.dismiss()
-            onSettingsSelected()
+        for (it in items) root.addView(row(it))
+        if (iconItems.isNotEmpty()) {
+            val bar = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (54 * d).toInt())
+            }
+            for (ic in iconItems) bar.addView(iconButton(ic))
+            root.addView(bar)
         }
-        root.addView(settingsRow)
+        return root
+    }
 
-        root.addView(createDivider(density))
+    private fun pill(selected: Boolean) = if (!selected) null else GradientDrawable().apply {
+        setColor(if (theme.isDark) 0x24FFFFFF else ColorMath.withAlpha(0xFF787880.toInt(), 0x29))
+        cornerRadius = 22f * d
+    }
 
-        // 2. Languages list
-        val supportedLanguages = listOf(
-            LanguageLayout.QWERTY,
-            LanguageLayout.SPANISH,
-            LanguageLayout.AZERTY,
-            LanguageLayout.QWERTZ,
-            LanguageLayout.ARABIC,
-            LanguageLayout.HINDI,
-            LanguageLayout.CHINESE_PINYIN,
-            LanguageLayout.JAPANESE
+    private fun row(item: Item): View = TextView(context).apply {
+        text = item.title
+        textSize = 17f
+        typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+        setTextColor(theme.textPrimary)
+        gravity = Gravity.CENTER_VERTICAL
+        val ph = (16 * d).toInt()
+        setPadding(ph, 0, ph, 0)
+        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (48 * d).toInt()).apply {
+            bottomMargin = (2 * d).toInt()
+        }
+        background = pill(item.selected)
+        isClickable = true
+        setOnClickListener { popup?.dismiss(); item.action() }
+    }
+
+    private fun iconButton(ic: IconItem): View = ImageView(context).apply {
+        layoutParams = LinearLayout.LayoutParams(0, (44 * d).toInt(), 1f).apply {
+            val m = (4 * d).toInt(); setMargins(m, 0, m, 0)
+        }
+        val id = context.resources.getIdentifier(ic.icon, "drawable", context.packageName)
+        if (id != 0) setImageResource(id)
+        scaleType = ImageView.ScaleType.CENTER_INSIDE
+        val p = (9 * d).toInt()
+        setPadding(p, p, p, p)
+        setColorFilter(theme.textPrimary)
+        contentDescription = ic.description
+        background = pill(ic.selected)
+        setOnClickListener { popup?.dismiss(); ic.action() }
+    }
+
+    /**
+     * Shows the card above [anchorView]-relative rect ([anchorLeft], [anchorTop]),
+     * left-aligned with it like the iOS globe menu, clamped to the anchor view.
+     */
+    fun show(anchorView: View, anchorLeft: Float, anchorTop: Float, widthDp: Int = 250, alignRight: Boolean = false) {
+        if (anchorView.windowToken == null) return
+        val content = buildContent()
+        val w = (widthDp * d).toInt()
+        content.measure(
+            View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
         )
-
-        for (lang in supportedLanguages) {
-            val isSelected = (lang == activeLanguage)
-            val langRow = createMenuItem(
-                title = lang.displayName,
-                isSelected = isSelected,
-                isAction = false
-            ) {
-                popupWindow?.dismiss()
-                onLanguageSelected(lang)
-            }
-            root.addView(langRow)
-        }
-
-        // 3. Emoji shortcut
-        val emojiRow = createMenuItem("Emoji", isAction = false) {
-            popupWindow?.dismiss()
-            onEmojiSelected()
-        }
-        root.addView(emojiRow)
-
-        root.addView(createDivider(density))
-
-        // 4. One-handed dock switcher
-        val dockContainer = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                (42 * density).toInt()
-            )
-        }
-
-        val btnLeft = createDockButton("ic_onehand_left", currentOneHandedMode == OneHandedMode.LEFT_DOCKED, density) {
-            popupWindow?.dismiss()
-            onOneHandedSelected(OneHandedMode.LEFT_DOCKED)
-        }
-        val btnCenter = createDockCenterButton(currentOneHandedMode == OneHandedMode.NORMAL, density) {
-            popupWindow?.dismiss()
-            onOneHandedSelected(OneHandedMode.NORMAL)
-        }
-        val btnRight = createDockButton("ic_onehand_right", currentOneHandedMode == OneHandedMode.RIGHT_DOCKED, density) {
-            popupWindow?.dismiss()
-            onOneHandedSelected(OneHandedMode.RIGHT_DOCKED)
-        }
-
-        dockContainer.addView(btnLeft)
-        dockContainer.addView(btnCenter)
-        dockContainer.addView(btnRight)
-        root.addView(dockContainer)
-
-        popupWindow = PopupWindow(
-            root,
-            popupWidth,
-            ViewGroup.LayoutParams.WRAP_CONTENT,
-            true
-        ).apply {
+        val h = content.measuredHeight
+        popup = PopupWindow(content, w, h, true).apply {
             isOutsideTouchable = true
-            isFocusable = true
-            elevation = 20f * density
+            elevation = 18f * d
+            isClippingEnabled = false
         }
-
-        val location = IntArray(2)
-        anchorView.getLocationOnScreen(location)
-
-        val x = location[0] + (12 * density).toInt()
-        val y = location[1] - (310 * density).toInt()
-
-        popupWindow?.showAtLocation(anchorView, Gravity.NO_GRAVITY, x, y)
-    }
-
-    private fun createMenuItem(
-        title: String,
-        isSelected: Boolean = false,
-        isAction: Boolean = false,
-        onClick: () -> Unit
-    ): LinearLayout {
-        val density = context.resources.displayMetrics.density
-        return LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            val padH = (12 * density).toInt()
-            val padV = (9 * density).toInt()
-            setPadding(padH, padV, padH, padV)
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            )
-
-            if (isSelected) {
-                background = GradientDrawable().apply {
-                    setColor(if (currentTheme.isDark) 0x33FFFFFF else 0x1A000000)
-                    cornerRadius = 8f * density
-                }
-            }
-
-            val checkMark = TextView(context).apply {
-                text = if (isSelected) "✓ " else "   "
-                textSize = 15f
-                setTextColor(currentTheme.accentBlue)
-                typeface = android.graphics.Typeface.DEFAULT_BOLD
-            }
-            if (!isAction) {
-                addView(checkMark)
-            }
-
-            val tv = TextView(context).apply {
-                text = title
-                textSize = 15f
-                setTextColor(if (isAction) currentTheme.accentBlue else currentTheme.textPrimary)
-                typeface = if (isSelected) android.graphics.Typeface.DEFAULT_BOLD else android.graphics.Typeface.DEFAULT
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.0f)
-            }
-            addView(tv)
-
-            setOnClickListener { onClick() }
-        }
-    }
-
-    private fun createDivider(density: Float): View {
-        return View(context).apply {
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                (1 * density).toInt().coerceAtLeast(1)
-            ).apply {
-                val m = (4 * density).toInt()
-                setMargins(m, m, m, m)
-            }
-            setBackgroundColor(if (currentTheme.isDark) 0x22FFFFFF else 0x18000000)
-        }
-    }
-
-    private fun createDockButton(iconName: String, isSelected: Boolean, density: Float, onClick: () -> Unit): ImageView {
-        return ImageView(context).apply {
-            val size = (38 * density).toInt()
-            layoutParams = LinearLayout.LayoutParams(size, size).apply {
-                val m = (8 * density).toInt()
-                setMargins(m, 0, m, 0)
-            }
-            val pad = (7 * density).toInt()
-            setPadding(pad, pad, pad, pad)
-            val resId = context.resources.getIdentifier(iconName, "drawable", context.packageName)
-            if (resId != 0) setImageResource(resId)
-            setColorFilter(if (isSelected) currentTheme.accentBlue else currentTheme.textSecondary)
-
-            if (isSelected) {
-                background = GradientDrawable().apply {
-                    setColor(if (currentTheme.isDark) 0x33FFFFFF else 0x1A000000)
-                    cornerRadius = 8f * density
-                }
-            }
-            setOnClickListener { onClick() }
-        }
-    }
-
-    private fun createDockCenterButton(isSelected: Boolean, density: Float, onClick: () -> Unit): TextView {
-        return TextView(context).apply {
-            val size = (38 * density).toInt()
-            layoutParams = LinearLayout.LayoutParams(size, size).apply {
-                val m = (8 * density).toInt()
-                setMargins(m, 0, m, 0)
-            }
-            text = "⌨"
-            textSize = 20f
-            gravity = Gravity.CENTER
-            setTextColor(if (isSelected) currentTheme.accentBlue else currentTheme.textSecondary)
-
-            if (isSelected) {
-                background = GradientDrawable().apply {
-                    setColor(if (currentTheme.isDark) 0x33FFFFFF else 0x1A000000)
-                    cornerRadius = 8f * density
-                }
-            }
-            setOnClickListener { onClick() }
+        val loc = IntArray(2)
+        anchorView.getLocationInWindow(loc)
+        val margin = (8 * d).toInt()
+        var x = loc[0] + anchorLeft.toInt() - (if (alignRight) w else 0)
+        x = x.coerceIn(loc[0] + margin, loc[0] + anchorView.width - w - margin)
+        val y = (loc[1] + anchorTop.toInt() - h - margin).coerceAtLeast(margin)
+        try {
+            popup?.showAtLocation(anchorView, Gravity.NO_GRAVITY, x, y)
+        } catch (_: Exception) {
         }
     }
 }

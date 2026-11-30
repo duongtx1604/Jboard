@@ -6,21 +6,16 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
-import android.text.Editable
-import android.text.TextWatcher
 import android.util.AttributeSet
 import android.view.Gravity
-import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.view.Window
-import android.widget.EditText
-import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
-import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.GridLayoutManager
+import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import org.iosclone.keyboard.emoji.DeviceDetector
 import org.iosclone.keyboard.emoji.EmojiCategory
@@ -31,6 +26,12 @@ import org.iosclone.keyboard.emoji.EmojiTextView
 import org.iosclone.keyboard.emoji.ZFontAutomator
 import org.iosclone.keyboard.theme.ThemeColors
 
+/**
+ * iOS 26 emoji keyboard: "Search Emoji" field on top, a horizontally scrolling grid
+ * of all emoji, the category bar (ABC · recents · smileys … flags · delete) and the
+ * globe / mic bar. Search is typed on the regular keyboard (see the service), the
+ * results show in a single row under the search field.
+ */
 class EmojiPickerView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null,
@@ -43,281 +44,311 @@ class EmojiPickerView @JvmOverloads constructor(
     var onBackToAlphaClicked: (() -> Unit)? = null
     var onGlobeClicked: (() -> Unit)? = null
     var onDictationClicked: (() -> Unit)? = null
+    var onSearchRequested: (() -> Unit)? = null
+    var onSearchClosed: (() -> Unit)? = null
+    var onRecentsChanged: ((List<String>) -> Unit)? = null
 
-    private val searchEditText: EditText
+    private val d = resources.displayMetrics.density
     private val searchPill: LinearLayout
-    private val searchContainer: LinearLayout
+    private val searchIcon: ImageView
+    private val searchText: TextView
+    private val searchClose: TextView
     private val recyclerView: RecyclerView
-    private val bottomNav: LinearLayout
+    private val gridManager: GridLayoutManager
+    private val resultsManager = LinearLayoutManager(context, LinearLayoutManager.HORIZONTAL, false)
+    private val categoryBar: LinearLayout
     private val backToAlphaBtn: TextView
     private val backspaceBtn: ImageView
-    private val bottomBarLayout: LinearLayout
+    private val bottomBar: LinearLayout
     private val globeIconView: ImageView
     private val micIconView: ImageView
 
-    private var currentCategory: EmojiCategory = EmojiCategory.SMILEYS
-    private val categoryIconViews = mutableMapOf<EmojiCategory, ImageView>()
+    private val barCategories = listOf(
+        EmojiCategory.RECENTS, EmojiCategory.SMILEYS, EmojiCategory.ANIMALS, EmojiCategory.FOOD,
+        EmojiCategory.ACTIVITIES, EmojiCategory.TRAVEL, EmojiCategory.OBJECTS, EmojiCategory.SYMBOLS,
+        EmojiCategory.FLAGS
+    )
+    private val categoryIconViews = LinkedHashMap<EmojiCategory, ImageView>()
+    private val sectionStart = LinkedHashMap<EmojiCategory, Int>()
     private val recentEmojis = mutableListOf<String>()
-
+    private var currentCategory = EmojiCategory.SMILEYS
     private var currentTheme: ThemeColors = ThemeColors.Light
     private val adapter: EmojiRecyclerAdapter
+
+    /** True while the search field is active (results in one row, keyboard below). */
+    var isSearching = false
+        private set
+    var searchQuery = ""
+        private set
+
+    /** Bottom bar (globe / mic) visibility and the space reserved under it for the nav bar. */
+    var showMic = true
+        set(v) { field = v; micIconView.visibility = if (v) View.VISIBLE else View.INVISIBLE }
 
     init {
         orientation = VERTICAL
         setBackgroundColor(Color.TRANSPARENT)
-        val density = resources.displayMetrics.density
 
-        // 1. Top Search Bar
-        searchContainer = LinearLayout(context).apply {
+        // 1. Search field
+        val searchRow = LinearLayout(context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            val padH = (12 * density).toInt()
-            val padV = (5 * density).toInt()
-            setPadding(padH, padV, padH, padV)
-            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, (44 * density).toInt())
+            val ph = (10 * d).toInt()
+            setPadding(ph, (6 * d).toInt(), ph, (4 * d).toInt())
+            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, (48 * d).toInt())
         }
-
         searchPill = LinearLayout(context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            val padPillH = (10 * density).toInt()
-            val padPillV = (6 * density).toInt()
-            setPadding(padPillH, padPillV, padPillH, padPillV)
-            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, (34 * density).toInt())
-            background = GradientDrawable().apply {
-                setColor(0x1F000000)
-                cornerRadius = 17f * density
-            }
+            setPadding((12 * d).toInt(), 0, (12 * d).toInt(), 0)
+            layoutParams = LayoutParams(0, LayoutParams.MATCH_PARENT, 1f)
+            isClickable = true
+            setOnClickListener { if (!isSearching) onSearchRequested?.invoke() }
         }
-
-        val searchIcon = TextView(context).apply {
-            text = "🔍"
-            textSize = 13f
-            layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
-                marginEnd = (6 * density).toInt()
-            }
+        searchIcon = ImageView(context).apply {
+            layoutParams = LayoutParams((17 * d).toInt(), (17 * d).toInt()).apply { marginEnd = (7 * d).toInt() }
+            val id = context.resources.getIdentifier("ic_search", "drawable", context.packageName)
+            if (id != 0) setImageResource(id)
         }
-
-        searchEditText = EditText(context).apply {
-            hint = "Search Emoji"
-            textSize = 14f
+        searchText = TextView(context).apply {
+            text = "Search Emoji"
+            textSize = 17f
             maxLines = 1
-            isSingleLine = true
-            background = null
-            setPadding(0, 0, 0, 0)
-            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
+            ellipsize = android.text.TextUtils.TruncateAt.START
+            layoutParams = LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
         }
-
+        searchClose = TextView(context).apply {
+            text = "Cancel"
+            textSize = 16f
+            visibility = View.GONE
+            setPadding((12 * d).toInt(), (8 * d).toInt(), (4 * d).toInt(), (8 * d).toInt())
+            setOnClickListener { onSearchClosed?.invoke() }
+        }
         searchPill.addView(searchIcon)
-        searchPill.addView(searchEditText)
-        searchContainer.addView(searchPill)
-        addView(searchContainer)
+        searchPill.addView(searchText)
+        searchRow.addView(searchPill)
+        searchRow.addView(searchClose)
+        addView(searchRow)
 
-        // 1b. Smart 1-Tap iOS Emoji Setup Banner for Non-Nothing Devices (Samsung, Xiaomi, Oppo, etc.)
-        val isNothing = DeviceDetector.isNothingPhone()
-        if (!isNothing) {
-            val shortBrand = DeviceDetector.getShortBrandName()
-            val bannerLayout = LinearLayout(context).apply {
-                orientation = HORIZONTAL
-                gravity = Gravity.CENTER
-                val padH = (12 * density).toInt()
-                val padV = (5 * density).toInt()
-                setPadding(padH, padV, padH, padV)
-                val mH = (12 * density).toInt()
-                val mB = (4 * density).toInt()
-                layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, (30 * density).toInt()).apply {
-                    setMargins(mH, 0, mH, mB)
-                }
-                background = GradientDrawable().apply {
-                    setColor(0x1F007AFF)
-                    cornerRadius = 15f * density
-                    setStroke((1 * density).toInt(), 0x33007AFF)
-                }
-                isClickable = true
-                isFocusable = true
-                setOnClickListener {
-                    ZFontAutomator.autoApplyIOSFont(context, windowToken)
-                }
-            }
-
-            val bannerTv = TextView(context).apply {
-                text = "✨ 1-Tap Apply iOS 26.4 Emojis ($shortBrand)"
-                textSize = 12f
-                setTextColor(Color.parseColor("#007AFF"))
-                typeface = Typeface.DEFAULT_BOLD
-            }
-            bannerLayout.addView(bannerTv)
-            addView(bannerLayout)
-        }
-
-        // 2. Ultra-Smooth RecyclerView Emoji Grid (7 columns matching iOS 27)
+        // 2. Emoji grid (horizontal, like iOS)
+        gridManager = GridLayoutManager(context, 4, GridLayoutManager.HORIZONTAL, false)
         recyclerView = RecyclerView(context).apply {
-            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, 0, 1.0f)
-            layoutManager = GridLayoutManager(context, 7)
+            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f)
+            layoutManager = gridManager
             setHasFixedSize(true)
-            setItemViewCacheSize(64)
-            val gridPad = (4 * density).toInt()
-            setPadding(gridPad, 0, gridPad, 0)
+            itemAnimator = null
+            overScrollMode = View.OVER_SCROLL_NEVER
+            isHorizontalScrollBarEnabled = false
+            setPadding((6 * d).toInt(), 0, (6 * d).toInt(), 0)
+            clipToPadding = false
         }
-
         adapter = EmojiRecyclerAdapter(
             onItemClick = { emoji -> onEmojiClicked(emoji) },
             onItemLongClick = { item, anchor -> showEmojiLarpPopup(item, anchor) }
         )
         recyclerView.adapter = adapter
+        recyclerView.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+            override fun onScrolled(rv: RecyclerView, dx: Int, dy: Int) {
+                if (isSearching || dx == 0) return
+                val first = gridManager.findFirstVisibleItemPosition()
+                if (first < 0) return
+                val cat = sectionStart.entries.lastOrNull { it.value <= first }?.key ?: return
+                val barCat = if (cat == EmojiCategory.PEOPLE) EmojiCategory.SMILEYS else cat
+                if (barCat != currentCategory) { currentCategory = barCat; updateCategoryIconHighlights() }
+            }
+        })
         addView(recyclerView)
 
-        // 3. Bottom Bar: ABC, Category Strip, Backspace (Evenly distributed for all screens)
-        bottomNav = LinearLayout(context).apply {
+        // 3. Category bar: ABC · categories · delete
+        categoryBar = LinearLayout(context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, (42 * density).toInt())
-            val navPad = (8 * density).toInt()
-            setPadding(navPad, 0, navPad, 0)
+            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, (40 * d).toInt())
+            setPadding((8 * d).toInt(), 0, (8 * d).toInt(), 0)
         }
-
         backToAlphaBtn = TextView(context).apply {
             text = "ABC"
             textSize = 15f
             gravity = Gravity.CENTER
-            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
-            layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT).apply {
-                val pad = (6 * density).toInt()
-                setPadding(pad, 0, pad, 0)
-                marginEnd = (4 * density).toInt()
-            }
-            background = null
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT)
+            setPadding((8 * d).toInt(), 0, (8 * d).toInt(), 0)
             setOnClickListener { onBackToAlphaClicked?.invoke() }
         }
-        bottomNav.addView(backToAlphaBtn)
-
-        val categoryIconsLayout = LinearLayout(context).apply {
-            orientation = HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            layoutParams = LayoutParams(0, LayoutParams.MATCH_PARENT, 1.0f)
-        }
-
-        val catIconPad = (4 * density).toInt()
-        val catTargetH = (32 * density).toInt()
-
-        for (cat in EmojiCategory.entries) {
-            val iconView = ImageView(context).apply {
-                layoutParams = LayoutParams(0, catTargetH, 1.0f)
-                setPadding(catIconPad, catIconPad, catIconPad, catIconPad)
+        categoryBar.addView(backToAlphaBtn)
+        for (cat in barCategories) {
+            val iv = ImageView(context).apply {
+                layoutParams = LayoutParams(0, (30 * d).toInt(), 1f)
+                val p = (5 * d).toInt()
+                setPadding(p, p, p, p)
                 scaleType = ImageView.ScaleType.FIT_CENTER
                 val id = context.resources.getIdentifier(cat.iconResName, "drawable", context.packageName)
                 if (id != 0) setImageResource(id)
+                contentDescription = cat.title
                 setOnClickListener { selectCategory(cat) }
             }
-            categoryIconViews[cat] = iconView
-            categoryIconsLayout.addView(iconView)
+            categoryIconViews[cat] = iv
+            categoryBar.addView(iv)
         }
-        bottomNav.addView(categoryIconsLayout)
-
         backspaceBtn = ImageView(context).apply {
-            layoutParams = LayoutParams((34 * density).toInt(), (32 * density).toInt()).apply {
-                marginStart = (4 * density).toInt()
-            }
-            val bsPad = (5 * density).toInt()
-            setPadding(bsPad, bsPad, bsPad, bsPad)
+            layoutParams = LayoutParams((40 * d).toInt(), (30 * d).toInt())
+            val p = (4 * d).toInt()
+            setPadding(p, p, p, p)
             scaleType = ImageView.ScaleType.FIT_CENTER
             val id = context.resources.getIdentifier("ic_backspace", "drawable", context.packageName)
             if (id != 0) setImageResource(id)
-            background = null
+            contentDescription = "Delete"
             setOnClickListener { onBackspaceClicked?.invoke() }
         }
-        bottomNav.addView(backspaceBtn)
-        addView(bottomNav)
+        categoryBar.addView(backspaceBtn)
+        addView(categoryBar)
 
-        // 4. Floating Bottom Inset Bar: Globe on left, Dictation on right
-        bottomBarLayout = LinearLayout(context).apply {
+        // 4. Globe / mic bar
+        bottomBar = LinearLayout(context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, (38 * density).toInt())
-            val padH = (14 * density).toInt()
-            setPadding(padH, 0, padH, 0)
+            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, (46 * d).toInt())
+            setPadding((15 * d).toInt(), 0, (15 * d).toInt(), 0)
         }
-
         globeIconView = ImageView(context).apply {
-            val size = (24 * density).toInt()
-            layoutParams = LayoutParams(size, size)
+            layoutParams = LayoutParams((27 * d).toInt(), (27 * d).toInt())
             val id = context.resources.getIdentifier("ic_globe", "drawable", context.packageName)
             if (id != 0) setImageResource(id)
+            contentDescription = "Next keyboard"
             setOnClickListener { onGlobeClicked?.invoke() ?: onBackToAlphaClicked?.invoke() }
         }
-
-        val spaceHolder = View(context).apply {
-            layoutParams = LayoutParams(0, 1, 1.0f)
-        }
-
         micIconView = ImageView(context).apply {
-            val size = (24 * density).toInt()
-            layoutParams = LayoutParams(size, size)
+            layoutParams = LayoutParams((26 * d).toInt(), (26 * d).toInt())
             val id = context.resources.getIdentifier("ic_dictation", "drawable", context.packageName)
             if (id != 0) setImageResource(id)
+            contentDescription = "Dictate"
             setOnClickListener { onDictationClicked?.invoke() }
         }
+        bottomBar.addView(globeIconView)
+        bottomBar.addView(View(context).apply { layoutParams = LayoutParams(0, 1, 1f) })
+        bottomBar.addView(micIconView)
+        addView(bottomBar)
 
-        bottomBarLayout.addView(globeIconView)
-        bottomBarLayout.addView(spaceHolder)
-        bottomBarLayout.addView(micIconView)
-        addView(bottomBarLayout)
+        rebuildBrowseList()
+    }
 
-        // Setup real-time search
-        searchEditText.addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                val query = s?.toString()?.trim() ?: ""
-                if (query.isNotEmpty()) {
-                    adapter.setItems(EmojiData.search(query))
-                } else {
-                    selectCategory(currentCategory)
-                }
-            }
-            override fun afterTextChanged(s: Editable?) {}
-        })
+    /** Number of emoji currently listed (grid or search results). */
+    fun itemCount(): Int = adapter.itemCount
 
-        selectCategory(EmojiCategory.SMILEYS)
+    fun setRecents(list: List<String>) {
+        recentEmojis.clear()
+        recentEmojis.addAll(list)
+        if (!isSearching) rebuildBrowseList()
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        post { applyCellSize() }
+    }
+
+    /** iOS fits ~7½ columns; rows fill the grid height. */
+    private fun applyCellSize() {
+        val w = recyclerView.width - recyclerView.paddingLeft - recyclerView.paddingRight
+        val h = recyclerView.height
+        if (w <= 0 || h <= 0) return
+        val cellW = (w / if (w / d > 560) 11.5f else 7.5f).toInt()
+        val rows = if (isSearching) 1 else maxOf(3, minOf(6, (h / (cellW * 0.95f)).toInt()))
+        if (!isSearching && gridManager.spanCount != rows) gridManager.spanCount = rows
+        adapter.setCellSize(cellW, h / rows)
+    }
+
+    private fun rebuildBrowseList() {
+        sectionStart.clear()
+        val all = ArrayList<EmojiItem>()
+        val recents = recentEmojis.mapNotNull { u -> EmojiData.allEmojis.firstOrNull { it.unicode == u } ?: EmojiItem(u, u, EmojiCategory.RECENTS) }
+        if (recents.isNotEmpty()) { sectionStart[EmojiCategory.RECENTS] = 0; all.addAll(recents) }
+        val order = listOf(
+            EmojiCategory.SMILEYS, EmojiCategory.PEOPLE, EmojiCategory.ANIMALS, EmojiCategory.FOOD,
+            EmojiCategory.ACTIVITIES, EmojiCategory.TRAVEL, EmojiCategory.OBJECTS, EmojiCategory.SYMBOLS, EmojiCategory.FLAGS
+        )
+        for (cat in order) {
+            val items = EmojiData.getEmojisForCategory(cat)
+            if (items.isEmpty()) continue
+            sectionStart[cat] = all.size
+            all.addAll(items)
+        }
+        adapter.setItems(all)
     }
 
     private fun selectCategory(category: EmojiCategory) {
         currentCategory = category
         updateCategoryIconHighlights()
-
-        val emojis = if (category == EmojiCategory.RECENTS) {
-            if (recentEmojis.isEmpty()) EmojiData.getEmojisForCategory(EmojiCategory.SMILEYS).take(32)
-            else recentEmojis.mapNotNull { u -> EmojiData.allEmojis.firstOrNull { it.unicode == u } }
-        } else {
-            EmojiData.getEmojisForCategory(category)
-        }
-
-        adapter.setItems(emojis)
-        recyclerView.scrollToPosition(0)
+        val target = if (category == EmojiCategory.RECENTS && !sectionStart.containsKey(EmojiCategory.RECENTS)) 0
+        else sectionStart[category] ?: return
+        gridManager.scrollToPositionWithOffset(target, 0)
     }
+
+    // ---------------------------------------------------------------- search
+
+    /** Switches to search mode: one row of results; typing happens on the main keyboard. */
+    fun beginSearch() {
+        isSearching = true
+        searchQuery = ""
+        recyclerView.layoutManager = resultsManager
+        categoryBar.visibility = View.GONE
+        bottomBar.visibility = View.GONE
+        searchClose.visibility = View.VISIBLE
+        updateSearchField()
+        adapter.setItems(EmojiData.search("").take(0))
+        post { applyCellSize() }
+    }
+
+    fun endSearch() {
+        isSearching = false
+        searchQuery = ""
+        recyclerView.layoutManager = gridManager
+        categoryBar.visibility = View.VISIBLE
+        bottomBar.visibility = View.VISIBLE
+        searchClose.visibility = View.GONE
+        updateSearchField()
+        rebuildBrowseList()
+        post { applyCellSize() }
+    }
+
+    fun appendSearch(text: String) = setSearchQuery(searchQuery + text)
+    fun deleteSearchChar() { if (searchQuery.isNotEmpty()) setSearchQuery(searchQuery.dropLast(1)) }
+
+    fun setSearchQuery(q: String) {
+        searchQuery = q
+        updateSearchField()
+        val results = if (q.isBlank()) emptyList() else EmojiData.search(q.trim())
+        adapter.setItems(results)
+        resultsManager.scrollToPosition(0)
+    }
+
+    private fun updateSearchField() {
+        if (isSearching && searchQuery.isNotEmpty()) {
+            searchText.text = searchQuery + "|"
+            searchText.setTextColor(currentTheme.textPrimary)
+        } else {
+            searchText.text = if (isSearching) "|" else "Search Emoji"
+            searchText.setTextColor(if (isSearching) currentTheme.accentBlue else currentTheme.textSecondary)
+        }
+    }
+
+    // ---------------------------------------------------------------- misc
 
     private fun updateCategoryIconHighlights() {
         for ((cat, icon) in categoryIconViews) {
-            val isSelected = (cat == currentCategory)
-            if (isSelected) {
-                icon.background = GradientDrawable().apply {
-                    shape = GradientDrawable.OVAL
-                    setColor(if (currentTheme.isDark) 0x40FFFFFF else 0x26000000)
-                }
-                icon.alpha = 1.0f
-                icon.setColorFilter(currentTheme.textPrimary)
-            } else {
-                icon.background = null
-                icon.alpha = 0.55f
-                icon.setColorFilter(currentTheme.textSecondary)
-            }
+            val sel = cat == currentCategory
+            icon.background = if (sel) GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(currentTheme.selectionFill)
+            } else null
+            icon.setColorFilter(if (sel) currentTheme.textPrimary else currentTheme.textSecondary)
         }
     }
 
     private fun onEmojiClicked(unicode: String) {
-        if (!recentEmojis.contains(unicode)) {
-            recentEmojis.add(0, unicode)
-            if (recentEmojis.size > 40) recentEmojis.removeAt(recentEmojis.lastIndex)
-        }
+        recentEmojis.remove(unicode)
+        recentEmojis.add(0, unicode)
+        while (recentEmojis.size > 32) recentEmojis.removeAt(recentEmojis.lastIndex)
+        onRecentsChanged?.invoke(recentEmojis.toList())
         onEmojiSelected?.invoke(unicode)
     }
 
@@ -478,37 +509,28 @@ class EmojiPickerView @JvmOverloads constructor(
 
     fun applyTheme(theme: ThemeColors) {
         currentTheme = theme
-        setBackgroundColor(Color.TRANSPARENT)
-        recyclerView.setBackgroundColor(Color.TRANSPARENT)
-        val density = resources.displayMetrics.density
-
         searchPill.background = GradientDrawable().apply {
-            setColor(if (theme.isDark) 0x33FFFFFF else 0x1F000000)
-            cornerRadius = 17f * density
+            setColor(if (theme.isDark) 0x29FFFFFF else 0x14000000)
+            cornerRadius = 19f * d
         }
-        searchEditText.setTextColor(theme.textPrimary)
-        searchEditText.setHintTextColor(theme.textSecondary)
-
-        backToAlphaBtn.setTextColor(theme.textSecondary)
-        backToAlphaBtn.background = null
-
-        backspaceBtn.setColorFilter(theme.textSecondary)
-        backspaceBtn.background = null
-
-        val bottomIconTint = if (theme.isDark) Color.parseColor("#AEAEB2") else Color.parseColor("#48484A")
-        globeIconView.setColorFilter(bottomIconTint)
-        micIconView.setColorFilter(bottomIconTint)
-
+        searchIcon.setColorFilter(theme.textSecondary)
+        searchClose.setTextColor(theme.accentBlue)
+        backToAlphaBtn.setTextColor(theme.textPrimary)
+        backspaceBtn.setColorFilter(theme.textPrimary)
+        globeIconView.setColorFilter(theme.bottomIcon)
+        micIconView.setColorFilter(theme.bottomIcon)
+        updateSearchField()
         updateCategoryIconHighlights()
     }
 
-    // RecyclerView Adapter for high-performance 60fps emoji rendering
     private class EmojiRecyclerAdapter(
         private val onItemClick: (String) -> Unit,
         private val onItemLongClick: (EmojiItem, View) -> Unit
     ) : RecyclerView.Adapter<EmojiRecyclerAdapter.ViewHolder>() {
 
-        private val items = mutableListOf<EmojiItem>()
+        private val items = ArrayList<EmojiItem>()
+        private var cellW = 0
+        private var cellH = 0
 
         fun setItems(newItems: List<EmojiItem>) {
             items.clear()
@@ -516,76 +538,32 @@ class EmojiPickerView @JvmOverloads constructor(
             notifyDataSetChanged()
         }
 
+        fun setCellSize(w: Int, h: Int) {
+            if (w == cellW && h == cellH) return
+            cellW = w; cellH = h
+            notifyDataSetChanged()
+        }
+
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
-            val density = parent.context.resources.displayMetrics.density
             val tv = EmojiTextView(parent.context).apply {
-                textSize = 28f
                 gravity = Gravity.CENTER
-                val cellHeight = (44 * density).toInt()
-                layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, cellHeight)
+                includeFontPadding = false
+                layoutParams = RecyclerView.LayoutParams(1, 1)
             }
             return ViewHolder(tv)
         }
 
         override fun onBindViewHolder(holder: ViewHolder, position: Int) {
             val item = items[position]
+            val d = holder.tv.resources.displayMetrics.density
+            val w = if (cellW > 0) cellW else (48 * d).toInt()
+            val h = if (cellH > 0) cellH else (48 * d).toInt()
+            val lp = holder.tv.layoutParams
+            if (lp.width != w || lp.height != h) { lp.width = w; lp.height = h; holder.tv.layoutParams = lp }
+            holder.tv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, minOf(w, h) * 0.66f)
             holder.tv.text = item.unicode
-
-            val isNothing = DeviceDetector.isNothingPhone()
-            if (isNothing) {
-                // On Nothing Phone: tap types standard unicode; holding for 2.5-3 seconds pops up "Larp?" bubble
-                val holdThresholdMs = 2500L
-                var downTime = 0L
-                var downX = 0f
-                var downY = 0f
-                var longPressTriggered = false
-                val handler = holder.tv.handler ?: android.os.Handler(android.os.Looper.getMainLooper())
-                val longPressRunnable = Runnable {
-                    longPressTriggered = true
-                    holder.tv.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
-                    onItemLongClick(item, holder.tv)
-                }
-
-                holder.tv.setOnTouchListener { v, event ->
-                    when (event.actionMasked) {
-                        android.view.MotionEvent.ACTION_DOWN -> {
-                            downTime = System.currentTimeMillis()
-                            downX = event.rawX
-                            downY = event.rawY
-                            longPressTriggered = false
-                            handler.postDelayed(longPressRunnable, holdThresholdMs)
-                            false
-                        }
-                        android.view.MotionEvent.ACTION_MOVE -> {
-                            val dx = Math.abs(event.rawX - downX)
-                            val dy = Math.abs(event.rawY - downY)
-                            val touchSlop = 16f * holder.tv.resources.displayMetrics.density
-                            if (dx > touchSlop || dy > touchSlop) {
-                                handler.removeCallbacks(longPressRunnable)
-                            }
-                            false
-                        }
-                        android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
-                            handler.removeCallbacks(longPressRunnable)
-                            false
-                        }
-                        else -> false
-                    }
-                }
-                holder.tv.setOnClickListener {
-                    if (!longPressTriggered) {
-                        onItemClick(item.unicode)
-                    }
-                }
-                holder.tv.setOnLongClickListener(null)
-            } else {
-                holder.tv.setOnTouchListener(null)
-                holder.tv.setOnClickListener { onItemClick(item.unicode) }
-                holder.tv.setOnLongClickListener {
-                    onItemLongClick(item, holder.tv)
-                    true
-                }
-            }
+            holder.tv.setOnClickListener { onItemClick(item.unicode) }
+            holder.tv.setOnLongClickListener { onItemLongClick(item, holder.tv); true }
         }
 
         override fun getItemCount(): Int = items.size

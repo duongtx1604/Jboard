@@ -6,14 +6,14 @@
   <!-- Authentic Apple iOS Outline Backspace Key Symbol -->
   <path
       android:strokeColor="#FF000000"
-      android:strokeWidth="1.7"
+      android:strokeWidth="1.55"
       android:strokeLineCap="round"
       android:strokeLineJoin="round"
       android:fillColor="#00000000"
       android:pathData="M20,5.5 H8.2 C7.55,5.5 6.95,5.85 6.6,6.4 L2.3,12 L6.6,17.6 C6.95,18.15 7.55,18.5 8.2,18.5 H20 C21.1,18.5 22,17.6 22,16.5 V7.5 C22,6.4 21.1,5.5 20,5.5 Z"/>
   <path
       android:strokeColor="#FF000000"
-      android:strokeWidth="1.7"
+      android:strokeWidth="1.55"
       android:strokeLineCap="round"
       android:fillColor="#00000000"
       android:pathData="M11.5,9.5 L16.5,14.5 M16.5,9.5 L11.5,14.5"/>

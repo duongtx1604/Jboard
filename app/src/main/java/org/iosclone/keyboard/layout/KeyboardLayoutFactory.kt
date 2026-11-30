@@ -3,7 +3,7 @@ package org.iosclone.keyboard.layout
 object KeyboardLayoutFactory {
 
     private val ACCENTS_MAP = mapOf(
-        'e' to listOf("è", "é", "ê", "ë", "ē", "ė", "ę"),
+        'e' to listOf("ë", "é", "e", "è", "ê", "ě", "ẽ", "ē", "ė", "ę"),
         'y' to listOf("ÿ"),
         'u' to listOf("û", "ü", "ù", "ú", "ū"),
         'i' to listOf("î", "ï", "í", "ī", "į", "ì"),
@@ -30,7 +30,14 @@ object KeyboardLayoutFactory {
      * base key first so it is the quickest long-press to reach.
      */
     private fun accentsFor(language: LanguageLayout, c: Char, uppercase: Boolean): List<String> {
-        val base = ACCENTS_MAP[c.lowercaseChar()] ?: return emptyList()
+        val raw = ACCENTS_MAP[c.lowercaseChar()] ?: return emptyList()
+        // iOS 26 shows the plain letter inside the accent bar too (third slot), so a
+        // long-press can always be released on the original character.
+        val lower = c.lowercaseChar().toString()
+        val base = if (c.isLetter() && lower !in raw) {
+            val at = minOf(2, raw.size)
+            raw.take(at) + lower + raw.drop(at)
+        } else raw
         val ordered = if (language == LanguageLayout.QWERTZ) {
             val umlaut = when (c.lowercaseChar()) {
                 'a' -> "ä"
@@ -61,26 +68,54 @@ object KeyboardLayoutFactory {
         oneHandedMode: OneHandedMode = OneHandedMode.NORMAL,
         returnKeyLabel: String = "return",
         showNumberRow: Boolean = false,
-        showPeriodKey: Boolean = false
+        showPeriodKey: Boolean = false,
+        emojiInRow: Boolean = false,
+        dictationInRow: Boolean = false,
+        split: Boolean = false
     ): KeyboardLayout {
+        val bottom = BottomRowSpec(showPeriodKey, emojiInRow, dictationInRow, split)
         val rows = when (mode) {
-            KeyboardMode.NUMERIC -> createNumericRows(showPeriodKey)
-            KeyboardMode.SYMBOL -> createSymbolRows(showPeriodKey)
-            KeyboardMode.LOWERCASE -> createAlphaRows(language, uppercase = false, showNumberRow = showNumberRow, showPeriodKey = showPeriodKey)
-            KeyboardMode.UPPERCASE, KeyboardMode.CAPS_LOCK -> createAlphaRows(language, uppercase = true, showNumberRow = showNumberRow, showPeriodKey = showPeriodKey)
+            KeyboardMode.NUMERIC -> createNumericRows(bottom)
+            KeyboardMode.SYMBOL -> createSymbolRows(bottom)
+            KeyboardMode.LOWERCASE -> createAlphaRows(language, uppercase = false, showNumberRow = showNumberRow, bottom = bottom)
+            KeyboardMode.UPPERCASE, KeyboardMode.CAPS_LOCK -> createAlphaRows(language, uppercase = true, showNumberRow = showNumberRow, bottom = bottom)
         }
 
         return KeyboardLayout(rows, mode, language).apply {
             this.oneHandedMode = oneHandedMode
             this.returnKeyLabel = returnKeyLabel
+            this.split = split
         }
+    }
+
+    private data class BottomRowSpec(
+        val period: Boolean,
+        val emoji: Boolean,
+        val dictation: Boolean,
+        val split: Boolean
+    )
+
+    /**
+     * iOS 26 bottom row: [123] [emoji]? [space] [return]. The emoji key only sits in the
+     * row when the globe takes the bottom-left slot under the keys (several keyboards
+     * added); split keyboards get a space bar on each half.
+     */
+    private fun bottomRow(switchKey: KeyDefinition, spec: BottomRowSpec): List<KeyDefinition> {
+        val row = mutableListOf(switchKey)
+        if (spec.emoji) row.add(KeyDefinition(code = -7, label = "🙂", keyType = KeyType.EMOJI, weight = 1.2f))
+        if (spec.dictation) row.add(KeyDefinition(code = -11, label = "🎙", keyType = KeyType.DICTATION, weight = 1.2f))
+        row.add(KeyDefinition(code = 32, label = "space", keyType = KeyType.SPACE, weight = 5.0f))
+        if (spec.split) row.add(KeyDefinition(code = 32, label = "space", keyType = KeyType.SPACE, weight = 3.0f))
+        if (spec.period) row.add(KeyDefinition(code = 46, label = ".", keyType = KeyType.CHARACTER, weight = 1.0f))
+        row.add(KeyDefinition(code = -4, label = "↵", keyType = KeyType.RETURN, weight = 2.45f))
+        return row
     }
 
     private fun createAlphaRows(
         language: LanguageLayout,
         uppercase: Boolean,
         showNumberRow: Boolean,
-        showPeriodKey: Boolean
+        bottom: BottomRowSpec
     ): List<List<KeyDefinition>> {
         val (row1Chars, row2Chars, row3Chars) = when (language) {
             LanguageLayout.QWERTY -> Triple("qwertyuiop", "asdfghjkl", "zxcvbnm")
@@ -154,16 +189,7 @@ object KeyboardLayoutFactory {
             )
         )
 
-        // Row 4 (Bottom Bar: 123, Emoji, Space, [Optional .], Return)
-        val row4Keys = mutableListOf(
-            KeyDefinition(code = -2, label = "123", keyType = KeyType.SWITCH_NUMERIC, weight = 1.35f),
-            KeyDefinition(code = -7, label = "🙂", keyType = KeyType.EMOJI, weight = 1.15f),
-            KeyDefinition(code = 32, label = "space", keyType = KeyType.SPACE, weight = if (showPeriodKey) 4.0f else 5.0f)
-        )
-        if (showPeriodKey) {
-            row4Keys.add(KeyDefinition(code = 46, label = ".", keyType = KeyType.CHARACTER, weight = 1.0f))
-        }
-        row4Keys.add(KeyDefinition(code = -4, label = "↵", keyType = KeyType.RETURN, weight = 1.85f))
+        val row4Keys = bottomRow(KeyDefinition(code = -2, label = "123", keyType = KeyType.SWITCH_NUMERIC, weight = 1.35f), bottom)
 
         return if (showNumberRow) {
             val numberRow = "1234567890".map { c ->
@@ -176,7 +202,7 @@ object KeyboardLayoutFactory {
         }
     }
 
-    private fun createNumericRows(showPeriodKey: Boolean = false): List<List<KeyDefinition>> {
+    private fun createNumericRows(bottom: BottomRowSpec): List<List<KeyDefinition>> {
         val row1 = "1234567890".map { c ->
             val accents = ACCENTS_MAP[c] ?: emptyList()
             KeyDefinition(code = c.code, label = c.toString(), keyType = KeyType.CHARACTER, weight = 1.0f, accents = accents)
@@ -199,20 +225,12 @@ object KeyboardLayoutFactory {
 
         row3Keys.add(KeyDefinition(code = -5, label = "⌫", keyType = KeyType.DELETE, weight = 1.4f))
 
-        val row4Keys = mutableListOf(
-            KeyDefinition(code = -1, label = "ABC", keyType = KeyType.SWITCH_ALPHA, weight = 1.35f),
-            KeyDefinition(code = -7, label = "🙂", keyType = KeyType.EMOJI, weight = 1.15f),
-            KeyDefinition(code = 32, label = "space", keyType = KeyType.SPACE, weight = if (showPeriodKey) 4.0f else 5.0f)
-        )
-        if (showPeriodKey) {
-            row4Keys.add(KeyDefinition(code = 46, label = ".", keyType = KeyType.CHARACTER, weight = 1.0f))
-        }
-        row4Keys.add(KeyDefinition(code = -4, label = "↵", keyType = KeyType.RETURN, weight = 1.85f))
+        val row4Keys = bottomRow(KeyDefinition(code = -1, label = "ABC", keyType = KeyType.SWITCH_ALPHA, weight = 1.35f), bottom)
 
         return listOf(row1, row2, row3Keys, row4Keys)
     }
 
-    private fun createSymbolRows(showPeriodKey: Boolean = false): List<List<KeyDefinition>> {
+    private fun createSymbolRows(bottom: BottomRowSpec): List<List<KeyDefinition>> {
         val row1Chars = listOf("[", "]", "{", "}", "#", "%", "^", "*", "+", "=")
         val row1 = row1Chars.map { s ->
             KeyDefinition(code = s[0].code, label = s, keyType = KeyType.CHARACTER, weight = 1.0f)
@@ -234,15 +252,7 @@ object KeyboardLayoutFactory {
 
         row3Keys.add(KeyDefinition(code = -5, label = "⌫", keyType = KeyType.DELETE, weight = 1.4f))
 
-        val row4Keys = mutableListOf(
-            KeyDefinition(code = -1, label = "ABC", keyType = KeyType.SWITCH_ALPHA, weight = 1.35f),
-            KeyDefinition(code = -7, label = "🙂", keyType = KeyType.EMOJI, weight = 1.15f),
-            KeyDefinition(code = 32, label = "space", keyType = KeyType.SPACE, weight = if (showPeriodKey) 4.0f else 5.0f)
-        )
-        if (showPeriodKey) {
-            row4Keys.add(KeyDefinition(code = 46, label = ".", keyType = KeyType.CHARACTER, weight = 1.0f))
-        }
-        row4Keys.add(KeyDefinition(code = -4, label = "↵", keyType = KeyType.RETURN, weight = 1.85f))
+        val row4Keys = bottomRow(KeyDefinition(code = -1, label = "ABC", keyType = KeyType.SWITCH_ALPHA, weight = 1.35f), bottom)
 
         return listOf(row1, row2, row3Keys, row4Keys)
     }

@@ -12,6 +12,9 @@ class ClipboardManagerHelper(private val context: Context) {
 
     var onNewClipAvailable: ((String) -> Unit)? = null
 
+    /** When false, copies are not saved to the history (quick paste still works). */
+    var historyEnabled: () -> Boolean = { true }
+
     private val clipListener = ClipboardManager.OnPrimaryClipChangedListener {
         checkCurrentClip()
     }
@@ -57,7 +60,7 @@ class ClipboardManagerHelper(private val context: Context) {
                 ) {
                     val text = clipData.getItemAt(0)?.text?.toString()?.trim() ?: return
                     if (text.isNotEmpty() && text.length <= 4000) {
-                        db.addClip(text)
+                        if (historyEnabled()) db.addClip(text)
                         onNewClipAvailable?.invoke(text)
                     }
                 }

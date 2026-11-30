@@ -17,7 +17,7 @@ import android.widget.TextView
 import android.widget.Toast
 import org.iosclone.keyboard.settings.KeyboardPreferences
 import org.iosclone.keyboard.theme.ThemeColors
-import org.iosclone.keyboard.view.AppleIntelligenceIconView
+import org.iosclone.keyboard.view.SiriOrbView
 
 /**
  * First-time setup and reminder bottom sheet for Apple Intelligence Writing Tools.
@@ -81,7 +81,7 @@ class WritingToolsSetupSheet(
         sheet.addView(dragHandle)
 
         // Apple Intelligence Icon
-        val aiIcon = AppleIntelligenceIconView(context).apply {
+        val aiIcon = SiriOrbView(context).apply {
             val s = (44 * density).toInt()
             layoutParams = LinearLayout.LayoutParams(s, s).apply {
                 bottomMargin = (12 * density).toInt()
@@ -172,7 +172,7 @@ class WritingToolsSetupSheet(
                     }
                 }
                 sheet.addView(dragHandle)
-                val newIcon = AppleIntelligenceIconView(context).apply {
+                val newIcon = SiriOrbView(context).apply {
                     val s = (44 * density).toInt()
                     layoutParams = LinearLayout.LayoutParams(s, s).apply {
                         bottomMargin = (12 * density).toInt()

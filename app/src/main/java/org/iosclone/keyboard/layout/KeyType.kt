@@ -14,5 +14,7 @@ enum class KeyType {
     DICTATION,
     ONE_HANDED_LEFT,
     ONE_HANDED_RIGHT,
-    ONE_HANDED_EXPAND
+    ONE_HANDED_EXPAND,
+    /** "⋯" button on wide screens: Split / Full keyboard. */
+    LAYOUT_MENU
 }

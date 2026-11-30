@@ -62,6 +62,12 @@
 
         <!-- Settings & Configuration Activity -->
         <activity
+            android:name=".settings.KeyCustomizationActivity"
+            android:exported="false"
+            android:label="Customize Keys"
+            android:theme="@style/Theme.IOSKeyboard.Settings" />
+
+        <activity
             android:name=".settings.SettingsActivity"
             android:label="@string/settings_title"
             android:theme="@style/Theme.IOSKeyboard.Settings"

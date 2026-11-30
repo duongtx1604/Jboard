@@ -3,9 +3,10 @@ package org.iosclone.keyboard.theme
 import android.graphics.Color
 
 /**
- * iOS keyboard color specification (light & dark), matched to the authentic iOS
- * keyboard materials: light-gray frosted canvas, white pebble keys, cool-gray
- * function keys and a subtle glass rim highlight on every key.
+ * Colours for one keyboard appearance. [Light] and [Dark] are the stock iOS 26/27
+ * keyboard: a frosted Liquid Glass panel with white (light) or graphite (dark)
+ * pebble keys. In the new design every key, function keys included, shares the
+ * same pebble colour; only the pressed state turns gray.
  */
 data class ThemeColors(
     val isDark: Boolean,
@@ -27,56 +28,68 @@ data class ThemeColors(
     val popupBackground: Int,
     val popupShadow: Int,
     val gestureTrailColor: Int,
-    val trackpadHighlightColor: Int
+    val trackpadHighlightColor: Int,
+    /** Thin specular line along the top edge of the glass panel. */
+    val panelHighlight: Int = if (isDark) 0x26FFFFFF else 0xB3FFFFFF.toInt(),
+    /** Key colour while the space-bar trackpad is active (labels hidden). */
+    val trackpadKey: Int = if (isDark) 0x33FFFFFF else 0x66FFFFFF,
+    /** Selected item in the accent bar and menus. */
+    val selectionFill: Int = if (isDark) 0x33FFFFFF else 0x1F000000,
+    /** Globe / mic icons in the bar under the keys. */
+    val bottomIcon: Int = if (isDark) 0xFFE5E5EA.toInt() else 0xFF1C1C1E.toInt(),
+    /** Dark disc behind the mic while dictation is running. */
+    val dictationActiveFill: Int = if (isDark) 0xFFE5E5EA.toInt() else 0xFF3A3A3C.toInt(),
+    val dictationActiveIcon: Int = if (isDark) 0xFF1C1C1E.toInt() else 0xFFFFFFFF.toInt(),
+    /** Draw keys with the Liquid Glass sheen + rim (custom themes). */
+    val glassKeys: Boolean = false,
+    /** Colour of the separators between predictions. */
+    val separator: Int = if (isDark) 0x33FFFFFF else 0x24000000
 ) {
     companion object {
-        // Authentic iOS keyboard (Light Mode): light-gray frosted canvas so the white
-        // pebble keys stand out, cool-gray function keys, subtle glass edge highlight.
         val Light = ThemeColors(
             isDark = false,
-            keyboardBackground = Color.parseColor("#F2D4D8DF"),      // Frosted light-gray canvas (iOS #D1D4DB family)
-            keyboardGlassStroke = Color.parseColor("#59FFFFFF"),    // Luminous glass rim highlight on keys
-            keyBackground = Color.parseColor("#F6FFFFFF"),          // Bright rounded white glass pebble
-            keyBackgroundPressed = Color.parseColor("#D4CFD4DC"),
-            keyShadow = Color.parseColor("#26000000"),              // Soft ambient drop shadow
-            modifierKeyBackground = Color.parseColor("#E0A9AFBA"),  // iOS cool-gray function key
-            modifierKeyBackgroundPressed = Color.parseColor("#F5FFFFFF"),
-            textPrimary = Color.parseColor("#1C1C1E"),               // Crisp dark charcoal iOS typography
-            textSecondary = Color.parseColor("#8E8E93"),
-            accentBlue = Color.parseColor("#007AFF"),
-            returnKeyBlue = Color.parseColor("#007AFF"),
-            returnKeyText = Color.parseColor("#FFFFFF"),
-            suggestionStripBackground = Color.parseColor("#00000000"),
-            suggestionStripText = Color.parseColor("#1C1C1E"),
-            suggestionAutocorrectBackground = Color.parseColor("#33000000"),
-            popupBackground = Color.parseColor("#F5FFFFFF"),
-            popupShadow = Color.parseColor("#40000000"),
+            keyboardBackground = Color.parseColor("#EDE3E5EA"),     // frosted light glass
+            keyboardGlassStroke = Color.parseColor("#00FFFFFF"),
+            keyBackground = Color.parseColor("#FFFFFFFF"),          // white pebble
+            keyBackgroundPressed = Color.parseColor("#FFD8DADF"),   // pressed key turns gray
+            keyShadow = Color.parseColor("#1F000000"),
+            modifierKeyBackground = Color.parseColor("#FFFFFFFF"),  // iOS 26: function keys are white too
+            modifierKeyBackgroundPressed = Color.parseColor("#FFD8DADF"),
+            textPrimary = Color.parseColor("#FF000000"),
+            textSecondary = Color.parseColor("#FF8A8A8E"),
+            accentBlue = Color.parseColor("#FF007AFF"),
+            returnKeyBlue = Color.parseColor("#FF007AFF"),
+            returnKeyText = Color.parseColor("#FFFFFFFF"),
+            suggestionStripBackground = Color.TRANSPARENT,
+            suggestionStripText = Color.parseColor("#FF3A3A3C"),
+            suggestionAutocorrectBackground = Color.parseColor("#FFFFFFFF"),
+            popupBackground = Color.parseColor("#FFFFFFFF"),
+            popupShadow = Color.parseColor("#33000000"),
             gestureTrailColor = Color.parseColor("#66007AFF"),
-            trackpadHighlightColor = Color.parseColor("#33007AFF")
+            trackpadHighlightColor = Color.parseColor("#00000000")
         )
 
-        // Authentic iOS keyboard (Dark Mode): deep charcoal canvas, luminous slate keys.
         val Dark = ThemeColors(
             isDark = true,
-            keyboardBackground = Color.parseColor("#F516171A"),      // Deep charcoal canvas
-            keyboardGlassStroke = Color.parseColor("#14FFFFFF"),    // Faint glass rim on keys
-            keyBackground = Color.parseColor("#99515558"),          // Luminous slate glass pebble
-            keyBackgroundPressed = Color.parseColor("#CC63666B"),
-            keyShadow = Color.parseColor("#4D000000"),              // Dark depth shadow
-            modifierKeyBackground = Color.parseColor("#993A3B41"), // Deep functional glass
-            modifierKeyBackgroundPressed = Color.parseColor("#99515558"),
-            textPrimary = Color.parseColor("#FFFFFF"),              // Pure luminous white font
-            textSecondary = Color.parseColor("#8E8E93"),
-            accentBlue = Color.parseColor("#0A84FF"),
-            returnKeyBlue = Color.parseColor("#0A84FF"),
-            returnKeyText = Color.parseColor("#FFFFFF"),
-            suggestionStripBackground = Color.parseColor("#00000000"),
-            suggestionStripText = Color.parseColor("#FFFFFF"),
-            suggestionAutocorrectBackground = Color.parseColor("#33FFFFFF"),
-            popupBackground = Color.parseColor("#E0242428"),
-            popupShadow = Color.parseColor("#80000000"),
+            keyboardBackground = Color.parseColor("#F01E1E20"),     // frosted graphite glass
+            keyboardGlassStroke = Color.parseColor("#00FFFFFF"),
+            keyBackground = Color.parseColor("#FF636366"),
+            keyBackgroundPressed = Color.parseColor("#FF8E8E93"),
+            keyShadow = Color.parseColor("#40000000"),
+            modifierKeyBackground = Color.parseColor("#FF636366"),
+            modifierKeyBackgroundPressed = Color.parseColor("#FF8E8E93"),
+            textPrimary = Color.parseColor("#FFFFFFFF"),
+            textSecondary = Color.parseColor("#FF98989F"),
+            accentBlue = Color.parseColor("#FF0A84FF"),
+            returnKeyBlue = Color.parseColor("#FF0A84FF"),
+            returnKeyText = Color.parseColor("#FFFFFFFF"),
+            suggestionStripBackground = Color.TRANSPARENT,
+            suggestionStripText = Color.parseColor("#FFE5E5EA"),
+            suggestionAutocorrectBackground = Color.parseColor("#FF636366"),
+            popupBackground = Color.parseColor("#FF636366"),
+            popupShadow = Color.parseColor("#66000000"),
             gestureTrailColor = Color.parseColor("#660A84FF"),
-            trackpadHighlightColor = Color.parseColor("#440A84FF")
+            trackpadHighlightColor = Color.parseColor("#00000000")
         )
     }
 }

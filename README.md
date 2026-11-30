@@ -1,62 +1,104 @@
-# iOS Keyboard for Android
+<p align="center">
+  <img src="docs/logo.png" width="112" alt="iOS Keyboard logo">
+</p>
 
-[![Build](https://github.com/Coopsec161/ios-keyboard-android/actions/workflows/build-apk.yml/badge.svg)](https://github.com/Coopsec161/ios-keyboard-android/actions/workflows/build-apk.yml)
-[![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](https://github.com/Coopsec161/ios-keyboard-android/blob/main/LICENSE)
+<h1 align="center">iOS Keyboard for Android</h1>
 
-An iOS-style keyboard for Android, forked from [qxmcu's ios-keyboard-android](https://github.com/qxmcu/ios-keyboard-android).
+<p align="center">
+  <a href="https://github.com/qxmcu/ios-keyboard-android/actions/workflows/build-apk.yml"><img src="https://github.com/qxmcu/ios-keyboard-android/actions/workflows/build-apk.yml/badge.svg" alt="Build"></a>
+  <a href="https://github.com/qxmcu/ios-keyboard-android/releases"><img src="https://img.shields.io/github/v/release/qxmcu/ios-keyboard-android" alt="Release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache%202.0-blue.svg" alt="License"></a>
+</p>
 
-qxmcu built the original with Claude's help, and it's a really cool project. I liked it enough to make it my daily keyboard, and this fork is where my own improvements live.
+An Android keyboard that looks and behaves like the iOS 26 keyboard: Liquid Glass, the new key shapes, the accent bar, the space-bar trackpad, iOS dictation commands and the rest. Works on phones, foldables and tablets (Android 8+). No root, no account, no tracking.
 
-## What's different in this fork
+| Light | Dark | Accents | Emoji |
+| --- | --- | --- | --- |
+| ![](docs/screenshots/01_keyboard_light.png) | ![](docs/screenshots/04_keyboard_dark.png) | ![](docs/screenshots/03_accents.png) | ![](docs/screenshots/07_emoji.png) |
 
-- **Fixed the keyboard floating above the navigation bar** (details below)
-- **Auto-capitalization**
-- **UI refinements**
+| Keyboard menu | Clipboard | Themes | Your own keys |
+| --- | --- | --- | --- |
+| ![](docs/screenshots/09_globe_menu.png) | ![](docs/screenshots/08_clipboard.png) | ![](docs/screenshots/10_theme_ocean.png) | ![](docs/screenshots/12_custom_keys.png) |
 
-### The bottom-gap fix
+Split keyboard on a foldable:
 
-On my Pixel 7 (GrapheneOS), there was a visible gap between the keyboard and the bottom of the screen in every app. It looked off and wasted space, so I tracked it down.
-
-The cause was in the geometry code in `updateBottomGap()`, which counted navigation bar insets twice. Two changes fix it:
-
-1. Insets are now measured against the actual on-screen view instead of the window, so they can't be double-counted.
-2. The IME window is now full screen height, the same approach used by established keyboards like HeliBoard, so the keyboard sits flush against the bottom edge.
-
-I tested this on my Pixel 7 with both gesture and 3-button navigation, and the keyboard sits flush in both. The fix is also proposed upstream in [PR #3](https://github.com/qxmcu/ios-keyboard-android/pull/3).
-
-This is just the start. I'll keep refining things here as I use the keyboard day to day.
-
-## Screenshots
-
-From my Pixel 7, in light and dark. More coming soon.
-
-| Light | Dark |
-| --- | --- |
-| [![Light](https://github.com/Coopsec161/ios-keyboard-android/raw/main/docs/screenshots/light.png)](https://github.com/Coopsec161/ios-keyboard-android/blob/main/docs/screenshots/light.png) | [![Dark](https://github.com/Coopsec161/ios-keyboard-android/raw/main/docs/screenshots/dark.png)](https://github.com/Coopsec161/ios-keyboard-android/blob/main/docs/screenshots/dark.png) |
-
-| Flush bottom edge (the fix) | Glide typing |
-| --- | --- |
-| [![Bottom edge](https://github.com/Coopsec161/ios-keyboard-android/raw/main/docs/screenshots/bottom-flush.png)](https://github.com/Coopsec161/ios-keyboard-android/blob/main/docs/screenshots/bottom-flush.png) | [![Glide](https://github.com/Coopsec161/ios-keyboard-android/raw/main/docs/screenshots/glide.png)](https://github.com/Coopsec161/ios-keyboard-android/blob/main/docs/screenshots/glide.png) |
+![](docs/screenshots/16_foldable_split.png)
 
 ## Install
 
-1. Grab the APK from [Releases](https://github.com/Coopsec161/ios-keyboard-android/releases), or a fresh build from the [Actions tab](https://github.com/Coopsec161/ios-keyboard-android/actions). CI builds one on every push.
-2. Install it.
-3. Enable the keyboard under **Settings → System → Languages & input → On-screen keyboard**, then set it as your input method.
+1. Download the APK from [Releases](https://github.com/qxmcu/ios-keyboard-android/releases) and install it.
+2. Open **iOS Keyboard**, tap **Enable Keyboard**, then **Switch Active Keyboard**.
+
+If Android says the package conflicts with an existing one, uninstall the old version first (older builds were signed with a different key).
+
+## Using it
+
+| To… | Do this |
+| --- | --- |
+| Type an accent | Hold the letter, slide left/right along the accent bar, let go |
+| Move the cursor | Hold the space bar until the keys go blank, then drag (up/down moves lines) |
+| Switch keyboards | Tap the globe (shows up once you add a second keyboard in Settings › Keyboards) |
+| Open the keyboard menu | Hold the globe or emoji key: settings, keyboards, emoji, clipboard, one-handed modes |
+| Re-centre a one-handed keyboard | Tap the empty side with the arrow |
+| Split the keyboard | On a foldable or tablet, tap **⋯** under the keys, then **Split** |
+| Undo an autocorrection | Press delete right after it |
+| Caps lock | Double-tap shift |
+| Paste from history | Tap the clipboard icon in the prediction bar |
+| Search emoji | Tap **Search Emoji** and type |
+| Writing Tools | Tap the Siri button (needs your own free Gemini API key) |
+
+### Dictation
+
+Tap the mic; it turns into a dark circle while listening. Stop by tapping it again, saying “stop dictation”, or staying quiet for 30 seconds.
+
+| Say | Get |
+| --- | --- |
+| period, comma, exclamation point, question mark | `.` `,` `!` `?` |
+| colon, semicolon, dollar sign, hashtag | `:` `;` `$` `#` |
+| open parenthesis / close parenthesis | `(` `)` |
+| quote … end quote | `"…"` |
+| new line / new paragraph | line break / blank line |
+| cap | Capitalizes the next word |
+| caps on … caps off | Capitalizes Each Word |
+| all caps / all caps on … all caps off | NEXT WORD / EVERYTHING IN BETWEEN |
+| no caps on … no caps off | all lowercase |
+| no space / no space on … no space off | joinsthewords |
+| delete word, select all, clear all | edits the field |
+
+Turn the mic off entirely with Settings › Dictation › Enable Dictation.
+
+## Customizing
+
+Everything below is optional — out of the box the keyboard looks like stock iOS.
+
+- **Liquid Glass** — transparency, tint colour and strength, and background blur (Android 12+). Switch it off for a solid keyboard.
+- **Themes** — Ocean, Sunset, Forest, Lavender, Rose, Mint, Graphite, Midnight, or pick your own key and background tints.
+- **Customize Individual Keys** — tap any key on the live preview and give it a tint, a label colour or a picture (PNG works best). Each one can get the glass sheen.
+- **Size & Position** — height, width, left/centre/right position, bottom offset, one-handed side, split on wide screens.
+- **Typing** — auto-correction, auto-capitalization, predictions, glide typing, double-space period, number row, text replacements.
 
 ## Privacy
 
-Your typing stays on your device. The keyboard is fully offline, with no network access, no keystroke logging, and no telemetry. Learned words and clipboard history live in the app's private storage and nowhere else.
+Typing, learned words and clipboard history stay on the phone. There is no analytics. The only things that ever touch the network are opt-in: Writing Tools (Google Gemini with your key), Inline Translation (MyMemory) and the update check — each can be turned off in Settings.
+
+## Battery
+
+The keyboard draws straight to a canvas and never animates while idle. Key images and shaders are cached, the mic stops as soon as the keyboard hides, and update checks run only on Wi-Fi and when the battery isn't low. Window blur costs a little GPU; turn it off under Liquid Glass if you want to squeeze out more.
+
+## Building
+
+JDK 17+ and the Android SDK (platform 35):
+
+```bash
+./gradlew assembleDebug          # app/build/outputs/apk/debug/
+./gradlew testDebugUnitTest      # unit + UI tests, also re-renders docs/screenshots
+```
+
+The screenshots above are rendered by the tests from the real keyboard views (Robolectric with native graphics), so they always match the code.
 
 ## Credits
 
-Both the original and this fork are openly AI-assisted projects, so here's who did what:
+- Made by [qxmcu](https://github.com/qxmcu), with a lot of help from Claude.
+- [Coopsec161](https://github.com/Coopsec161) — the flush bottom-edge fix, German keyboard, auto-capitalization and the iOS-style settings dialogs come from [their fork](https://github.com/Coopsec161/ios-keyboard-android). Thanks!
 
-- **[qxmcu](https://github.com/qxmcu)** created the original keyboard, built with Claude's help. Go check it out!
-- **Me ([@Coopsec161](https://github.com/Coopsec161))** fixed the keyboard floating above the navigation bar, added auto-capitalization, worked on the UI, tested everything on my own device, and maintain this fork.
-- **[Vibe](https://vibe.mistral.ai)** (Mistral AI) was the AI assistant I worked with on this fork.
-- **HeliBoard** is among the keyboards that use the full-height window approach this fix is based on.
-
-## License
-
-Apache 2.0, same as upstream. See [LICENSE](https://github.com/Coopsec161/ios-keyboard-android/blob/main/LICENSE).
+Apache 2.0 — see [LICENSE](LICENSE). Not affiliated with Apple.

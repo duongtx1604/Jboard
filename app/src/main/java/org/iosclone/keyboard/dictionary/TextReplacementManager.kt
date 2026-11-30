@@ -29,13 +29,18 @@ class TextReplacementManager(context: Context) {
 
     private val userShortcuts = mutableMapOf<String, String>()
 
+    /** Picks up edits made in Settings while the keyboard process is running. */
+    private val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> loadShortcuts() }
+
     init {
         loadShortcuts()
+        prefs.registerOnSharedPreferenceChangeListener(listener)
     }
 
     private fun loadShortcuts() {
         userShortcuts.clear()
-        userShortcuts.putAll(defaultShortcuts)
+        val removed = prefs.getStringSet("removed_defaults", emptySet()) ?: emptySet()
+        userShortcuts.putAll(defaultShortcuts.filterKeys { it !in removed })
 
         val jsonStr = prefs.getString("shortcuts_json", null)
         if (jsonStr != null) {
@@ -86,6 +91,10 @@ class TextReplacementManager(context: Context) {
     fun deleteShortcut(shortcut: String) {
         val s = shortcut.trim().lowercase()
         userShortcuts.remove(s)
+        if (s in defaultShortcuts) {
+            val removed = (prefs.getStringSet("removed_defaults", emptySet()) ?: emptySet()) + s
+            prefs.edit().putStringSet("removed_defaults", removed).apply()
+        }
         saveShortcuts()
     }
 }
