@@ -20,10 +20,13 @@ fun signingValue(env: String, prop: String): String? =
 val releaseStorePath = signingValue("SIGNING_KEYSTORE_PATH", "storeFile")
 val hasReleaseKey = releaseStorePath != null && file(releaseStorePath).exists()
 
-val robolectricRuntime: Configuration by configurations.creating
+// Two configurations: both runtimes are versions of the same artifact, and a single
+// configuration would let Gradle's conflict resolution keep only the newest one.
+val robolectricSdk34: Configuration by configurations.creating
+val robolectricSdk35: Configuration by configurations.creating
 val robolectricJarsDir = layout.buildDirectory.dir("robolectric-jars")
-val copyRobolectricJars = tasks.register<Copy>("copyRobolectricJars") {
-    from(robolectricRuntime)
+val copyRobolectricJars = tasks.register<Sync>("copyRobolectricJars") {
+    from(robolectricSdk34, robolectricSdk35)
     into(robolectricJarsDir)
 }
 
@@ -156,9 +159,9 @@ dependencies {
     testImplementation("org.json:json:20240303")
     testImplementation("org.robolectric:robolectric:4.14.1")
     // Android 14 runtime the tests run on (@Config(sdk = [34])).
-    robolectricRuntime("org.robolectric:android-all-instrumented:14-robolectric-10818077-i7")
+    robolectricSdk34("org.robolectric:android-all-instrumented:14-robolectric-10818077-i7")
     // Android 15 runtime: Robolectric loads the app manifest against targetSdk 35.
-    robolectricRuntime("org.robolectric:android-all-instrumented:15-robolectric-12650502-i7")
+    robolectricSdk35("org.robolectric:android-all-instrumented:15-robolectric-12650502-i7")
     testImplementation("androidx.test:core:1.6.1")
     testImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
