@@ -38,10 +38,12 @@ android {
         applicationId = "org.iosclone.keyboard"
         minSdk = 26
         targetSdk = 35
-        versionCode = 14
-        versionName = "1.5.1"
+        versionCode = 15
+        versionName = "1.5.2"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // Phones only (ARM); keeps the Vosk native library out of the APK for x86 emulators.
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
         vectorDrawables {
             useSupportLibrary = true
         }
@@ -97,6 +99,11 @@ android {
         noCompress += listOf("ttf")
     }
 
+    // Compress native libraries in the APK (Vosk's ~10 MB .so shrinks to ~3 MB download).
+    packaging {
+        jniLibs { useLegacyPackaging = true }
+    }
+
     buildFeatures {
         buildConfig = true
         compose = true
@@ -147,6 +154,10 @@ dependencies {
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
 
+    // Offline dictation: Vosk (Apache 2.0, https://alphacephei.com/vosk)
+    implementation("com.alphacephei:vosk-android:0.3.75@aar")
+    implementation("net.java.dev.jna:jna:5.18.1@aar")
+
     // Coroutines
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.8.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
@@ -158,6 +169,9 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
     testImplementation("org.robolectric:robolectric:4.14.1")
+    // Desktop Vosk + JNA (with Linux natives) to test recognition on real audio in unit tests
+    testImplementation("com.alphacephei:vosk:0.3.45")
+    testImplementation("net.java.dev.jna:jna:5.18.1")
     // Android 14 runtime the tests run on (@Config(sdk = [34])).
     robolectricSdk34("org.robolectric:android-all-instrumented:14-robolectric-10818077-i7")
     // Android 15 runtime: Robolectric loads the app manifest against targetSdk 35.

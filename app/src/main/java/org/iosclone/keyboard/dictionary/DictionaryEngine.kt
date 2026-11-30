@@ -78,7 +78,7 @@ class DictionaryEngine(private val context: Context) {
                 for ((w, f) in userDb.getAllWordsForLanguage(language.name)) user[w.lowercase()] = USER_WORD_COUNT * f.coerceAtLeast(1)
             } catch (_: Exception) {}
             val lexicon = context.assets.open("dictionaries/${fileFor(language)}").use {
-                SymSpellLexicon.load(it, maxWords = 100_000, indexedWords = 40_000, extra = user)
+                SymSpellLexicon.load(it, maxWords = 200_000, indexedWords = 50_000, extra = user)
             }
             val nextWords = if (fileFor(language) == "en_words.txt") {
                 try { context.assets.open("dictionaries/en_bigrams.txt").use { NextWordModel.load(it) } } catch (_: Exception) { NextWordModel.EMPTY }
@@ -193,7 +193,9 @@ class DictionaryEngine(private val context: Context) {
             AutocorrectResult(fix, rawInput, emoji ?: alt ?: "", false, rawInput, isAutocorrectCandidate = true, suggestedEmoji = emoji)
         } else {
             // Keep what was typed in the middle (quoted on the left on iOS) and offer completions / fixes.
-            val others = (if (known) completionWords else ranked.map { applyCasing(it.first.term, rawInput) } + completionWords)
+            // Finishing the word being typed comes first (iOS), then spelling alternatives.
+            val fixes = ranked.map { applyCasing(it.first.term, rawInput) }
+            val others = (if (known) completionWords else completionWords.take(1) + fixes + completionWords.drop(1))
                 .filter { !it.equals(rawInput, true) }.distinct()
             val emoji = emojiFor(lower)
             AutocorrectResult(

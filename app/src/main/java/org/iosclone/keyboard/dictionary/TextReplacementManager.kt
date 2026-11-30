@@ -13,18 +13,10 @@ class TextReplacementManager(context: Context) {
     private val prefs: SharedPreferences =
         context.getSharedPreferences("ios_text_replacements", Context.MODE_PRIVATE)
 
+    // Like iOS, only "omw" ships by default. Abbreviations such as "tbh" or "idk" are
+    // how people text now, so they are not expanded unless the user adds them.
     private val defaultShortcuts = mapOf(
-        "omw" to "On my way!",
-        "brb" to "Be right back!",
-        "ty" to "Thank you!",
-        "np" to "No problem!",
-        "idk" to "I don't know",
-        "imo" to "In my opinion",
-        "tbh" to "To be honest",
-        "btw" to "By the way",
-        "tysm" to "Thank you so much!",
-        "lmk" to "Let me know",
-        "ily" to "I love you"
+        "omw" to "On my way!"
     )
 
     private val userShortcuts = mutableMapOf<String, String>()

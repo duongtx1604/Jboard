@@ -21,7 +21,16 @@ import java.net.URL
  */
 class GeminiWritingToolsClient(private val context: Context) {
 
+    companion object {
+        const val DEFAULT_MODEL = "gemini-flash-lite-latest"
+        /** Overridable for tests. */
+        @Volatile var baseUrl = "https://generativelanguage.googleapis.com"
+        val FALLBACK_MODELS = listOf("gemini-flash-lite-latest", "gemini-flash-latest", "gemini-2.5-flash-lite", "gemini-2.5-flash")
+    }
+
     private val tag = "GeminiWritingTools"
+    /** Tests run without Android's connectivity service. */
+    var skipNetworkCheck = false
 
     class NoInternetException(message: String = "No internet connection. Please connect to the internet.") : Exception(message)
     class MissingApiKeyException(message: String = "Please set up your Google Gemini API Key first.") : Exception(message)
@@ -52,36 +61,34 @@ class GeminiWritingToolsClient(private val context: Context) {
             return@withContext Result.failure(MissingApiKeyException())
         }
 
-        if (!isNetworkAvailable()) {
+        if (!skipNetworkCheck && !isNetworkAvailable()) {
             return@withContext Result.failure(NoInternetException())
         }
 
         val prompt = buildPrompt(task, text, instruction)
-        val selectedModel = if (model.isNotBlank()) model else "gemini-2.0-flash-lite"
-
-        try {
-            val response = callGeminiApi(apiKey, selectedModel, prompt)
-            Result.success(cleanResponse(response))
-        } catch (e: Exception) {
-            // If model is not found, fallback to gemini-1.5-flash
-            if (e.message?.contains("404") == true && selectedModel != "gemini-1.5-flash") {
-                try {
-                    val fallback = callGeminiApi(apiKey, "gemini-1.5-flash", prompt)
-                    return@withContext Result.success(cleanResponse(fallback))
-                } catch (fallbackEx: Exception) {
-                    Log.e(tag, "Gemini fallback failed", fallbackEx)
-                }
+        // Google retires dated model names regularly; the "-latest" aliases keep working.
+        val models = (listOf(model) + FALLBACK_MODELS).filter { it.isNotBlank() }.distinct()
+        var last: Exception? = null
+        for (m in models) {
+            try {
+                return@withContext Result.success(cleanResponse(callGeminiApi(apiKey, m, prompt)))
+            } catch (e: Exception) {
+                last = e
+                // Only move on to the next model when this one doesn't exist / isn't served.
+                if (e.message?.contains("404") != true && e.message?.contains("not found", true) != true) break
             }
-            Log.e(tag, "Gemini API call failed", e)
-            Result.failure(e)
         }
+        Log.e(tag, "Gemini API call failed", last)
+        Result.failure(last ?: RuntimeException("Gemini request failed"))
     }
 
     private fun callGeminiApi(apiKey: String, model: String, prompt: String): String {
-        val endpoint = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$apiKey"
+        val endpoint = "$baseUrl/v1beta/models/$model:generateContent"
         val url = URL(endpoint)
         val conn = (url.openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
+            // Key in a header, not the URL (keeps it out of proxy / server logs).
+            setRequestProperty("x-goog-api-key", apiKey)
             setRequestProperty("Content-Type", "application/json; charset=UTF-8")
             connectTimeout = 12000
             readTimeout = 20000
@@ -131,7 +138,7 @@ class GeminiWritingToolsClient(private val context: Context) {
             } catch (_: Exception) { "" }
 
             val errorMsg = when {
-                responseCode == 400 || errorBody.contains("API_KEY_INVALID") -> "Invalid Gemini API Key. Please verify your key."
+                errorBody.contains("API_KEY_INVALID") || responseCode == 401 || responseCode == 403 -> "Invalid Gemini API Key (HTTP $responseCode). Please verify your key."
                 responseCode == 429 || errorBody.contains("RESOURCE_EXHAUSTED") -> "Gemini rate limit exceeded. Please wait a moment."
                 responseCode == 404 -> "Model $model not found (HTTP 404)."
                 else -> "Gemini request failed (HTTP $responseCode): $errorBody"

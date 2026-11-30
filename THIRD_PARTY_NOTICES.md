@@ -26,8 +26,18 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## Vosk (offline dictation)
+`com.alphacephei:vosk-android` — https://github.com/alphacep/vosk-api — Apache License 2.0.
+Speech models are downloaded by the user from https://alphacephei.com/vosk/models
+(Apache 2.0). JNA (`net.java.dev.jna`) — Apache License 2.0 / LGPL 2.1 dual licence.
+`app/src/test/resources/audio/vosk_test.wav` is Vosk's sample recording (Apache 2.0).
+
 ## Word lists
-- `assets/dictionaries/en_words.txt`, `en_bigrams.txt`: from SymSpell's
+- `assets/dictionaries/en_words.txt`, `en_bigrams.txt` combine:
+  - the AOSP LatinIME English word list and next-word data (Apache License 2.0,
+    © The Android Open Source Project), via OpenBoard / HeliBoard's aosp-dictionaries;
+  - `tools/slang_en.txt` (modern / Gen Z words, written for this project);
+  - SymSpell's
   `frequency_dictionary_en_82_765.txt` and `frequency_bigramdictionary_en_243_342.txt`,
   built from Google Books Ngram data (CC BY 3.0, https://creativecommons.org/licenses/by/3.0/)
   intersected with SCOWL (Spell Checker Oriented Word Lists, http://wordlist.aspell.net/).
@@ -35,7 +45,7 @@ SOFTWARE.
   (fr-100k, es-100l), trimmed to 60,000 words.
 - `de_words.txt`: German frequency list contributed in Coopsec161's fork.
 
-Rebuild with `python3 tools/build_dictionaries.py <SymSpell files>`.
+Rebuild with `python3 tools/build_dictionaries.py <SymSpell files dir> <main_en_US.combined>`.
 
 ## Other
 - Apple Color Emoji font and iOS design references belong to Apple Inc.; this

@@ -25,12 +25,10 @@ class SymSpellLexicon private constructor(
     private val maxEditDistance: Int,
     private val prefixLength: Int
 ) {
-    private val rankOf = HashMap<String, Int>(words.size * 2)
     private val sortedIdx: IntArray
     private val deletes: LongArray
 
     init {
-        for (i in words.indices) rankOf.putIfAbsent(words[i], i)
         sortedIdx = words.indices.sortedWith { a, b -> words[a].compareTo(words[b]) }.toIntArray()
         val n = minOf(indexedWords, words.size)
         val buf = LongArrayBuilder(n * 16)
@@ -46,8 +44,20 @@ class SymSpellLexicon private constructor(
 
     val size: Int get() = words.size
 
-    fun contains(word: String) = rankOf.containsKey(word)
-    fun count(word: String): Long = rankOf[word]?.let { counts[it] } ?: 0L
+    /** Rank (index) of [word], or -1. Binary search: no per-word hash map in memory. */
+    fun rankOf(word: String): Int {
+        var lo = 0; var hi = sortedIdx.size - 1
+        while (lo <= hi) {
+            val m = (lo + hi) ushr 1
+            val c = words[sortedIdx[m]].compareTo(word)
+            if (c == 0) return sortedIdx[m]
+            if (c < 0) lo = m + 1 else hi = m - 1
+        }
+        return -1
+    }
+
+    fun contains(word: String) = rankOf(word) >= 0
+    fun count(word: String): Long = rankOf(word).let { if (it >= 0) counts[it] else 0L }
 
     data class Suggestion(val term: String, val distance: Int, val count: Long)
 
@@ -59,7 +69,7 @@ class SymSpellLexicon private constructor(
         val maxD = min(maxDistance, maxEditDistance)
         if (input.isEmpty()) return emptyList()
         val out = HashMap<Int, Suggestion>()
-        rankOf[input]?.let { out[it] = Suggestion(input, 0, counts[it]) }
+        rankOf(input).let { if (it >= 0) out[it] = Suggestion(input, 0, counts[it]) }
         if (maxD == 0) return out.values.toList()
 
         val key = if (input.length > prefixLength) input.substring(0, prefixLength) else input
@@ -123,7 +133,7 @@ class SymSpellLexicon private constructor(
          */
         fun load(
             input: InputStream,
-            maxWords: Int = 100_000,
+            maxWords: Int = 200_000,
             indexedWords: Int = 40_000,
             maxEditDistance: Int = 2,
             prefixLength: Int = 6,

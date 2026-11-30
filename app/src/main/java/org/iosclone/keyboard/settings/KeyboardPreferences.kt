@@ -7,6 +7,10 @@ import org.iosclone.keyboard.theme.ThemeMode
 
 class KeyboardPreferences(context: Context) {
 
+    private companion object {
+        val RETIRED_MODELS = setOf("gemini-2.0-flash-lite", "gemini-1.5-flash", "gemini-1.5-flash-8b", "gemini-pro")
+    }
+
     private val prefs: SharedPreferences =
         context.getSharedPreferences("ios_keyboard_prefs", Context.MODE_PRIVATE)
 
@@ -133,7 +137,8 @@ class KeyboardPreferences(context: Context) {
         set(value) = prefs.edit().putString("gemini_api_key", value.trim()).apply()
 
     var geminiModel: String
-        get() = prefs.getString("gemini_model", "gemini-2.0-flash-lite") ?: "gemini-2.0-flash-lite"
+        get() = prefs.getString("gemini_model", null)?.takeIf { it.isNotBlank() && it !in RETIRED_MODELS }
+            ?: org.iosclone.keyboard.writingtools.GeminiWritingToolsClient.DEFAULT_MODEL
         set(value) = prefs.edit().putString("gemini_model", value.trim()).apply()
 
     var writingToolsSetupDeclined: Boolean
@@ -144,6 +149,18 @@ class KeyboardPreferences(context: Context) {
     var dictationEnabled: Boolean
         get() = prefs.getBoolean("dictation_enabled", true)
         set(value) = prefs.edit().putBoolean("dictation_enabled", value).apply()
+
+    /** AUTO / OFFLINE (Vosk) / GOOGLE. */
+    var dictationEngine: org.iosclone.keyboard.dictation.VoiceDictationEngine.Engine
+        get() = runCatching {
+            org.iosclone.keyboard.dictation.VoiceDictationEngine.Engine.valueOf(prefs.getString("dictation_engine", "AUTO")!!)
+        }.getOrDefault(org.iosclone.keyboard.dictation.VoiceDictationEngine.Engine.AUTO)
+        set(value) = prefs.edit().putString("dictation_engine", value.name).apply()
+
+    /** Use Vosk's large high-accuracy model (English, 128 MB) instead of the 40 MB one. */
+    var voskHighAccuracy: Boolean
+        get() = prefs.getBoolean("vosk_high_accuracy", false)
+        set(value) = prefs.edit().putBoolean("vosk_high_accuracy", value).apply()
 
     /** Show the clipboard button at the right end of the prediction bar. */
     var showClipboardButton: Boolean

@@ -36,6 +36,7 @@ class SuggestionStripView @JvmOverloads constructor(
     var onQuickPasteSelected: ((String) -> Unit)? = null
     var onWritingToolsRequested: (() -> Unit)? = null
     var onClipboardRequested: (() -> Unit)? = null
+    var onStatusTapped: (() -> Unit)? = null
 
     var showOrb = true
         set(v) { field = v; invalidate() }
@@ -50,6 +51,8 @@ class SuggestionStripView @JvmOverloads constructor(
     private var quickPaste: String? = null
     private var status: String? = null
     private var accentItems: List<String>? = null
+    private var loupeBefore: String? = null
+    private var loupeAfter = ""
     private var accentSelected = -1
 
     private val d = resources.displayMetrics.density
@@ -114,6 +117,16 @@ class SuggestionStripView @JvmOverloads constructor(
         invalidate()
     }
 
+    /**
+     * Cursor loupe (space-bar trackpad): the text around the cursor, magnified, with the
+     * insertion point in it — like the iOS magnifier. Pass null to hide.
+     */
+    fun showLoupe(before: String?, after: String = "") {
+        loupeBefore = before
+        loupeAfter = after
+        invalidate()
+    }
+
     fun hasSuggestions() = slots.any { it.isNotBlank() }
 
     // ---------------------------------------------------------------- layout
@@ -145,6 +158,7 @@ class SuggestionStripView @JvmOverloads constructor(
     override fun onDraw(canvas: Canvas) {
         computeRects()
         accentItems?.let { drawAccentBar(canvas, it); return }
+        loupeBefore?.let { drawLoupe(canvas, it, loupeAfter); return }
 
         if (showOrb) {
             val r = 12f * d
@@ -222,6 +236,46 @@ class SuggestionStripView @JvmOverloads constructor(
         }
     }
 
+    private val caretPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+    private fun drawLoupe(canvas: Canvas, before: String, after: String) {
+        val h = height.toFloat()
+        val w = minOf(width * 0.82f, 360f * d)
+        val panel = RectF((width - w) / 2f, 3f * d, (width + w) / 2f, h - 3f * d)
+        val r = panel.height() / 2f
+        fillPaint.color = theme.popupShadow
+        rect.set(panel); rect.offset(0f, 1.5f * d)
+        canvas.drawRoundRect(rect, r, r, fillPaint)
+        fillPaint.color = theme.popupBackground
+        canvas.drawRoundRect(panel, r, r, fillPaint)
+        linePaint.color = theme.separator
+        linePaint.style = Paint.Style.STROKE
+        linePaint.strokeWidth = 1f * d
+        canvas.drawRoundRect(panel, r, r, linePaint)
+        linePaint.style = Paint.Style.FILL
+
+        // Magnified text: everything left of the caret ends at the centre, the rest starts there.
+        textPaint.textSize = 21f * d
+        textPaint.typeface = regular
+        textPaint.color = theme.textPrimary
+        val fm = textPaint.fontMetrics
+        val baseline = panel.centerY() - (fm.ascent + fm.descent) / 2f
+        val cx = panel.centerX()
+        canvas.save()
+        canvas.clipRect(panel.left + r * 0.6f, panel.top, panel.right - r * 0.6f, panel.bottom)
+        val left = before.replace('\n', ' ')
+        val right = after.replace('\n', ' ')
+        textPaint.textAlign = Paint.Align.RIGHT
+        canvas.drawText(left, cx - 2f * d, baseline, textPaint)
+        textPaint.textAlign = Paint.Align.LEFT
+        canvas.drawText(right, cx + 2f * d, baseline, textPaint)
+        textPaint.textAlign = Paint.Align.CENTER
+        canvas.restore()
+        // iOS-style caret
+        caretPaint.color = theme.accentBlue
+        canvas.drawRoundRect(RectF(cx - 1.2f * d, panel.top + 8f * d, cx + 1.2f * d, panel.bottom - 8f * d), 1.2f * d, 1.2f * d, caretPaint)
+    }
+
     private fun drawText(
         canvas: Canvas, text: String, area: RectF, color: Int, sizeSp: Float,
         bold: Boolean = false, emoji: Boolean = false, ellipsizeStart: Boolean = false
@@ -243,7 +297,8 @@ class SuggestionStripView @JvmOverloads constructor(
     // ---------------------------------------------------------------- touch
 
     private fun hit(x: Float, y: Float): Int {
-        if (accentItems != null || status != null) return NONE
+        if (accentItems != null) return NONE
+        if (status != null) return STATUS
         if (!orbRect.isEmpty && orbRect.contains(x, y)) return ORB
         if (!clipRect.isEmpty && clipRect.contains(x, y)) return CLIP
         if (!pasteRect.isEmpty && pasteRect.contains(x, y)) return PASTE
@@ -269,6 +324,7 @@ class SuggestionStripView @JvmOverloads constructor(
                         ORB -> onWritingToolsRequested?.invoke()
                         CLIP -> onClipboardRequested?.invoke()
                         PASTE -> quickPaste?.let { onQuickPasteSelected?.invoke(it) }
+                        STATUS -> onStatusTapped?.invoke()
                         else -> slots[p].takeIf { it.isNotBlank() }?.let { onCandidateSelected?.invoke(it) }
                     }
                 }
@@ -284,5 +340,6 @@ class SuggestionStripView @JvmOverloads constructor(
         private const val ORB = 10
         private const val CLIP = 11
         private const val PASTE = 12
+        private const val STATUS = 13
     }
 }

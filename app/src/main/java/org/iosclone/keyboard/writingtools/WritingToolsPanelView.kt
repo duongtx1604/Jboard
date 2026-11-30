@@ -293,7 +293,7 @@ class WritingToolsPanelView @JvmOverloads constructor(
             }
             spin?.cancel()
             result.fold(
-                onSuccess = { showResult(tool, it) },
+                onSuccess = { if (it.isBlank()) showError(RuntimeException("No text came back — try again.")) else showResult(tool, it) },
                 onFailure = { showError(it) }
             )
         }
@@ -376,7 +376,7 @@ class WritingToolsPanelView @JvmOverloads constructor(
 
     private fun friendly(e: Throwable): String = when {
         e is GeminiWritingToolsClient.NoInternetException -> "You’re offline. Connect to the internet, or use the on-device tools."
-        e.message?.contains("400") == true || e.message?.contains("403") == true -> "Your Gemini API key was rejected. Check it in Keyboard Settings."
+        e.message?.contains("Invalid Gemini API Key") == true -> "Your Gemini API key was rejected. Check it in Keyboard Settings › Gemini API Key."
         e.message?.contains("429") == true -> "Gemini is rate-limiting your key right now. Try again in a minute."
         else -> e.message?.take(140) ?: "Something went wrong."
     }

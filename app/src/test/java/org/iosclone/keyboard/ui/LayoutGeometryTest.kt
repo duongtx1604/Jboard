@@ -74,7 +74,7 @@ class LayoutGeometryTest {
 
     @Test fun foldablesAndTabletsGetCentredNarrowerKeys() {
         for (w in listOf(673f, 840f, 1280f)) {
-            val l = measured(w, heightDp = 340f)
+            val l = measured(w, heightDp = 340f) { autoNarrow = true }
             assertSane(l, w)
             assertTrue("area narrower than screen on $w", l.keyArea.width() < w * d - 1f)
             assertTrue("centred", abs(l.keyArea.centerX() - w * d / 2f) < 2f)
@@ -106,6 +106,11 @@ class LayoutGeometryTest {
         assertTrue(left.oneHandedSideButtonBounds.left >= left.keyArea.right - 1f)
         val right = measured(393f) { oneHandedMode = OneHandedMode.RIGHT_DOCKED }
         assertTrue(right.rows.flatten().minOf { it.bounds.left } > 393f * d * 0.14f)
+    }
+
+    @Test fun landscapePhonesKeepFullWidth() {
+        val l = measured(850f, heightDp = 190f) { barHeightDp = 0f; rowGapDp = 7f }
+        assertTrue(l.keyArea.width() > 850f * d * 0.98f)
     }
 
     @Test fun landscapeWithoutBarStillFits() {

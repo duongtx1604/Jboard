@@ -56,6 +56,23 @@ class PredictionEngineTest {
         assertEquals("HELLO", e.correct("HELO").let { it ?: "HELLO" }) // acronym-style input may stay
     }
 
+    @Test fun knowsModernAndGenZWords() {
+        val e = engine()
+        for (w in listOf("ok", "lol", "omg", "tbh", "ngl", "rizz", "slay", "bussin", "lowkey", "delulu", "situationship",
+            "yeet", "goated", "sus", "iykyk", "tiktok", "chatgpt", "selfie", "emoji", "gonna", "wanna", "brainrot", "aura"))
+            assertEquals("must keep $w", null, e.correct(w))
+        assertTrue(e.isKnownWord("situationship"))
+        assertEquals("rizz", e.correct("rizzz"))
+        assertTrue(e.getSuggestions("lowk").slots().contains("lowkey"))
+    }
+
+    @Test fun bigDictionary() {
+        val e = engine()
+        // rare-but-real words from the AOSP list must not be "corrected"
+        for (w in listOf("quixotic", "zeitgeist", "photosynthesis", "cappuccino", "smartwatch", "kombucha"))
+            assertTrue("knows $w", e.isKnownWord(w))
+    }
+
     @Test fun contractionsAndI() {
         val e = engine()
         assertEquals("don't", e.correct("dont"))

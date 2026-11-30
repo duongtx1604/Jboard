@@ -1,3 +1,26 @@
+## What's new in 1.5.2
+
+### Dictation that actually works
+- **New offline engine: [Vosk](https://alphacephei.com/vosk)**, open-source speech recognition (Apache 2.0, ~8k★) that runs fully on your phone. Download the voice model once in **Settings › Dictation**: 40 MB for English/Spanish/French/German and more. English also has an optional 128 MB high-accuracy model. No Google services or internet needed afterwards.
+- **Google speech service fixed.** The old code forced Android's *on-device* recognizer, which silently fails on most phones; then it kept showing "Listening…" while hearing nothing. It now uses the normal recognizer and falls back to the offline model. If neither can run, it says so and tells you what to do; tap the message to open Settings.
+- **First use fixed.** Granting the microphone permission used to hide the keyboard and cancel dictation. Now dictation starts as soon as you're back.
+- Pick the engine under Settings › Dictation › Engine: Automatic, Offline (Vosk) or Google.
+
+### Much bigger, modern dictionary
+- English grew from 82k to **165k words**. It merges the AOSP keyboard word list (Apache 2.0, the list Android keyboards were built on) with Google Books word frequencies and a new list of modern and Gen Z words (ok, lol, tbh, ngl, rizz, slay, lowkey, delulu, situationship, iykyk, brainrot, tiktok, chatgpt …). Those are no longer "corrected".
+- **Next-word predictions** come from 75k contexts (was 16k).
+- French and Spanish grew to 100k words each.
+- Typing the start of a word now offers to finish it first (e.g. "lowk" → *lowkey*).
+- Default text replacements reduced to iOS's single "omw". Before, "tbh", "idk", "btw" and others were silently expanded into full phrases.
+
+### Cursor magnifier
+- Holding the space bar (trackpad) now shows an iOS-style **Liquid Glass loupe floating right above the cursor in the app**. It shows the text around the cursor magnified, with the cursor in it, and follows as you drag. It uses the cursor position the app reports (most apps do). A keyboard can't read the app's pixels, so the loupe renders the text itself. In the rare app that doesn't report its cursor, the loupe shows above the keys instead.
+
+### Bugs fixed
+- **Writing Tools stopped working** because Google retired the Gemini models it used. It now uses Google's `gemini-flash-lite-latest` alias with automatic fallbacks. Your key is sent in a header instead of the URL. Only an actually invalid key is reported as "invalid key", and an empty answer is no longer shown as a blank result.
+- **Landscape phones** got a narrowed, tablet-style keyboard with one-handed mode disabled. Now only tablets and unfolded foldables do.
+- **CI:** tests no longer depend on downloading Android runtimes at test time.
+
 ## What's new in 1.5.1
 
 ### Fixed

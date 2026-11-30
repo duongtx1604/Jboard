@@ -187,6 +187,14 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             if (voiceDictationEngine.isDictationActive) suggestionStripView?.setDictationStatus(status)
         }
         voiceDictationEngine.onPermissionNeeded = { requestAudioPermission() }
+        voiceDictationEngine.enginePreference = {
+            org.iosclone.keyboard.dictation.VoskModels.preferHighAccuracy = preferences.voskHighAccuracy
+            preferences.dictationEngine
+        }
+        voiceDictationEngine.onUnavailable = { message ->
+            setDictationUi(false)
+            showStripMessage(message)
+        }
         voiceDictationEngine.onDictationStateChanged = { listening -> if (!listening) setDictationUi(false) }
     }
 
@@ -291,6 +299,10 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
                 showQuickPaste(null)
             }
             onClipboardRequested = { showClipboardDrawer() }
+            onStatusTapped = {
+                // "Download the offline voice model…" and similar hints open Settings.
+                if (!voiceDictationEngine.isDictationActive) openSettings()
+            }
             onWritingToolsRequested = { openWritingTools() }
         }
         spellingCalloutView = org.iosclone.keyboard.view.IOSSpellingCalloutView(this)
@@ -517,6 +529,11 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         updateKeyboardLayout()
         showMainKeyboard()
         updateNextWordPredictions()
+        // Coming back from the microphone permission screen: start what the user asked for.
+        if (dictationAfterPermission && voiceDictationEngine.hasAudioPermission()) {
+            dictationAfterPermission = false
+            mainHandler.postDelayed({ startDictation() }, 250)
+        }
     }
 
     override fun onUpdateSelection(
@@ -727,8 +744,11 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE &&
             resources.configuration.screenHeightDp < 500
 
-    /** Foldable inner screens, tablets and other wide windows. */
-    private fun isWideScreen() = resources.configuration.screenWidthDp >= 600
+    /**
+     * Foldable inner screens and tablets. Landscape phones are wide too, but should keep a
+     * full-width keyboard like the iPhone, so this looks at the smallest screen side.
+     */
+    private fun isWideScreen() = resources.configuration.smallestScreenWidthDp >= 600
 
     private fun languageTag(lang: LanguageLayout) = when (lang) {
         LanguageLayout.CHINESE_PINYIN -> "拼"
@@ -762,6 +782,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             barLeftKey = if (multi) KeyType.GLOBE else KeyType.EMOJI
             barShowsMic = preferences.dictationEnabled
             barShowsLayoutMenu = wide
+            autoNarrow = wide
             widthFraction = preferences.keyboardWidthPercent / 100f
             horizontalBias = preferences.keyboardHorizontalBias / 100f
             spaceTag = if (multi) languageTag(currentLanguage) else null
@@ -1332,6 +1353,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         val target = (currentPos + deltaSteps).coerceIn(minPos, currentPos + textAfter.length)
         if (target != currentPos) {
             ic.setSelection(target, target)
+            if (keyboardView?.isTrackpadMode == true) mainHandler.post { updateLoupe() }
             audioHapticFeedback.performHapticFeedback(SoundType.STANDARD, preferences.hapticsEnabled, preferences.hapticsIntensity)
         }
     }
@@ -1339,10 +1361,68 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     override fun onCursorMovedVertical(lines: Int) {
         val code = if (lines < 0) KeyEvent.KEYCODE_DPAD_UP else KeyEvent.KEYCODE_DPAD_DOWN
         repeat(kotlin.math.abs(lines)) { sendDownUpKeyEvents(code) }
+        mainHandler.postDelayed({ if (keyboardView?.isTrackpadMode == true) updateLoupe() }, 30)
         audioHapticFeedback.performHapticFeedback(SoundType.STANDARD, preferences.hapticsEnabled, preferences.hapticsIntensity)
     }
 
+    /** Last caret position reported by the app (screen px): x, line top, line bottom. */
+    private var caretOnScreen: FloatArray? = null
+    private val caretBuf = FloatArray(2)
+
+    /**
+     * Refreshes the cursor loupe. When the app reports where its caret is, the loupe
+     * floats right above it (iOS); otherwise it shows in the prediction bar.
+     */
+    private fun updateLoupe() {
+        val ic = currentInputConnection
+        val before = ic?.getTextBeforeCursor(24, 0)?.toString().orEmpty()
+        val after = ic?.getTextAfterCursor(24, 0)?.toString().orEmpty()
+        val caret = caretOnScreen
+        val overlay = keyPopupOverlayView
+        if (caret != null && overlay != null && overlay.isAttachedToWindow) {
+            overlay.getLocationOnScreen(locationBuf)
+            val top = caret[1] - locationBuf[1]
+            // Only when the caret is above the keyboard (inside our full-height window).
+            if (top >= 0f && top < (rootLayout?.top ?: 0)) {
+                overlay.showCursorLoupe(caret[0] - locationBuf[0], top, caret[2] - caret[1], before, after)
+                suggestionStripView?.showLoupe(null)
+                return
+            }
+        }
+        overlay?.hideCursorLoupe()
+        suggestionStripView?.showLoupe(before, after)
+    }
+
+    override fun onUpdateCursorAnchorInfo(info: android.view.inputmethod.CursorAnchorInfo) {
+        super.onUpdateCursorAnchorInfo(info)
+        val x = info.insertionMarkerHorizontal
+        if (x.isNaN()) { caretOnScreen = null; return }
+        // Local → screen coordinates with the app's matrix.
+        val m = info.matrix
+        caretBuf[0] = x; caretBuf[1] = info.insertionMarkerTop
+        m.mapPoints(caretBuf)
+        val sx = caretBuf[0]; val sTop = caretBuf[1]
+        caretBuf[0] = x; caretBuf[1] = info.insertionMarkerBottom
+        m.mapPoints(caretBuf)
+        caretOnScreen = floatArrayOf(sx, sTop, caretBuf[1])
+        if (keyboardView?.isTrackpadMode == true) updateLoupe()
+    }
+
+    /** Ask the app to report its caret position while the trackpad is on (and only then). */
+    private fun monitorCursor(on: Boolean) {
+        val ic = currentInputConnection ?: return
+        try {
+            ic.requestCursorUpdates(
+                if (on) android.view.inputmethod.InputConnection.CURSOR_UPDATE_IMMEDIATE or
+                    android.view.inputmethod.InputConnection.CURSOR_UPDATE_MONITOR else 0
+            )
+        } catch (_: Exception) {}
+        if (!on) caretOnScreen = null
+    }
+
     override fun onTrackpadStateChanged(active: Boolean) {
+        monitorCursor(active)
+        if (active) updateLoupe() else { suggestionStripView?.showLoupe(null); keyPopupOverlayView?.hideCursorLoupe() }
         if (!active) {
             wordBuffer.clear()
             currentWordTouches.clear()
@@ -1501,12 +1581,27 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         } catch (_: Exception) {}
     }
 
+    /** Set while the permission screen is up; dictation starts when the keyboard is back. */
+    private var dictationAfterPermission = false
+
     private fun requestAudioPermission() {
         val intent = Intent(this, DictationPermissionActivity::class.java).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
+        dictationAfterPermission = true
         DictationPermissionActivity.onPermissionResult = { granted ->
-            if (granted) mainHandler.post { startDictation() }
+            if (!granted) dictationAfterPermission = false
         }
         startActivity(intent)
+    }
+
+    /** Shows a short message in the prediction bar for a few seconds. */
+    private fun showStripMessage(message: String) {
+        suggestionStripView?.setDictationStatus(message)
+        mainHandler.removeCallbacks(clearStripMessage)
+        mainHandler.postDelayed(clearStripMessage, 4500)
+    }
+
+    private val clearStripMessage = Runnable {
+        if (!voiceDictationEngine.isDictationActive) suggestionStripView?.setDictationStatus(null)
     }
 
     private fun toggleDictation() {
@@ -1523,8 +1618,10 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
 
     private fun startDictation() {
         showMainKeyboard()
-        setDictationUi(true)
         voiceDictationEngine.startListening(currentLanguage.localeCode.replace('_', '-'))
+        if (voiceDictationEngine.isDictationActive) {
+            keyboardView?.dictationActive = true
+        }
     }
 
     private fun setDictationUi(active: Boolean) {
@@ -1536,12 +1633,14 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         super.onFinishInputView(finishingInput)
         // Battery: never keep the mic / dictation restart loop alive once hidden.
         if (voiceDictationEngine.isDictationActive) voiceDictationEngine.stopListening()
-        setDictationUi(false)
+        if (!dictationAfterPermission) setDictationUi(false)
         openMenu?.dismiss()
         if (emojiSearchActive) endEmojiSearch(relayout = false)
         wtDescribeActive = false
         writingToolsView?.close()
         suggestionStripView?.showAccentBar(null, -1)
+        suggestionStripView?.showLoupe(null)
+        keyPopupOverlayView?.hideCursorLoupe()
         keyboardView?.cancelPendingTouchWork()
     }
 

@@ -37,6 +37,9 @@ class KeyboardLayout(
     /** Height of the globe/mic bar under the keys, in dp (0 hides it, e.g. landscape phones). */
     var barHeightDp: Float = 46f
 
+    /** Tablet / unfolded foldable (not a landscape phone): narrow the key area automatically. */
+    var autoNarrow: Boolean = false
+
     /** Fraction of the view width used by the key area (1 = full width). */
     var widthFraction: Float = 1f
 
@@ -106,7 +109,7 @@ class KeyboardLayout(
         val barHeight = barHeightDp * density
 
         // Key area (width %, auto-narrowing on wide screens, horizontal position)
-        val autoFraction = if (wide && !split && widthFraction >= 0.999f) {
+        val autoFraction = if (autoNarrow && wide && !split && widthFraction >= 0.999f) {
             (maxOf(600f * density, viewWidth * 0.78f) / viewWidth).coerceAtMost(1f)
         } else widthFraction.coerceIn(0.4f, 1f)
         val areaWidth = if (split) viewWidth else viewWidth * autoFraction

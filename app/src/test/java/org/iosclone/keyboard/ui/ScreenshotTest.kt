@@ -92,6 +92,7 @@ class ScreenshotTest {
         val (x, y) = s.keyCenter("space")
         s.keyboard.dispatchTouchEvent(MotionEvent.obtain(0, 0, MotionEvent.ACTION_DOWN, x, y, 0))
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(500))
+        s.strip.showLoupe("semantic memory and life", "long learning")
         Shots.save("05_trackpad", s.render())
     }
 
@@ -255,7 +256,7 @@ class ScreenshotTest {
         val w = (840 * ctx.resources.displayMetrics.density).toInt()
         val s = KeyboardScene(ctx, light, layout { split = true; barShowsLayoutMenu = true }.let {
             KeyboardLayoutFactory.createLayout(LanguageLayout.QWERTY, KeyboardMode.LOWERCASE, split = true).apply {
-                split = true; barShowsLayoutMenu = true; barLeftKey = KeyType.EMOJI
+                split = true; barShowsLayoutMenu = true; barLeftKey = KeyType.EMOJI; autoNarrow = true
             }
         })
         predictions(s); s.layoutAt(w)
@@ -265,7 +266,7 @@ class ScreenshotTest {
     @Test @Config(qualifiers = "w1024dp-h768dp-land-mdpi")
     fun tablet() {
         val w = 1024
-        val s = KeyboardScene(ctx, light, layout(multi = true) { barShowsLayoutMenu = true }); predictions(s); s.layoutAt(w)
+        val s = KeyboardScene(ctx, light, layout(multi = true) { barShowsLayoutMenu = true; autoNarrow = true }); predictions(s); s.layoutAt(w)
         Shots.save("17_tablet", s.render())
     }
 }

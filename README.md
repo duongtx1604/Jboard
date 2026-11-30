@@ -38,7 +38,7 @@ Settings › Software Update checks GitHub and installs new versions. If a relea
 | To… | Do this |
 | --- | --- |
 | Type an accent | Hold the letter, slide left/right along the accent bar, let go |
-| Move the cursor | Hold the space bar until the keys go blank, then drag (up/down moves lines) |
+| Move the cursor | Hold the space bar until the keys go blank, then drag (up/down moves lines); a magnifier shows the text around the cursor |
 | Switch keyboards | Tap the globe (shows up once you add a second keyboard in Settings › Keyboards) |
 | Open the keyboard menu | Hold the globe or emoji key: settings, keyboards, emoji, clipboard, one-handed modes |
 | Re-centre a one-handed keyboard | Tap the empty side with the arrow |
@@ -50,6 +50,8 @@ Settings › Software Update checks GitHub and installs new versions. If a relea
 | Writing Tools | Tap the Siri button: Proofread, Rewrite, Friendly / Professional / Concise, Summary, Key Points, List, Table, or describe your own change. Uses your free Gemini key, or basic on-device tools without one |
 
 ### Dictation
+
+Dictation runs on [Vosk](https://alphacephei.com/vosk), open-source speech recognition that works offline. Download the voice model once in **Settings › Dictation**: about 40 MB per language, plus an optional 128 MB high-accuracy English model. Phones with Google's speech service can use that instead (Engine: Automatic / Offline / Google).
 
 Tap the mic; it turns into a dark circle while listening. Stop by tapping it again, saying “stop dictation”, or staying quiet for 30 seconds.
 
@@ -81,11 +83,11 @@ Everything below is optional — out of the box the keyboard looks like stock iO
 
 ## Predictions and autocorrect
 
-Autocorrect uses [SymSpell](https://github.com/wolfgarbe/SymSpell) (MIT) with real word frequencies: Google Books Ngram ∩ SCOWL for English, plus French, Spanish and German lists. Candidates are ranked by how common they are, how close the keys are and the previous word. A real word is never changed, and backspace right after a fix undoes it. The prediction bar suggests your next word from English word-pair counts and from what you type. Everything runs on the phone in about a millisecond per key. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for licences.
+Autocorrect uses [SymSpell](https://github.com/wolfgarbe/SymSpell) (MIT). The English dictionary has 165k words: the AOSP keyboard word list (Apache 2.0) ranked with Google Books Ngram frequencies, plus modern and Gen Z words (ok, tbh, ngl, rizz, lowkey, delulu …) so they aren't "corrected". French and Spanish have 100k words each, plus a German list. Candidates are ranked by how common they are, how close the keys are and the previous word. A real word is never changed, and backspace right after a fix undoes it. The prediction bar suggests your next word from 75k English contexts and from what you type. Everything runs on the phone in about a millisecond per key. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for licences.
 
 ## Privacy
 
-Typing, learned words and clipboard history stay on the phone. There is no analytics. The only things that ever touch the network are opt-in: Writing Tools (Google Gemini with your key), Inline Translation (MyMemory) and the update check — each can be turned off in Settings.
+Typing, learned words and clipboard history stay on the phone. There is no analytics. The only things that ever touch the network are opt-in: Writing Tools (Google Gemini with your key), Inline Translation (MyMemory), the Google speech engine, the one-time offline voice model download, and the update check. Each can be turned off in Settings, and offline dictation keeps your voice on the phone.
 
 ## Battery
 
@@ -106,6 +108,8 @@ The screenshots above are rendered by the tests from the real keyboard views (Ro
 
 - Made by [qxmcu](https://github.com/qxmcu), with a lot of help from Claude.
 - [SymSpell](https://github.com/wolfgarbe/SymSpell) by Wolf Garbe powers autocorrect (MIT).
+- [Vosk](https://alphacephei.com/vosk) by Alpha Cephei powers offline dictation (Apache 2.0).
+- The AOSP English word list (Apache 2.0) via [HeliBoard's dictionaries](https://codeberg.org/Helium314/aosp-dictionaries).
 - [Coopsec161](https://github.com/Coopsec161) — the flush bottom-edge fix, German keyboard, auto-capitalization and the iOS-style settings dialogs come from [their fork](https://github.com/Coopsec161/ios-keyboard-android). Thanks!
 
 ## Disclaimer

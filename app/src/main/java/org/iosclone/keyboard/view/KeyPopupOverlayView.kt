@@ -15,6 +15,7 @@ import org.iosclone.keyboard.theme.ThemeColors
 class KeyPopupOverlayView(context: Context) : View(context) {
 
     private val magnifierPopup = KeyMagnifierPopup()
+    val cursorLoupe = CursorLoupe(context.resources.displayMetrics.density)
 
     private var activeKey: KeyDefinition? = null
     private var isLongPress = false
@@ -50,8 +51,19 @@ class KeyPopupOverlayView(context: Context) : View(context) {
     }
 
 
+    /** Floating text loupe above the app's cursor (space-bar trackpad). Coordinates: this view. */
+    fun showCursorLoupe(x: Float, top: Float, height: Float, before: String, after: String) {
+        cursorLoupe.show(x, top, height, before, after)
+        invalidate()
+    }
+
+    fun hideCursorLoupe() {
+        if (cursorLoupe.visible) { cursorLoupe.hide(); invalidate() }
+    }
+
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
+        cursorLoupe.draw(canvas, currentTheme, width.toFloat())
         val key = activeKey ?: return
         val origin = keyboardView ?: return
         val density = resources.displayMetrics.density

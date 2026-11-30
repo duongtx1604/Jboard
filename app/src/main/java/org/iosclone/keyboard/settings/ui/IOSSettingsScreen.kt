@@ -35,6 +35,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
 import org.iosclone.keyboard.clipboard.ClipboardDatabase
 import org.iosclone.keyboard.emoji.DeviceDetector
 import org.iosclone.keyboard.emoji.ZFontAutomator
@@ -69,6 +70,12 @@ fun IOSSettingsScreen(prefs: KeyboardPreferences, onAutoUpdateChanged: (Boolean)
     var writingTools by remember { mutableStateOf(prefs.writingToolsEnabled) }
     var dictationAutoPunctuation by remember { mutableStateOf(prefs.dictationAutoPunctuation) }
     var dictationEnabled by remember { mutableStateOf(prefs.dictationEnabled) }
+    var dictationEngine by remember { mutableStateOf(prefs.dictationEngine) }
+    val voiceLocale = prefs.activeLanguage.localeCode
+    var voiceHq by remember { mutableStateOf(prefs.voskHighAccuracy.also { org.iosclone.keyboard.dictation.VoskModels.preferHighAccuracy = it }) }
+    var voiceModelReady by remember { mutableStateOf(org.iosclone.keyboard.dictation.VoskModels.isReady(context, voiceLocale)) }
+    var voiceModelProgress by remember { mutableIntStateOf(-1) }
+    val uiScope = androidx.compose.runtime.rememberCoroutineScope()
     var showClipboardButton by remember { mutableStateOf(prefs.showClipboardButton) }
     var enabledLanguages by remember { mutableStateOf(prefs.enabledLanguages) }
     var widthPercent by remember { mutableIntStateOf(prefs.keyboardWidthPercent) }
@@ -485,6 +492,72 @@ fun IOSSettingsScreen(prefs: KeyboardPreferences, onAutoUpdateChanged: (Boolean)
                         prefs.dictationEnabled = it
                     }
                 )
+                IOSSettingsActionRow(
+                    title = "Engine",
+                    trailingText = when (dictationEngine) {
+                        org.iosclone.keyboard.dictation.VoiceDictationEngine.Engine.AUTO -> "Automatic"
+                        org.iosclone.keyboard.dictation.VoiceDictationEngine.Engine.OFFLINE -> "Offline (Vosk)"
+                        org.iosclone.keyboard.dictation.VoiceDictationEngine.Engine.GOOGLE -> "Google"
+                    },
+                    onClick = {
+                        val engines = org.iosclone.keyboard.dictation.VoiceDictationEngine.Engine.entries
+                        sheetSpec = IOSActionSheetSpec(
+                            title = "Dictation Engine",
+                            options = listOf("Automatic (offline model if downloaded, else Google)", "Offline (Vosk, private, no internet)", "Google speech service"),
+                            selectedIndex = engines.indexOf(dictationEngine)
+                        ) { which ->
+                            dictationEngine = engines[which]
+                            prefs.dictationEngine = engines[which]
+                        }
+                    }
+                )
+                if (org.iosclone.keyboard.dictation.VoskModels.hasHighAccuracy(voiceLocale)) {
+                    IOSSettingsToggleRow(
+                        title = "High-Accuracy Model",
+                        subtitle = "128 MB instead of 40 MB; better with numbers, names and fast speech, uses more memory",
+                        checked = voiceHq,
+                        onCheckedChange = {
+                            voiceHq = it
+                            prefs.voskHighAccuracy = it
+                            org.iosclone.keyboard.dictation.VoskModels.preferHighAccuracy = it
+                            org.iosclone.keyboard.dictation.VoskSession.release()
+                            voiceModelReady = org.iosclone.keyboard.dictation.VoskModels.isReady(context, voiceLocale)
+                        }
+                    )
+                }
+                val modelInfo = voiceHq.let { org.iosclone.keyboard.dictation.VoskModels.info(voiceLocale) } // re-read when the toggle changes
+                if (modelInfo != null) {
+                    IOSSettingsActionRow(
+                        title = "Offline Voice Model",
+                        subtitle = when {
+                            voiceModelProgress in 0..99 -> "Downloading… $voiceModelProgress%"
+                            voiceModelReady -> "${prefs.activeLanguage.displayName} ready · works without internet"
+                            else -> "${prefs.activeLanguage.displayName} · ${modelInfo.sizeMb} MB download (Vosk, open source)"
+                        },
+                        trailingText = if (voiceModelReady) "Delete" else if (voiceModelProgress >= 0) null else "Download",
+                        showChevron = false,
+                        onClick = {
+                            if (voiceModelProgress in 0..99) return@IOSSettingsActionRow
+                            if (voiceModelReady) {
+                                org.iosclone.keyboard.dictation.VoskModels.delete(context, voiceLocale)
+                                org.iosclone.keyboard.dictation.VoskSession.release()
+                                voiceModelReady = false
+                            } else {
+                                voiceModelProgress = 0
+                                uiScope.launch {
+                                    val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                        org.iosclone.keyboard.dictation.VoskModels.download(context, voiceLocale) { p ->
+                                            uiScope.launch { voiceModelProgress = p }
+                                        }
+                                    }
+                                    voiceModelProgress = -1
+                                    voiceModelReady = ok
+                                    Toast.makeText(context, if (ok) "Offline dictation is ready" else "Download failed — check your connection", Toast.LENGTH_LONG).show()
+                                }
+                            }
+                        }
+                    )
+                }
                 IOSSettingsToggleRow(
                     title = "Auto-Capitalization",
                     subtitle = "Capitalize the first word of each dictated sentence",
