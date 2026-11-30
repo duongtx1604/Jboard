@@ -122,11 +122,14 @@ class ClipboardDrawerView @JvmOverloads constructor(
             empty.addView(ui.badge("ic_clipboard", theme.accentBlue, 52f).apply {
                 (layoutParams as LayoutParams).bottomMargin = ui.dp(12f)
             })
-            empty.addView(ui.text(if (historyEnabled) "Nothing Copied Yet" else "Clipboard History Is Off", 17f, bold = true))
+            empty.addView(ui.text(if (historyEnabled) "Nothing Copied Yet" else "Clipboard History Is Off", 17f, bold = true).apply {
+                gravity = Gravity.CENTER
+            }, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
             empty.addView(ui.text(
                 if (historyEnabled) "Text you copy shows up here, ready to paste." else "Turn it on in Keyboard Settings › Clipboard.",
                 14f, theme.textSecondary
-            ).apply { gravity = Gravity.CENTER; setPadding(ui.dp(32f), ui.dp(6f), ui.dp(32f), 0) })
+            ).apply { gravity = Gravity.CENTER; setPadding(ui.dp(32f), ui.dp(6f), ui.dp(32f), 0) },
+                LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
             return
         }
         scroll.visibility = View.VISIBLE

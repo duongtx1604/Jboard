@@ -3,6 +3,10 @@
 ### Fixed
 - **Keyboard Height and Bottom Offset now apply.** The keyboard only re-measured itself when its number of rows changed, so these sliders had no effect until the keyboard was rebuilt. Changes now apply the next time the keyboard opens, and immediately if it is already open.
 - **The Settings previews follow your settings.** The keyboard previews now redraw as you move Height, Width, Horizontal Position, Bottom Offset or One-Handed. There's a new preview right above the Size & Position section.
+- **Glide typing rebuilt.** The old matcher only looked at the 200 most common words for the first letter and ignored the swipe's shape, so most words could never be found. The new decoder works like other modern swipe keyboards (SHARK² shape + location matching, as in FlorisBoard). It compares your swipe with the path of every likely word in the 40k-word dictionary and weighs in how common each word is.
+  - The first letter is capitalised at the start of a sentence, and a space is added before the word when needed.
+  - The other two guesses show in the prediction bar: tap one to swap the word.
+- **Clipboard:** the empty-state title is centred again.
 - Added automated tests that run the real keyboard service and change every size, position, row, button and appearance setting, checking each one takes effect.
 
 ## What's new in 1.5.0

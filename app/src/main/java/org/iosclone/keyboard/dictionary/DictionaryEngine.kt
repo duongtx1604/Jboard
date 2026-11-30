@@ -31,7 +31,13 @@ class DictionaryEngine(private val context: Context) {
     val textReplacementManager = TextReplacementManager(context)
     val undoManager = AutocorrectUndoManager(userDb)
 
-    private class LangData(val lexicon: SymSpellLexicon, val nextWords: NextWordModel, val trie: Trie)
+    private class LangData(val lexicon: SymSpellLexicon, val nextWords: NextWordModel, val trie: Trie) {
+        /** Glide decoder over the 40k most common words, built on first swipe. */
+        val glide by lazy {
+            val n = minOf(40_000, lexicon.size)
+            org.iosclone.keyboard.gesture.GlideTypingDecoder(lexicon.words.copyOf(n) as Array<String>, lexicon.counts.copyOf(n))
+        }
+    }
 
     private val lock = Any()
     @Volatile private var data: LangData? = null
@@ -102,6 +108,8 @@ class DictionaryEngine(private val context: Context) {
         val d = data ?: return true // unknown until loaded: never flag anything
         return d.lexicon.contains(w) || synchronized(lock) { learned.containsKey(w) }
     }
+
+    fun glideDecoder(): org.iosclone.keyboard.gesture.GlideTypingDecoder? = data?.takeIf { dataLanguage == currentLanguage }?.glide
 
     fun getTrie(language: LanguageLayout): Trie? = data?.takeIf { dataLanguage == language }?.trie
 

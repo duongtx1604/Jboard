@@ -163,6 +163,12 @@ class ScreenshotTest {
         Shots.save("23_writing_tools_dark", panelShot(dark, darkMenu))
     }
 
+    @Test fun clipboardEmpty() {
+        ClipboardDatabase(ctx).clearAll()
+        val drawer = ClipboardDrawerView(ctx).apply { bindHelper(ClipboardManagerHelper(ctx)); applyTheme(dark) }
+        Shots.save("25_clipboard_empty", panelShot(dark, drawer))
+    }
+
     @Test fun clipboardDark() {
         ClipboardDatabase(ctx).apply {
             addClip("See you at 8!")

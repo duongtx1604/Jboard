@@ -688,7 +688,7 @@ class IOSKeyboardView @JvmOverloads constructor(
 
                 if (isGliding) {
                     isGliding = false
-                    val candidates = gestureMatcher.match(gestureStrokePoints, l, actionListener?.getDictionaryTrie())
+                    val candidates = decodeGlide(l)
                     if (candidates.isNotEmpty()) actionListener?.onGlideTypingCompleted(candidates)
                     gestureStrokePoints.clear()
                     gestureTrailRenderer.clear()
@@ -715,6 +715,21 @@ class IOSKeyboardView @JvmOverloads constructor(
             }
         }
         return super.onTouchEvent(event)
+    }
+
+    /** Shape decoder on letter pages; the simple key-sequence matcher for numbers/symbols. */
+    private fun decodeGlide(l: KeyboardLayout): List<String> {
+        val decoder = actionListener?.getGlideDecoder()
+        val letters = l.mode == KeyboardMode.LOWERCASE || l.mode == KeyboardMode.UPPERCASE || l.mode == KeyboardMode.CAPS_LOCK
+        if (decoder != null && letters && gestureStrokePoints.size >= 2) {
+            val keyWidth = l.rows.flatten().firstOrNull { it.keyType == KeyType.CHARACTER && it.label.length == 1 && it.label[0].isLetter() }
+                ?.bounds?.width() ?: (32f * density)
+            val xs = FloatArray(gestureStrokePoints.size) { gestureStrokePoints[it].x }
+            val ys = FloatArray(gestureStrokePoints.size) { gestureStrokePoints[it].y }
+            val result = decoder.decode(xs, ys, l.keyMatrix, keyWidth)
+            if (result.isNotEmpty()) return result
+        }
+        return gestureMatcher.match(gestureStrokePoints, l, actionListener?.getDictionaryTrie())
     }
 
     private fun dispatchKeyAction(key: KeyDefinition, touchX: Float, touchY: Float) {

@@ -1066,6 +1066,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     }
 
     override fun onText(text: String, touchX: Float, touchY: Float) {
+        lastGlideWord = null
         if (wtDescribeActive) {
             writingToolsView?.appendInstruction(text)
             if (currentMode == KeyboardMode.UPPERCASE) { currentMode = KeyboardMode.LOWERCASE; updateKeyboardLayout() }
@@ -1350,23 +1351,46 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         }
     }
 
+    /** Word inserted by the last swipe, so tapping an alternative in the bar swaps it. */
+    private var lastGlideWord: String? = null
+
     override fun onGlideTypingCompleted(candidates: List<String>) {
         if (candidates.isEmpty()) return
-        val topWord = candidates.first()
         val ic = currentInputConnection ?: return
-        val isSymbolOrNumeric = (currentMode == KeyboardMode.NUMERIC || currentMode == KeyboardMode.SYMBOL)
-        if (isSymbolOrNumeric) {
-            ic.commitText(topWord, 1)
-        } else {
-            ic.commitText(topWord + " ", 1)
-            val textBefore = ic.getTextBeforeCursor(100, 0)?.toString() ?: ""
-            val previousWords = extractPreviousWords(textBefore)
-            dictionaryEngine.onWordCommitted(topWord, previousWords.dropLast(1).lastOrNull())
+        if (currentMode == KeyboardMode.NUMERIC || currentMode == KeyboardMode.SYMBOL) {
+            ic.commitText(candidates.first(), 1)
+            return
         }
+        fun cased(w: String) = when (currentMode) {
+            KeyboardMode.CAPS_LOCK -> w.uppercase()
+            KeyboardMode.UPPERCASE -> w.replaceFirstChar { it.uppercaseChar() }
+            else -> if (w == "i") "I" else w
+        }
+        val words = candidates.map { cased(it) }
+        // A swiped word gets a space before it if it would otherwise touch the previous word.
+        val before = ic.getTextBeforeCursor(1, 0)?.toString().orEmpty()
+        val lead = if (before.isNotEmpty() && !before.last().isWhitespace() && before.last() !in "([{\"'“‘/@#") " " else ""
+        val top = words.first()
+        ic.commitText("$lead$top ", 1)
+        lastGlideWord = "$top "
+        val textBefore = ic.getTextBeforeCursor(100, 0)?.toString() ?: ""
+        dictionaryEngine.onWordCommitted(top, extractPreviousWords(textBefore).dropLast(1).lastOrNull())
         wordBuffer.clear()
         currentWordTouches.clear()
-        updateNextWordPredictions()
+        if (currentMode == KeyboardMode.UPPERCASE) { currentMode = KeyboardMode.LOWERCASE; updateKeyboardLayout() }
+        // iOS shows the other guesses so a wrong swipe is one tap to fix.
+        val alts = words.drop(1)
+        if (alts.isNotEmpty() && preferences.predictiveTextEnabled) {
+            suggestionStripView?.setSuggestions(org.iosclone.keyboard.dictionary.AutocorrectResult(
+                centerCandidate = alts.getOrNull(0) ?: "", leftCandidate = top, rightCandidate = alts.getOrNull(1) ?: "",
+                isExactMatch = true, rawTypedWord = ""
+            ))
+        } else {
+            updateNextWordPredictions()
+        }
     }
+
+    override fun getGlideDecoder() = dictionaryEngine.glideDecoder()
 
     override fun getDictionaryTrie(): Trie? {
         return dictionaryEngine.getTrie(currentLanguage)
@@ -1374,6 +1398,18 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
 
     private fun commitCandidate(candidate: String) {
         val ic = currentInputConnection ?: return
+        val glided = lastGlideWord
+        lastGlideWord = null
+        if (glided != null && wordBuffer.isEmpty() &&
+            ic.getTextBeforeCursor(glided.length, 0)?.toString() == glided
+        ) {
+            // Swap the swiped word for the alternative the user picked.
+            if (candidate == glided.trim()) { updateNextWordPredictions(); return }
+            ic.deleteSurroundingText(glided.length, 0)
+            ic.commitText("$candidate ", 1)
+            updateNextWordPredictions()
+            return
+        }
         if (wordBuffer.isNotEmpty()) {
             ic.deleteSurroundingText(wordBuffer.length, 0)
         }

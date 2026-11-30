@@ -21,6 +21,9 @@ interface KeyboardActionListener {
     fun onGlideTypingCompleted(candidates: List<String>)
     fun getDictionaryTrie(): Trie?
 
+    /** Shape-based glide decoder for the active language (null until loaded). */
+    fun getGlideDecoder(): org.iosclone.keyboard.gesture.GlideTypingDecoder? = null
+
     /** Globe or emoji key held: show the keyboard menu anchored at [anchor] (view coordinates). */
     fun onGlobeLongPress(anchor: RectF) {}
 
