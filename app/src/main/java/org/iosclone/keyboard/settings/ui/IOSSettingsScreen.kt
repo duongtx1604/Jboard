@@ -827,6 +827,26 @@ fun IOSSettingsScreen(prefs: KeyboardPreferences, onAutoUpdateChanged: (Boolean)
                     }
                 )
                 IOSSettingsActionRow(
+                    title = "Legal",
+                    subtitle = "Not affiliated with Apple Inc.",
+                    onClick = {
+                        alertSpec = IOSAlertSpec(
+                            title = "Disclaimer",
+                            message = "iOS Keyboard for Android is an independent, unofficial open-source project. It is not made, endorsed or sponsored by Apple Inc.\n\n" +
+                                "Apple, iOS, iPhone, Siri, Apple Intelligence and Liquid Glass are trademarks of Apple Inc. and are used only to describe the style this keyboard follows.\n\n" +
+                                "The code, icons and the round Writing Tools symbol are original work, not Apple assets. Writing Tools uses your own Google Gemini key and is not Apple Intelligence.\n\n" +
+                                "Provided as is, without warranty (Apache License 2.0).",
+                            confirmText = "OK",
+                            neutralText = "Full Text",
+                            onNeutral = {
+                                try {
+                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/qxmcu/ios-keyboard-android/blob/main/DISCLAIMER.md")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                                } catch (_: Exception) {}
+                            }
+                        )
+                    }
+                )
+                IOSSettingsActionRow(
                     title = "Version",
                     trailingText = currentVersion,
                     showChevron = false,

@@ -108,4 +108,8 @@ The screenshots above are rendered by the tests from the real keyboard views (Ro
 - [SymSpell](https://github.com/wolfgarbe/SymSpell) by Wolf Garbe powers autocorrect (MIT).
 - [Coopsec161](https://github.com/Coopsec161) — the flush bottom-edge fix, German keyboard, auto-capitalization and the iOS-style settings dialogs come from [their fork](https://github.com/Coopsec161/ios-keyboard-android). Thanks!
 
-Apache 2.0 — see [LICENSE](LICENSE). Not affiliated with Apple.
+## Disclaimer
+
+This is an independent, unofficial fan project. It is **not affiliated with, endorsed or sponsored by Apple Inc.** Apple, iOS, iPhone, Siri, Apple Intelligence and Liquid Glass are trademarks of Apple Inc., used here only to describe the look the keyboard is styled after. All code, icons and the round Writing Tools glyph are original work, not Apple assets. Full text, including how rights holders can reach us: [DISCLAIMER.md](DISCLAIMER.md).
+
+Apache 2.0 — see [LICENSE](LICENSE).
