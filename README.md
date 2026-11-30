@@ -16,9 +16,9 @@ An Android keyboard that looks and behaves like the iOS 26 keyboard: Liquid Glas
 | --- | --- | --- | --- |
 | ![](docs/screenshots/01_keyboard_light.png) | ![](docs/screenshots/04_keyboard_dark.png) | ![](docs/screenshots/03_accents.png) | ![](docs/screenshots/07_emoji.png) |
 
-| Keyboard menu | Clipboard | Themes | Your own keys |
+| Writing Tools | Clipboard | Keyboard menu | Your own keys |
 | --- | --- | --- | --- |
-| ![](docs/screenshots/09_globe_menu.png) | ![](docs/screenshots/08_clipboard.png) | ![](docs/screenshots/10_theme_ocean.png) | ![](docs/screenshots/12_custom_keys.png) |
+| ![](docs/screenshots/21_writing_tools.png) | ![](docs/screenshots/08_clipboard.png) | ![](docs/screenshots/09_globe_menu.png) | ![](docs/screenshots/12_custom_keys.png) |
 
 Split keyboard on a foldable:
 
@@ -29,7 +29,9 @@ Split keyboard on a foldable:
 1. Download the APK from [Releases](https://github.com/qxmcu/ios-keyboard-android/releases) and install it.
 2. Open **iOS Keyboard**, tap **Enable Keyboard**, then **Switch Active Keyboard**.
 
-If Android says the package conflicts with an existing one, uninstall the old version first (older builds were signed with a different key).
+### Updating
+
+Settings › Software Update checks GitHub and installs new versions. If a release is signed with a different key than the copy you have (Android refuses to install over that, no app can get around it), the updater backs up everything — settings, themes, key images, shortcuts, pinned clips, learned words — to `Downloads/iOSKeyboard-backup.json`, saves the new APK next to it and asks Android to remove the old copy. Install the saved APK, then tap **Settings › Restore Backup…**. You can also back up and restore by hand from the same section.
 
 ## Using it
 
@@ -43,9 +45,9 @@ If Android says the package conflicts with an existing one, uninstall the old ve
 | Split the keyboard | On a foldable or tablet, tap **⋯** under the keys, then **Split** |
 | Undo an autocorrection | Press delete right after it |
 | Caps lock | Double-tap shift |
-| Paste from history | Tap the clipboard icon in the prediction bar |
+| Paste from history | Tap the clipboard icon in the prediction bar; hold a clip to pin, copy or delete it |
 | Search emoji | Tap **Search Emoji** and type |
-| Writing Tools | Tap the Siri button (needs your own free Gemini API key) |
+| Writing Tools | Tap the Siri button: Proofread, Rewrite, Friendly / Professional / Concise, Summary, Key Points, List, Table, or describe your own change. Uses your free Gemini key, or basic on-device tools without one |
 
 ### Dictation
 
@@ -83,7 +85,7 @@ Typing, learned words and clipboard history stay on the phone. There is no analy
 
 ## Battery
 
-The keyboard draws straight to a canvas and never animates while idle. Key images and shaders are cached, the mic stops as soon as the keyboard hides, and update checks run only on Wi-Fi and when the battery isn't low. Window blur costs a little GPU; turn it off under Liquid Glass if you want to squeeze out more.
+The keyboard draws straight to a canvas and never animates while idle. The emoji, clipboard and Writing Tools pages aren't built until you first open them (the emoji font alone is 34 MB, and it is memory-mapped rather than loaded into RAM). Only the active language's dictionary stays in memory, key images and shaders are cached, the mic stops as soon as the keyboard hides, and update checks run only on Wi-Fi when the battery isn't low. Release builds are shrunk with R8. Window blur costs a little GPU; turn it off under Liquid Glass if you want to squeeze out more.
 
 ## Building
 

@@ -1,3 +1,29 @@
+## What's new in 1.5.0
+
+### Writing Tools, rebuilt
+- Tapping the Siri button now opens Writing Tools as its own page in the keyboard instead of a pop-up sheet. Same glass look as the keys.
+- Proofread and Rewrite tiles, Friendly / Professional / Concise, and Summary / Key Points / List / Table.
+- "Describe your change" field: type an instruction on the keyboard and it's applied to your text, or used to write something new if the field is empty.
+- Results show in a card with Try Again, Copy and Replace.
+- Setup happens inside the keyboard: get a free Gemini key, copy it, tap Paste Key. Without a key, basic on-device tools still work.
+
+### Clipboard, redesigned
+- iOS-style inset list on the glass panel, with Pinned and Recent sections.
+- Each clip gets an icon for its type (link, email, number, text) and shows how long ago you copied it.
+- Round glass buttons to clear and close. Hold a clip to pin, copy or delete it.
+
+### Updates that never lose your setup
+- If an update is signed with a different key than the installed copy (Android won't install over that), the updater first backs up settings, themes, key images, shortcuts, pinned clips and learned words to Downloads.
+- It then saves the APK and removes the old copy. After installing, tap **Settings › Restore Backup…**.
+- **Back Up Everything** / **Restore Backup…** are also available by hand.
+
+### Lighter and easier on the battery
+- The emoji, clipboard and Writing Tools pages are created only when first opened. The keyboard used to load the 34 MB emoji font on every start.
+- The emoji font is stored uncompressed, so Android memory-maps it instead of copying it into RAM.
+- Only the active keyboard language's dictionary stays in memory, and it is never loaded twice.
+- Settings are parsed once per keyboard session instead of on every redraw. The Whisper model lookup only happens when it's needed.
+- Release APK is shrunk with R8 (unused code and resources removed).
+
 ## What's new in 1.4.0
 
 A ground-up refresh of the keyboard to match the iOS 26 / 27 design, plus a lot of fixes for features that didn't work before.

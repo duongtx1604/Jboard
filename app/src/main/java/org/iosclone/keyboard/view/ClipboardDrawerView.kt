@@ -2,27 +2,48 @@ package org.iosclone.keyboard.view
 
 import android.content.Context
 import android.graphics.Color
-import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
+import android.text.TextUtils
 import android.text.format.DateUtils
 import android.util.AttributeSet
 import android.view.Gravity
 import android.view.View
-import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.TextView
-import androidx.recyclerview.widget.GridLayoutManager
-import androidx.recyclerview.widget.RecyclerView
+import android.widget.ScrollView
 import org.iosclone.keyboard.clipboard.ClipboardEntry
 import org.iosclone.keyboard.clipboard.ClipboardManagerHelper
 import org.iosclone.keyboard.theme.ThemeColors
 
+/** What a clip looks like, for its leading icon. */
+enum class ClipKind(val icon: String, val tint: Int, val label: String) {
+    LINK("ic_link", 0xFF0A84FF.toInt(), "Link"),
+    EMAIL("ic_mail", 0xFFFF9500.toInt(), "Email"),
+    NUMBER("ic_number", 0xFF34C759.toInt(), "Number"),
+    TEXT("ic_text_doc", 0xFF8E8E93.toInt(), "Text");
+
+    companion object {
+        private val url = Regex("""^(https?://|www\.)\S+$""", RegexOption.IGNORE_CASE)
+        private val email = Regex("""^[\w.+-]+@[\w-]+\.[\w.-]+$""")
+        private val number = Regex("""^[+\d][\d\s().\-/#]{2,}$""")
+
+        fun of(text: String): ClipKind {
+            val t = text.trim()
+            return when {
+                url.matches(t) -> LINK
+                email.matches(t) -> EMAIL
+                number.matches(t) && t.count { it.isDigit() } >= 3 -> NUMBER
+                else -> TEXT
+            }
+        }
+    }
+}
+
 /**
- * Clipboard history in the keyboard, styled like an iOS sheet: large title, Clear /
- * Done buttons and a two-column grid of glass cards. Tap a card to paste it, hold
- * it for Pin / Copy / Delete. Pinned clips stay at the top and survive "Clear".
+ * Clipboard history page shown in place of the keys. Styled like an iOS inset-grouped
+ * list sitting on the Liquid Glass panel: a title bar with round glass buttons, Pinned
+ * and Recent sections, typed icons (link / email / number / text) and relative times.
+ * Tap a clip to paste it; hold for Pin / Copy / Delete.
  */
 class ClipboardDrawerView @JvmOverloads constructor(
     context: Context,
@@ -34,95 +55,33 @@ class ClipboardDrawerView @JvmOverloads constructor(
     var onCloseRequested: (() -> Unit)? = null
     var historyEnabled: Boolean = true
 
-    private val d = resources.displayMetrics.density
-    private val title: TextView
-    private val clearBtn: TextView
-    private val doneBtn: TextView
-    private val list: RecyclerView
-    private val emptyView: LinearLayout
-    private val emptyIcon: ImageView
-    private val emptyTitle: TextView
-    private val emptySubtitle: TextView
-    private val adapter = ClipAdapter()
-
     private var helper: ClipboardManagerHelper? = null
     private var theme: ThemeColors = ThemeColors.Light
+    private val ui = GlassUi(context, theme)
+    private val header = LinearLayout(context)
+    private val list = LinearLayout(context)
+    private val scroll = ScrollView(context)
+    private val empty = LinearLayout(context)
 
     init {
         orientation = VERTICAL
         setBackgroundColor(Color.TRANSPARENT)
+        header.orientation = HORIZONTAL
+        header.gravity = Gravity.CENTER_VERTICAL
+        header.setPadding(ui.dp(18f), ui.dp(10f), ui.dp(12f), ui.dp(6f))
+        addView(header, LayoutParams(LayoutParams.MATCH_PARENT, ui.dp(56f)))
 
-        val header = LinearLayout(context).apply {
-            orientation = HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding((18 * d).toInt(), (8 * d).toInt(), (10 * d).toInt(), (4 * d).toInt())
-            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, (52 * d).toInt())
-        }
-        title = TextView(context).apply {
-            text = "Clipboard"
-            textSize = 22f
-            typeface = Typeface.create("sans-serif", Typeface.BOLD)
-            layoutParams = LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
-        }
-        clearBtn = pillButton("Clear", bold = false) {
-            helper?.clearHistory()
-            refreshClips()
-        }
-        doneBtn = pillButton("Done", bold = true) { onCloseRequested?.invoke() }
-        header.addView(title)
-        header.addView(clearBtn)
-        header.addView(doneBtn)
-        addView(header)
-
-        val body = FrameLayout(context).apply { layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f) }
-        list = RecyclerView(context).apply {
-            layoutManager = GridLayoutManager(context, 2)
-            adapter = this@ClipboardDrawerView.adapter
-            itemAnimator = null
-            overScrollMode = View.OVER_SCROLL_NEVER
-            setPadding((10 * d).toInt(), (2 * d).toInt(), (10 * d).toInt(), (10 * d).toInt())
-            clipToPadding = false
-        }
-        body.addView(list, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
-
-        emptyView = LinearLayout(context).apply {
-            orientation = VERTICAL
-            gravity = Gravity.CENTER
-            visibility = View.GONE
-        }
-        emptyIcon = ImageView(context).apply {
-            val id = context.resources.getIdentifier("ic_clipboard", "drawable", context.packageName)
-            if (id != 0) setImageResource(id)
-            layoutParams = LayoutParams((40 * d).toInt(), (40 * d).toInt()).apply { bottomMargin = (10 * d).toInt() }
-        }
-        emptyTitle = TextView(context).apply {
-            text = "Nothing Copied Yet"
-            textSize = 17f
-            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-            gravity = Gravity.CENTER
-        }
-        emptySubtitle = TextView(context).apply {
-            text = "Text you copy will show up here."
-            textSize = 14f
-            gravity = Gravity.CENTER
-            setPadding((24 * d).toInt(), (4 * d).toInt(), (24 * d).toInt(), 0)
-        }
-        emptyView.addView(emptyIcon)
-        emptyView.addView(emptyTitle)
-        emptyView.addView(emptySubtitle)
-        body.addView(emptyView, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
-        addView(body)
-    }
-
-    private fun pillButton(label: String, bold: Boolean, onClick: () -> Unit) = TextView(context).apply {
-        text = label
-        textSize = 15f
-        typeface = Typeface.create("sans-serif", if (bold) Typeface.BOLD else Typeface.NORMAL)
-        gravity = Gravity.CENTER
-        setPadding((14 * d).toInt(), 0, (14 * d).toInt(), 0)
-        layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, (34 * d).toInt()).apply { marginStart = (6 * d).toInt() }
-        isClickable = true
-        setOnClickListener { onClick() }
+        val body = FrameLayout(context)
+        list.orientation = VERTICAL
+        list.setPadding(0, 0, 0, ui.dp(12f))
+        scroll.isVerticalScrollBarEnabled = false
+        scroll.overScrollMode = View.OVER_SCROLL_NEVER
+        scroll.addView(list)
+        body.addView(scroll, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        empty.orientation = VERTICAL
+        empty.gravity = Gravity.CENTER
+        body.addView(empty, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        addView(body, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
     }
 
     fun bindHelper(h: ClipboardManagerHelper) {
@@ -130,34 +89,108 @@ class ClipboardDrawerView @JvmOverloads constructor(
         refreshClips()
     }
 
+    fun applyTheme(t: ThemeColors) {
+        theme = t
+        ui.theme = t
+        refreshClips()
+    }
+
+    private fun buildHeader(hasClearable: Boolean) {
+        header.removeAllViews()
+        header.addView(ui.text("Clipboard", 21f, bold = true), LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        if (hasClearable) header.addView(ui.circleButton("ic_trash", "Clear history") { confirmClear() })
+        header.addView(ui.circleButton("ic_xmark", "Close") { onCloseRequested?.invoke() })
+    }
+
+    private fun confirmClear() {
+        val loc = IntArray(2); header.getLocationInWindow(loc)
+        val mine = IntArray(2); getLocationInWindow(mine)
+        IOSContextMenu(context, theme)
+            .item("Clear Unpinned Clips") { helper?.clearHistory(); refreshClips() }
+            .item("Cancel") {}
+            .show(this, (width - ui.dp(230f)).toFloat(), (loc[1] - mine[1] + header.height + ui.dp(140f)).toFloat(), widthDp = 220)
+    }
+
     fun refreshClips() {
         val clips = helper?.getRecentClips().orEmpty()
-        adapter.submit(clips)
-        val empty = clips.isEmpty()
-        emptyView.visibility = if (empty) View.VISIBLE else View.GONE
-        list.visibility = if (empty) View.GONE else View.VISIBLE
-        clearBtn.visibility = if (clips.any { !it.isPinned }) View.VISIBLE else View.GONE
-        if (!historyEnabled) {
-            emptyTitle.text = "Clipboard History Is Off"
-            emptySubtitle.text = "Turn it on in Keyboard Settings › Clipboard."
-        } else {
-            emptyTitle.text = "Nothing Copied Yet"
-            emptySubtitle.text = "Text you copy will show up here."
+        buildHeader(clips.any { !it.isPinned })
+        list.removeAllViews()
+        empty.removeAllViews()
+        if (clips.isEmpty()) {
+            scroll.visibility = View.GONE
+            empty.visibility = View.VISIBLE
+            empty.addView(ui.badge("ic_clipboard", theme.accentBlue, 52f).apply {
+                (layoutParams as LayoutParams).bottomMargin = ui.dp(12f)
+            })
+            empty.addView(ui.text(if (historyEnabled) "Nothing Copied Yet" else "Clipboard History Is Off", 17f, bold = true))
+            empty.addView(ui.text(
+                if (historyEnabled) "Text you copy shows up here, ready to paste." else "Turn it on in Keyboard Settings › Clipboard.",
+                14f, theme.textSecondary
+            ).apply { gravity = Gravity.CENTER; setPadding(ui.dp(32f), ui.dp(6f), ui.dp(32f), 0) })
+            return
+        }
+        scroll.visibility = View.VISIBLE
+        empty.visibility = View.GONE
+        val pinned = clips.filter { it.isPinned }
+        val recent = clips.filter { !it.isPinned }
+        if (pinned.isNotEmpty()) section("Pinned", pinned)
+        if (recent.isNotEmpty()) section("Recent", recent)
+    }
+
+    private fun section(title: String, clips: List<ClipboardEntry>) {
+        list.addView(ui.caption(title))
+        val group = LinearLayout(context).apply {
+            orientation = VERTICAL
+            background = ui.rounded(ui.cardColor(), 18f, ui.hairline())
+            clipToOutline = true
+        }
+        clips.forEachIndexed { i, clip ->
+            group.addView(row(clip))
+            if (i < clips.lastIndex) group.addView(ui.separator(62f))
+        }
+        list.addView(group, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+            setMargins(ui.dp(12f), 0, ui.dp(12f), ui.dp(4f))
+        })
+    }
+
+    private fun row(clip: ClipboardEntry): View {
+        val kind = ClipKind.of(clip.text)
+        return LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(ui.dp(14f), ui.dp(10f), ui.dp(14f), ui.dp(10f))
+            minimumHeight = ui.dp(58f)
+            background = android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(ui.pressColor()), null,
+                android.graphics.drawable.ColorDrawable(Color.WHITE)
+            )
+            addView(ui.badge(kind.icon, kind.tint, 32f))
+            val texts = LinearLayout(context).apply {
+                orientation = VERTICAL
+                setPadding(ui.dp(14f), 0, ui.dp(8f), 0)
+            }
+            texts.addView(ui.text(clip.text.trim().replace(Regex("\\s+"), " "), 15.5f).apply {
+                maxLines = 2; ellipsize = TextUtils.TruncateAt.END
+                setLineSpacing(0f, 1.1f)
+            })
+            texts.addView(ui.text("${kind.label} · ${ago(clip.timestamp)}", 12.5f, theme.textSecondary).apply {
+                setPadding(0, ui.dp(4f), 0, 0)
+            })
+            addView(texts, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+            if (clip.isPinned) addView(ImageView(context).apply {
+                setImageDrawable(ui.icon("ic_pin")); setColorFilter(theme.accentBlue)
+                layoutParams = LayoutParams(ui.dp(15f), ui.dp(15f))
+            })
+            isClickable = true
+            setOnClickListener { onClipSelected?.invoke(clip.text) }
+            setOnLongClickListener { showClipMenu(it, clip); true }
         }
     }
 
-    fun applyTheme(t: ThemeColors) {
-        theme = t
-        title.setTextColor(t.textPrimary)
-        val pillColor = if (t.isDark) 0x29FFFFFF else 0x14000000
-        for ((btn, color) in listOf(clearBtn to t.textPrimary, doneBtn to t.accentBlue)) {
-            btn.setTextColor(color)
-            btn.background = GradientDrawable().apply { setColor(pillColor); cornerRadius = 17f * d }
-        }
-        emptyIcon.setColorFilter(t.textSecondary)
-        emptyTitle.setTextColor(t.textPrimary)
-        emptySubtitle.setTextColor(t.textSecondary)
-        adapter.notifyDataSetChanged()
+    private fun ago(ts: Long): String {
+        val now = System.currentTimeMillis()
+        return if (now - ts < 60_000L) "Just now"
+        else DateUtils.getRelativeTimeSpanString(ts, now, DateUtils.MINUTE_IN_MILLIS, DateUtils.FORMAT_ABBREV_RELATIVE).toString()
     }
 
     private fun showClipMenu(anchor: View, clip: ClipboardEntry) {
@@ -168,62 +201,6 @@ class ClipboardDrawerView @JvmOverloads constructor(
             .item(if (clip.isPinned) "Unpin" else "Pin") { h.pinClip(clip.id, !clip.isPinned); refreshClips() }
             .item("Copy") { h.copyToClipboard(clip.text) }
             .item("Delete") { h.deleteClip(clip.id); refreshClips() }
-            .show(this, (loc[0] - mine[0]).toFloat(), (loc[1] - mine[1]).toFloat() + anchor.height / 2f, widthDp = 190)
-    }
-
-    private inner class ClipAdapter : RecyclerView.Adapter<ClipAdapter.VH>() {
-        private val items = ArrayList<ClipboardEntry>()
-
-        fun submit(newItems: List<ClipboardEntry>) {
-            items.clear(); items.addAll(newItems); notifyDataSetChanged()
-        }
-
-        inner class VH(val card: LinearLayout, val text: TextView, val meta: TextView) : RecyclerView.ViewHolder(card)
-
-        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
-            val card = LinearLayout(parent.context).apply {
-                orientation = VERTICAL
-                val p = (12 * d).toInt()
-                setPadding(p, (10 * d).toInt(), p, (9 * d).toInt())
-                layoutParams = RecyclerView.LayoutParams(RecyclerView.LayoutParams.MATCH_PARENT, (92 * d).toInt()).apply {
-                    val m = (4 * d).toInt(); setMargins(m, m, m, m)
-                }
-                isClickable = true
-            }
-            val text = TextView(parent.context).apply {
-                textSize = 14.5f
-                maxLines = 3
-                ellipsize = android.text.TextUtils.TruncateAt.END
-                layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f)
-            }
-            val meta = TextView(parent.context).apply {
-                textSize = 11.5f
-                maxLines = 1
-            }
-            card.addView(text)
-            card.addView(meta)
-            return VH(card, text, meta)
-        }
-
-        override fun onBindViewHolder(holder: VH, position: Int) {
-            val clip = items[position]
-            holder.card.background = GradientDrawable().apply {
-                setColor(theme.keyBackground)
-                cornerRadius = 16f * d
-                setStroke(maxOf(1, (0.7f * d).toInt()), if (theme.isDark) 0x1FFFFFFF else 0x0F000000)
-            }
-            holder.card.elevation = 0.6f * d
-            holder.text.text = clip.text.trim()
-            holder.text.setTextColor(theme.textPrimary)
-            val now = System.currentTimeMillis()
-            val ago = if (now - clip.timestamp < 60_000L) "Just now"
-            else DateUtils.getRelativeTimeSpanString(clip.timestamp, now, DateUtils.MINUTE_IN_MILLIS)
-            holder.meta.text = if (clip.isPinned) "Pinned · $ago" else ago
-            holder.meta.setTextColor(if (clip.isPinned) theme.accentBlue else theme.textSecondary)
-            holder.card.setOnClickListener { onClipSelected?.invoke(clip.text) }
-            holder.card.setOnLongClickListener { showClipMenu(it, clip); true }
-        }
-
-        override fun getItemCount() = items.size
+            .show(this, (loc[0] - mine[0]).toFloat() + ui.dp(12f), (loc[1] - mine[1]).toFloat() + anchor.height / 2f, widthDp = 190)
     }
 }

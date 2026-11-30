@@ -79,6 +79,19 @@ fun IOSSettingsScreen(prefs: KeyboardPreferences, onAutoUpdateChanged: (Boolean)
     var appearance by remember { mutableStateOf(appearanceStore.load()) }
     var showLanguagePicker by remember { mutableStateOf(false) }
     val replacements = remember { org.iosclone.keyboard.dictionary.TextReplacementManager(context) }
+    val restoreLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            val msg = try {
+                org.iosclone.keyboard.settings.FullBackup.restoreFromUri(context, uri)
+            } catch (e: Exception) {
+                "Restore failed: ${e.message}"
+            }
+            Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+            (context as? android.app.Activity)?.recreate()
+        }
+    }
 
     var showNumberRow by remember { mutableStateOf(prefs.showNumberRow) }
     var showPeriodKey by remember { mutableStateOf(prefs.showPeriodKey) }
@@ -691,18 +704,19 @@ fun IOSSettingsScreen(prefs: KeyboardPreferences, onAutoUpdateChanged: (Boolean)
                                             updateSubtitle = "Reinstall required"
                                             alertSpec = IOSAlertSpec(
                                                 title = "Remove Old Version First",
-                                                message = "The installed copy of iOS Keyboard was signed with a different key " +
-                                                    "(builds before 1.3.0 used a random key), so Android can't update it in place.\n\n" +
-                                                    "Tap Continue: the update is saved to your Downloads folder and Android will ask to " +
-                                                    "uninstall the old copy. Then open the saved APK to install the new version. " +
-                                                    "This is a one-time step — future updates install normally.",
+                                                message = "This update is signed with a different key than the installed copy, and Android " +
+                                                    "never installs over that. Tap Continue and the app does the rest:\n\n" +
+                                                    "1. All your settings, themes, key images, shortcuts and learned words are backed up to Downloads.\n" +
+                                                    "2. The update is saved to Downloads.\n" +
+                                                    "3. Android asks to remove the old copy.\n\n" +
+                                                    "Then open the saved APK, and in the new app tap Settings › Restore Backup.",
                                                 confirmText = "Continue",
                                                 dismissText = "Cancel"
                                             ) {
                                                 val saved = AppUpdateChecker.startConflictResolution(context, apk)
                                                 Toast.makeText(
                                                     context,
-                                                    if (saved != null) "Saved to $saved" else "After uninstalling, download the APK from GitHub Releases",
+                                                    if (saved != null) "Backup + update saved to Downloads" else "Backup saved. After uninstalling, download the APK from GitHub Releases",
                                                     Toast.LENGTH_LONG
                                                 ).show()
                                             }
@@ -830,6 +844,19 @@ fun IOSSettingsScreen(prefs: KeyboardPreferences, onAutoUpdateChanged: (Boolean)
             // Section 11: Data Management & Uninstall
             IOSSectionHeader(title = "Data Management & Uninstall")
             IOSGroupedCard {
+                IOSSettingsActionRow(
+                    title = "Back Up Everything",
+                    subtitle = "Settings, themes, key images, shortcuts and learned words → Downloads",
+                    onClick = {
+                        val saved = org.iosclone.keyboard.settings.FullBackup.saveToDownloads(context)
+                        Toast.makeText(context, saved?.let { "Saved to $it" } ?: "Couldn't save the backup", Toast.LENGTH_LONG).show()
+                    }
+                )
+                IOSSettingsActionRow(
+                    title = "Restore Backup…",
+                    subtitle = "Pick ${org.iosclone.keyboard.settings.FullBackup.FILE_NAME} (e.g. after reinstalling)",
+                    onClick = { restoreLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }
+                )
                 IOSSettingsActionRow(
                     title = "Backup Learned Data",
                     subtitle = "Saves learned vocabulary and habits to Documents/iOSKeyboard",

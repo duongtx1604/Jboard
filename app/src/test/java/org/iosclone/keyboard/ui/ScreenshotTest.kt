@@ -145,6 +145,34 @@ class ScreenshotTest {
         Shots.save("08_clipboard", panelShot(light, drawer))
     }
 
+    @Test fun writingTools() {
+        val prefs = org.iosclone.keyboard.settings.KeyboardPreferences(ctx)
+        prefs.geminiApiKey = ""
+        prefs.writingToolsSetupDeclined = false
+        val src = "i has went to the store yesterday and buyed some apple. it were realy good"
+        val setup = org.iosclone.keyboard.writingtools.WritingToolsPanelView(ctx).apply { applyTheme(light); open(src) }
+        Shots.save("20_writing_tools_setup", panelShot(light, setup))
+        prefs.writingToolsSetupDeclined = true
+        val menu = org.iosclone.keyboard.writingtools.WritingToolsPanelView(ctx).apply { applyTheme(light); open(src) }
+        Shots.save("21_writing_tools", panelShot(light, menu))
+        val res = org.iosclone.keyboard.writingtools.WritingToolsPanelView(ctx).apply { applyTheme(light); open(src) }
+        res.run(org.iosclone.keyboard.writingtools.WritingToolsPanelView.Tool.PROOFREAD)
+        repeat(20) { Thread.sleep(100); shadowOf(Looper.getMainLooper()).idle() }
+        Shots.save("22_writing_tools_result", panelShot(light, res))
+        val darkMenu = org.iosclone.keyboard.writingtools.WritingToolsPanelView(ctx).apply { applyTheme(dark); open(src) }
+        Shots.save("23_writing_tools_dark", panelShot(dark, darkMenu))
+    }
+
+    @Test fun clipboardDark() {
+        ClipboardDatabase(ctx).apply {
+            addClip("See you at 8!")
+            addClip("+1 (415) 555-0132")
+            setPinned(addClip("https://apple.com/ios"), true)
+        }
+        val drawer = ClipboardDrawerView(ctx).apply { bindHelper(ClipboardManagerHelper(ctx)); applyTheme(dark) }
+        Shots.save("24_clipboard_dark", panelShot(dark, drawer))
+    }
+
     @Test fun globeMenu() {
         val s = KeyboardScene(ctx, light, layout(KeyboardMode.UPPERCASE, multi = true)); s.layoutAt(widthPx, extraTopDp = 150f)
         val menu = IOSContextMenu(ctx, light)

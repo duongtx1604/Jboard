@@ -56,7 +56,7 @@ class UpdateInstallReceiver : BroadcastReceiver() {
                     val saved = AppUpdateChecker.startConflictResolution(context, apk)
                     Toast.makeText(
                         context,
-                        if (saved != null) "Old version must be removed first. Update saved to $saved — open it after uninstalling."
+                        if (saved != null) "Settings backed up. Update saved to $saved — open it after uninstalling, then tap Restore Backup."
                         else "Old version must be removed first. Download the update again from GitHub after uninstalling.",
                         Toast.LENGTH_LONG
                     ).show()

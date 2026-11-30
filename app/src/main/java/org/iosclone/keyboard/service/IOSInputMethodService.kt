@@ -53,7 +53,7 @@ import org.iosclone.keyboard.view.IOSContextMenu
 import org.iosclone.keyboard.view.IOSKeyboardView
 import org.iosclone.keyboard.view.SuggestionStripView
 import org.iosclone.keyboard.view.TranslationBarView
-import org.iosclone.keyboard.writingtools.WritingToolsBottomSheet
+import org.iosclone.keyboard.writingtools.WritingToolsPanelView
 
 class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
 
@@ -86,6 +86,14 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     private var keyboardView: IOSKeyboardView? = null
     private var emojiPickerView: EmojiPickerView? = null
     private var clipboardDrawerView: ClipboardDrawerView? = null
+    private var writingToolsView: WritingToolsPanelView? = null
+    private var wtDescribeActive = false
+    private var wtSource = ""
+    private var wtSelection = false
+    private var appearanceCache: org.iosclone.keyboard.theme.AppearanceConfig? = null
+
+    /** Appearance settings, parsed once and refreshed when preferences change. */
+    private fun appearance() = appearanceCache ?: themeResolver.appearance().also { appearanceCache = it }
     private var spellingCalloutView: org.iosclone.keyboard.view.IOSSpellingCalloutView? = null
     private var openMenu: IOSContextMenu? = null
 
@@ -112,6 +120,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         mainHandler.postDelayed(refreshFromPrefs, 120)
     }
     private val refreshFromPrefs = Runnable {
+        appearanceCache = null
         if (rootLayout?.isAttachedToWindow == true) {
             currentTheme = themeResolver.resolveTheme(preferences.themeMode)
             configureWindowTranslucency(window?.window)
@@ -215,7 +224,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
      */
     private fun useWindowBlur(): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || !::themeResolver.isInitialized) return false
-        val cfg = themeResolver.appearance()
+        val cfg = appearance()
         if (!cfg.glassBackground || !cfg.glassBlur) return false
         val wm = getSystemService(WindowManager::class.java) ?: return false
         return try { wm.isCrossWindowBlurEnabled } catch (_: Throwable) { false }
@@ -232,7 +241,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         val win = window?.window ?: return
         // Solid keyboards: opaque so the navigation-bar area cannot read as a gap.
         // Liquid Glass: the same see-through glass colour as the panel.
-        val bg = if (themeResolver.appearance().glassBackground) currentTheme.keyboardBackground else opaqueBackground()
+        val bg = if (appearance().glassBackground) currentTheme.keyboardBackground else opaqueBackground()
         bottomGapDrawable.color = bg
         // Pre-Android 15: the system draws the nav bar outside our window, so tint it.
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
@@ -317,43 +326,6 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         }
-
-        emojiPickerView = EmojiPickerView(this).apply {
-            visibility = View.GONE
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, (300 * density).toInt())
-            setRecents(preferences.recentEmojis)
-            onRecentsChanged = { preferences.recentEmojis = it }
-            onEmojiSelected = { emoji -> currentInputConnection?.commitText(emoji, 1) }
-            onEmojiLarpRequested = { emoji ->
-                val handled = org.iosclone.keyboard.emoji.EmojiStickerHelper.commitEmojiSticker(
-                    this@IOSInputMethodService, currentInputConnection, currentInputEditorInfo, emoji
-                )
-                if (!handled && org.iosclone.keyboard.emoji.EmojiStickerHelper.copyStickerToClipboard(this@IOSInputMethodService, emoji)) {
-                    android.widget.Toast.makeText(this@IOSInputMethodService, "Emoji sticker copied", android.widget.Toast.LENGTH_SHORT).show()
-                }
-            }
-            onBackspaceClicked = { onDelete() }
-            onBackToAlphaClicked = { showMainKeyboard() }
-            onGlobeClicked = {
-                if (preferences.enabledLanguages.size > 1) { showMainKeyboard(); onLanguageSwitch() } else showMainKeyboard()
-            }
-            onDictationClicked = { showMainKeyboard(); toggleDictation() }
-            onSearchRequested = { startEmojiSearch() }
-            onSearchClosed = { endEmojiSearch() }
-        }
-        contentContainer?.addView(emojiPickerView)
-
-        clipboardDrawerView = ClipboardDrawerView(this).apply {
-            visibility = View.GONE
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, (300 * density).toInt())
-            bindHelper(clipboardHelper)
-            onClipSelected = { text ->
-                currentInputConnection?.commitText(text, 1)
-                showMainKeyboard()
-            }
-            onCloseRequested = { showMainKeyboard() }
-        }
-        contentContainer?.addView(clipboardDrawerView)
 
         keyboardView = IOSKeyboardView(this).apply {
             actionListener = this@IOSInputMethodService
@@ -482,6 +454,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        appearanceCache = null
         rootFrame?.post { updateBottomGap() }
 
         val imeAction = (info?.imeOptions ?: 0) and EditorInfo.IME_MASK_ACTION
@@ -723,7 +696,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     )
 
     private fun applyCurrentTheme() {
-        val appearance = themeResolver.appearance()
+        val appearance = appearance()
         panelDrawable?.apply {
             // Without the system blur, see-through glass would show sharp text behind
             // the keys; keep it frosted (more opaque) in that case.
@@ -738,7 +711,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         applySystemBarColors()
 
         keyboardView?.applyTheme(currentTheme)
-        keyboardView?.appearance = themeResolver.appearance()
+        keyboardView?.appearance = appearance()
         suggestionStripView?.applyTheme(currentTheme)
         suggestionStripView?.showOrb = preferences.writingToolsEnabled
         suggestionStripView?.showClipboardButton = preferences.showClipboardButton
@@ -747,6 +720,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         emojiPickerView?.showMic = preferences.dictationEnabled
         clipboardDrawerView?.historyEnabled = preferences.clipboardHistoryEnabled
         clipboardDrawerView?.applyTheme(currentTheme)
+        writingToolsView?.applyTheme(currentTheme)
         keyPopupOverlayView?.setTheme(currentTheme)
     }
 
@@ -774,7 +748,11 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             language = currentLanguage,
             mode = currentMode,
             oneHandedMode = if (wide) OneHandedMode.NORMAL else oneHandedMode,
-            returnKeyLabel = if (emojiSearchActive) "search" else returnActionLabel,
+            returnKeyLabel = when {
+                emojiSearchActive -> "search"
+                wtDescribeActive -> "go"
+                else -> returnActionLabel
+            },
             showNumberRow = preferences.showNumberRow,
             showPeriodKey = preferences.showPeriodKey,
             emojiInRow = multi || shortLand,
@@ -806,44 +784,167 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         if (lp.height != h) { lp.height = h; v.layoutParams = lp }
     }
 
+    // ---------------------------------------------------------------- lazily built pages
+    // The emoji page loads a 34 MB colour-emoji font and the other pages are rarely used,
+    // so none of them are created until first opened (faster start, less memory).
+
+    private fun ensureEmojiPicker(): EmojiPickerView {
+        emojiPickerView?.let { return it }
+        val density = resources.displayMetrics.density
+        emojiPickerView = EmojiPickerView(this).apply {
+            visibility = View.GONE
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, (300 * density).toInt())
+            setRecents(preferences.recentEmojis)
+            onRecentsChanged = { preferences.recentEmojis = it }
+            onEmojiSelected = { emoji -> currentInputConnection?.commitText(emoji, 1) }
+            onEmojiLarpRequested = { emoji ->
+                val handled = org.iosclone.keyboard.emoji.EmojiStickerHelper.commitEmojiSticker(
+                    this@IOSInputMethodService, currentInputConnection, currentInputEditorInfo, emoji
+                )
+                if (!handled && org.iosclone.keyboard.emoji.EmojiStickerHelper.copyStickerToClipboard(this@IOSInputMethodService, emoji)) {
+                    android.widget.Toast.makeText(this@IOSInputMethodService, "Emoji sticker copied", android.widget.Toast.LENGTH_SHORT).show()
+                }
+            }
+            onBackspaceClicked = { onDelete() }
+            onBackToAlphaClicked = { showMainKeyboard() }
+            onGlobeClicked = {
+                if (preferences.enabledLanguages.size > 1) { showMainKeyboard(); onLanguageSwitch() } else showMainKeyboard()
+            }
+            onDictationClicked = { showMainKeyboard(); toggleDictation() }
+            onSearchRequested = { startEmojiSearch() }
+            onSearchClosed = { endEmojiSearch() }
+        }
+
+        contentContainer?.addView(emojiPickerView, 0)
+        emojiPickerView!!.applyTheme(currentTheme)
+        emojiPickerView!!.showMic = preferences.dictationEnabled
+        return emojiPickerView!!
+    }
+
+    private fun ensureClipboard(): ClipboardDrawerView {
+        clipboardDrawerView?.let { return it }
+        val density = resources.displayMetrics.density
+        clipboardDrawerView = ClipboardDrawerView(this).apply {
+            visibility = View.GONE
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, (300 * density).toInt())
+            bindHelper(clipboardHelper)
+            onClipSelected = { text ->
+                currentInputConnection?.commitText(text, 1)
+                showMainKeyboard()
+            }
+            onCloseRequested = { showMainKeyboard() }
+        }
+
+        contentContainer?.addView(clipboardDrawerView, 0)
+        clipboardDrawerView!!.historyEnabled = preferences.clipboardHistoryEnabled
+        clipboardDrawerView!!.applyTheme(currentTheme)
+        return clipboardDrawerView!!
+    }
+
+    private fun ensureWritingTools(): WritingToolsPanelView {
+        writingToolsView?.let { return it }
+        val v = WritingToolsPanelView(this).apply {
+            visibility = View.GONE
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, (300 * resources.displayMetrics.density).toInt())
+            applyTheme(currentTheme)
+            onClose = { showMainKeyboard() }
+            onDescribeRequested = { startWritingToolsDescribe() }
+            onReplace = { result -> replaceWithWritingToolsResult(result) }
+        }
+        writingToolsView = v
+        contentContainer?.addView(v, 0)
+        return v
+    }
+
+    /** Siri button: Writing Tools page for the selection or the text before the cursor. */
+    private fun openWritingTools() {
+        val ic = currentInputConnection
+        val selected = ic?.getSelectedText(0)?.toString().orEmpty()
+        val before = ic?.getTextBeforeCursor(1000, 0)?.toString().orEmpty()
+        wtSelection = selected.isNotBlank()
+        wtSource = if (wtSelection) selected else before.trim().let { t ->
+            // Use the current paragraph so long documents are not sent whole.
+            t.substring(t.lastIndexOf("\n\n").let { if (it < 0) 0 else it + 2 }).takeLast(1500)
+        }
+        val v = ensureWritingTools()
+        v.open(wtSource)
+        showPanel(v)
+    }
+
+    private fun replaceWithWritingToolsResult(result: String) {
+        val ic = currentInputConnection ?: return
+        if (wtSelection) {
+            ic.commitText(result, 1)
+        } else if (wtSource.isNotEmpty()) {
+            val before = ic.getTextBeforeCursor(wtSource.length + 16, 0)?.toString().orEmpty()
+            val trailing = before.length - before.trimEnd().length
+            ic.deleteSurroundingText(wtSource.length + trailing, 0)
+            ic.commitText(result, 1)
+        } else {
+            ic.commitText(result, 1)
+        }
+        wordBuffer.clear()
+        showMainKeyboard()
+        updateNextWordPredictions()
+    }
+
+    private fun startWritingToolsDescribe() {
+        val v = writingToolsView ?: return
+        wtDescribeActive = true
+        v.beginDescribe()
+        v.setPadding(0, 0, 0, 0)
+        setPanelHeight(v, (108 * resources.displayMetrics.density).toInt())
+        currentMode = KeyboardMode.LOWERCASE
+        updateKeyboardLayout()
+        keyboardView?.visibility = View.VISIBLE
+    }
+
+    private fun endWritingToolsDescribe(submit: Boolean) {
+        if (!wtDescribeActive) return
+        wtDescribeActive = false
+        val v = writingToolsView ?: return
+        updateKeyboardLayout()
+        showPanel(v)
+        if (submit) v.submitInstruction() else v.endDescribe()
+    }
+
+    /** Shows one full-size page (emoji / clipboard / Writing Tools) in place of the keys. */
+    private fun showPanel(panel: View) {
+        val h = panelHeight()
+        val inset = keyboardView?.let { (it.bottomInset + preferences.bottomSpacingDp * resources.displayMetrics.density).toInt() } ?: 0
+        setPanelHeight(panel, h)
+        panel.setPadding(0, 0, 0, inset)
+        for (other in listOf(emojiPickerView, clipboardDrawerView, writingToolsView)) if (other !== panel) other?.visibility = View.GONE
+        keyboardView?.visibility = View.GONE
+        suggestionStripView?.visibility = View.GONE
+        translationBarView?.visibility = View.GONE
+        panel.visibility = View.VISIBLE
+    }
+
     private fun showMainKeyboard() {
         if (emojiSearchActive) endEmojiSearch(relayout = false)
+        if (wtDescribeActive) { wtDescribeActive = false; updateKeyboardLayout() }
+        writingToolsView?.close()
         keyboardView?.visibility = View.VISIBLE
         emojiPickerView?.visibility = View.GONE
         clipboardDrawerView?.visibility = View.GONE
+        writingToolsView?.visibility = View.GONE
         suggestionStripView?.visibility = View.VISIBLE
         if (preferences.translationEnabled) translationBarView?.visibility = View.VISIBLE
     }
 
-    private fun showEmojiPicker() {
-        val h = panelHeight()
-        val inset = keyboardView?.let { (it.bottomInset + preferences.bottomSpacingDp * resources.displayMetrics.density).toInt() } ?: 0
-        setPanelHeight(emojiPickerView, h)
-        emojiPickerView?.setPadding(0, 0, 0, inset)
-        keyboardView?.visibility = View.GONE
-        clipboardDrawerView?.visibility = View.GONE
-        suggestionStripView?.visibility = View.GONE
-        translationBarView?.visibility = View.GONE
-        emojiPickerView?.visibility = View.VISIBLE
-    }
+    private fun showEmojiPicker() = showPanel(ensureEmojiPicker())
 
     private fun showClipboardDrawer() {
-        val h = panelHeight()
-        val inset = keyboardView?.let { (it.bottomInset + preferences.bottomSpacingDp * resources.displayMetrics.density).toInt() } ?: 0
-        setPanelHeight(clipboardDrawerView, h)
-        clipboardDrawerView?.setPadding(0, 0, 0, inset)
-        keyboardView?.visibility = View.GONE
-        emojiPickerView?.visibility = View.GONE
-        suggestionStripView?.visibility = View.GONE
-        translationBarView?.visibility = View.GONE
-        clipboardDrawerView?.refreshClips()
-        clipboardDrawerView?.visibility = View.VISIBLE
+        val c = ensureClipboard()
+        c.refreshClips()
+        showPanel(c)
     }
 
     /** iOS emoji search: search field + one row of results above the letter keyboard. */
     private fun startEmojiSearch() {
         emojiSearchActive = true
-        emojiPickerView?.beginSearch()
+        ensureEmojiPicker().beginSearch()
         emojiPickerView?.setPadding(0, 0, 0, 0)
         setPanelHeight(emojiPickerView, (104 * resources.displayMetrics.density).toInt())
         currentMode = KeyboardMode.LOWERCASE
@@ -869,6 +970,14 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         val ic = currentInputConnection ?: return
         spellingCalloutView?.dismiss()
 
+        if (wtDescribeActive) {
+            when (key.keyType) {
+                KeyType.SPACE -> writingToolsView?.appendInstruction(" ")
+                KeyType.RETURN -> endWritingToolsDescribe(submit = true)
+                else -> Unit
+            }
+            return
+        }
         if (emojiSearchActive) {
             when (key.keyType) {
                 KeyType.SPACE -> emojiPickerView?.appendSearch(" ")
@@ -958,6 +1067,11 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     }
 
     override fun onText(text: String, touchX: Float, touchY: Float) {
+        if (wtDescribeActive) {
+            writingToolsView?.appendInstruction(text)
+            if (currentMode == KeyboardMode.UPPERCASE) { currentMode = KeyboardMode.LOWERCASE; updateKeyboardLayout() }
+            return
+        }
         if (emojiSearchActive) {
             emojiPickerView?.appendSearch(text)
             return
@@ -993,6 +1107,10 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     }
 
     override fun onDelete() {
+        if (wtDescribeActive) {
+            writingToolsView?.deleteInstructionChar()
+            return
+        }
         if (emojiSearchActive) {
             emojiPickerView?.deleteSearchChar()
             return
@@ -1366,35 +1484,6 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         suggestionStripView?.setDictationStatus(if (active) "Listening…" else null)
     }
 
-    private fun openWritingTools() {
-        val parent = rootFrame ?: rootLayout ?: return
-        val textBefore = currentInputConnection?.getTextBeforeCursor(300, 0)?.toString() ?: ""
-        val selectedText = currentInputConnection?.getSelectedText(0)?.toString() ?: ""
-        val textToProcess = if (selectedText.isNotBlank()) selectedText else textBefore.takeLast(160).trim()
-        if (preferences.geminiApiKey.isBlank()) {
-            org.iosclone.keyboard.writingtools.WritingToolsSetupSheet(
-                context = this, theme = currentTheme, preferences = preferences
-            ) {
-                openWritingToolsSheet(parent, textToProcess, selectedText)
-            }.show(parent, isReminder = preferences.writingToolsSetupDeclined)
-        } else {
-            openWritingToolsSheet(parent, textToProcess, selectedText)
-        }
-    }
-
-    private fun openWritingToolsSheet(parent: ViewGroup, textToProcess: String, selectedText: String) {
-        WritingToolsBottomSheet(context = this, theme = currentTheme, currentText = textToProcess) { replacement ->
-            if (selectedText.isNotBlank()) {
-                currentInputConnection?.commitText(replacement, 1)
-            } else if (textToProcess.isNotEmpty()) {
-                currentInputConnection?.deleteSurroundingText(textToProcess.length, 0)
-                currentInputConnection?.commitText(replacement, 1)
-            }
-            wordBuffer.clear()
-            updateNextWordPredictions()
-        }.show(parent)
-    }
-
     override fun onFinishInputView(finishingInput: Boolean) {
         super.onFinishInputView(finishingInput)
         // Battery: never keep the mic / dictation restart loop alive once hidden.
@@ -1402,6 +1491,8 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         setDictationUi(false)
         openMenu?.dismiss()
         if (emojiSearchActive) endEmojiSearch(relayout = false)
+        wtDescribeActive = false
+        writingToolsView?.close()
         suggestionStripView?.showAccentBar(null, -1)
         keyboardView?.cancelPendingTouchWork()
     }

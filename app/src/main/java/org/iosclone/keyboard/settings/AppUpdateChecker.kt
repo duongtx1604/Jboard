@@ -383,6 +383,8 @@ object AppUpdateChecker {
      * Returns where the APK was saved, or null if it couldn't be saved.
      */
     fun startConflictResolution(context: Context, apk: File): String? {
+        // Keep everything the user set up: it is restored from Settings after reinstalling.
+        FullBackup.saveToDownloads(context)
         val saved = saveToDownloads(context, apk)
         try {
             @Suppress("DEPRECATION")

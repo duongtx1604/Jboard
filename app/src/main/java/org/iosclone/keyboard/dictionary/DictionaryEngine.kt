@@ -28,15 +28,21 @@ class DictionaryEngine(private val context: Context) {
 
     private var currentLanguage: LanguageLayout = LanguageLayout.QWERTY
 
-    init {
-        loadLanguage(LanguageLayout.QWERTY)
-    }
+    /** Languages whose dictionary is currently being read (avoids loading one twice). */
+    private val loading = mutableSetOf<LanguageLayout>()
 
+    /**
+     * Loads [language]'s dictionary (once) and frees the others: only the active
+     * keyboard's ~60k-word trie stays in memory.
+     */
     fun setLanguage(language: LanguageLayout) {
         currentLanguage = language
-        if (!tries.containsKey(language)) {
-            loadLanguage(language)
+        synchronized(tries) {
+            tries.keys.retainAll(setOf(language))
+            symSpells.keys.retainAll(setOf(language))
+            if (tries.containsKey(language) || !loading.add(language)) return
         }
+        loadLanguage(language)
     }
 
     private fun loadLanguage(language: LanguageLayout) {
@@ -89,6 +95,8 @@ class DictionaryEngine(private val context: Context) {
             }
 
             synchronized(tries) {
+                loading.remove(language)
+                if (language != currentLanguage) return@launch
                 tries[language] = trie
                 symSpells[language] = symSpell
             }

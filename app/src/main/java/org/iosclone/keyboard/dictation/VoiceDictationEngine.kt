@@ -36,7 +36,8 @@ class VoiceDictationEngine(private val context: Context) {
     private val mainHandler = Handler(Looper.getMainLooper())
     private var currentLangCode: String = "en-US"
 
-    val whisperCpp = WhisperCppEngine(context)
+    /** Created on first use: probing for model files is not needed to start typing. */
+    val whisperCpp by lazy { WhisperCppEngine(context) }
 
     var isDictationActive = false
         private set

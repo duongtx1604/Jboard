@@ -116,7 +116,23 @@ object UserDictionaryBackupHelper {
                 else -> return 0
             }
 
-            val jsonContent = targetFile.readText()
+            return restoreJson(targetFile.readText(), userDb)
+        } catch (e: Exception) {
+            Log.e(TAG, "Restore failed", e)
+            return 0
+        }
+    }
+
+    /** Learned words / habits as JSON text (same format as the backup file). */
+    fun exportJson(context: Context, userDb: UserDictionaryDb): String? {
+        backup(context, userDb)
+        val f = getInternalBackupFile(context)
+        return if (f.exists()) f.readText() else null
+    }
+
+    /** Restores learned data from backup JSON text; returns the number of items. */
+    fun restoreJson(jsonContent: String, userDb: UserDictionaryDb): Int {
+        try {
             if (jsonContent.isBlank()) return 0
             val root = JSONObject(jsonContent)
 
@@ -162,7 +178,7 @@ object UserDictionaryBackupHelper {
                 }
             }
 
-            Log.i(TAG, "Restored $restoredCount learned items from ${targetFile.absolutePath}")
+            Log.i(TAG, "Restored $restoredCount learned items")
             return restoredCount
         } catch (e: Exception) {
             Log.e(TAG, "Restore failed", e)
