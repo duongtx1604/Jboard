@@ -1,3 +1,10 @@
+## What's new in 1.5.1
+
+### Fixed
+- **Keyboard Height and Bottom Offset now apply.** The keyboard only re-measured itself when its number of rows changed, so these sliders had no effect until the keyboard was rebuilt. Changes now apply the next time the keyboard opens, and immediately if it is already open.
+- **The Settings previews follow your settings.** The keyboard previews now redraw as you move Height, Width, Horizontal Position, Bottom Offset or One-Handed. There's a new preview right above the Size & Position section.
+- Added automated tests that run the real keyboard service and change every size, position, row, button and appearance setting, checking each one takes effect.
+
 ## What's new in 1.5.0
 
 > **Why 1.5.0 right after 1.3.0?** Version 1.4.0 was the big iOS 26 redesign (Liquid Glass, new keys, accent bar, split keyboard, themes and more). It was built and tested on a development branch and never published as its own release. 1.5.0 includes everything from 1.4.0 (listed further down) plus the changes below, so you only need this one update.

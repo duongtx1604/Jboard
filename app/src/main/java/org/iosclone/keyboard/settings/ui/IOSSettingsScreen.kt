@@ -207,6 +207,8 @@ fun IOSSettingsScreen(prefs: KeyboardPreferences, onAutoUpdateChanged: (Boolean)
             }
 
             IOSSectionHeader(title = "Size & Position")
+            KeyboardPreview(prefs, appearance, sizeKey = listOf(keyHeight, widthPercent, horizontalBias, bottomSpacing, oneHanded, dictationEnabled))
+            Spacer(modifier = Modifier.height(10.dp))
             IOSGroupedCard {
                 IOSSettingsSliderRow(
                     title = "Keyboard Height",

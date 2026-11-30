@@ -67,6 +67,8 @@ fun KeyboardPreview(
     config: AppearanceConfig,
     selectedKeyId: String? = null,
     pickMode: Boolean = false,
+    /** Changes whenever a size / position setting changes, so the preview redraws. */
+    sizeKey: Any? = null,
     onKeyPicked: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -103,6 +105,16 @@ fun KeyboardPreview(
             kv.appearance = config
             kv.highlightedKeyId = selectedKeyId
             kv.onKeyPicked = if (pickMode) { k -> onKeyPicked(org.iosclone.keyboard.theme.KeyIds.idFor(k)) } else null
+            // Mirror the Size & Position settings (read sizeKey so Compose re-runs this block).
+            sizeKey.hashCode()
+            kv.layout?.let { l ->
+                l.widthFraction = prefs.keyboardWidthPercent / 100f
+                l.horizontalBias = prefs.keyboardHorizontalBias / 100f
+                l.oneHandedMode = prefs.oneHandedMode
+                l.barShowsMic = prefs.dictationEnabled
+                kv.layout = l
+            }
+            kv.refreshSize()
         }
     )
 }

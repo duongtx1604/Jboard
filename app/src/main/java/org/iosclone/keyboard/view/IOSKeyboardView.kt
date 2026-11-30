@@ -94,14 +94,30 @@ class IOSKeyboardView @JvmOverloads constructor(
 
     var layout: KeyboardLayout? = null
         set(value) {
-            val heightChanged = field?.rows?.size != value?.rows?.size || field?.barHeightDp != value?.barHeightDp
             field = value
             value?.rowGapDp = rowGapDp()
             if (width > 0 && height > 0) value?.measure(width.toFloat(), height.toFloat(), density, effectiveBottomInset())
-            if (heightChanged || layoutParamsDirty) { layoutParamsDirty = false; requestLayout() }
+            // Re-measure whenever anything that decides the keyboard's height changed
+            // (rows, bar, Keyboard Height, Bottom Offset, screen size) — not only rows.
+            if (sizeKey() != measuredSizeKey) requestLayout()
             invalidate()
         }
-    private var layoutParamsDirty = true
+
+    /** Inputs of the last onMeasure; a different value means the height must change. */
+    private var measuredSizeKey: String? = null
+
+    private fun sizeKey(): String {
+        val c = resources.configuration
+        return "${layout?.rows?.size}|${layout?.barHeightDp}|${preferences.keyboardHeightFactor}|" +
+            "${preferences.bottomSpacingDp}|$bottomInset|${c.screenWidthDp}x${c.screenHeightDp}|${c.orientation}"
+    }
+
+    /** Call after size settings change so the next frame uses them. */
+    fun refreshSize() {
+        if (sizeKey() != measuredSizeKey) requestLayout()
+        layout?.let { if (width > 0 && height > 0) it.measure(width.toFloat(), height.toFloat(), density, effectiveBottomInset()) }
+        invalidate()
+    }
 
     private val density get() = resources.displayMetrics.density
 
@@ -245,6 +261,7 @@ class IOSKeyboardView @JvmOverloads constructor(
         val bar = (l?.barHeightDp ?: 46f) * density
         val h = keysHeight * preferences.keyboardHeightFactor + bar + effectiveBottomInset()
         setMeasuredDimension(width, h.roundToInt())
+        measuredSizeKey = sizeKey()
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
