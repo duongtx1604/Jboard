@@ -1,6 +1,11 @@
 package org.iosclone.keyboard.settings.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -300,13 +305,18 @@ fun IOSActionSheet(spec: IOSActionSheetSpec, onDismiss: () -> Unit) {
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .padding(start = 10.dp, end = 10.dp, bottom = 14.dp)
+                .systemBarsPadding()
+                .padding(start = 10.dp, end = 10.dp, bottom = 10.dp, top = 24.dp)
         ) {
+            // The options scroll when they don't fit (e.g. long shortcut lists), so the
+            // sheet never runs off the screen.
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .weight(1f, fill = false)
                     .clip(RoundedCornerShape(14.dp))
                     .background(bg)
+                    .verticalScroll(rememberScrollState())
             ) {
                 Text(
                     text = spec.title,
@@ -396,11 +406,22 @@ fun IOSAlertDialog(spec: IOSAlertSpec, onDismiss: () -> Unit) {
         Column(
             modifier = Modifier
                 .align(Alignment.Center)
+                .systemBarsPadding()
+                .imePadding()
+                .padding(vertical = 24.dp)
+                .widthIn(max = 340.dp)
                 .fillMaxWidth()
-                .padding(horizontal = 40.dp)
-                .clip(RoundedCornerShape(14.dp))
+                .padding(horizontal = 28.dp)
+                .clip(RoundedCornerShape(16.dp))
                 .background(cardBg)
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { }
         ) {
+          // Title, message and field scroll inside the card; the buttons always stay visible.
+          Column(
+            modifier = Modifier
+                .weight(1f, fill = false)
+                .verticalScroll(rememberScrollState())
+          ) {
             Spacer(modifier = Modifier.height(18.dp))
             Text(
                 text = spec.title,
@@ -455,31 +476,32 @@ fun IOSAlertDialog(spec: IOSAlertSpec, onDismiss: () -> Unit) {
                 )
             }
             Spacer(modifier = Modifier.height(16.dp))
+          }
             HorizontalDivider(thickness = 0.5.dp, color = separator.copy(alpha = 0.6f))
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (spec.dismissText != null) {
-                    AlertButton(text = spec.dismissText, color = textColor, bold = false) { onDismiss() }
-                    VerticalDivider(thickness = 0.5.dp, color = separator.copy(alpha = 0.6f))
+            // iOS stacks the buttons when there are three or the labels are long.
+            data class Btn(val text: String, val color: Color, val bold: Boolean, val action: () -> Unit)
+            val buttons = buildList {
+                add(Btn(spec.confirmText, if (spec.destructive) Color(0xFFFF3B30) else accent, true) { spec.onConfirm(input); onDismiss() })
+                spec.neutralText?.let { add(Btn(it, accent, false) { spec.onNeutral(); onDismiss() }) }
+                spec.dismissText?.let { add(Btn(it, textColor, false) { onDismiss() }) }
+            }
+            val stacked = buttons.size > 2 || buttons.any { it.text.length > 12 }
+            if (stacked) {
+                buttons.forEachIndexed { i, b ->
+                    Row(Modifier.fillMaxWidth().height(46.dp)) { AlertButton(text = b.text, color = b.color, bold = b.bold, onClick = b.action) }
+                    if (i < buttons.lastIndex) HorizontalDivider(thickness = 0.5.dp, color = separator.copy(alpha = 0.6f))
                 }
-                if (spec.neutralText != null) {
-                    AlertButton(text = spec.neutralText, color = accent, bold = false) {
-                        spec.onNeutral()
-                        onDismiss()
-                    }
-                    VerticalDivider(thickness = 0.5.dp, color = separator.copy(alpha = 0.6f))
-                }
-                AlertButton(
-                    text = spec.confirmText,
-                    color = if (spec.destructive) Color(0xFFFF3B30) else accent,
-                    bold = true
+            } else {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    spec.onConfirm(input)
-                    onDismiss()
+                    buttons.reversed().forEachIndexed { i, b ->
+                        AlertButton(text = b.text, color = b.color, bold = b.bold, onClick = b.action)
+                        if (i < buttons.lastIndex) VerticalDivider(thickness = 0.5.dp, color = separator.copy(alpha = 0.6f))
+                    }
                 }
             }
         }

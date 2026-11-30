@@ -38,8 +38,8 @@ android {
         applicationId = "org.iosclone.keyboard"
         minSdk = 26
         targetSdk = 35
-        versionCode = 15
-        versionName = "1.5.2"
+        versionCode = 16
+        versionName = "1.5.3"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Phones only (ARM); keeps the Vosk native library out of the APK for x86 emulators.
@@ -169,6 +169,8 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
     testImplementation("org.robolectric:robolectric:4.14.1")
+    testImplementation(composeBom)
+    testImplementation("androidx.compose.ui:ui-test-junit4")
     // Desktop Vosk + JNA (with Linux natives) to test recognition on real audio in unit tests
     testImplementation("com.alphacephei:vosk:0.3.45")
     testImplementation("net.java.dev.jna:jna:5.18.1")

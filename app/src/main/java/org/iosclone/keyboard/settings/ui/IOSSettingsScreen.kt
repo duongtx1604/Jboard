@@ -7,6 +7,10 @@ import android.provider.Settings
 import android.view.inputmethod.InputMethodManager
 import android.widget.Toast
 import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -147,28 +151,8 @@ fun IOSSettingsScreen(prefs: KeyboardPreferences, onAutoUpdateChanged: (Boolean)
                 .padding(paddingValues)
                 .verticalScroll(scrollState)
         ) {
-            // Section 1: Activation
-            IOSSectionHeader(title = "Activation")
-            IOSGroupedCard {
-                IOSSettingsActionRow(
-                    title = "Enable Keyboard",
-                    subtitle = "Enable iOS Keyboard in system settings",
-                    onClick = {
-                        val intent = Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)
-                        intent.flags = Intent.FLAG_ACTIVITY_NEW_TASK
-                        context.startActivity(intent)
-                    }
-                )
-                IOSSettingsActionRow(
-                    title = "Switch Active Keyboard",
-                    subtitle = "Select iOS Keyboard as default",
-                    onClick = {
-                        val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
-                        imm?.showInputMethodPicker()
-                    },
-                    showDivider = false
-                )
-            }
+            KeyboardStatusCard()
+            Spacer(modifier = Modifier.height(4.dp))
 
             // Section 2: Appearance
             IOSSectionHeader(title = "Appearance")
@@ -814,7 +798,7 @@ fun IOSSettingsScreen(prefs: KeyboardPreferences, onAutoUpdateChanged: (Boolean)
                                     updateSubtitle = "Update available: ${info.latestVersion}"
                                     alertSpec = IOSAlertSpec(
                                         title = "Software Update Available",
-                                        message = "A new version (${info.latestVersion}) of iOS Keyboard is available.\n\nRelease Notes:\n${info.releaseNotes}\n\nWould you like to download and install now?",
+                                        message = "Version ${info.latestVersion} is available.\n\n${latestNotes(info.releaseNotes)}",
                                         confirmText = "Update Now",
                                         dismissText = "Later",
                                         neutralText = "Browser",
@@ -1017,5 +1001,107 @@ fun IOSSettingsScreen(prefs: KeyboardPreferences, onAutoUpdateChanged: (Boolean)
         alertSpec?.let { spec ->
             IOSAlertDialog(spec) { alertSpec = null }
         }
+    }
+}
+
+/** Only the newest version's notes, as plain text (the release body holds the whole history). */
+internal fun latestNotes(notes: String): String {
+    val sections = notes.split(Regex("(?m)^## ")).filter { it.isNotBlank() }
+    val first = sections.firstOrNull()?.substringAfter('\n') ?: notes
+    val plain = first
+        .replace(Regex("\\[([^\\]]+)\\]\\([^)]+\\)"), "$1")   // [text](url) -> text
+        .replace(Regex("[*`>]"), "")
+        .replace(Regex("(?m)^#+ *"), "")
+        .replace(Regex("(?m)^ *- "), "• ")
+        .replace(Regex("\n{3,}"), "\n\n")
+        .trim()
+    return if (plain.length > 1400) plain.take(1400).substringBeforeLast('\n') + "\n…" else plain
+}
+
+/** Is the keyboard turned on in Android settings, and is it the one in use? */
+private fun keyboardState(context: Context): Pair<Boolean, Boolean> {
+    val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+    val enabled = imm?.enabledInputMethodList?.any { it.packageName == context.packageName } == true
+    val current = Settings.Secure.getString(context.contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD).orEmpty()
+    return enabled to current.startsWith(context.packageName + "/")
+}
+
+/**
+ * Top of Settings: live setup status (turn on → choose → done) and a field to try
+ * the keyboard without leaving the app. Re-checks every second while visible, so it
+ * updates as soon as the user comes back from Android's settings or the picker.
+ */
+@Composable
+private fun KeyboardStatusCard() {
+    val context = LocalContext.current
+    val dark = isSystemInDarkTheme()
+    var state by remember { mutableStateOf(keyboardState(context)) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        while (true) {
+            state = keyboardState(context)
+            kotlinx.coroutines.delay(1000)
+        }
+    }
+    val (enabled, selected) = state
+    val green = Color(0xFF34C759)
+    val text = if (dark) IOSDarkText else IOSLightText
+    val sub = if (dark) IOSDarkTextSecondary else IOSLightTextSecondary
+
+    IOSSectionHeader(title = "Setup")
+    IOSGroupedCard {
+        @Composable
+        fun step(n: Int, title: String, done: Boolean, action: String, onClick: () -> Unit, divider: Boolean) {
+            androidx.compose.foundation.layout.Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(if (!done) Modifier.clickable(onClick = onClick) else Modifier)
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(26.dp)
+                        .clip(androidx.compose.foundation.shape.CircleShape)
+                        .background(if (done) green else if (dark) Color(0xFF3A3A3C) else Color(0xFFE5E5EA)),
+                    contentAlignment = androidx.compose.ui.Alignment.Center
+                ) {
+                    Text(if (done) "✓" else "$n", color = if (done) Color.White else text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                }
+                Text(title, fontSize = 16.sp, color = text, modifier = Modifier.weight(1f).padding(start = 12.dp))
+                if (!done) Text(action, fontSize = 15.sp, color = if (dark) IOSBlueDark else IOSBlue, fontWeight = FontWeight.SemiBold)
+                else Text("Done", fontSize = 15.sp, color = sub)
+            }
+            if (divider) androidx.compose.material3.HorizontalDivider(
+                modifier = Modifier.padding(start = 54.dp), thickness = 0.5.dp,
+                color = if (dark) IOSDarkSeparator else IOSLightSeparator
+            )
+        }
+        step(1, "Turn on iOS Keyboard", enabled, "Open Settings", {
+            context.startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }, true)
+        step(2, "Choose it as your keyboard", selected, "Choose", {
+            (context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)?.showInputMethodPicker()
+        }, true)
+        // 3. Try it here
+        var sample by remember { mutableStateOf("") }
+        androidx.compose.foundation.text.BasicTextField(
+            value = sample,
+            onValueChange = { sample = it },
+            textStyle = androidx.compose.ui.text.TextStyle(color = text, fontSize = 16.sp),
+            cursorBrush = androidx.compose.ui.graphics.SolidColor(if (dark) IOSBlueDark else IOSBlue),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+            decorationBox = { inner ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(if (dark) Color(0xFF2C2C2E) else Color(0xFFF2F2F7))
+                        .padding(horizontal = 12.dp, vertical = 11.dp)
+                ) {
+                    if (sample.isEmpty()) Text("Try the keyboard here…", fontSize = 16.sp, color = sub)
+                    inner()
+                }
+            }
+        )
     }
 }

@@ -94,7 +94,6 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
 
     /** Appearance settings, parsed once and refreshed when preferences change. */
     private fun appearance() = appearanceCache ?: themeResolver.appearance().also { appearanceCache = it }
-    private var spellingCalloutView: org.iosclone.keyboard.view.IOSSpellingCalloutView? = null
     private var openMenu: IOSContextMenu? = null
 
     // State
@@ -305,7 +304,6 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             }
             onWritingToolsRequested = { openWritingTools() }
         }
-        spellingCalloutView = org.iosclone.keyboard.view.IOSSpellingCalloutView(this)
         rootLayout?.addView(suggestionStripView)
 
         // 2. Translation bar (Settings › Inline Translation)
@@ -461,7 +459,6 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         wordBuffer.clear()
         currentWordTouches.clear()
         suggestionStripView?.clearSuggestions()
-        spellingCalloutView?.dismiss()
     }
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
@@ -545,54 +542,38 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             checkCursorWordForSuggestions()
             refreshAutoCapitalization()
         } else {
-            spellingCalloutView?.dismiss()
         }
     }
 
+    /** Word around the cursor whose fixes are showing in the prediction bar. */
+    private var cursorWordFix: Pair<Int, Int>? = null // (chars before cursor, chars after)
+
+    /**
+     * Cursor moved into a misspelled word (or one that was just autocorrected): show
+     * fixes in the prediction bar — tapping one replaces the whole word. No pop-ups.
+     */
     private fun checkCursorWordForSuggestions() {
+        cursorWordFix = null
         try {
             val ic = currentInputConnection ?: return
             val textBefore = ic.getTextBeforeCursor(40, 0)?.toString() ?: ""
             val textAfter = ic.getTextAfterCursor(40, 0)?.toString() ?: ""
-
             val wordBefore = textBefore.takeLastWhile { it.isLetter() || it == '\'' }
             val wordAfter = textAfter.takeWhile { it.isLetter() || it == '\'' }
-            val currentWord = (wordBefore + wordAfter).trim()
-
-            if (currentWord.length >= 2) {
-                val isKnown = dictionaryEngine.isKnownWord(currentWord)
-                val undoRecord = dictionaryEngine.undoManager.shouldUndoOnDelete(textBefore)
-
-                if (!isKnown || undoRecord != null) {
-                    val suggestions = dictionaryEngine.getFuzzySuggestions(currentWord, limit = 3)
-                    if (suggestions.isNotEmpty() || undoRecord != null) {
-                        val anchor = rootLayout ?: rootFrame ?: return
-                        if (!anchor.isAttachedToWindow || anchor.windowToken == null) return
-                        spellingCalloutView?.showCallout(
-                            anchorView = anchor,
-                            word = currentWord,
-                            candidates = suggestions,
-                            revertOption = undoRecord?.originalTyped,
-                            theme = currentTheme,
-                            onCandidateSelected = { chosen ->
-                                ic.deleteSurroundingText(wordBefore.length, wordAfter.length)
-                                ic.commitText(chosen, 1)
-                                dictionaryEngine.onWordCommitted(chosen)
-                                spellingCalloutView?.dismiss()
-                                updateNextWordPredictions()
-                            },
-                            onNeverAutocorrect = { ignored ->
-                                dictionaryEngine.undoManager.ignoreWordPermanently(ignored)
-                                dictionaryEngine.onWordCommitted(ignored)
-                                spellingCalloutView?.dismiss()
-                                updateNextWordPredictions()
-                            }
-                        )
-                        return
-                    }
-                }
-            }
-            spellingCalloutView?.dismiss()
+            val currentWord = wordBefore + wordAfter
+            if (currentWord.length < 2 || wordAfter.isEmpty() && wordBefore.isEmpty()) return
+            // Only inside a word (not right after it while typing on).
+            if (wordAfter.isEmpty()) return
+            val undoRecord = dictionaryEngine.undoManager.shouldUndoOnDelete(textBefore)
+            if (dictionaryEngine.isKnownWord(currentWord) && undoRecord == null) return
+            val fixes = dictionaryEngine.getFuzzySuggestions(currentWord, limit = 3).toMutableList()
+            undoRecord?.originalTyped?.let { if (it !in fixes) fixes.add(0, it) }
+            if (fixes.isEmpty()) return
+            cursorWordFix = wordBefore.length to wordAfter.length
+            suggestionStripView?.setSuggestions(org.iosclone.keyboard.dictionary.AutocorrectResult(
+                centerCandidate = fixes[0], leftCandidate = fixes.getOrNull(1) ?: "", rightCandidate = fixes.getOrNull(2) ?: "",
+                isExactMatch = true, rawTypedWord = ""
+            ))
         } catch (e: Exception) {
             Log.e(tag, "checkCursorWordForSuggestions handled safely", e)
         }
@@ -988,7 +969,6 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
 
     override fun onKey(key: KeyDefinition) {
         val ic = currentInputConnection ?: return
-        spellingCalloutView?.dismiss()
 
         if (wtDescribeActive) {
             when (key.keyType) {
@@ -1088,6 +1068,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
 
     override fun onText(text: String, touchX: Float, touchY: Float) {
         lastGlideWord = null
+        cursorWordFix = null
         if (wtDescribeActive) {
             writingToolsView?.appendInstruction(text)
             if (currentMode == KeyboardMode.UPPERCASE) { currentMode = KeyboardMode.LOWERCASE; updateKeyboardLayout() }
@@ -1102,7 +1083,6 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             setDictationUi(false)
         }
         val ic = currentInputConnection ?: return
-        spellingCalloutView?.dismiss()
         ic.commitText(text, 1)
 
         if (text.length == 1 && (text[0].isLetter() || text[0] == '\'')) {
@@ -1128,6 +1108,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     }
 
     override fun onDelete() {
+        cursorWordFix = null
         if (wtDescribeActive) {
             writingToolsView?.deleteInstructionChar()
             return
@@ -1141,7 +1122,6 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             setDictationUi(false)
         }
         val ic = currentInputConnection ?: return
-        spellingCalloutView?.dismiss()
         val textBefore = ic.getTextBeforeCursor(100, 0)?.toString() ?: ""
 
         // iOS: backspace right after an autocorrection restores what was typed
@@ -1478,6 +1458,17 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
 
     private fun commitCandidate(candidate: String) {
         val ic = currentInputConnection ?: return
+        cursorWordFix?.let { (before, after) ->
+            // Replace the word the cursor is in.
+            cursorWordFix = null
+            ic.beginBatchEdit()
+            ic.deleteSurroundingText(before, after)
+            ic.commitText(candidate, 1)
+            ic.endBatchEdit()
+            dictionaryEngine.onWordCommitted(candidate)
+            updateNextWordPredictions()
+            return
+        }
         val glided = lastGlideWord
         lastGlideWord = null
         if (glided != null && wordBuffer.isEmpty() &&

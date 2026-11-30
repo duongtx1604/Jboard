@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.padding
@@ -298,6 +299,7 @@ fun IOSMultiSelectSheet(title: String, options: List<String>, selected: Set<Int>
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .systemBarsPadding()
                 .padding(10.dp)
                 .clip(RoundedCornerShape(16.dp))
                 .background(if (dark) IOSDarkCardBackground else IOSLightCardBackground)

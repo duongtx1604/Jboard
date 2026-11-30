@@ -1,0 +1,70 @@
+package org.iosclone.keyboard.ui
+
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
+import org.iosclone.keyboard.settings.ui.IOSActionSheet
+import org.iosclone.keyboard.settings.ui.IOSActionSheetSpec
+import org.iosclone.keyboard.settings.ui.IOSAlertDialog
+import org.iosclone.keyboard.settings.ui.IOSAlertSpec
+import org.iosclone.keyboard.settings.ui.latestNotes
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/** Dialogs must fit on small screens: buttons visible and tappable, long text scrolls. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], qualifiers = "w360dp-h640dp-xxhdpi")
+class DialogFitTest {
+    @get:Rule val compose = createComposeRule()
+
+    @Test fun hugeUpdateDialogKeepsButtonsOnScreen() {
+        var confirmed = false
+        val notes = (1..200).joinToString("\n") { "• Release note line number $it with some extra words" }
+        compose.setContent {
+            IOSAlertDialog(IOSAlertSpec(
+                title = "Software Update Available", message = notes,
+                confirmText = "Update Now", dismissText = "Later", neutralText = "Browser",
+                onConfirm = { confirmed = true }
+            )) {}
+        }
+        val root = compose.onRoot().getBoundsInRoot()
+        for (label in listOf("Update Now", "Browser", "Later")) {
+            val node = compose.onNodeWithText(label)
+            node.assertIsDisplayed()
+            val b = node.getBoundsInRoot()
+            assertTrue("$label inside the screen: $b vs $root", b.bottom <= root.bottom && b.top >= root.top)
+        }
+        compose.onNodeWithText("Update Now").performClick()
+        assertTrue(confirmed)
+    }
+
+    @Test fun longSheetScrollsAndCancelStaysVisible() {
+        var picked = -1
+        compose.setContent {
+            IOSActionSheet(IOSActionSheetSpec(title = "Text Replacement", options = (1..40).map { "shortcut $it  →  phrase $it" }) { picked = it }) {}
+        }
+        compose.onNodeWithText("Cancel").assertIsDisplayed()
+        val root = compose.onRoot().getBoundsInRoot()
+        assertTrue(compose.onNodeWithText("Cancel").getBoundsInRoot().bottom <= root.bottom)
+        compose.onNodeWithText("shortcut 1  →  phrase 1").performClick()
+        assertEquals(0, picked)
+    }
+
+    @Test fun updateNotesShowOnlyTheNewestVersion() {
+        val body = "## What's new in 1.5.3\n\n### Fixed\n- **Dialogs** fit the screen ([details](https://x))\n\n## What's new in 1.5.2\n- old stuff"
+        val out = latestNotes(body)
+        assertTrue(out, out.contains("• Dialogs fit the screen (details)") || out.contains("• Dialogs fit the screen details"))
+        assertFalse(out.contains("old stuff"))
+        assertFalse(out.contains("**"))
+    }
+}
