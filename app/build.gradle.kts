@@ -110,6 +110,12 @@ android {
             // Robolectric's Android runtime comes from Gradle (cached, retried) instead of
             // being downloaded by Robolectric at test time, which flaked in CI.
             it.dependsOn(copyRobolectricJars)
+            it.testLogging {
+                events("failed")
+                exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+                showCauses = true
+            }
+            it.doFirst { println("Robolectric jars: " + robolectricJarsDir.get().asFile.listFiles()?.joinToString { f -> f.name }) }
             it.systemProperty("robolectric.offline", "true")
             it.systemProperty("robolectric.dependency.dir", robolectricJarsDir.get().asFile.absolutePath)
         }
