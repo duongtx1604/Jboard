@@ -20,6 +20,13 @@ fun signingValue(env: String, prop: String): String? =
 val releaseStorePath = signingValue("SIGNING_KEYSTORE_PATH", "storeFile")
 val hasReleaseKey = releaseStorePath != null && file(releaseStorePath).exists()
 
+val robolectricRuntime: Configuration by configurations.creating
+val robolectricJarsDir = layout.buildDirectory.dir("robolectric-jars")
+val copyRobolectricJars = tasks.register<Copy>("copyRobolectricJars") {
+    from(robolectricRuntime)
+    into(robolectricJarsDir)
+}
+
 android {
     namespace = "org.iosclone.keyboard"
     compileSdk = 35
@@ -100,10 +107,11 @@ android {
             it.systemProperty("robolectric.graphicsMode", "NATIVE")
             it.systemProperty("screenshots.dir", rootProject.file("docs/screenshots").absolutePath)
             it.maxHeapSize = "2g"
-            // Optional Maven mirror for Robolectric's Android jars (set in ~/.gradle/gradle.properties)
-            (project.findProperty("robolectricRepoUrl") as String?)?.let { url ->
-                it.systemProperty("robolectric.dependency.repo.url", url)
-            }
+            // Robolectric's Android runtime comes from Gradle (cached, retried) instead of
+            // being downloaded by Robolectric at test time, which flaked in CI.
+            it.dependsOn(copyRobolectricJars)
+            it.systemProperty("robolectric.offline", "true")
+            it.systemProperty("robolectric.dependency.dir", robolectricJarsDir.get().asFile.absolutePath)
         }
     }
 }
@@ -141,6 +149,10 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
     testImplementation("org.robolectric:robolectric:4.14.1")
+    // Android 14 runtime the tests run on (@Config(sdk = [34])).
+    robolectricRuntime("org.robolectric:android-all-instrumented:14-robolectric-10818077-i7")
+    // Android 15 runtime: Robolectric loads the app manifest against targetSdk 35.
+    robolectricRuntime("org.robolectric:android-all-instrumented:15-robolectric-12650502-i7")
     testImplementation("androidx.test:core:1.6.1")
     testImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
