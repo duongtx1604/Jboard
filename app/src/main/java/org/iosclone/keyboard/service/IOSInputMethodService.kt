@@ -543,8 +543,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             val currentWord = (wordBefore + wordAfter).trim()
 
             if (currentWord.length >= 2) {
-                val trie = dictionaryEngine.getTrie(currentLanguage)
-                val isKnown = trie?.contains(currentWord.lowercase()) == true
+                val isKnown = dictionaryEngine.isKnownWord(currentWord)
                 val undoRecord = dictionaryEngine.undoManager.shouldUndoOnDelete(textBefore)
 
                 if (!isKnown || undoRecord != null) {
@@ -1413,23 +1412,36 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         }
         val ic = currentInputConnection ?: return
         val textBefore = ic.getTextBeforeCursor(100, 0)?.toString() ?: ""
-        val previousWords = extractPreviousWords(textBefore)
-        if (previousWords.isNotEmpty()) {
-            val nextResult = dictionaryEngine.getSuggestions(
-                rawInput = "",
-                previousWords = previousWords,
-                autocorrectEnabled = preferences.autocorrectEnabled
-            )
-            suggestionStripView?.setSuggestions(nextResult)
-        } else {
+        // Mid-word (cursor right after letters) there is nothing to predict yet.
+        if (textBefore.isNotEmpty() && (textBefore.last().isLetterOrDigit())) {
             suggestionStripView?.clearSuggestions()
+            return
         }
+        val previousWords = extractPreviousWords(textBefore)
+        val nextResult = dictionaryEngine.getSuggestions(
+            rawInput = "",
+            previousWords = previousWords,
+            autocorrectEnabled = preferences.autocorrectEnabled
+        )
+        suggestionStripView?.setSuggestions(nextResult)
     }
 
+    /**
+     * Context words for prediction: the words of the current sentence before the cursor,
+     * without the word being typed (that one is what we are predicting). Works for
+     * accented letters (é, ñ, ü …) too.
+     */
     private fun extractPreviousWords(text: String): List<String> {
-        return text.split(Regex("[^a-zA-Z'0-9]+"))
-            .filter { it.isNotBlank() }
-            .takeLast(4)
+        var t = text
+        val typing = wordBuffer.toString()
+        if (typing.isNotEmpty() && t.endsWith(typing)) t = t.dropLast(typing.length)
+        val sentenceStart = t.indexOfLast { it == '.' || it == '!' || it == '?' || it == '\n' }
+        if (sentenceStart >= 0) t = t.substring(sentenceStart + 1)
+        return t.split(WORD_SPLIT).filter { it.isNotBlank() }.takeLast(4)
+    }
+
+    companion object {
+        private val WORD_SPLIT = Regex("[^\\p{L}\\p{M}'0-9]+")
     }
 
     // ---------------------------------------------------------------- helpers

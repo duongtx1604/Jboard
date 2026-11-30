@@ -79,6 +79,10 @@ Everything below is optional — out of the box the keyboard looks like stock iO
 - **Size & Position** — height, width, left/centre/right position, bottom offset, one-handed side, split on wide screens.
 - **Typing** — auto-correction, auto-capitalization, predictions, glide typing, double-space period, number row, text replacements.
 
+## Predictions and autocorrect
+
+Autocorrect uses [SymSpell](https://github.com/wolfgarbe/SymSpell) (MIT) with real word frequencies: Google Books Ngram ∩ SCOWL for English, plus French, Spanish and German lists. Candidates are ranked by how common they are, how close the keys are and the previous word. A real word is never changed, and backspace right after a fix undoes it. The prediction bar suggests your next word from English word-pair counts and from what you type. Everything runs on the phone in about a millisecond per key. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for licences.
+
 ## Privacy
 
 Typing, learned words and clipboard history stay on the phone. There is no analytics. The only things that ever touch the network are opt-in: Writing Tools (Google Gemini with your key), Inline Translation (MyMemory) and the update check — each can be turned off in Settings.
@@ -101,6 +105,7 @@ The screenshots above are rendered by the tests from the real keyboard views (Ro
 ## Credits
 
 - Made by [qxmcu](https://github.com/qxmcu), with a lot of help from Claude.
+- [SymSpell](https://github.com/wolfgarbe/SymSpell) by Wolf Garbe powers autocorrect (MIT).
 - [Coopsec161](https://github.com/Coopsec161) — the flush bottom-edge fix, German keyboard, auto-capitalization and the iOS-style settings dialogs come from [their fork](https://github.com/Coopsec161/ios-keyboard-android). Thanks!
 
 Apache 2.0 — see [LICENSE](LICENSE). Not affiliated with Apple.

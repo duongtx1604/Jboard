@@ -1,5 +1,17 @@
 ## What's new in 1.5.0
 
+> **Why 1.5.0 right after 1.3.0?** Version 1.4.0 was the big iOS 26 redesign (Liquid Glass, new keys, accent bar, split keyboard, themes and more). It was built and tested on a development branch and never published as its own release. 1.5.0 includes everything from 1.4.0 (listed further down) plus the changes below, so you only need this one update.
+
+### Predictions and autocorrect that actually work
+- The bar above the keys now predicts your **next word** from real English word-pair statistics (e.g. "thank" → *you*, "how" → *to*). It also learns the pairs you type yourself. At the start of a sentence it suggests *I*, *The*, *I'm*.
+- **New autocorrect engine** built on [SymSpell](https://github.com/wolfgarbe/SymSpell) by Wolf Garbe (MIT licence, used in many spell-checkers).
+  - It uses real word frequencies (Google Books Ngram + SCOWL for English, 82k words).
+  - Ranking takes keyboard key distances, the previous word and common slips (a missing or doubled letter) into account.
+- Real words are never "corrected". A fix is only applied when one answer clearly wins, and backspace right after a correction still undoes it.
+- Contractions: *dont* → don't, *im* → I'm, *i* → I.
+- French and Spanish dictionaries grew from 74 and 2,256 words to 60,000 each, and accented words now work for prediction context.
+- Lightweight: only the active language is in memory, suggestions take about a millisecond per keystroke, and loading happens in the background.
+
 ### Writing Tools, rebuilt
 - Tapping the Siri button now opens Writing Tools as its own page in the keyboard instead of a pop-up sheet. Same glass look as the keys.
 - Proofread and Rewrite tiles, Friendly / Professional / Concise, and Summary / Key Points / List / Table.
