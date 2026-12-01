@@ -75,7 +75,7 @@
 - Split keyboard on small foldables: long rows (Arabic, Thai) no longer overlap.
 
 ### Thanks
-Big thanks to TESTERS_PLACEHOLDER for testing 1.5.5 before release.
+Big thanks to the people who tested 1.5.5 before release. A lot of these fixes come straight from their reports.
 
 ## What's new in 1.5.4
 

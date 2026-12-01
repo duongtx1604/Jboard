@@ -16,7 +16,7 @@ It's a one-person fan project. A lot of it works well, some of it is still rough
 
 ## What's new in 1.5.5
 
-The big one. In short:
+This is the biggest update so far. The short version:
 
 - **A new look for the app**: graphite and Liquid Glass instead of iOS blue. Frosted cards, glass buttons, iOS-style sliders. The keyboard's action key, Translate and Writing Tools follow it.
 - **Blur, fixed and explained.** 1.5.4 could switch blur off for good on a lot of phones, so Glass on and off looked the same. That's fixed, and the glass never turns into plain see-through any more when the phone isn't blurring. Settings now shows whether blur is actually working on your phone, and why not if it isn't.
@@ -36,7 +36,7 @@ The full list is in [the release notes](docs/RELEASE_NOTES.md).
 
 | Light | Dark | Accents | Emoji |
 | --- | --- | --- | --- |
-| ![](docs/screenshots/01_keyboard_light.png) | ![](docs/screenshots/04_keyboard_dark.png) | ![](docs/screenshots/03_accents.png) | ![](docs/screenshots/07_emoji.png) |
+| ![](docs/screenshots/01_keyboard_light.png) | ![](docs/screenshots/04_keyboard_dark.png) | ![](docs/screenshots/03_accents.png) | ![](docs/screenshots/32_emoji_frequently_used.png) |
 
 | Writing Tools | Clipboard | Keyboard menu | Your own keys |
 | --- | --- | --- | --- |
@@ -53,7 +53,7 @@ Split keyboard on a foldable:
 ## Install
 
 1. Download the APK from [Releases](https://github.com/qxmcu/ios-keyboard-android/releases) and install it: `…-arm64.apk` for almost every phone, `…-armv7.apk` for older 32-bit phones (the in-app updater picks the right one by itself).
-2. Open **iOS Keyboard**, tap **Enable Keyboard**, then **Switch Active Keyboard**.
+2. Open **iOS Keyboard** and follow the two Setup steps at the top: **Open Settings** to turn the keyboard on, then **Choose** to make it your keyboard. There's a box right under them to try it out.
 
 ### Updating
 
@@ -107,7 +107,7 @@ Turn the mic off entirely with Settings › Dictation › Enable Dictation.
 
 Everything below is optional — out of the box the keyboard looks like stock iOS.
 
-- **Liquid Glass** — transparency, tint colour and strength, and background blur (Android 12+). Switch it off for a solid keyboard.
+- **Liquid Glass** — transparency, tint colour and strength, and blur behind the keyboard (Android 12+, when your phone allows it). Switch it off for a solid keyboard.
 - **Themes** — Ocean, Sunset, Forest, Lavender, Rose, Mint, Graphite, Midnight, or pick your own key and background tints.
 - **Customize Individual Keys** — tap any key on the live preview and give it a tint, a label colour or a picture (PNG works best). Each one can get the glass sheen.
 - **Size & Position** — height, width, left/centre/right position, bottom offset, one-handed side, split on wide screens.
@@ -116,7 +116,17 @@ Everything below is optional — out of the box the keyboard looks like stock iO
 
 ## Predictions and autocorrect
 
-Autocorrect finds candidates with [SymSpell](https://github.com/wolfgarbe/SymSpell) (MIT) and picks between them with a typing-error model: how likely the word is after the words before it, and how likely your taps (where your finger actually landed) produced what you typed. It only ever corrects *to* real words, splits run-together words ("ofthe" → "of the"), never changes a real word, and backspace right after a fix undoes it. It also fixes slips from context (“your welcome” → “you're welcome”, “could of” → “could have”), capitalises names and brands (iPhone, TikTok, New York) and turns “i” into “I”. The same dictionary checks spelling in other apps if you pick *iOS Keyboard* as Android's spell checker. The English dictionary has 165k words: the AOSP keyboard word list (Apache 2.0) ranked with Google Books Ngram frequencies, plus modern and Gen Z words (ok, tbh, ngl, rizz, lowkey, delulu …) so they aren't "corrected". French and Spanish have 100k words each; German, Russian, Italian, Portuguese, Dutch, Polish, Swedish, Norwegian, Danish, Turkish, Indonesian and Ukrainian have their own lists, and with several keyboards added you can mix languages without switching (multilingual typing). Predictions look at up to the last three words and come from 2 million everyday sentences ([Tatoeba](https://tatoeba.org), CC BY 2.0 FR) mixed with book data, plus the phrases you type (learned on the phone); nothing offensive is ever suggested. Glide typing matches your swipe against 90k real words (the AOSP list plus slang, without the abbreviations and scan noise in book counts) by path location, shape and how closely it passes each letter, then uses the previous word to break ties; words you type become swipeable too. Everything runs on the phone in about a millisecond per key. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for licences.
+Everything here runs on your phone. Nothing you type is sent anywhere.
+
+**Autocorrect** looks at the word you typed, where your finger actually landed on each key, and the words before it, then picks the most likely word you meant. It only ever corrects to real words, leaves slang and abbreviations alone (ok, tbh, ngl, rizz, lowkey…), splits words you ran together ("ofthe" → "of the"), and fixes a few common slips from context ("your welcome" → "you're welcome", "could of" → "could have"). Names and brands get their capitals (iPhone, TikTok, New York) and "i" becomes "I". Press delete right after a correction to undo it, and it won't change that word again.
+
+**Predictions** come from about 2 million everyday sentences plus what you type yourself, so they slowly get more like you. Offensive words are filtered out of suggestions.
+
+**Glide typing** matches the shape of your swipe against about 90,000 words, and words you use often become swipeable too.
+
+**Languages**: English has the most work in it (165,000 words). French and Spanish have 100,000 each, and German, Russian, Italian, Portuguese, Dutch, Polish, Swedish, Norwegian, Danish, Turkish, Indonesian and Ukrainian have their own word lists. If you add more than one keyboard, you can mix languages in one message without switching.
+
+The same dictionary can underline typos in other apps if you pick *iOS Keyboard* as Android's spell checker. Where the word lists come from is in [Credits](#credits) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 **Honest note:** the autocorrect and predictive text engine is still young and not as accurate as the real iOS keyboard. I've tried my best with it, and it will keep getting better in future updates. If it gets something wrong in a way that annoys you, please [open an issue](https://github.com/qxmcu/ios-keyboard-android/issues/new/choose) with what you typed and what you got. Those reports are what make it better.
 
@@ -142,7 +152,7 @@ Typing, learned words and clipboard history stay on the phone. There is no analy
 
 ## Battery
 
-The keyboard draws straight to a canvas and never animates while idle. The emoji, clipboard and Writing Tools pages aren't built until you first open them (the emoji font is 22 MB, and it is memory-mapped rather than loaded into RAM). Only the active language's dictionary stays in memory, key images and shaders are cached, the mic stops as soon as the keyboard hides, and update checks run only on Wi-Fi when the battery isn't low. Release builds are shrunk with R8. Window blur costs a little GPU; turn it off under Liquid Glass if you want to squeeze out more.
+The keyboard does nothing while you're not touching it: no animations, no background work. The emoji, clipboard and Writing Tools pages only load the first time you open them, only the language you're typing in is kept in memory, the mic stops as soon as the keyboard closes, and update checks only run on Wi-Fi when the battery isn't low. Blur does cost a little extra; turn it off under Liquid Glass if you want the most battery.
 
 ## Reporting bugs and helping out
 
@@ -157,7 +167,7 @@ JDK 17+ and the Android SDK (platform 35):
 ./gradlew testDebugUnitTest      # unit + UI tests, also re-renders docs/screenshots
 ```
 
-The screenshots above are rendered by the tests from the real keyboard views (Robolectric with native graphics), so they always match the code.
+The screenshots in this README are drawn by the tests from the real keyboard, so they always match what the app actually looks like.
 
 ## Credits
 
@@ -171,7 +181,7 @@ The screenshots above are rendered by the tests from the real keyboard views (Ro
 - The emoji list comes from Unicode's [emoji-test.txt](https://unicode.org/Public/emoji/16.0/emoji-test.txt) (Unicode License).
 - [JMdict](https://www.edrdg.org/jmdict/j_jmdict.html) (CC BY-SA 4.0) and [CC-CEDICT](https://cc-cedict.org) (CC BY-SA 4.0) for Japanese and Chinese word suggestions.
 - [Coopsec161](https://github.com/Coopsec161) — the flush bottom-edge fix, German keyboard, auto-capitalization and the iOS-style settings dialogs come from [their fork](https://github.com/Coopsec161/ios-keyboard-android). Thanks!
-- **Testers**: big thanks to TESTERS_PLACEHOLDER for testing 1.5.5 before release. A lot of the fixes in this version come from their reports.
+- **Testers**: big thanks to the people who tested 1.5.5 before release. A lot of the fixes in this version come straight from their reports.
 
 ## Disclaimer
 
