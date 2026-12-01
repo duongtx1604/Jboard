@@ -149,16 +149,16 @@ class ServiceSettingsTest {
         // Not verified yet: no blur until the window size is known.
         assertTrue(!service.isWindowBlurActive())
         // Keyboard-sized window (plus a navigation bar): blur on.
-        service.checkBlurWindowSize(kbH + (48 * d).toInt(), kbH)
+        service.checkBlurWindowSize(kbH + (48 * d).toInt(), kbH, wrapRequested = true)
         assertTrue(service.isWindowBlurActive())
 
         // Another device whose window is the whole screen: blur off, and stays off.
         val other = Robolectric.setupService(IOSInputMethodService::class.java)
         other.crossWindowBlurForTest = true
         other.onCreateInputView()
-        other.checkBlurWindowSize((852 * d).toInt(), kbH)
+        other.checkBlurWindowSize((852 * d).toInt(), kbH, wrapRequested = true)
         assertTrue(!other.isWindowBlurActive())
-        other.checkBlurWindowSize(kbH, kbH)
+        other.checkBlurWindowSize(kbH, kbH, wrapRequested = true)
         assertTrue(!other.isWindowBlurActive())
     }
 
@@ -186,7 +186,7 @@ class ServiceSettingsTest {
         service.crossWindowBlurForTest = true
         liveChange { AppearanceStore(service).save(AppearanceConfig(glassBackground = true, glassBlur = true)) }
         assertEquals("window", service.blurModeForTest())
-        service.checkBlurWindowSize((852 * d).toInt(), (300 * d).toInt()) // a HyperOS-style full-screen window
+        service.checkBlurWindowSize((852 * d).toInt(), (300 * d).toInt(), wrapRequested = true) // a HyperOS-style full-screen window
         settle()
         assertEquals("backdrop", service.blurModeForTest())
         assertTrue(!service.isWindowBlurActive())
@@ -275,5 +275,22 @@ class ServiceSettingsTest {
         assertTrue(service.isTranslateActive())
         liveChange { prefs.translationEnabled = false }
         assertTrue(!service.isTranslateActive())
+    }
+
+    /** The 1.5.4 bug: a measurement of the old full-height window must not switch blur off. */
+    @Test fun earlyFullHeightMeasurementDoesNotKillBlur() {
+        service.crossWindowBlurForTest = true
+        liveChange { AppearanceStore(service).save(AppearanceConfig(glassBackground = true, glassBlur = true)) }
+        val kbH = (300 * d).toInt()
+        service.checkBlurWindowSize((852 * d).toInt(), kbH, wrapRequested = false) // before the window shrank
+        assertEquals("window", service.blurModeForTest())
+        service.checkBlurWindowSize(kbH + (40 * d).toInt(), kbH, wrapRequested = true)
+        assertTrue(service.isWindowBlurActive())
+        // A flag stored by 1.5.4 is ignored.
+        service.getSharedPreferences("keyboard_runtime", android.content.Context.MODE_PRIVATE).edit().putBoolean("window_blur_unsupported", true).commit()
+        val fresh = Robolectric.setupService(IOSInputMethodService::class.java)
+        fresh.crossWindowBlurForTest = true
+        fresh.onCreateInputView()
+        assertEquals("window", fresh.blurModeForTest())
     }
 }
