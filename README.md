@@ -106,7 +106,7 @@ The screenshots above are rendered by the tests from the real keyboard views (Ro
 
 ## Credits
 
-- Made by [qxmcu](https://github.com/qxmcu), with a lot of help from Claude.
+- Designed and architected by [qxmcu](https://github.com/qxmcu); Claude used to accelerate boilerplate and Robolectric screenshot tests.
 - [SymSpell](https://github.com/wolfgarbe/SymSpell) by Wolf Garbe powers autocorrect (MIT).
 - [Vosk](https://alphacephei.com/vosk) by Alpha Cephei powers offline dictation (Apache 2.0).
 - The AOSP English word list (Apache 2.0) via [HeliBoard's dictionaries](https://codeberg.org/Helium314/aosp-dictionaries).
