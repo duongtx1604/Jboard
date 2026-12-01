@@ -268,13 +268,27 @@ class EmojiPickerView @JvmOverloads constructor(
         val rows = if (isSearching) 1 else maxOf(3, minOf(6, (h / (cellW * 0.95f)).toInt()))
         if (!isSearching && gridManager.spanCount != rows) gridManager.spanCount = rows
         adapter.setCellSize(cellW, h / rows)
+        // Frequently Used gets a page of its own: re-pad it when the page size changes.
+        val page = rows * kotlin.math.ceil(w.toFloat() / cellW).toInt()
+        if (!isSearching && page != pageSize) { pageSize = page; if (recentEmojis.isNotEmpty()) { rebuildBrowseList(); showFromStart() } }
     }
+
+    /** Emoji cells that fit on one screen of the grid (rows × visible columns). */
+    private var pageSize = 32
 
     private fun rebuildBrowseList() {
         sectionStart.clear()
         val all = ArrayList<EmojiItem>()
         val recents = recentEmojis.mapNotNull { u -> EmojiData.find(u) ?: EmojiItem(u, u, EmojiCategory.RECENTS) }
-        if (recents.isNotEmpty()) { sectionStart[EmojiCategory.RECENTS] = 0; all.addAll(recents) }
+        if (recents.isNotEmpty()) {
+            sectionStart[EmojiCategory.RECENTS] = 0
+            all.addAll(recents.take(pageSize))
+            // Empty cells fill the rest of the first page, so Frequently Used stands alone
+            // and the full catalog starts when you scroll on.
+            val rows = gridManager.spanCount.coerceAtLeast(1)
+            val padTo = maxOf(pageSize, ((all.size + rows - 1) / rows) * rows)
+            while (all.size < padTo) all.add(EmojiItem("", "", EmojiCategory.RECENTS))
+        }
         val order = listOf(
             EmojiCategory.SMILEYS, EmojiCategory.PEOPLE, EmojiCategory.ANIMALS, EmojiCategory.FOOD,
             EmojiCategory.ACTIVITIES, EmojiCategory.TRAVEL, EmojiCategory.OBJECTS, EmojiCategory.SYMBOLS, EmojiCategory.FLAGS
@@ -622,6 +636,11 @@ class EmojiPickerView @JvmOverloads constructor(
             if (lp.width != w || lp.height != h) { lp.width = w; lp.height = h; holder.tv.layoutParams = lp }
             holder.tv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, minOf(w, h) * 0.66f)
             holder.tv.text = item.unicode
+            if (item.unicode.isEmpty()) {
+                holder.tv.setOnClickListener(null); holder.tv.setOnLongClickListener(null)
+                holder.tv.isClickable = false; holder.tv.isLongClickable = false
+                return
+            }
             holder.tv.setOnClickListener { onItemClick(item.unicode) }
             holder.tv.setOnLongClickListener { onItemLongClick(item, holder.tv); true }
         }
