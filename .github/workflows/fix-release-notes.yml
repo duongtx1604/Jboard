@@ -1,0 +1,26 @@
+name: Fix release notes
+
+# One-off maintenance: rewrites the notes of already-published releases from
+# .github/release-notes/<tag>.md (each release gets only its own changes).
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Update release notes
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          for f in .github/release-notes/v*.md; do
+            tag="$(basename "$f" .md)"
+            if gh release view "$tag" >/dev/null 2>&1; then
+              gh release edit "$tag" --notes-file "$f"
+              echo "Updated $tag"
+            fi
+          done
