@@ -57,6 +57,13 @@ Speech models are downloaded by the user from https://alphacephei.com/vosk/model
 Rebuild with `python3 tools/build_dictionaries.py <SymSpell files dir> <main_en_US.combined> <eng_sentences.tsv> app/src/test/resources/messages_en.txt`
 (Tatoeba's `eng_sentences.tsv` from https://downloads.tatoeba.org/exports/per_language/eng/; the last file is the prediction test set, kept out of the counts).
 
+## Japanese and Chinese conversion
+- `ja_kana.txt` (reading → words): from [JMdict](https://www.edrdg.org/jmdict/j_jmdict.html) by the Electronic
+  Dictionary Research and Development Group, used under the
+  [EDRDG licence](https://www.edrdg.org/edrdg/licence.html) (CC BY-SA 4.0), ranked by JMdict's frequency tags.
+- `zh_pinyin.txt` (pinyin → words): from [CC-CEDICT](https://cc-cedict.org/) (CC BY-SA 4.0), ranked with
+  FrequencyWords zh_cn counts (CC BY-SA 4.0). Rebuild both with `python3 tools/build_cjk.py`.
+
 ## Google ML Kit Translation
 On-device translation (`com.google.mlkit:translate`), used under the
 [ML Kit Terms of Service](https://developers.google.com/ml-kit/terms). Language packs are downloaded

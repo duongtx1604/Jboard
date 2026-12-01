@@ -636,6 +636,8 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         oldSelStart: Int, oldSelEnd: Int, newSelStart: Int, newSelEnd: Int, candidatesStart: Int, candidatesEnd: Int
     ) {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
+        // Cursor moved away from a word being composed (Korean / Japanese / Chinese): keep it as it is.
+        if (isComposing() && (newSelStart != newSelEnd || newSelEnd != candidatesEnd)) resetComposition(commit = true)
         // Cursor moved by the user while live dictation words are showing: they step aside.
         if (liveDictation.showingLive && (newSelStart != newSelEnd || newSelEnd != candidatesEnd)) liveDictation.userEdited()
         if (keyboardView?.isTrackpadMode == true) return
@@ -1109,6 +1111,8 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             return
         }
 
+        if ((key.keyType == KeyType.SPACE || key.keyType == KeyType.RETURN) && composeEnd(space = key.keyType == KeyType.SPACE)) return
+
         when (key.keyType) {
             KeyType.SPACE -> {
                 val now = System.currentTimeMillis()
@@ -1182,6 +1186,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             if (currentMode == KeyboardMode.UPPERCASE) { currentMode = KeyboardMode.LOWERCASE; updateKeyboardLayout() }
             return
         }
+        if (composeText(text)) return
         // Typing while dictating (iOS): keep listening; the live words step aside.
         if (voiceDictationEngine.isDictationActive) liveDictation.userEdited()
         lastKeyWasSpace = false
@@ -1230,6 +1235,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             retranslate()
             return
         }
+        if (composeDelete()) return
         if (voiceDictationEngine.isDictationActive) liveDictation.userEdited()
         val ic = currentInputConnection ?: return
         val textBefore = ic.getTextBeforeCursor(100, 0)?.toString() ?: ""
@@ -1345,6 +1351,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
 
     /** Globe tap: next keyboard in the user's list (iOS). With one keyboard, open the menu. */
     override fun onLanguageSwitch() {
+        if (isComposing()) resetComposition(commit = true)
         val langs = preferences.enabledLanguages
         if (langs.size <= 1) {
             keyboardView?.layout?.let { onGlobeLongPress(RectF(it.globeButtonBounds)) }
@@ -1355,6 +1362,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     }
 
     override fun onLanguageSelected(language: LanguageLayout) {
+        if (isComposing()) resetComposition(commit = true)
         currentLanguage = language
         preferences.activeLanguage = currentLanguage
         dictionaryEngine.setLanguage(currentLanguage)
@@ -1644,6 +1652,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
 
     private fun commitCandidate(candidate: String) {
         val ic = currentInputConnection ?: return
+        if (composeSelect(candidate)) return
         // An emoji picked from the prediction bar counts as used too.
         if (candidate.isNotEmpty() && candidate.codePoints().allMatch { Character.getType(it) == Character.OTHER_SYMBOL.toInt() || it == 0xFE0F || it == 0x200D || Character.getType(it) == Character.NON_SPACING_MARK.toInt() || it in 0x1F3FB..0x1F3FF })
             preferences.recordEmojiUse(candidate)
@@ -1737,6 +1746,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     }
 
     companion object {
+        private val JA_PARTICLES = setOf("は", "を", "が", "に", "で", "と", "も", "の", "へ", "や", "か", "ね", "よ", "から", "まで", "より", "けど", "です", "ます")
         private val PLACE_PREFIXES = setOf("new", "san", "los", "las", "el", "hong", "saint", "st", "north", "south", "east", "west",
             "united", "sri", "costa", "puerto", "rio", "buenos", "abu", "kuala", "cape", "great", "santa", "le", "la", "de")
 
@@ -1755,6 +1765,135 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     // ---------------------------------------------------------------- helpers
 
     /** Text of the sentence being typed (for inline translation). */
+    // ---------------------------------------------------------------- Korean / Japanese / Chinese input
+
+    private val hangul = org.iosclone.keyboard.ime.HangulComposer()
+    /** Japanese: romaji (and leftover kana) being typed; Chinese: pinyin letters. */
+    private val reading = StringBuilder()
+    private var cjkCandidates: List<org.iosclone.keyboard.ime.CjkConverter.Candidate> = emptyList()
+    @Volatile private var jaDict: org.iosclone.keyboard.ime.CjkConverter? = null
+    @Volatile private var zhDict: org.iosclone.keyboard.ime.CjkConverter? = null
+
+    private fun composerLanguage() = currentLanguage == LanguageLayout.KOREAN || currentLanguage == LanguageLayout.JAPANESE ||
+        currentLanguage == LanguageLayout.CHINESE_PINYIN
+
+    fun isComposing() = !hangul.isEmpty || reading.isNotEmpty()
+
+    private fun cjkDict(): org.iosclone.keyboard.ime.CjkConverter? {
+        val ja = currentLanguage == LanguageLayout.JAPANESE
+        (if (ja) jaDict else zhDict)?.let { return it }
+        return try {
+            assets.open(if (ja) "dictionaries/ja_kana.txt" else "dictionaries/zh_pinyin.txt").use { org.iosclone.keyboard.ime.CjkConverter.load(it) }
+                .also { if (ja) jaDict = it else zhDict = it }
+        } catch (_: Exception) { null }
+    }
+
+    /** What the user sees in the text field for the Japanese / Chinese reading. */
+    private fun readingDisplay(): String =
+        if (currentLanguage == LanguageLayout.JAPANESE) org.iosclone.keyboard.ime.KanaConverter.toHiragana(reading.toString()) else reading.toString()
+
+    private fun showComposition() {
+        val ic = currentInputConnection ?: return
+        if (currentLanguage == LanguageLayout.KOREAN) { ic.setComposingText(hangul.composing, 1); return }
+        ic.setComposingText(readingDisplay(), 1)
+        // Candidates: dictionary words, then the kana / katakana themselves (Japanese).
+        val key = if (currentLanguage == LanguageLayout.JAPANESE) org.iosclone.keyboard.ime.KanaConverter.toHiragana(reading.toString(), finish = true)
+            else reading.toString().lowercase()
+        val words = ArrayList(cjkDict()?.candidates(key) ?: emptyList())
+        if (currentLanguage == LanguageLayout.JAPANESE && key.isNotEmpty()) {
+            val kana = org.iosclone.keyboard.ime.CjkConverter.Candidate(key, key.length)
+            // Particles and single kana stay kana first ("は", "を", "が" …).
+            if (key.length == 1 || key in JA_PARTICLES) words.add(0, kana) else words += kana
+            words += org.iosclone.keyboard.ime.CjkConverter.Candidate(org.iosclone.keyboard.ime.KanaConverter.toKatakana(key), key.length)
+        }
+        cjkCandidates = words.distinctBy { it.text }
+        val c = cjkCandidates.map { it.text }
+        suggestionStripView?.setSuggestions(org.iosclone.keyboard.dictionary.AutocorrectResult(
+            centerCandidate = c.getOrNull(0) ?: "", leftCandidate = c.getOrNull(1) ?: "", rightCandidate = c.getOrNull(2) ?: "",
+            isExactMatch = true, rawTypedWord = ""))
+    }
+
+    /** Tests: the conversion candidates on offer. */
+    fun compositionCandidatesForTest(): List<String> = cjkCandidates.map { it.text }
+
+    private fun composeText(text: String): Boolean {
+        if (!composerLanguage() || text.length != 1) { if (isComposing()) resetComposition(commit = true); return false }
+        val c = text[0]
+        val ic = currentInputConnection ?: return false
+        if (currentLanguage == LanguageLayout.KOREAN) {
+            if (!hangul.handles(c)) { resetComposition(commit = true); return false }
+            val done = hangul.input(c)
+            ic.beginBatchEdit()
+            if (done.isNotEmpty()) ic.commitText(done, 1)
+            ic.setComposingText(hangul.composing, 1)
+            ic.endBatchEdit()
+        } else {
+            val letter = c.isLetter() && c.lowercaseChar() in 'a'..'z' || (c == '-' && currentLanguage == LanguageLayout.JAPANESE && reading.isNotEmpty()) ||
+                (c == '\'' && reading.isNotEmpty())
+            if (!letter) { resetComposition(commit = true); return false }
+            reading.append(c.lowercaseChar())
+            showComposition()
+        }
+        if (currentMode == KeyboardMode.UPPERCASE) { currentMode = KeyboardMode.LOWERCASE; updateKeyboardLayout() }
+        return true
+    }
+
+    private fun composeDelete(): Boolean {
+        if (!isComposing()) return false
+        val ic = currentInputConnection ?: return false
+        if (currentLanguage == LanguageLayout.KOREAN) {
+            hangul.backspace()
+            ic.setComposingText(hangul.composing, 1)
+            if (hangul.isEmpty) ic.finishComposingText()
+        } else {
+            reading.setLength(reading.length - 1)
+            if (reading.isEmpty()) { ic.setComposingText("", 1); ic.finishComposingText(); cjkCandidates = emptyList(); updateNextWordPredictions() }
+            else showComposition()
+        }
+        return true
+    }
+
+    /** Space: Japanese / Chinese convert to the first candidate; Korean finishes the syllable. Return: keep the reading. */
+    private fun composeEnd(space: Boolean): Boolean {
+        if (!isComposing()) return false
+        val ic = currentInputConnection ?: return false
+        if (currentLanguage == LanguageLayout.KOREAN) {
+            ic.commitText(hangul.flush() + if (space) " " else "", 1)
+            return space
+        }
+        if (space && cjkCandidates.isNotEmpty()) { composeSelect(cjkCandidates.first().text); return true }
+        resetComposition(commit = true)
+        return space.also { if (it) ic.commitText(" ", 1) }
+    }
+
+    /** A candidate was picked: commit it and keep converting what's left of the reading. */
+    private fun composeSelect(word: String): Boolean {
+        if (reading.isEmpty()) return false
+        val ic = currentInputConnection ?: return false
+        val cand = cjkCandidates.firstOrNull { it.text == word } ?: return false
+        val ja = currentLanguage == LanguageLayout.JAPANESE
+        val fullKey = if (ja) org.iosclone.keyboard.ime.KanaConverter.toHiragana(reading.toString(), finish = true) else reading.toString()
+        val rest = fullKey.drop(cand.consumes)
+        ic.commitText(word, 1)
+        reading.setLength(0); reading.append(rest)
+        if (reading.isNotEmpty()) showComposition() else { cjkCandidates = emptyList(); suggestionStripView?.clearSuggestions() }
+        return true
+    }
+
+    private fun resetComposition(commit: Boolean) {
+        val ic = currentInputConnection
+        if (currentLanguage == LanguageLayout.KOREAN || !hangul.isEmpty) {
+            val t = hangul.flush(); if (commit && t.isNotEmpty()) ic?.commitText(t, 1)
+        }
+        if (reading.isNotEmpty()) {
+            val t = if (currentLanguage == LanguageLayout.JAPANESE) org.iosclone.keyboard.ime.KanaConverter.toHiragana(reading.toString(), finish = true) else reading.toString()
+            reading.setLength(0)
+            if (commit) ic?.commitText(t, 1) else ic?.setComposingText("", 1)
+        }
+        ic?.finishComposingText()
+        cjkCandidates = emptyList()
+    }
+
     // ---------------------------------------------------------------- Translate
 
     /** On-device translation (ML Kit); tests swap in a fake. */
@@ -1951,6 +2090,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         openMenu?.dismiss()
         if (emojiSearchActive) endEmojiSearch(relayout = false)
         if (translateActive) endTranslate()
+        if (isComposing()) resetComposition(commit = true)
         wtDescribeActive = false
         writingToolsView?.close()
         suggestionStripView?.showAccentBar(null, -1)
