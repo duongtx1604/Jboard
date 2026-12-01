@@ -1480,7 +1480,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         fun cased(w: String) = when (currentMode) {
             KeyboardMode.CAPS_LOCK -> w.uppercase()
             KeyboardMode.UPPERCASE -> w.replaceFirstChar { it.uppercaseChar() }
-            else -> if (w == "i") "I" else w
+            else -> if (w == "i" || w.startsWith("i'")) w.replaceFirstChar { it.uppercaseChar() } else w
         }
         val words = candidates.map { cased(it) }
         // A swiped word gets a space before it if it would otherwise touch the previous word.
@@ -1507,6 +1507,12 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     }
 
     override fun getGlideDecoder() = dictionaryEngine.glideDecoder()
+
+    override fun getGlideContext(): ((String) -> Long)? {
+        val textBefore = currentInputConnection?.getTextBeforeCursor(100, 0)?.toString() ?: return null
+        if (textBefore.isNotEmpty() && !textBefore.last().isWhitespace()) return null
+        return dictionaryEngine.glideContext(extractPreviousWords(textBefore).lastOrNull())
+    }
 
     override fun getDictionaryTrie(): Trie? {
         return dictionaryEngine.getTrie(currentLanguage)

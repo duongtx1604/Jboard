@@ -23,6 +23,8 @@ interface KeyboardActionListener {
 
     /** Shape-based glide decoder for the active language (null until loaded). */
     fun getGlideDecoder(): org.iosclone.keyboard.gesture.GlideTypingDecoder? = null
+    /** Bigram counts after the previous word, to rank glide candidates. */
+    fun getGlideContext(): ((String) -> Long)? = null
 
     /** Globe or emoji key held: show the keyboard menu anchored at [anchor] (view coordinates). */
     fun onGlobeLongPress(anchor: RectF) {}

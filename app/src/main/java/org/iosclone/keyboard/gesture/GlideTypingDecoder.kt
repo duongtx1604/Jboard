@@ -1,25 +1,66 @@
 package org.iosclone.keyboard.gesture
 
 import org.iosclone.keyboard.dictionary.KeyCenter
+import kotlin.math.exp
 import kotlin.math.hypot
 import kotlin.math.ln
 import kotlin.math.max
+import kotlin.math.min
 
 /**
- * Glide (swipe) typing decoder using the SHARK² approach (Kristensson & Zhai, 2004),
- * the same design as FlorisBoard's StatisticalGlideTypingClassifier (Apache 2.0):
+ * Glide (swipe) typing decoder, SHARK²-style (Kristensson & Zhai, 2004; the same family
+ * as FlorisBoard's StatisticalGlideTypingClassifier, Apache 2.0), with extra channels:
  *
- *  1. Prune: only words whose first/last letters lie under the start/end of the swipe.
- *  2. Compare the swipe with each word's ideal path through the key centres, both
- *     resampled to the same number of points:
- *       - location: how far apart the two paths are, in key widths,
- *       - shape: the same after normalising position and size.
- *  3. Combine both with the word's frequency and return the best words.
+ *  1. **Prune** to words whose first/last letters lie under the start/end of the swipe
+ *     and whose every key is passed near, in order ("tunnel" check).
+ *  2. Score each candidate on
+ *     - location: distance between the swipe and the word's ideal key-to-key path,
+ *       weighted towards both ends (where people aim most carefully);
+ *     - shape: the same after normalising position and size;
+ *     - alignment: how close the swipe passes each of the word's keys, in order;
+ *     - endpoints: distance of the first/last touch to the first/last key;
+ *     - language: word frequency, plus how likely it follows the previous word.
  *
- * Works on any layout (key centres come from the measured keyboard). The word index
- * is built once per dictionary; decoding takes a few milliseconds.
+ * Weights were tuned on synthetic swipes (see GlideAccuracyReport) and checked on a
+ * separate word set. The word list is built once per dictionary; a swipe decodes in a
+ * few milliseconds.
  */
-class GlideTypingDecoder(private val words: Array<String>, private val counts: LongArray) {
+class GlideTypingDecoder(words: Array<String>, counts: LongArray, curated: Boolean = false) {
+
+    /** Score weights (Gaussian widths in key widths, plus the frequency weight). */
+    data class Tuning(
+        val sigmaLoc: Double = 0.25,
+        val sigmaShape: Double = 0.12,
+        val sigmaAlign: Double = 0.45,
+        val sigmaEnd: Double = 0.55,
+        val freqWeight: Double = 0.35,
+        val contextWeight: Double = 0.30
+    )
+
+    var tuning = Tuning()
+
+    private val words: Array<String>
+    private val counts: LongArray
+
+    init {
+        // Glide-friendly word list: real words only. Frequency lists contain plenty of
+        // vowel-less abbreviations ("adsl", "ms", "pol") that otherwise steal swipes.
+        // A curated list (en_glide.txt) is used as is, slang like "ngl" included.
+        val keep = words.indices.filter { if (curated) words[it].length >= 2 else isGlideWord(words[it]) }
+        this.words = Array(keep.size) { words[keep[it]] }
+        this.counts = LongArray(keep.size) { counts[keep[it]] }
+    }
+
+    /** Words the user has typed that the list lacks (names, slang), scanned on every swipe. */
+    private val extraWords = ArrayList<String>()
+    private val extraCounts = ArrayList<Long>()
+
+    @Synchronized fun addWord(word: String, count: Long) {
+        val w = word.lowercase()
+        if (w.length < 2 || !w.all { it in 'a'..'z' || it == '\'' } || extraWords.size >= 3000) return
+        val i = extraWords.indexOf(w)
+        if (i >= 0) extraCounts[i] = extraCounts[i] + count else { extraWords += w; extraCounts += count }
+    }
 
     /** (first char, last char) → word indices, built lazily. */
     private var index: Map<Long, IntArray>? = null
@@ -28,90 +69,156 @@ class GlideTypingDecoder(private val words: Array<String>, private val counts: L
 
     private fun buildIndex(): Map<Long, IntArray> {
         val tmp = HashMap<Long, MutableList<Int>>()
-        for (i in words.indices) {
-            val w = words[i]
-            if (w.length < 2 || !w.all { it.isLetter() }) continue
-            tmp.getOrPut(pairKey(w.first(), w.last())) { ArrayList() }.add(i)
-        }
+        for (i in words.indices) tmp.getOrPut(pairKey(words[i].first(), words[i].last())) { ArrayList() }.add(i)
         return tmp.mapValues { it.value.toIntArray() }
     }
+
+    /** Raw per-candidate measurements (exposed for tuning / tests). */
+    class Features(
+        val word: String,
+        val loc: Double, val shape: Double, val align: Double, val ends: Double,
+        val logFreq: Double, val logContext: Double
+    )
+
+    fun score(f: Features, t: Tuning = tuning): Double =
+        -(f.loc * f.loc) / (2 * t.sigmaLoc * t.sigmaLoc) -
+            (f.shape * f.shape) / (2 * t.sigmaShape * t.sigmaShape) -
+            (f.align * f.align) / (2 * t.sigmaAlign * t.sigmaAlign) -
+            (f.ends * f.ends) / (2 * t.sigmaEnd * t.sigmaEnd) +
+            t.freqWeight * f.logFreq + t.contextWeight * f.logContext
 
     /**
      * @param xs/ys the swipe in view pixels
      * @param keys letter → key centre (from the measured layout)
      * @param keyWidth width of a letter key in pixels
+     * @param context returns how often a word follows the previous word (0 = unknown)
      */
-    fun decode(xs: FloatArray, ys: FloatArray, keys: Map<Char, KeyCenter>, keyWidth: Float, limit: Int = 3): List<String> {
+    fun decode(
+        xs: FloatArray, ys: FloatArray, keys: Map<Char, KeyCenter>, keyWidth: Float,
+        limit: Int = 3, context: ((String) -> Long)? = null
+    ): List<String> = features(xs, ys, keys, keyWidth, context)
+        .map { it.word to score(it) }
+        .sortedByDescending { it.second }
+        .map { it.first }.distinct().take(limit)
+
+    fun features(
+        xs: FloatArray, ys: FloatArray, keys: Map<Char, KeyCenter>, keyWidth: Float,
+        context: ((String) -> Long)? = null
+    ): List<Features> {
         if (xs.size < 2 || keys.isEmpty() || keyWidth <= 0f) return emptyList()
         val idx = index ?: buildIndex().also { index = it }
+        val kw = keyWidth.toDouble()
 
         val gx = FloatArray(N); val gy = FloatArray(N)
         resample(xs, ys, gx, gy)
         val gesturePathLen = pathLength(xs, ys)
+        val (gsx, gsy) = normalise(gx, gy)
 
         // Candidate first/last letters: keys near the start / end of the swipe.
-        val radius = keyWidth * 1.15f
-        fun near(x: Float, y: Float) = keys.filter { (_, c) -> hypot(c.x - x, c.y - y) <= radius }.keys
+        val radius = keyWidth * 1.25f
+        fun near(x: Float, y: Float) = keys.filter { (ch, c) -> ch.isLetter() && hypot(c.x - x, c.y - y) <= radius }.keys
             .ifEmpty { setOf(keys.minByOrNull { (_, c) -> hypot(c.x - x, c.y - y) }!!.key) }
         val starts = near(xs.first(), ys.first())
         val ends = near(xs.last(), ys.last())
 
-        val (gsx, gsy) = normalise(gx, gy)
         val ix = FloatArray(N); val iy = FloatArray(N)
-        val best = ArrayList<Pair<String, Double>>()
         val px = FloatArray(MAX_WORD); val py = FloatArray(MAX_WORD)
+        val out = ArrayList<Features>()
+        val tunnel = keyWidth * 1.35
+        val dpCost = DoubleArray(N); val dpWorst = DoubleArray(N); val nxCost = DoubleArray(N); val nxWorst = DoubleArray(N)
 
-        for (s in starts) for (e in ends) {
-            val list = idx[pairKey(s, e)] ?: continue
-            for (wi in list) {
-                val w = words[wi]
+        val extras: List<Pair<String, Long>> = synchronized(this) {
+            extraWords.indices.filter { extraWords[it].first() in starts && extraWords[it].last() in ends }.map { extraWords[it] to extraCounts[it] }
+        }
+        val lists = ArrayList<IntArray>()
+        for (s in starts) for (e in ends) idx[pairKey(s, e)]?.let { lists += it }
+        val total = lists.sumOf { it.size } + extras.size
+        var li = 0; var pos = 0
+        for (c in 0 until total) {
+            val w: String; val count: Long
+            if (li < lists.size) {
+                val wi = lists[li][pos]
+                w = words[wi]; count = counts[wi]
+                if (++pos >= lists[li].size) { li++; pos = 0 }
+            } else { val ex = extras[c - (total - extras.size)]; w = ex.first; count = ex.second }
+            run {
                 // Ideal path: centres of the word's keys, repeated letters collapsed.
                 var n = 0
                 var prev = ' '
                 var ok = true
                 for (ch in w) {
-                    if (ch == prev) continue
+                    if (ch == prev || ch == '\'') continue
                     val c = keys[ch]
                     if (c == null) { ok = false; break }
                     if (n < MAX_WORD) { px[n] = c.x; py[n] = c.y; n++ }
                     prev = ch
                 }
-                if (!ok || n == 0) continue
-                // Quick length check: the swipe should be about as long as the word's path.
+                if (!ok || n == 0) return@run
                 val idealLen = pathLength(px, py, n)
-                if (idealLen > 0 && (gesturePathLen < idealLen * 0.35f || gesturePathLen > idealLen * 3.2f + keyWidth * 2)) continue
+                if (idealLen > 0 && (gesturePathLen < idealLen * 0.4f || gesturePathLen > idealLen * 3f + keyWidth * 2)) return@run
+
+                // Tunnel / alignment: best in-order matching of the word's keys to swipe
+                // points (DP), first key near the start and last key near the end.
+                for (g in 0 until N) {
+                    val d = if (g < EDGE) hypot((gx[g] - px[0]).toDouble(), (gy[g] - py[0]).toDouble()) else INF
+                    dpCost[g] = d; dpWorst[g] = d
+                }
+                for (k in 1 until n) {
+                    var runCost = INF; var runWorst = INF
+                    for (g in 0 until N) {
+                        if (g > 0 && dpCost[g - 1] < runCost) { runCost = dpCost[g - 1]; runWorst = dpWorst[g - 1] }
+                        val allowed = k < n - 1 || g >= N - EDGE
+                        if (!allowed || runCost >= INF) { nxCost[g] = INF; nxWorst[g] = INF; continue }
+                        val d = hypot((gx[g] - px[k]).toDouble(), (gy[g] - py[k]).toDouble())
+                        nxCost[g] = runCost + d; nxWorst[g] = max(runWorst, d)
+                    }
+                    System.arraycopy(nxCost, 0, dpCost, 0, N); System.arraycopy(nxWorst, 0, dpWorst, 0, N)
+                }
+                var alignSum = INF; var worst = INF
+                val lastFrom = if (n == 1) 0 else N - EDGE
+                for (g in lastFrom until N) if (dpCost[g] < alignSum) { alignSum = dpCost[g]; worst = dpWorst[g] }
+                if (worst > tunnel) return@run
+                val align = (alignSum / n + worst * 0.5) / kw
+
                 if (n == 1) { for (k in 0 until N) { ix[k] = px[0]; iy[k] = py[0] } } else resample(px, py, ix, iy, n)
 
-                var loc = 0.0
-                for (k in 0 until N) loc += hypot((gx[k] - ix[k]).toDouble(), (gy[k] - iy[k]).toDouble())
-                loc /= N * keyWidth
+                var loc = 0.0; var wsum = 0.0
+                for (k in 0 until N) {
+                    val wgt = LOC_WEIGHTS[k]
+                    loc += wgt * hypot((gx[k] - ix[k]).toDouble(), (gy[k] - iy[k]).toDouble())
+                    wsum += wgt
+                }
+                loc /= wsum * kw
                 val (isx, isy) = normalise(ix, iy)
                 var shape = 0.0
                 for (k in 0 until N) shape += hypot((gsx[k] - isx[k]).toDouble(), (gsy[k] - isy[k]).toDouble())
                 shape /= N
-
-                val score = -(loc * loc) / (2 * SIGMA_LOC * SIGMA_LOC) -
-                    (shape * shape) / (2 * SIGMA_SHAPE * SIGMA_SHAPE) +
-                    FREQ_WEIGHT * ln(counts[wi].toDouble() + 1)
-                insertTop(best, w to score, limit * 3)
+                val endD = (hypot((xs.first() - px[0]).toDouble(), (ys.first() - py[0]).toDouble()) +
+                    hypot((xs.last() - px[n - 1]).toDouble(), (ys.last() - py[n - 1]).toDouble())) / (2 * kw)
+                val ctx = context?.invoke(w) ?: 0L
+                out += Features(w, loc, shape, align, endD, ln(count.toDouble() + 1), if (ctx > 0) ln(ctx.toDouble()) else 0.0)
             }
         }
-        return best.sortedByDescending { it.second }.map { it.first }.distinct().take(limit)
-    }
-
-    private fun insertTop(list: ArrayList<Pair<String, Double>>, item: Pair<String, Double>, cap: Int) {
-        if (list.size < cap) { list.add(item); return }
-        var minI = 0
-        for (i in 1 until list.size) if (list[i].second < list[minI].second) minI = i
-        if (item.second > list[minI].second) list[minI] = item
+        return out
     }
 
     companion object {
-        const val N = 48
+        const val N = 64
         private const val MAX_WORD = 40
-        private const val SIGMA_LOC = 0.55
-        private const val SIGMA_SHAPE = 0.12
-        private const val FREQ_WEIGHT = 0.35
+        private const val EDGE = 6
+        private const val INF = Double.MAX_VALUE
+
+        /** Heavier weight at both ends of the swipe, where people aim most carefully. */
+        private val LOC_WEIGHTS = DoubleArray(N) { k -> 1.0 + 2.0 * exp(-k / 5.0) + 2.0 * exp(-(N - 1 - k) / 5.0) }
+
+        private val COMMON_VOWELLESS = setOf("my", "by", "why", "try", "fly", "dry", "sky", "shy", "cry", "gym", "hmm", "nth", "psst", "rhythm", "rhythms", "myth", "myths", "lynx", "tryst", "crypt", "lynch", "spry", "sly", "ply", "pry", "wry", "thy", "brr", "shh", "tsk", "pfft", "hmmm")
+
+        /** Real-looking words only: letters, has a vowel (or is a known exception). */
+        fun isGlideWord(w: String): Boolean {
+            if (w.length < 2 || !w.all { it in 'a'..'z' || it == '\'' }) return false
+            if (w.none { it in "aeiou" } && w !in COMMON_VOWELLESS) return false
+            return true
+        }
 
         fun pathLength(xs: FloatArray, ys: FloatArray, n: Int = xs.size): Float {
             var l = 0f

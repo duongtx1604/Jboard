@@ -31,11 +31,25 @@ class DictionaryEngine(private val context: Context) {
     val textReplacementManager = TextReplacementManager(context)
     val undoManager = AutocorrectUndoManager(userDb)
 
-    private class LangData(val lexicon: SymSpellLexicon, val nextWords: NextWordModel, val trie: Trie) {
-        /** Glide decoder over the 40k most common words, built on first swipe. */
+    private class LangData(
+        val lexicon: SymSpellLexicon, val nextWords: NextWordModel, val trie: Trie,
+        private val glideList: Pair<Array<String>, LongArray>?, private val userWords: Map<String, Long>
+    ) {
+        /**
+         * Glide decoder, built on first swipe: the curated glide list (en_glide.txt, 90k
+         * real words) where there is one, else the 40k most common lexicon words; plus
+         * the words the user has taught the keyboard.
+         */
+        @Volatile var glideBuilt = false
         val glide by lazy {
-            val n = minOf(40_000, lexicon.size)
-            org.iosclone.keyboard.gesture.GlideTypingDecoder(lexicon.words.copyOf(n) as Array<String>, lexicon.counts.copyOf(n))
+            val d = if (glideList != null) org.iosclone.keyboard.gesture.GlideTypingDecoder(glideList.first, glideList.second, curated = true)
+            else {
+                val n = minOf(40_000, lexicon.size)
+                org.iosclone.keyboard.gesture.GlideTypingDecoder(lexicon.words.copyOf(n) as Array<String>, lexicon.counts.copyOf(n))
+            }
+            for ((w, c) in userWords) d.addWord(w, c)
+            glideBuilt = true
+            d
         }
     }
 
@@ -83,6 +97,9 @@ class DictionaryEngine(private val context: Context) {
             val nextWords = if (fileFor(language) == "en_words.txt") {
                 try { context.assets.open("dictionaries/en_bigrams.txt").use { NextWordModel.load(it) } } catch (_: Exception) { NextWordModel.EMPTY }
             } else NextWordModel.EMPTY
+            val glideList = if (fileFor(language) == "en_words.txt") {
+                try { context.assets.open("dictionaries/en_glide.txt").use { loadGlideList(it, lexicon) } } catch (_: Exception) { null }
+            } else null
             // Glide typing walks a trie of the 30k most common words.
             val trie = Trie()
             val top = minOf(30_000, lexicon.size)
@@ -90,7 +107,7 @@ class DictionaryEngine(private val context: Context) {
             synchronized(lock) {
                 loading.remove(language)
                 if (language == currentLanguage) {
-                    data = LangData(lexicon, nextWords, trie)
+                    data = LangData(lexicon, nextWords, trie, glideList, user)
                     dataLanguage = language
                 }
             }
@@ -109,7 +126,34 @@ class DictionaryEngine(private val context: Context) {
         return d.lexicon.contains(w) || synchronized(lock) { learned.containsKey(w) }
     }
 
+    /** For benchmarks: words of the active lexicon, most frequent first. */
+    fun lexiconWordsForTest(): Array<String> = data?.lexicon?.words ?: emptyArray()
+
     fun glideDecoder(): org.iosclone.keyboard.gesture.GlideTypingDecoder? = data?.takeIf { dataLanguage == currentLanguage }?.glide
+
+    /** How often each word follows [previousWord] (bigram counts), for ranking swipes. */
+    fun glideContext(previousWord: String?): ((String) -> Long)? {
+        val prev = previousWord?.lowercase()?.takeIf { it.isNotBlank() } ?: return null
+        val d = data ?: return null
+        return { w -> d.nextWords.count(prev, w) }
+    }
+
+    /** en_glide.txt: word<TAB>round(100·ln count). Reuses the lexicon's strings where it can. */
+    private fun loadGlideList(input: java.io.InputStream, lexicon: SymSpellLexicon): Pair<Array<String>, LongArray> {
+        val ws = ArrayList<String>(90_000); val cs = ArrayList<Long>(90_000)
+        input.bufferedReader(Charsets.UTF_8).useLines { lines ->
+            for (line in lines) {
+                val tab = line.indexOf('\t')
+                if (tab <= 0) continue
+                val w = line.substring(0, tab)
+                val lc = line.substring(tab + 1).toIntOrNull() ?: continue
+                val r = lexicon.rankOf(w)
+                ws += if (r >= 0) lexicon.words[r] else w
+                cs += kotlin.math.exp(lc / 100.0).toLong().coerceAtLeast(1)
+            }
+        }
+        return ws.toTypedArray() to cs.toLongArray()
+    }
 
     fun getTrie(language: LanguageLayout): Trie? = data?.takeIf { dataLanguage == language }?.trie
 
@@ -271,6 +315,8 @@ class DictionaryEngine(private val context: Context) {
             if (data?.lexicon?.contains(lower) != true && learned.size < 3000) {
                 learned[lower] = (learned[lower] ?: 0L) + USER_WORD_COUNT
             }
+            // New words become swipeable too (only once the decoder exists).
+            if (data?.lexicon?.contains(lower) != true) data?.takeIf { it.glideBuilt }?.glide?.addWord(lower, USER_WORD_COUNT)
         }
         scope.launch(Dispatchers.IO) {
             userDb.insertOrIncrementWord(trimmed, currentLanguage.name)
