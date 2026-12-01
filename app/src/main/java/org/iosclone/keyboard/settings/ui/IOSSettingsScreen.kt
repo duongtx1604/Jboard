@@ -690,7 +690,13 @@ fun IOSSettingsScreen(prefs: KeyboardPreferences, onAutoUpdateChanged: (Boolean)
                         title = "How 1-Tap iOS Emoji Apply Works on $shortBrand",
                         subtitle = "Rootless system guide for $brandDisplay",
                         onClick = {
-                            ZFontAutomator.showOEMInstructionsDialog(context)
+                            alertSpec = IOSAlertSpec(
+                                title = "$brandDisplay iOS Emoji Guide",
+                                message = org.iosclone.keyboard.emoji.DeviceDetector.getOEMGuideDetails(),
+                                confirmText = "Got It",
+                                neutralText = "Install zFont 3",
+                                onNeutral = { ZFontAutomator.openPlayStore(context) }
+                            )
                         }
                     )
                 }

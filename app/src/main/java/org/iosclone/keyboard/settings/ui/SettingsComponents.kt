@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.layout.layout
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -249,6 +251,25 @@ fun IOSSettingsActionRow(
     }
 }
 
+
+/**
+ * iOS keeps alerts and sheets compact: their text grows with the system font size only
+ * a little. Large font / display sizes (common defaults on some phones) otherwise blow
+ * dialogs up past the screen.
+ */
+@Composable
+fun CompactDialogText(content: @Composable () -> Unit) {
+    val d = androidx.compose.ui.platform.LocalDensity.current
+    androidx.compose.runtime.CompositionLocalProvider(
+        androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(d.density, d.fontScale.coerceAtMost(1.1f)),
+        content = content
+    )
+}
+
+/** Lists and step-by-step text read better left-aligned; short alerts stay centred as on iOS. */
+internal fun alertMessageAlign(message: String): TextAlign =
+    if (message.length > 220 || Regex("(?m)^\\s*(•|-|\\d+\\.)\\s").containsMatchIn(message)) TextAlign.Start else TextAlign.Center
+
 /** Description of an iOS-style action sheet: a title and a list of options to pick from. */
 data class IOSActionSheetSpec(
     val title: String,
@@ -287,7 +308,7 @@ private fun Modifier.noRippleClickable(onClick: () -> Unit): Modifier = this.cli
  * a checkmark on the selected option and a separate Cancel card — as on iOS.
  */
 @Composable
-fun IOSActionSheet(spec: IOSActionSheetSpec, onDismiss: () -> Unit) {
+fun IOSActionSheet(spec: IOSActionSheetSpec, onDismiss: () -> Unit) = CompactDialogText {
     val dark = isSystemInDarkTheme()
     val bg = if (dark) IOSSheetBackgroundDark else IOSSheetBackgroundLight
     val textColor = if (dark) IOSDarkText else IOSLightText
@@ -304,9 +325,11 @@ fun IOSActionSheet(spec: IOSActionSheetSpec, onDismiss: () -> Unit) {
         Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .fillMaxWidth()
                 .systemBarsPadding()
-                .padding(start = 10.dp, end = 10.dp, bottom = 10.dp, top = 24.dp)
+                .padding(start = 8.dp, end = 8.dp, bottom = 8.dp, top = 24.dp)
+                .widthIn(max = 420.dp)
+                .fillMaxWidth()
+                .fillMaxHeight(0.7f, keepShort = true)
         ) {
             // The options scroll when they don't fit (e.g. long shortcut lists), so the
             // sheet never runs off the screen.
@@ -387,32 +410,32 @@ fun IOSActionSheet(spec: IOSActionSheetSpec, onDismiss: () -> Unit) {
  * and a divided button row (Cancel / optional neutral / Confirm).
  */
 @Composable
-fun IOSAlertDialog(spec: IOSAlertSpec, onDismiss: () -> Unit) {
+fun IOSAlertDialog(spec: IOSAlertSpec, onDismiss: () -> Unit) = CompactDialogText {
     var input by remember(spec) { mutableStateOf(spec.inputInitial ?: "") }
     val dark = isSystemInDarkTheme()
-    val cardBg = if (dark) Color(0xF22C2C2E) else Color(0xF2FCFCFC)
+    val cardBg = if (dark) Color(0xF22C2C2E) else Color(0xF2F2F2F2)
     val textColor = if (dark) IOSDarkText else IOSLightText
     val accent = if (dark) IOSBlueDark else IOSBlue
     val separator = if (dark) IOSDarkSeparator else IOSLightSeparator
-    val fieldBg = if (dark) Color(0xFF1C1C1E) else Color(0xFFE8E8ED)
+    val fieldBg = if (dark) Color(0xFF1C1C1E) else Color(0xFFFFFFFF)
     val alertInteraction = remember { MutableInteractionSource() }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.45f))
+            .background(Color.Black.copy(alpha = 0.4f))
             .clickable(interactionSource = alertInteraction, indication = null) { onDismiss() }
     ) {
+        // iOS alerts are a fixed 270pt card, at most ~70% of the screen tall.
         Column(
             modifier = Modifier
                 .align(Alignment.Center)
                 .systemBarsPadding()
                 .imePadding()
-                .padding(vertical = 24.dp)
-                .widthIn(max = 340.dp)
-                .fillMaxWidth()
-                .padding(horizontal = 28.dp)
-                .clip(RoundedCornerShape(16.dp))
+                .padding(24.dp)
+                .width(270.dp)
+                .fillMaxHeight(0.75f, keepShort = true)
+                .clip(RoundedCornerShape(14.dp))
                 .background(cardBg)
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { }
         ) {
@@ -422,7 +445,7 @@ fun IOSAlertDialog(spec: IOSAlertSpec, onDismiss: () -> Unit) {
                 .weight(1f, fill = false)
                 .verticalScroll(rememberScrollState())
           ) {
-            Spacer(modifier = Modifier.height(18.dp))
+            Spacer(modifier = Modifier.height(19.dp))
             Text(
                 text = spec.title,
                 fontSize = 17.sp,
@@ -434,13 +457,13 @@ fun IOSAlertDialog(spec: IOSAlertSpec, onDismiss: () -> Unit) {
                     .padding(horizontal = 16.dp)
             )
             spec.message?.let { message ->
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = message,
                     fontSize = 13.sp,
-                    color = IOSDarkTextSecondary,
-                    textAlign = TextAlign.Center,
-                    lineHeight = 18.sp,
+                    color = textColor,
+                    textAlign = alertMessageAlign(message),
+                    lineHeight = 17.sp,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp)
@@ -452,21 +475,21 @@ fun IOSAlertDialog(spec: IOSAlertSpec, onDismiss: () -> Unit) {
                     value = input,
                     onValueChange = { input = it },
                     singleLine = true,
-                    textStyle = TextStyle(color = textColor, fontSize = 15.sp),
+                    textStyle = TextStyle(color = textColor, fontSize = 13.sp),
                     visualTransformation = if (spec.inputPassword) PasswordVisualTransformation() else VisualTransformation.None,
                     decorationBox = { innerField ->
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 16.dp)
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(RoundedCornerShape(7.dp))
                                 .background(fieldBg)
-                                .padding(horizontal = 12.dp, vertical = 11.dp)
+                                .padding(horizontal = 8.dp, vertical = 7.dp)
                         ) {
                             if (input.isEmpty()) {
                                 Text(
                                     text = spec.inputHint ?: "",
-                                    fontSize = 15.sp,
+                                    fontSize = 13.sp,
                                     color = IOSDarkTextSecondary
                                 )
                             }
@@ -475,7 +498,7 @@ fun IOSAlertDialog(spec: IOSAlertSpec, onDismiss: () -> Unit) {
                     }
                 )
             }
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(19.dp))
           }
             HorizontalDivider(thickness = 0.5.dp, color = separator.copy(alpha = 0.6f))
             // iOS stacks the buttons when there are three or the labels are long.
@@ -485,17 +508,17 @@ fun IOSAlertDialog(spec: IOSAlertSpec, onDismiss: () -> Unit) {
                 spec.neutralText?.let { add(Btn(it, accent, false) { spec.onNeutral(); onDismiss() }) }
                 spec.dismissText?.let { add(Btn(it, textColor, false) { onDismiss() }) }
             }
-            val stacked = buttons.size > 2 || buttons.any { it.text.length > 12 }
+            val stacked = buttons.size > 2 || buttons.any { it.text.length > 11 }
             if (stacked) {
                 buttons.forEachIndexed { i, b ->
-                    Row(Modifier.fillMaxWidth().height(46.dp)) { AlertButton(text = b.text, color = b.color, bold = b.bold, onClick = b.action) }
+                    Row(Modifier.fillMaxWidth().height(44.dp)) { AlertButton(text = b.text, color = b.color, bold = b.bold, onClick = b.action) }
                     if (i < buttons.lastIndex) HorizontalDivider(thickness = 0.5.dp, color = separator.copy(alpha = 0.6f))
                 }
             } else {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(48.dp),
+                        .height(44.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     buttons.reversed().forEachIndexed { i, b ->
@@ -514,17 +537,26 @@ private fun RowScope.AlertButton(text: String, color: Color, bold: Boolean, onCl
         modifier = Modifier
             .weight(1f)
             .fillMaxWidth()
-            .height(48.dp)
+            .height(44.dp)
             .noRippleClickable(onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
         Text(
             text = text,
-            fontSize = 16.sp,
+            fontSize = 17.sp,
             fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Normal,
             color = color,
             textAlign = TextAlign.Center
         )
     }
 }
+
+/** Caps a dialog's height at [fraction] of the available space without stretching short ones. */
+internal fun Modifier.fillMaxHeight(fraction: Float, keepShort: Boolean): Modifier =
+    if (!keepShort) this.then(Modifier.fillMaxHeight(fraction))
+    else this.then(Modifier.layout { measurable, constraints ->
+        val max = if (constraints.hasBoundedHeight) (constraints.maxHeight * fraction).toInt() else constraints.maxHeight
+        val p = measurable.measure(constraints.copy(maxHeight = max.coerceAtLeast(constraints.minHeight)))
+        layout(p.width, p.height) { p.place(0, 0) }
+    })

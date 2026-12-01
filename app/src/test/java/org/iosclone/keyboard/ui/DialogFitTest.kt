@@ -67,4 +67,21 @@ class DialogFitTest {
         assertFalse(out.contains("old stuff"))
         assertFalse(out.contains("**"))
     }
+
+    /** iOS-sized even with a large system font: 270dp wide, at most ~3/4 of the screen tall. */
+    @Test fun alertStaysCompactWithLargeFonts() {
+        org.robolectric.RuntimeEnvironment.setFontScale(1.3f)
+        compose.setContent {
+            IOSAlertDialog(IOSAlertSpec(
+                title = "Dictation Commands",
+                message = (1..60).joinToString("\n") { "• Command number $it does something useful" }
+            )) {}
+        }
+        val root = compose.onRoot().getBoundsInRoot()
+        val title = compose.onNodeWithText("Dictation Commands").getBoundsInRoot()
+        val ok = compose.onNodeWithText("OK").getBoundsInRoot()
+        assertTrue("card width ${title.right - title.left}", title.right - title.left <= 270.dp)
+        assertTrue("card height ${ok.bottom - title.top} vs ${root.bottom}", ok.bottom - title.top <= (root.bottom - root.top) * 0.8f)
+        compose.onNodeWithText("OK").assertIsDisplayed()
+    }
 }

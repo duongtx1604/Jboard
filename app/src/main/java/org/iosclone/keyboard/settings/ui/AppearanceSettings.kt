@@ -32,6 +32,8 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -283,7 +285,7 @@ fun KeyboardStyleSection(prefs: KeyboardPreferences, config: AppearanceConfig, o
 
 /** iOS-style list with checkmarks (several can be on) and a Done button. */
 @Composable
-fun IOSMultiSelectSheet(title: String, options: List<String>, selected: Set<Int>, onDone: (Set<Int>) -> Unit) {
+fun IOSMultiSelectSheet(title: String, options: List<String>, selected: Set<Int>, onDone: (Set<Int>) -> Unit) = CompactDialogText {
     val dark = isSystemInDarkTheme()
     var picked by remember { mutableStateOf(selected) }
     Box(
@@ -298,10 +300,11 @@ fun IOSMultiSelectSheet(title: String, options: List<String>, selected: Set<Int>
     ) {
         Column(
             modifier = Modifier
-                .fillMaxWidth()
                 .systemBarsPadding()
-                .padding(10.dp)
-                .clip(RoundedCornerShape(16.dp))
+                .padding(8.dp)
+                .widthIn(max = 420.dp)
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
                 .background(if (dark) IOSDarkCardBackground else IOSLightCardBackground)
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
@@ -314,7 +317,7 @@ fun IOSMultiSelectSheet(title: String, options: List<String>, selected: Set<Int>
                 Text("Done", fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
                     color = if (dark) IOSBlueDark else IOSBlue, modifier = Modifier.clickable { onDone(picked) })
             }
-            Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+            Column(Modifier.heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.6f).dp).verticalScroll(rememberScrollState())) {
                 options.forEachIndexed { i, name ->
                     val on = i in picked
                     Row(
