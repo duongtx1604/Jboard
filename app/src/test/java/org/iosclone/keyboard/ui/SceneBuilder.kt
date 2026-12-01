@@ -47,6 +47,7 @@ class RecordingListener(private val strip: SuggestionStripView? = null) : Keyboa
         events += if (items == null) "accent:hide" else "accent:${items[selectedIndex]}"
         strip?.showAccentBar(items, selectedIndex)
     }
+    override fun accentIndexAt(screenX: Float): Int? = strip?.accentIndexAtScreenX(screenX)
     override fun onTrackpadStateChanged(active: Boolean) { events += "trackpad:$active" }
 }
 

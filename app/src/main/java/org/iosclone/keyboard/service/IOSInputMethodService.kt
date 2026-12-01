@@ -1333,6 +1333,8 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         suggestionStripView?.showAccentBar(items, selectedIndex)
     }
 
+    override fun accentIndexAt(screenX: Float): Int? = suggestionStripView?.accentIndexAtScreenX(screenX)
+
     /** Globe / emoji held: the iOS keyboard menu (SS: Keyboard Settings…, languages, Emoji…). */
     override fun onGlobeLongPress(anchor: RectF) {
         val kv = keyboardView ?: return

@@ -612,8 +612,14 @@ class IOSKeyboardView @JvmOverloads constructor(
 
                 val items = accentItems
                 if (items != null) {
-                    val step = 30f * d
-                    val idx = (accentBaseIndex + ((x - accentStartX) / step).roundToInt()).coerceIn(0, items.lastIndex)
+                    // The letter drawn under the finger wins (the bar is spread across the
+                    // prediction bar, not centred on the key). Until the finger really moves,
+                    // the pressed letter stays selected.
+                    val moved = abs(x - accentStartX) > 10f * d
+                    val under = if (moved) actionListener?.accentIndexAt(event.rawX) else null
+                    val idx = under
+                        ?: if (!moved) accentSelected
+                        else (accentBaseIndex + ((x - accentStartX) / (30f * d)).roundToInt()).coerceIn(0, items.lastIndex)
                     if (idx != accentSelected) {
                         accentSelected = idx
                         playFeedback(SoundType.STANDARD, soundToo = false)

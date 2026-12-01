@@ -214,6 +214,25 @@ class SuggestionStripView @JvmOverloads constructor(
         }
     }
 
+    /** Left edge and width of the accent bar's cells (shared by drawing and hit testing). */
+    private fun accentCells(n: Int): Pair<Float, Float> {
+        val panelW = width - 8f * d
+        val cellW = minOf((panelW - 8f * d) / n, 52f * d)
+        return (width / 2f - cellW * n / 2f) to cellW
+    }
+
+    /**
+     * Index of the accent under [screenX] (the finger), or null when the bar isn't
+     * showing. Past either end it clamps to the first / last letter.
+     */
+    fun accentIndexAtScreenX(screenX: Float): Int? {
+        val items = accentItems ?: return null
+        if (width == 0) return null
+        val loc = IntArray(2); getLocationOnScreen(loc)
+        val (left, cellW) = accentCells(items.size)
+        return ((screenX - loc[0] - left) / cellW).toInt().coerceIn(0, items.lastIndex)
+    }
+
     private fun drawAccentBar(canvas: Canvas, items: List<String>) {
         val h = height.toFloat()
         val panel = RectF(4f * d, 2f * d, width - 4f * d, h - 2f * d)
@@ -222,8 +241,8 @@ class SuggestionStripView @JvmOverloads constructor(
         canvas.drawRoundRect(rect, 14f * d, 14f * d, fillPaint)
         fillPaint.color = theme.popupBackground
         canvas.drawRoundRect(panel, 14f * d, 14f * d, fillPaint)
-        val cellW = minOf((panel.width() - 8f * d) / items.size, 52f * d)
-        var x = panel.centerX() - cellW * items.size / 2f
+        val (left, cellW) = accentCells(items.size)
+        var x = left
         for ((i, s) in items.withIndex()) {
             val cell = RectF(x, panel.top + 4f * d, x + cellW, panel.bottom - 4f * d)
             if (i == accentSelected) {

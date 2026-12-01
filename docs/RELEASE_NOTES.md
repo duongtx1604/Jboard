@@ -25,6 +25,7 @@
 - A dedicated 90k-word glide dictionary without abbreviations or scan noise; "dont" swipes to *don't*, slang works, and words you type become swipeable.
 
 ### Fixed
+- **Accents and umlauts (ä, ö, ü, é …) are easy to pick again.** Holding a letter spreads its variants across the bar, but sliding moved the selection by a fixed step from where you pressed, so sliding to the "ä" you could see landed on "å" or "ā". Now the letter under your finger is the one you get.
 - **Xiaomi / HyperOS: the whole screen was blurred** behind the keyboard. Window blur now only turns on once the keyboard's window is confirmed keyboard-sized, and switches itself off for good on phones that keep it full-screen.
 - **Dialogs are compact** iOS-sized cards again, even with a large system font or display size: fixed width, at most ¾ of the screen tall, long text scrolls, lists are left-aligned.
 

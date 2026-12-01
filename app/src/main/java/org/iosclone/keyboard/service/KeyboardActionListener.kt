@@ -37,6 +37,8 @@ interface KeyboardActionListener {
 
     /** Accent bar shown/updated (items != null) or hidden (items == null). */
     fun onAccentBar(items: List<String>?, selectedIndex: Int) {}
+    /** Which accent-bar letter is under the finger (screen x), if the bar is showing. */
+    fun accentIndexAt(screenX: Float): Int? = null
 
     /** Space-bar trackpad started or ended. */
     fun onTrackpadStateChanged(active: Boolean) {}

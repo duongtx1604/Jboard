@@ -93,6 +93,26 @@ class KeyboardInteractionTest {
         assertTrue(s.listener.events.contains("accent:hide"))
     }
 
+    /** Reddit report: "ä" couldn't be picked. Sliding to where a letter is drawn must pick that letter. */
+    @Test fun slidingToADrawnAccentPicksIt() {
+        for ((key, want) in listOf("a" to "ä", "a" to "à", "a" to "ā", "e" to "ê", "o" to "ö", "u" to "ü")) {
+            val s = scene()
+            val (x, y) = s.keyCenter(key)
+            ev(s, MotionEvent.ACTION_DOWN, x, y); idle(500)
+            val items = s.strip.let { st -> s.keyboard.layout!!.rows.flatten().first { it.label == key }.accents }
+            val i = items.indexOf(want)
+            // Screen x of that letter's cell in the bar → keyboard-local x.
+            val sl = IntArray(2); s.strip.getLocationOnScreen(sl)
+            val kl = IntArray(2); s.keyboard.getLocationOnScreen(kl)
+            var target = -1f
+            for (px in 0 until s.strip.width) if (s.strip.accentIndexAtScreenX((sl[0] + px).toFloat()) == i) { target = sl[0] + px + 6f; break }
+            assertTrue("$want drawn", target >= 0)
+            ev(s, MotionEvent.ACTION_MOVE, target - kl[0], y - 40f)
+            ev(s, MotionEvent.ACTION_UP, target - kl[0], y - 40f)
+            assertEquals("$key → $want", "text:$want", s.listener.events.last { it.startsWith("text") })
+        }
+    }
+
     @Test fun releasingWithoutSlidingKeepsBaseLetter() {
         val s = scene()
         val (x, y) = s.keyCenter("a")
