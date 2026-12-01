@@ -38,8 +38,10 @@ class UserDictionaryDb(private val appContext: Context) :
         private var instance: UserDictionaryDb? = null
 
         fun getInstance(context: Context): UserDictionaryDb {
-            return instance ?: synchronized(this) {
-                instance ?: UserDictionaryDb(context.applicationContext).also {
+            val app = context.applicationContext
+            // Keyed to the app context: one database per process (and a fresh one per test app).
+            return instance?.takeIf { it.appContext === app } ?: synchronized(this) {
+                instance?.takeIf { it.appContext === app } ?: UserDictionaryDb(app).also {
                     instance = it
                     try {
                         UserDictionaryBackupHelper.restoreIfAvailable(context.applicationContext, it)

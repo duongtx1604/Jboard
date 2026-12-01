@@ -20,6 +20,38 @@
 - **Emoji Key in Keyboard**: put the emoji key next to 123 instead of below the keys.
 - **Microphone Key**: hide the mic (Dictation stays in the keyboard menu). With both, the bar under the keys shrinks away.
 
+### Autocorrect and predictions, rebuilt
+- **Autocorrect now fixes the word before punctuation** ("helo," → *Hello,*), on return, and turns a lone "i" into *I* everywhere.
+- **Names and brands get their capitals**: *iPhone*, *TikTok*, *London*, *New York*, *YouTube*.
+- **Fixes from context**, like iOS: "your welcome" → *you're welcome*, "could of" → *could have*, "alot" → *a lot*, "better then" → *better than*, "to much!" → *too much!*
+- **Backspace right after a fix** brings back what you typed, and the keyboard stops changing that word.
+- Double space only adds a period after two spaces in a row, so "hello  " → *Hello.* but never mid-word.
+- Tapping a prediction types it with the right spacing and capitals.
+- **Spell check in every app**: the keyboard's dictionary now underlines typos in other apps too (turn on *iOS Keyboard* under Android Settings › Spell checker).
+
+### Korean, Japanese and Chinese
+- **Korean** composes syllables as you type (ㅎ ㅏ ㄴ → 한), with double consonants on shift, like iOS.
+- **Japanese** (Romaji) turns your typing into kana as you go and offers kanji in the bar (nihon → 日本).
+- **Chinese** (Pinyin) offers characters and words as you type (nihao → 你好), including while the word is unfinished.
+
+### Every language keyboard checked
+- Arabic: missing letters (د ذ أ إ آ) added, and the bottom letter row has bigger keys (Arabic has no Shift, so they use its space).
+- Thai, Hindi, Korean, Russian and Ukrainian layouts now have the whole alphabet.
+- A test now checks that every keyboard has its whole alphabet, so a letter can't go missing again.
+
+### More ways to make it yours
+- **Keys Below the Keyboard** off: 🌐 and 🎤 move into the bottom row next to 123 and the bar under the keys goes away.
+- **Swipe Left on ⌫ to Delete Words**: hold delete and slide left to select whole words, let go to delete them (slide back to cancel).
+- **Swipe the Space Bar to Move the Cursor** (on/off).
+- **Long-Press for Numbers**: small digits on the top row; hold a letter to type its number.
+- **Frequently Used emoji** now fill in as you use them.
+
+### Glass and blur
+- **Blur works again on every phone with Android 12+.** 1.5.4 could turn blur off for good if Android measured the keyboard window full-screen for a moment while it opened (common on Samsung and Xiaomi), so Glass on and off looked the same. The keyboard now checks the window each time it opens.
+
+### Smaller download
+- **Half the size**: about 47 MB instead of 95 MB. There's now one APK per phone type: *arm64* (almost every phone since 2017) and *armv7* (older 32-bit phones). The in-app updater picks the right one. The emoji font is stored at the size it is shown, and only your phone's native code is included.
+
 ### Fixed
 - **Every setting applies instantly** to the open keyboard: toggles and sliders no longer need the keyboard reopened.
 - **Glass Transparency works on every phone.** Without system blur, the slider was stuck near opaque.

@@ -60,7 +60,9 @@ class PredictionEngineTest {
     @Test fun keepsRealWordsAndCase() {
         val e = engine()
         for (w in listOf("the", "their", "there", "kids", "hello", "form", "from", "lead", "quiet", "quite", "android"))
-            assertEquals("must not touch $w", null, e.correct(w))
+            // A brand may only gain its capitals (android → Android, like iOS), never become another word.
+            assertTrue("must not touch $w", e.correct(w).let { it == null || it.equals(w, ignoreCase = true) })
+        assertEquals("Android", e.correct("android"))
         assertEquals("Hello", e.correct("Helo"))
         assertEquals("HELLO", e.correct("HELO").let { it ?: "HELLO" }) // acronym-style input may stay
     }
@@ -69,7 +71,8 @@ class PredictionEngineTest {
         val e = engine()
         for (w in listOf("ok", "lol", "omg", "tbh", "ngl", "rizz", "slay", "bussin", "lowkey", "delulu", "situationship",
             "yeet", "goated", "sus", "iykyk", "tiktok", "chatgpt", "selfie", "emoji", "gonna", "wanna", "brainrot", "aura"))
-            assertEquals("must keep $w", null, e.correct(w))
+            assertTrue("must keep $w", e.correct(w).let { it == null || it.equals(w, ignoreCase = true) })
+        assertEquals("TikTok", e.correct("tiktok"))
         assertTrue(e.isKnownWord("situationship"))
         assertEquals("rizz", e.correct("rizzz"))
         assertTrue(e.getSuggestions("lowk").slots().contains("lowkey"))

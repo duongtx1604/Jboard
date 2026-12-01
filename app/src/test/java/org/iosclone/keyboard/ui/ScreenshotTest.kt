@@ -444,14 +444,23 @@ class ScreenshotTest {
     /** Every language, letters and Shift, light and dark (for checking layouts). */
     @Test fun allLanguageShots() {
         org.junit.Assume.assumeTrue(showcaseDir != null)
+        val engine = org.iosclone.keyboard.dictionary.DictionaryEngine(ctx)
         for (lang in LanguageLayout.entries) for ((tag, t) in listOf("light" to light, "dark" to dark)) {
+            // The bar shows that language's own start-of-message predictions (empty without a dictionary).
+            engine.setLanguage(lang)
+            val until = System.currentTimeMillis() + 30_000
+            while (!engine.isReady && engine.getTrie(lang) == null && System.currentTimeMillis() < until && hasDictionary(lang)) Thread.sleep(50)
+            val bar = if (engine.isReady) engine.getSuggestions("") else AutocorrectResult("", "", "", false, "")
             for (mode in listOf(KeyboardMode.LOWERCASE, KeyboardMode.UPPERCASE)) {
                 val l = KeyboardLayoutFactory.createLayout(lang, mode, emojiInRow = true).apply {
                     barLeftKey = KeyType.GLOBE; spaceTag = lang.localeCode.substringBefore('_').uppercase()
                 }
-                val sc = KeyboardScene(ctx, t, l); predictions(sc); sc.layoutAt(widthPx)
+                val sc = KeyboardScene(ctx, t, l); sc.strip.setSuggestions(bar); sc.layoutAt(widthPx)
                 show("lang_${lang.name.lowercase()}_${if (mode == KeyboardMode.LOWERCASE) "letters" else "shift"}_$tag", sc.render())
             }
         }
     }
+
+    private fun hasDictionary(lang: LanguageLayout) = lang !in setOf(LanguageLayout.ARABIC, LanguageLayout.HINDI, LanguageLayout.KOREAN,
+        LanguageLayout.THAI, LanguageLayout.JAPANESE, LanguageLayout.CHINESE_PINYIN)
 }

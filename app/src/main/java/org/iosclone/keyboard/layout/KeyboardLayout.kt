@@ -229,6 +229,7 @@ class KeyboardLayout(
     /** Shift + letters + delete; letters keep the letter width and sit centred. */
     private fun placeShiftRow(row: List<KeyDefinition>, x0: Float, y: Float, rowWidth: Float, base: Float, gap: Float, rowGap: Float) {
         if (row.size < 3) { placeRow(row, 1, x0, y, rowWidth, base, gap, rowGap); return }
+        if (row.first().keyType == KeyType.CHARACTER && row.last().keyType == KeyType.DELETE) { placeLettersAndDelete(row, x0, y, rowWidth, base, gap, rowGap); return }
         val left = row.first()
         val right = row.last()
         val middle = row.subList(1, row.size - 1)
@@ -245,14 +246,34 @@ class KeyboardLayout(
         setKeyBounds(right, x0 + rowWidth - modW, y, modW, rowHeight, gap, rowGap)
     }
 
+    /**
+     * A row with no Shift (Arabic): the letters share the whole row next to ⌫, so they
+     * are wider than the rows above (easier to hit), like iOS.
+     */
+    private fun placeLettersAndDelete(row: List<KeyDefinition>, x0: Float, y: Float, rowWidth: Float, base: Float, gap: Float, rowGap: Float) {
+        val del = row.last()
+        val letters = row.dropLast(1)
+        val modW = base * 1.3f + gap * 0.2f
+        val n = letters.size
+        val keyW = (rowWidth - modW - gap * 1.6f - gap * (n - 1)) / n
+        var x = x0
+        for (k in letters) { setKeyBounds(k, x, y, keyW, rowHeight, gap, rowGap); x += keyW + gap }
+        setKeyBounds(del, x0 + rowWidth - modW, y, modW, rowHeight, gap, rowGap)
+    }
+
     /** Width of a bottom-row key in "key units" (1 unit = letter key + gap). */
-    private fun bottomUnits(k: KeyDefinition, row: List<KeyDefinition>): Float? = when (k.keyType) {
-        KeyType.SWITCH_NUMERIC, KeyType.SWITCH_ALPHA ->
-            if (row.any { it.keyType == KeyType.EMOJI || it.keyType == KeyType.DICTATION || it.keyType == KeyType.GLOBE }) 1.25f else 2.45f
-        KeyType.EMOJI, KeyType.DICTATION, KeyType.GLOBE -> 1.15f
-        KeyType.RETURN -> 2.45f
-        KeyType.SPACE -> null
-        else -> 1f
+    private fun bottomUnits(k: KeyDefinition, row: List<KeyDefinition>): Float? {
+        // Extra keys (emoji / globe / mic) are as wide as the 123 key, like iOS; a little
+        // narrower when there are two or more of them so the space bar stays wide.
+        val extras = row.count { it.keyType == KeyType.EMOJI || it.keyType == KeyType.DICTATION || it.keyType == KeyType.GLOBE }
+        val small = if (extras >= 2) 1.15f else 1.25f
+        return when (k.keyType) {
+            KeyType.SWITCH_NUMERIC, KeyType.SWITCH_ALPHA -> if (extras > 0) small else 2.45f
+            KeyType.EMOJI, KeyType.DICTATION, KeyType.GLOBE -> small
+            KeyType.RETURN -> 2.45f
+            KeyType.SPACE -> null
+            else -> 1f
+        }
     }
 
     private fun placeBottomRow(row: List<KeyDefinition>, x0: Float, y: Float, rowWidth: Float, base: Float, gap: Float, rowGap: Float) {
