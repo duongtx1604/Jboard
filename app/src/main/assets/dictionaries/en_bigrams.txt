@@ -3298,7 +3298,7 @@ area's	maintenance:20768 levels:16614 largest:13845
 areal	the:1445 to:1156 of:963
 areas	of:1215210688 and:245204800 in:222630016 where:184083200 that:153155584
 areca	the:393 to:314 of:262
-aren't	you:1500 going:1200 they:1000
+aren't	you:11677 going:9341 they:7784
 arena	of:16565632 and:10920960 for:9176128 in:7152832 is:46555
 arena's	the:1826 to:1461 of:1217
 arenas	that:7979 in:6383 and:5319
@@ -9479,7 +9479,7 @@ camshaft	the:1710 to:1368 of:1140
 camshafts	the:550 to:440 of:366
 camus	in:2079 snafu:1663 who:1386
 can	be:14733769152 not:11549854976 also:1823803520 help:1247382976 do:1240857216
-can't	get:1500 do:1200 be:1000
+can't	get:477392 do:381913 be:318261
 cana	the:5572 to:4457 of:3714
 canaan	the:5524 to:4419 of:3683
 canaanite	groups:512 farmers:409 water:341
@@ -14783,7 +14783,7 @@ coughing	and:4392 or:3513 up:2928
 coughs	for:1698 so:1358 up:1132
 could	be:3511228864 not:2791254912 have:1066108480 do:328488704 get:277208768
 could've	had:1500 been:1200 done:1000
-couldn't	be:1500 have:1200 get:1000
+couldn't	be:171519 have:137215 get:114346
 coulee	the:1553 to:1242 of:1035
 coulees	the:346 to:276 of:230
 couloir	the:333 to:267 of:222
@@ -18152,7 +18152,7 @@ didactics	the:393 to:314 of:262
 diddle	the:872 to:698 of:581
 diderot	the:720 to:576 of:480
 didgeridoo	the:1076 to:861 of:717
-didn't	want:1500 know:1200 have:1000
+didn't	want:477392 know:381913 have:318261
 dido	the:4195 to:3356 of:2796
 dido's	the:304 to:243 of:202
 die	in:79657280 for:57267520 of:33288896 from:29053888 and:26368832
@@ -19305,7 +19305,7 @@ doe's	facilities:304 you:243 budget:202
 doer	the:1335 to:1068 of:890
 doers	the:1318 to:1055 of:879
 does	not:11574052736 it:649472768 the:584132992 this:536763392 a:229253376
-doesn't	want:1500 seem:1200 have:1000
+doesn't	want:57804 seem:46243 have:38536
 doest	the:577 to:461 of:384
 dog	sex:159505472 breeds:104892032 and:59017088 is:45817024 cum:35050624
 dog's	name:5083 nose:4066 a:3388
@@ -19429,7 +19429,7 @@ domitian	the:434 to:347 of:289
 domitian's	the:446 to:357 of:297
 don	and:16273920
 don's	assessment:1026 recollection:821 family:684
-don't	think:1500 have:1200 know:1000
+don't	think:2363224 have:1890579 know:1575483
 dona	the:3265 to:2612 of:2176
 donahue	interviews:3294 on:2635 and:2196
 donal	the:1983 to:1586 of:1322
@@ -29206,7 +29206,7 @@ hadji	the:656 to:524 of:437
 hadleigh	the:541 to:433 of:361
 hadley	that:3046 told:2437 meeting:2031
 hadley's	the:324 to:259 of:216
-hadn't	seen:1500 thought:1200 been:1000
+hadn't	seen:11677 thought:9341 been:7784
 hadrian	around:1612 who:1290 and:1075
 hadrian's	the:1507 to:1205 of:1004
 hadron	the:2116 to:1693 of:1410
@@ -29819,7 +29819,7 @@ haskell	damns:7994 says:6395 executive:5329
 haskell's	the:304 to:243 of:202
 haskins	the:1326 to:1061 of:884
 haslett	the:346 to:276 of:230
-hasn't	done:1500 really:1200 been:1000
+hasn't	done:10953 really:8762 been:7302
 hasp	the:648 to:518 of:432
 hassel	the:419 to:335 of:279
 hasselt	the:699 to:559 of:466
@@ -29907,7 +29907,7 @@ havel	is:1212 married:969 and:808
 havelock	the:1833 to:1466 of:1222
 haven	for:27068096 of:11483776 and:6703744 where:52846 in:42276
 haven's	the:577 to:461 of:384
-haven't	seen:1500 had:1200 been:1000
+haven't	seen:8480 had:6784 been:5653
 havens	once:3411 are:2729 for:2274
 haves	at:2772 hate:2218 and:1848
 havilland	the:4195 to:3356 of:2796
@@ -30001,9 +30001,9 @@ hdtvs	the:304 to:243 of:202
 hdv	the:1507 to:1205 of:1004
 hdz	the:2212 to:1770 of:1475
 he	was:3690173248 is:2018830848 had:1809069248 said:1759944960 has:1420362176
-he'd	have:1500 been:1200 be:1000
-he'll	go:1500 have:1200 be:1000
-he's	got:1500 not:1200 a:1000
+he'd	have:16079 been:12863 be:10719
+he'll	go:6999 have:5599 be:4666
+he's	got:41979 not:33583 a:27986
 head	of:579865344 and:254481216 to:169760512 in:93205248 coach:86836288
 head's	the:903 to:722 of:602
 head-butted	the:541 to:433 of:361
@@ -30525,7 +30525,7 @@ herds	of:11207488 in:4448 were:3558 onto:2965
 herdsman	the:326 to:261 of:217
 herdsmen	over:321 reportedly:256 keep:214
 here	to:5776115968 for:3197285824 is:699008448 in:608581440 and:596949568
-here's	how:1500 what:1200 a:1000
+here's	how:1946 what:1557 a:1297
 hereafter	referred:9592256 cited:8580 as:6864
 hereby	amended:18537728 certify:18263744 granted:16053312 authorized:14040512 given:13679296
 hereditary	optic:5955 monarchy:4764 spastic:3970
@@ -31633,9 +31633,9 @@ hovered	outside:1301 above:1041 around:867
 hovering	over:8272448 above:3376 in:2701 around:2251
 hovers	like:1045 between:836 over:697
 how	to:5547499200 the:1382878208 much:1162051712 many:811116480 you:716028224
-how'd	he:1500 y'all:1200 you:1000
+how'd	he:1946 y'all:1557 you:1297
 how'll	the:1500 to:1200 of:1000
-how're	the:1500 to:1200 of:1000
+how're	the:26825 to:21460 of:17883
 how's	it:96437 your:77149 that:64291
 how've	the:10274 to:8219 of:6849
 howard	and:20273216 johnson:8098688 is:7604864 said:6845248 hughes:113134
@@ -32155,10 +32155,10 @@ hysterically	at:971 and:776 attacked:647
 hysterics	prophesied:428 at:342 and:285
 hyundai	dealer:30126 monitor:24101 is:20084
 i	have:664891840 am:517793728 was:433023104 can:421742720 think:404106368
-i'd	say:1500 be:1200 like:1000
-i'll	have:1500 tell:1200 be:1000
-i'm	sure:1500 a:1200 not:1000
-i've	never:1500 got:1200 been:1000
+i'd	say:102808 be:82247 like:68539
+i'll	have:616617 tell:493294 be:411078
+i'm	sure:2363224 a:1890579 not:1575483
+i've	never:477392 got:381913 been:318261
 iaa	the:1507 to:1205 of:1004
 iaaf	the:8480 to:6784 of:5653
 iab	the:903 to:722 of:602
@@ -34830,7 +34830,7 @@ ismail	the:3285 to:2628 of:2190
 ismaili	the:1507 to:1205 of:1004
 ismailia	the:368 to:295 of:245
 isms	the:1472 to:1177 of:981
-isn't	a:1500 that:1200 it:1000
+isn't	a:26825 that:21460 it:17883
 isna	the:903 to:722 of:602
 isobaric	level:29071104 the:2501 to:2001 of:1667
 isoelectric	line:847 point:678 focusing:565
@@ -34891,8 +34891,8 @@ istvan	the:507 to:406 of:338
 isuzu	troopers:17067 mazda:13654 river:11378
 it	is:15680159616 was:7550301056 to:3328543040 will:2905302912 has:2364095296
 it'd	been:1500 probably:1200 be:1000
-it'll	probably:1500 go:1200 be:1000
-it's	just:1500 not:1200 a:1000
+it'll	probably:2075 go:1660 be:1383
+it's	just:542557 not:434045 a:361704
 ital	the:2670 to:2136 of:1780
 italia	the:27537 to:22030 of:18358
 italian	and:31898368 to:13118336 restaurant:11018176 charm:10595712 language:9921024
@@ -38147,7 +38147,7 @@ lest	the:10165184 they:9937728 we:7697024 he:7101248 you:6478464
 lester	doesn't:12602 young:10082 is:8401
 lester's	the:699 to:559 of:466
 let	me:820516928 us:671322880 you:459267520 the:419248320 them:221809536
-let's	go:1500 say:1200 see:1000
+let's	go:182851 say:146280 see:121900
 letchworth	the:794 to:635 of:529
 letdown	that:915 in:732 for:610
 letha	the:512 to:410 of:341
@@ -42569,7 +42569,7 @@ mien	the:1436 to:1149 of:957
 miffed	by:705 on:564 at:470
 miffy	the:453 to:362 of:302
 might	be:2060722880 have:781863872 not:387903744 want:212531136 also:144250688
-might've	gone:1500 had:1200 been:1000
+might've	gone:2680 had:2144 been:1787
 mightier	the:667 to:533 of:444
 mightiest	the:634 to:507 of:422
 mightily	unfettered:1260 on:1008 from:840
@@ -46376,7 +46376,7 @@ o'callaghan's	the:304 to:243 of:202
 o'callahan	the:541 to:433 of:361
 o'carroll	the:1166 to:933 of:777
 o'casey	the:1026 to:821 of:684
-o'clock	news:1500 at:1200 in:1000
+o'clock	news:9637 at:7710 in:6425
 o'connell	the:9040 to:7232 of:6027
 o'connell's	the:1244 to:995 of:829
 o'conner	the:745 to:596 of:497
@@ -60667,9 +60667,9 @@ shay	the:4059 to:3247 of:2706
 shayne	the:1326 to:1061 of:884
 shays	will:1137 had:910 interview:758
 she	was:1457053824 is:914445824 had:714540992 said:646030464 has:564469760
-she'd	go:1500 been:1200 be:1000
-she'll	go:1500 get:1200 be:1000
-she's	been:1500 not:1200 a:1000
+she'd	go:6158 been:4926 be:4105
+she'll	go:3691 get:2953 be:2460
+she's	been:22140 not:17712 a:14760
 shea	butter:6471232 for:9934 stadium:7947 has:6622
 shea's	the:541 to:433 of:361
 sheaf	the:1279 to:1023 of:852
@@ -61020,7 +61020,7 @@ shoulder	and:39112000 strap:29590656 to:22900032 straps:15744320 bag:12058880
 shouldered	responsibility:1372 blame:1098 out:915
 shouldering	the:383 to:306 of:255
 shoulders	and:38292352 of:17755840 to:7556672 with:7507072 above:23967
-shouldn't	say:1500 have:1200 be:1000
+shouldn't	say:6565 have:5252 be:4377
 shout	out:16568640 and:19829 at:13219
 shouted	at:7119744 that:8304 down:6643
 shouting	and:8224064 at:6992448 on:8054
@@ -62727,7 +62727,7 @@ somebody's	life:1500 going:1200 got:1000
 someday	but:15374 i'll:12299 i:10249
 somehow	the:12120512 managed:9080896 it:8581504 be:6484224 and:45748
 someone	who:538198592 else:489916544 to:237955200 you:236062784 is:103092736
-someone's	home:1500 going:1200 life:1000
+someone's	home:4472 going:3578 life:2981
 someplace	and:2994 where:2395 else:1996
 somers	party:2680 on:2144 and:1787
 somersault	through:627 and:502 off:418
@@ -67630,7 +67630,7 @@ thanksgiving	and:10986880 dinner:7333184 i:33382 or:26706
 that	the:21337209024 is:7223870272 you:6306923904 it:5501170496 are:5017734656
 that'd	make:17141 probably:13713 be:11427
 that'll	do:794 probably:635 be:529
-that's	true:1500 what:1200 a:1000
+that's	true:477392 what:381913 a:318261
 thatch	or:1418 after:1134 and:945
 thatched	chairs:1716 huts:1372 cottage:1144
 thatcher	and:5519 in:4415 was:3679
@@ -67727,7 +67727,7 @@ theravada	the:569 to:455 of:379
 there	is:7075864064 are:4832627520 was:2213026752 were:1202472064 will:680876672
 there'd	been:507 still:406 be:338
 there'll	probably:615 just:492 be:410
-there's	not:1500 no:1200 a:1000
+there's	not:20768 no:16614 a:13845
 thereabouts	the:810 to:648 of:540
 thereafter	the:6411712 he:26149 and:20919 until:17433
 thereat	the:328 to:262 of:218
@@ -67786,10 +67786,10 @@ thessaly	the:569 to:455 of:379
 theta	values:25353 and:20282 value:16902
 thew	the:483 to:387 of:322
 they	are:6256627584 were:2711267648 have:2536964352 can:1867187584 do:1604252992
-they'd	get:1500 have:1200 be:1000
-they'll	have:1500 get:1200 be:1000
-they're	just:1500 going:1200 not:1000
-they've	had:1500 been:1200 got:1000
+they'd	get:19481 have:15584 be:12987
+they'll	have:4768 get:3814 be:3178
+they're	just:18273 going:14619 not:12182
+they've	had:8480 been:6784 got:5653
 thiamine	transporter:1382 and:1105 uptake:921
 thibaud	the:324 to:259 of:216
 thibaut	the:304 to:243 of:202
@@ -73419,7 +73419,7 @@ washroom	the:2044 to:1635 of:1363
 washrooms	the:704 to:563 of:469
 washtenaw	the:745 to:596 of:497
 washy	the:543 to:434 of:362
-wasn't	really:1500 that:1200 a:1000
+wasn't	really:47709 that:38167 a:31806
 wasp	that:7383 and:5906 party:4922
 wasp's	the:324 to:259 of:216
 wasps	enmeshed:3575 who:2860 and:2383
@@ -73588,10 +73588,10 @@ wcbs	the:3935 to:3148 of:2623
 wctu	the:1094 to:875 of:729
 wd	domain:1826 protein:1461 repeat:1217
 we	have:4803342144 are:3983534912 can:3429587392 will:2737465856 do:1884233792
-we'd	be:1500 have:1200 go:1000
-we'll	see:1500 be:1200 have:1000
-we're	in:1500 not:1200 going:1000
-we've	had:1500 been:1200 got:1000
+we'd	be:5083 have:4066 go:3388
+we'll	see:6999 be:5599 have:4666
+we're	in:15082 not:12066 going:10055
+we've	had:8480 been:6784 got:5653
 weak	and:52979136 in:15767040 to:15237056 or:12498112 points:8388224
 weaken	the:21161280 his:5311 or:4249 our:3541
 weakened	by:11286720 the:6656320 as:6815 and:5452
@@ -73854,7 +73854,7 @@ wentworth	the:6483 to:5186 of:4322
 wentworth's	the:476 to:381 of:317
 wept	while:3023 hysterically:2419 and:2015
 were	not:1660171520 the:830565248 in:625022592 a:531937856 to:514369280
-weren't	for:1500 going:1200 really:1000
+weren't	for:14147 going:11318 really:9431
 werewolf	the:4957 to:3966 of:3305
 werewolves	the:1851 to:1481 of:1234
 wergild	the:419 to:335 of:279
@@ -73947,7 +73947,7 @@ wharton's	the:577 to:461 of:384
 wharves	before:701 reach:561 and:467
 what	you:3159228992 is:2174902144 the:1657548928 they:1348287936 we:1224124800
 what'll	ultimately:2075 we:1660 happen:1383
-what's	wrong:1500 your:1200 going:1000
+what's	wrong:325210 your:260168 going:216806
 whatever	you:141718080 the:93634112 it:84636608 they:55410944 reason:51312000
 whatever's	best:2358 on:1887 left:1572
 whatley	the:615 to:492 of:410
@@ -74151,10 +74151,10 @@ whiz	who:1094 i:875 you:729
 whizz	the:570 to:456 of:380
 whizzing	the:395 to:316 of:263
 who	are:2738575104 have:2087791168 is:1953593792 has:1289395200 was:1089589888
-who'd	want:1500 been:1200 have:1000
+who'd	want:3691 been:2953 have:2460
 who'll	just:1500 stop:1200 do:1000
 who're	the:1500 to:1200 of:1000
-who's	been:1500 a:1200 going:1000
+who's	been:13271 a:10616 going:8847
 who've	done:1713 never:1370 been:1142
 whoa	you:6432 wait:5145 i'm:4288
 whodunit	the:736 to:589 of:491
@@ -74702,7 +74702,7 @@ women	and:431575680 in:410541760 who:285827840 are:179815936 with:164582848
 women's	movement:79595 roles:63676 rights:53063
 womenswear	the:699 to:559 of:466
 won	the:385758592 a:131291904 by:74156224 in:33957504 an:29696128
-won't	get:1500 have:1200 be:1000
+won't	get:420053 have:336043 be:280035
 wonder	if:242134208 what:109817472 why:98480512 how:96758976 that:41071680
 wonderbra	the:1048 to:839 of:699
 wondered	if:57502400 what:40098048 why:28006784 how:27496640 about:14545920
@@ -74937,7 +74937,7 @@ worthy	of:161773568 to:14679168 cause:8902464 candidate:34535 democratic:27628
 wotton	the:616 to:493 of:410
 would	be:7816211584 like:3100840512 have:2955862144 not:2843518016 you:768514432
 would've	liked:2680 made:2144 been:1787
-wouldn't	want:1500 have:1200 be:1000
+wouldn't	want:20768 have:16614 be:13845
 wouldst	the:941 to:753 of:627
 wound	up:47431552 healing:14454464 care:7606464 in:7225920 to:6769792
 wounded	in:32399168 and:14921088 by:10090880 tissue:23626
@@ -75364,9 +75364,9 @@ yoshiko	the:446 to:357 of:297
 yost	the:1606 to:1285 of:1071
 yost's	the:346 to:276 of:230
 you	can:11008496640 are:9478212928 have:8657068160 to:5347488192 will:4819046592
-you'd	like:1500 think:1200 have:1000
-you'll	find:1500 have:1200 be:1000
-you're	right:1500 going:1200 not:1000
+you'd	like:3935 think:3148 have:2623
+you'll	find:7461 have:5969 be:4974
+you're	right:477392 going:381913 not:318261
 you've	ever:7461 been:5969 got:4974
 young	people:609699328 girls:228797888 man:221475008 children:161992960 teen:157451840
 young's	modulus:4195 algorithm:3356 permutation:2796

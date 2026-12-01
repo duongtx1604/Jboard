@@ -83,6 +83,62 @@ class GlideTypingTest {
         assertTrue("top-3 $top3/$n misses=$misses", top3 >= n * 0.95)
     }
 
+    /** 400 words across frequency ranks, curved and sloppy swipes (see GlideBenchmark). */
+    @Test fun benchmarkAccuracy() {
+        val e = engine(); val dec = e.glideDecoder()!!; val l = layout()
+        val kw = l.rows[0][0].bounds.width()
+        val words = GlideBenchmark.words(e.lexiconWordsForTest(), Random(7))
+        for ((aim, min1, min3) in listOf(Triple(0.22f, 0.94, 0.98), Triple(0.35f, 0.87, 0.96))) {
+            val rnd = Random(11)
+            var top1 = 0; var top3 = 0
+            for (w in words) {
+                val (xs, ys) = GlideBenchmark.swipe(w, l.keyMatrix, kw, rnd, aim)
+                val r = dec.decode(xs, ys, l.keyMatrix, kw)
+                if (r.firstOrNull() == w) top1++
+                if (w in r) top3++
+            }
+            assertTrue("aim $aim top-1 $top1/${words.size}", top1 >= words.size * min1)
+            assertTrue("aim $aim top-3 $top3/${words.size}", top3 >= words.size * min3)
+        }
+    }
+
+    /** The previous word breaks ties between look-alike swipes. */
+    @Test fun previousWordHelps() {
+        val e = engine(); val dec = e.glideDecoder()!!; val l = layout()
+        val kw = l.rows[0][0].bounds.width()
+        val pairs = listOf("thank" to "you", "of" to "the", "i" to "think", "going" to "to", "a" to "lot",
+            "in" to "the", "how" to "are", "see" to "you", "good" to "morning", "right" to "now")
+        var plain = 0; var withCtx = 0
+        repeat(5) { round ->
+            val rnd = Random(100L + round)
+            for ((p, w) in pairs) {
+                val (xs, ys) = GlideBenchmark.swipe(w, l.keyMatrix, kw, rnd, 0.4f)
+                if (dec.decode(xs, ys, l.keyMatrix, kw).firstOrNull() == w) plain++
+                if (dec.decode(xs, ys, l.keyMatrix, kw, context = e.glideContext(p)).firstOrNull() == w) withCtx++
+            }
+        }
+        assertTrue("with context $withCtx vs $plain", withCtx >= plain && withCtx >= 48)
+    }
+
+    @Test fun contractionsSlangAndNewWords() {
+        val e = engine(); val dec = e.glideDecoder()!!; val l = layout()
+        val kw = l.rows[0][0].bounds.width()
+        fun top3(word: String): List<String> {
+            val (xs, ys) = GlideBenchmark.swipe(word.replace("'", ""), l.keyMatrix, kw, Random(5), 0.15f)
+            return dec.decode(xs, ys, l.keyMatrix, kw)
+        }
+        assertEquals("don't", top3("don't").first())
+        assertTrue(top3("i'm").toString(), "i'm" in top3("i'm"))
+        assertTrue(top3("ngl").toString(), "ngl" in top3("ngl"))
+        assertTrue(top3("rizz").toString(), "rizz" in top3("rizz"))
+        // A word the keyboard has never seen becomes swipeable once the user types it.
+        assertTrue("florbix" !in top3("florbix"))
+        e.onWordCommitted("florbix")
+        assertEquals("florbix", top3("florbix").first())
+        // Junk from book scans is gone.
+        assertTrue(top3("caa").toString(), "caa" !in top3("caa"))
+    }
+
     @Test fun fastEnough() {
         val e = engine(); val dec = e.glideDecoder()!!; val l = layout()
         val kw = l.rows[0][0].bounds.width(); val rnd = Random(1)

@@ -726,7 +726,7 @@ class IOSKeyboardView @JvmOverloads constructor(
                 ?.bounds?.width() ?: (32f * density)
             val xs = FloatArray(gestureStrokePoints.size) { gestureStrokePoints[it].x }
             val ys = FloatArray(gestureStrokePoints.size) { gestureStrokePoints[it].y }
-            val result = decoder.decode(xs, ys, l.keyMatrix, keyWidth)
+            val result = decoder.decode(xs, ys, l.keyMatrix, keyWidth, context = actionListener?.getGlideContext())
             if (result.isNotEmpty()) return result
         }
         return gestureMatcher.match(gestureStrokePoints, l, actionListener?.getDictionaryTrie())
