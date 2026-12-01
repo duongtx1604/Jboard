@@ -127,7 +127,10 @@ class PredictionEngineTest {
     @Test fun learnsNewWords() {
         val e = engine()
         assertTrue(e.correct("zorblax") == null || e.correct("zorblax") != "zorblax")
+        // Like iOS: typed once or twice it's still a candidate for correction; the third time it's learned.
         e.onWordCommitted("zorblax"); e.onWordCommitted("zorblax")
+        assertTrue(!e.isKnownWord("zorblax"))
+        e.onWordCommitted("zorblax")
         assertTrue(e.isKnownWord("zorblax"))
         assertEquals(null, e.correct("zorblax"))
         assertTrue(e.getFuzzySuggestions("zorblx").contains("zorblax"))

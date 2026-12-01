@@ -699,10 +699,11 @@ class IOSKeyboardView @JvmOverloads constructor(
                     pressedKey = key
                     if (key != null && key.keyType == KeyType.CHARACTER && preferences.keyPopupsEnabled) {
                         popupOverlay?.showMagnifier(key, this) ?: magnifierPopup.onKeyDown(key)
-                        mainHandler.postDelayed(longPressRunnable, 450L)
                     } else {
                         popupOverlay?.hideMagnifier()
                     }
+                    // Holding the key slid onto still opens its accents / number (Character Preview or not).
+                    if (key != null && key.keyType == KeyType.CHARACTER) mainHandler.postDelayed(longPressRunnable, 450L)
                     invalidate()
                 }
                 return true

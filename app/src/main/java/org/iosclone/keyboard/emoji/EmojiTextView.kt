@@ -22,7 +22,10 @@ class EmojiTextView @JvmOverloads constructor(
         fun getBundledTypeface(context: Context): Typeface? {
             if (!typefaceLoaded) {
                 try {
-                    bundledEmojiTypeface = Typeface.createFromAsset(context.assets, "fonts/AppleColorEmoji.ttf")
+                    val tf = Typeface.createFromAsset(context.assets, "fonts/AppleColorEmoji.ttf")
+                    // Some phones can't draw this font (blank cells = a "white page"): check that
+                    // it really draws an emoji, else use the phone's own emoji font.
+                    bundledEmojiTypeface = if (drawsEmoji(tf)) tf else Typeface.DEFAULT
                 } catch (e: Exception) {
                     // Fall back to default system typeface if font is unavailable or unsupported on older API
                     bundledEmojiTypeface = Typeface.DEFAULT
@@ -31,6 +34,18 @@ class EmojiTextView @JvmOverloads constructor(
             }
             return bundledEmojiTypeface
         }
+
+        /** True when [tf] puts coloured pixels on screen for 😀 (bitmap emoji fonts can fail silently). */
+        fun drawsEmoji(tf: Typeface): Boolean = try {
+            val size = 48
+            val bmp = android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888)
+            val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { typeface = tf; textSize = 36f }
+            android.graphics.Canvas(bmp).drawText("\uD83D\uDE00", 4f, 40f, p)
+            val px = IntArray(size * size); bmp.getPixels(px, 0, size, 0, 0, size, size)
+            bmp.recycle()
+            // Coloured (not just black/grey outline) pixels: a real colour emoji was drawn.
+            px.count { android.graphics.Color.alpha(it) > 128 && android.graphics.Color.red(it) > 150 && android.graphics.Color.blue(it) < 120 } > 30
+        } catch (_: Throwable) { true }
     }
 
     init {

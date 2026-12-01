@@ -234,6 +234,7 @@ fun KeyboardStyleSection(prefs: KeyboardPreferences, config: AppearanceConfig, o
                 checked = config.glassBlur,
                 onCheckedChange = { onChange(config.copy(glassBlur = it)) }
             )
+            if (config.glassBlur) BlurStatusLine()
         }
         IOSSettingsToggleRow(
             title = "Custom Look",
@@ -334,4 +335,54 @@ fun IOSMultiSelectSheet(title: String, options: List<String>, selected: Set<Int>
             }
         }
     }
+}
+
+
+/**
+ * Whether the blur really works on this phone right now, in plain words, so a see-through
+ * keyboard is never a mystery: Android (or the phone maker) can switch window blur off.
+ */
+@Composable
+private fun BlurStatusLine() {
+    val context = LocalContext.current
+    var status by remember { mutableStateOf(blurStatusNow(context)) }
+    var detail by remember { mutableStateOf("") }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        while (true) {
+            status = blurStatusNow(context)
+            detail = org.iosclone.keyboard.service.IOSInputMethodService.running?.get()?.blurDebug ?: ""
+            kotlinx.coroutines.delay(1000)
+        }
+    }
+    val (dot, text) = when (status) {
+        org.iosclone.keyboard.service.IOSInputMethodService.BlurStatus.WORKING ->
+            Color(0xFF34C759) to "Blur is on behind the keyboard."
+        org.iosclone.keyboard.service.IOSInputMethodService.BlurStatus.WAITING ->
+            Color(0xFFFF9F0A) to "Open the keyboard to check blur. Until it starts, the glass stays frosted."
+        org.iosclone.keyboard.service.IOSInputMethodService.BlurStatus.OFF_BY_ANDROID ->
+            Color(0xFFFF453A) to "Android has blur turned off right now, so the glass is frosted instead. Usually it's Power Saving, " +
+                "Reduce Transparency / Reduce Blur in Accessibility, or \"Allow window-level blurs\" in Developer options. " +
+                "Some phones don't allow it at all."
+        org.iosclone.keyboard.service.IOSInputMethodService.BlurStatus.UNSUPPORTED ->
+            Color(0xFF8E8E93) to "Blur needs Android 12 or newer. The glass stays frosted."
+        org.iosclone.keyboard.service.IOSInputMethodService.BlurStatus.OFF_IN_SETTINGS ->
+            Color(0xFF8E8E93) to "Blur is off."
+    }
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 10.dp), verticalAlignment = Alignment.Top) {
+        Box(Modifier.padding(top = 5.dp).size(8.dp).clip(CircleShape).background(dot))
+        Column(Modifier.padding(start = 8.dp)) {
+            Text(text, fontSize = 13.sp, color = IOSLightTextSecondary)
+            if (status == org.iosclone.keyboard.service.IOSInputMethodService.BlurStatus.WAITING && detail.isNotEmpty())
+                Text("Details: $detail", fontSize = 11.sp, color = IOSLightTextSecondary.copy(alpha = 0.7f))
+        }
+    }
+}
+
+private fun blurStatusNow(context: android.content.Context): org.iosclone.keyboard.service.IOSInputMethodService.BlurStatus {
+    if (android.os.Build.VERSION.SDK_INT < 31) return org.iosclone.keyboard.service.IOSInputMethodService.BlurStatus.UNSUPPORTED
+    val wm = context.getSystemService(android.view.WindowManager::class.java)
+    val allowed = try { wm?.isCrossWindowBlurEnabled == true } catch (_: Throwable) { false }
+    if (!allowed) return org.iosclone.keyboard.service.IOSInputMethodService.BlurStatus.OFF_BY_ANDROID
+    val ime = org.iosclone.keyboard.service.IOSInputMethodService.running?.get() ?: return org.iosclone.keyboard.service.IOSInputMethodService.BlurStatus.WAITING
+    return ime.blurStatus()
 }

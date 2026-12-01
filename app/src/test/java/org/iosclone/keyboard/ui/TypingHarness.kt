@@ -117,6 +117,53 @@ class TypingHarness(inputType: Int = EditorInfo.TYPE_CLASS_TEXT or EditorInfo.TY
         idle(60)
     }
 
+    /** One finger tap on [k]: down a few px off centre, held ~60 ms, up — like a thumb. */
+    /** Random finger offsets (fraction of the key size); null = a fixed 3 px. */
+    var thumb: java.util.Random? = null
+    var thumbSpread = 0.22f
+
+    fun tapKey(k: org.iosclone.keyboard.layout.KeyDefinition, jitterPx: Float = 3f) {
+        val r = thumb
+        val dx = if (r != null && k.keyType == KeyType.CHARACTER) (r.nextGaussian() * thumbSpread * k.bounds.width()).toFloat().coerceIn(-k.bounds.width() * 0.45f, k.bounds.width() * 0.45f) else jitterPx
+        val dy = if (r != null && k.keyType == KeyType.CHARACTER) (r.nextGaussian() * thumbSpread * k.bounds.height()).toFloat().coerceIn(-k.bounds.height() * 0.45f, k.bounds.height() * 0.45f) else -jitterPx
+        val x = k.bounds.centerX() + dx; val y = k.bounds.centerY() + dy
+        keyboard.dispatchTouchEvent(android.view.MotionEvent.obtain(t, t, android.view.MotionEvent.ACTION_DOWN, x, y, 0)); val down = t
+        idle(55); t += 55
+        keyboard.dispatchTouchEvent(android.view.MotionEvent.obtain(down, t, android.view.MotionEvent.ACTION_UP, x + 1f, y + 1f, 0))
+        idle(90); t += 90
+    }
+
+    /**
+     * Types [s] only by tapping keys on the keyboard view, like a person: shift for
+     * capitals that auto-cap didn't give, 123 for punctuation and digits (the keyboard
+     * returns to letters by itself, like iOS, or with ABC).
+     */
+    fun tapType(s: String) {
+        for (c in s) {
+            fun current() = keyboard.layout!!.rows.flatten()
+            fun find() = current().firstOrNull { k ->
+                when (c) {
+                    ' ' -> k.keyType == KeyType.SPACE
+                    '\n' -> k.keyType == KeyType.RETURN
+                    '\b' -> k.keyType == KeyType.DELETE
+                    else -> k.keyType == KeyType.CHARACTER && (k.label == c.toString() || (c.isLetter() && k.label.lowercase() == c.lowercase()))
+                }
+            }
+            var k = find()
+            if (k == null) {
+                // Not on this page: go to 123 (or back to ABC) and look again.
+                val sw = current().firstOrNull { it.keyType == KeyType.SWITCH_NUMERIC || it.keyType == KeyType.SWITCH_ALPHA }
+                if (sw != null) { tapKey(sw); k = find() }
+            }
+            if (k == null) throw AssertionError("no key for '$c' on ${keyboard.layout!!.mode}")
+            if (c.isLetter() && k.label != c.toString() && forceCase) {
+                tapKey(key(KeyType.SHIFT)); k = find()!!
+            }
+            tapKey(k)
+        }
+        idle(120)
+    }
+
     fun keyOf(type: KeyType) = key(type)
     fun keyLabeled(label: String) = keyboard.layout!!.rows.flatten().first { it.label.equals(label, true) }
 

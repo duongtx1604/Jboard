@@ -214,11 +214,29 @@ class VoiceDictationEngine(private val context: Context) {
 
     private fun processDictatedSpeech(rawText: String) {
         noteSpeech()
-        when (rawText.lowercase().trim()) {
-            "delete word", "delete last word" -> { onCommandRecognized?.invoke(VoiceCommand.DELETE_LAST_WORD); return }
-            "select all" -> { onCommandRecognized?.invoke(VoiceCommand.SELECT_ALL); return }
-            "clear all", "delete all" -> { onCommandRecognized?.invoke(VoiceCommand.CLEAR_ALL); return }
+        // Editing commands can come inside a phrase ("see you soon delete word"): the words
+        // before are typed, then the command runs, then the rest is typed.
+        var rest = rawText
+        while (true) {
+            val m = EDIT_COMMAND.find(rest) ?: break
+            val before = rest.substring(0, m.range.first).trim()
+            if (before.isNotEmpty()) typeDictated(before)
+            else textBeforeProvider?.invoke() // clears the live (spoken-so-far) words first
+            val cmd = m.value.lowercase().replace(Regex("\\s+"), " ")
+            onCommandRecognized?.invoke(when {
+                cmd.startsWith("select") -> VoiceCommand.SELECT_ALL
+                cmd.startsWith("clear") || cmd == "delete all" || cmd == "delete everything" -> VoiceCommand.CLEAR_ALL
+                else -> VoiceCommand.DELETE_LAST_WORD
+            })
+            rest = rest.substring(m.range.last + 1).trim()
         }
+        if (rest.isNotBlank()) typeDictated(rest)
+    }
+
+    /** Tests: as if the recognizer finished a phrase. */
+    fun speakForTest(text: String) = processDictatedSpeech(text)
+
+    private fun typeDictated(rawText: String) {
         var text = rawText
         for ((phrase, emoji) in spokenEmojis) text = text.replace(Regex("\\b$phrase\\b", RegexOption.IGNORE_CASE), emoji)
         val out = commandProcessor.process(text, textBeforeProvider?.invoke() ?: "", autoCapitalize)
@@ -245,6 +263,8 @@ class VoiceDictationEngine(private val context: Context) {
     private fun silentTooLong() = SystemClock.elapsedRealtime() - lastSpeechAt >= SILENCE_TIMEOUT_MS
 
     companion object {
+        private val EDIT_COMMAND = Regex("""(?i)\b(delete (?:the )?(?:last )?word|delete that|select all|clear all|delete all|delete everything)\b""")
+
         /** iOS stops dictation after 30 seconds of silence. */
         const val SILENCE_TIMEOUT_MS = 30_000L
     }

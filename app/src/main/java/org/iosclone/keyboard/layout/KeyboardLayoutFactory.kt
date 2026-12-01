@@ -180,8 +180,8 @@ object KeyboardLayoutFactory {
         }
 
         var letterRowsKeys = rowsChars.dropLast(1).map { r -> r.map { keyFor(it) } }
-        // Long-press numbers: the top letter row's keys offer 1…0 first (no number row then).
-        if (numberHints && !showNumberRow && rowsChars.size == 3) letterRowsKeys = letterRowsKeys.mapIndexed { ri, row ->
+        // Long-press numbers: the top letter row's keys offer 1…0 first (with or without the number row).
+        if (numberHints && rowsChars.size == 3) letterRowsKeys = letterRowsKeys.mapIndexed { ri, row ->
             if (ri != 0) row else row.mapIndexed { i, k ->
                 if (i >= 10) k else k.copy(accents = listOf("1234567890"[i].toString()) + k.accents.ifEmpty { listOf(k.label) }, secondaryLabel = "1234567890"[i].toString())
             }

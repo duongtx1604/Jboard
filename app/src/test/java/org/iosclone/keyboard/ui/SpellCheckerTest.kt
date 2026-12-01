@@ -33,4 +33,26 @@ class SpellCheckerTest {
         val flagged = (0 until sentence.suggestionsCount).filter { (sentence.getSuggestionsInfoAt(it).suggestionsAttributes and SuggestionsInfo.RESULT_ATTR_LOOKS_LIKE_TYPO) != 0 }
         assertEquals(2, flagged.size)
     }
+
+    /** Tester: no red underlines. The keyboard on another language must not switch spell check off. */
+    @Test fun worksWhileTheKeyboardIsOnAnotherLanguage() {
+        IOSSpellCheckerService.loadWaitMs = 90_000
+        val svc = Robolectric.setupService(IOSSpellCheckerService::class.java)
+        DictionaryEngine.shared(svc).setLanguage(org.iosclone.keyboard.layout.LanguageLayout.KOREAN)
+        val session = svc.createSession()
+        val m = session.javaClass.getDeclaredMethod("onCreate"); m.isAccessible = true; m.invoke(session)
+        val typo = session.onGetSuggestions(TextInfo("recieve"), 3)
+        assertTrue((typo.suggestionsAttributes and SuggestionsInfo.RESULT_ATTR_LOOKS_LIKE_TYPO) != 0)
+        DictionaryEngine.shared(svc).setLanguage(org.iosclone.keyboard.layout.LanguageLayout.QWERTY)
+    }
+
+    /** Asked right away (dictionary still loading): it waits instead of answering "correct". */
+    @Test fun firstCheckWaitsForTheDictionary() {
+        IOSSpellCheckerService.loadWaitMs = 90_000
+        val svc = Robolectric.setupService(IOSSpellCheckerService::class.java)
+        val session = svc.createSession()
+        val m = session.javaClass.getDeclaredMethod("onCreate"); m.isAccessible = true; m.invoke(session)
+        val typo = session.onGetSuggestions(TextInfo("teh"), 3)
+        assertTrue((typo.suggestionsAttributes and SuggestionsInfo.RESULT_ATTR_LOOKS_LIKE_TYPO) != 0)
+    }
 }

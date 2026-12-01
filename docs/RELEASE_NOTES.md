@@ -25,9 +25,11 @@
 - **Names and brands get their capitals**: *iPhone*, *TikTok*, *London*, *New York*, *YouTube*.
 - **Fixes from context**, like iOS: "your welcome" → *you're welcome*, "could of" → *could have*, "alot" → *a lot*, "better then" → *better than*, "to much!" → *too much!*
 - **Backspace right after a fix** brings back what you typed, and the keyboard stops changing that word.
+- **Typos aren't learned any more.** A new word is learned once you've typed it three times (or undone its correction, or tapped it in the bar), like iOS. Before, any word typed once was learned, so a typo that slipped through ("helo") was never corrected again. Words learned that way by older versions are given a fresh chance too.
+- **Punctuation from the 123 page autocorrects too** ("helo," → *Hello,*), and a space after punctuation goes back to letters, with a capital after ". ", like iOS.
 - Double space only adds a period after two spaces in a row, so "hello  " → *Hello.* but never mid-word.
 - Tapping a prediction types it with the right spacing and capitals.
-- **Spell check in every app**: the keyboard's dictionary now underlines typos in other apps too (turn on *iOS Keyboard* under Android Settings › Spell checker).
+- **Spell check in every app**: the keyboard's dictionary now underlines typos in other apps too (turn on *iOS Keyboard* under Android Settings › Spell checker). It checks in the app's language even when the keyboard is on another one, and waits for the dictionary instead of passing words while it loads.
 
 ### Korean, Japanese and Chinese
 - **Korean** composes syllables as you type (ㅎ ㅏ ㄴ → 한), with double consonants on shift, like iOS.
@@ -43,16 +45,21 @@
 - **Keys Below the Keyboard** off: 🌐 and 🎤 move into the bottom row next to 123 and the bar under the keys goes away.
 - **Swipe Left on ⌫ to Delete Words**: hold delete and slide left to select whole words, let go to delete them (slide back to cancel).
 - **Swipe the Space Bar to Move the Cursor** (on/off).
-- **Long-Press for Numbers**: small digits on the top row; hold a letter to type its number.
+- **Long-Press for Numbers**: small digits on the top row; hold a letter to type its number (with or without the number row, and with Character Preview off too).
 - **Frequently Used emoji** now fill in as you use them.
 
 ### Glass and blur
-- **Blur works again on every phone with Android 12+.** 1.5.4 could turn blur off for good if Android measured the keyboard window full-screen for a moment while it opened (common on Samsung and Xiaomi), so Glass on and off looked the same. The keyboard now checks the window each time it opens.
+- **Glass is never "just transparent" any more.** Until the blur is really running behind the keyboard (and on phones where Android has blur switched off), the glass stays frosted, so the app behind never reads through sharp. Before, the keyboard could go almost invisible at high Transparency with nothing blurring behind it.
+- **Blur status in Settings › Appearance**: says whether blur is on and, if Android has it off, the usual reasons (Power Saving, Reduce Transparency, *Allow window-level blurs* in Developer options).
+- Blur follows Android live: turning Power Saving on or off updates the glass right away.
+- 1.5.4 could turn blur off for good if Android measured the keyboard window full-screen for a moment while it opened (common on Samsung and Xiaomi). The keyboard now checks the window each time it opens.
 
 ### Smaller download
 - **Half the size**: about 47 MB instead of 95 MB. There's now one APK per phone type: *arm64* (almost every phone since 2017) and *armv7* (older 32-bit phones). The in-app updater picks the right one. The emoji font is stored at the size it is shown, and only your phone's native code is included.
 
 ### Fixed
+- **Dictation commands inside a sentence**: "see you at five delete word six" now deletes the word, and the spoken command never stays in the text.
+- If a phone can't draw the built-in emoji font, the emoji keyboard uses the phone's own emoji instead of showing blank cells.
 - **Every setting applies instantly** to the open keyboard: toggles and sliders no longer need the keyboard reopened.
 - **Glass Transparency works on every phone.** Without system blur, the slider was stuck near opaque.
 - **Real blur on Xiaomi / HyperOS** (and other phones that make the keyboard window full-screen): a keyboard-sized blur layer now sits behind the keys, so the app is blurred only under the keyboard.

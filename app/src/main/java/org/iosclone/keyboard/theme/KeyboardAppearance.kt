@@ -186,7 +186,8 @@ object ThemeEngine {
     fun applyGlass(base: ThemeColors, cfg: AppearanceConfig): ThemeColors {
         if (!cfg.glassBackground) return base
         val t = cfg.glassTransparency.coerceIn(0f, 1f)
-        val panelAlpha = (255 * (1f - t * 0.88f)).toInt()
+        // With a real blur behind: 100% leaves a quarter of the frosted panel (never invisible).
+        val panelAlpha = (255 * (1f - t * 0.75f)).toInt()
         var panel = if (base.isDark) 0xFF1C1C1E.toInt() else 0xFFE8E9EE.toInt()
         if (cfg.glassTint != 0) panel = ColorMath.mix(panel, cfg.glassTint, cfg.glassTintStrength)
         val keyAlpha = if (base.isDark) 0xC4 else 0xF2

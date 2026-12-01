@@ -76,6 +76,13 @@ class DictionaryEngine(private val context: Context) {
     /** Words learned this session (word → count) on top of the lexicon. */
     private val learned = HashMap<String, Long>()
 
+    /**
+     * New words typed fewer than [LEARN_AFTER] times (word → times). Like iOS, a word is
+     * only learned (and then never "corrected") once you have typed it a few times or
+     * undone its correction, so a typo that slips through once ("helo") isn't learned.
+     */
+    private val pending = HashMap<String, Int>()
+
     @Volatile
     var currentLanguage: LanguageLayout = LanguageLayout.QWERTY
         private set
@@ -90,6 +97,7 @@ class DictionaryEngine(private val context: Context) {
             data = null
             dataLanguage = null
             learned.clear()
+            pending.clear()
         }
         scope.launch { load(language) }
     }
@@ -152,7 +160,12 @@ class DictionaryEngine(private val context: Context) {
         try {
             val user = HashMap<String, Long>()
             try {
-                for ((w, f) in userDb.getAllWordsForLanguage(language.name)) user[w.lowercase()] = USER_WORD_COUNT * f.coerceAtLeast(1)
+                for ((w, f) in userDb.getAllWordsForLanguage(language.name)) {
+                    // Words typed only once or twice stay "pending": earlier versions learned
+                    // every typo at once, and those must not block autocorrect forever.
+                    if (f >= LEARN_AFTER || undoManager.isIgnored(w)) user[w.lowercase()] = USER_WORD_COUNT * f.coerceAtLeast(1)
+                    else synchronized(lock) { pending[w.lowercase()] = f.coerceAtLeast(1) }
+                }
             } catch (_: Exception) {}
             val file = fileFor(language)
             if (file == null) {
@@ -569,6 +582,34 @@ class DictionaryEngine(private val context: Context) {
     }
 
     /** Learns words and phrases the user types (kept on the device). */
+    /** Must hold [lock]: [lower] is now a word of the user's (known, completable, swipeable). */
+    private fun learnLocked(lower: String) {
+        pending.remove(lower)
+        if (learned.size < 3000) learned[lower] = (learned[lower] ?: 0L) + USER_WORD_COUNT
+        // New words become swipeable too (only once the decoder exists).
+        data?.takeIf { it.glideBuilt }?.glide?.addWord(lower, USER_WORD_COUNT)
+    }
+
+    /**
+     * The user insisted on this word (undid its correction or tapped it as typed in the
+     * bar): learn it now instead of waiting for it to be typed [LEARN_AFTER] times.
+     */
+    fun learnWordNow(word: String) {
+        val lower = word.trim().lowercase()
+        if (lower.length < 2 || !lower.all { it.isLetter() || it == '\'' }) return
+        synchronized(lock) { if (data?.lexicon?.contains(lower) != true) learnLocked(lower) }
+        scope.launch(Dispatchers.IO) {
+            // Stored with enough uses to count as learned after a restart too.
+            try { repeat(LEARN_AFTER) { userDb.insertOrIncrementWord(word.trim(), currentLanguage.name) } } catch (_: Exception) {}
+        }
+    }
+
+    /** Tests: how many more times [word] must be typed before it is learned (0 = known). */
+    fun timesUntilLearnedForTest(word: String): Int = synchronized(lock) {
+        val l = word.lowercase()
+        if (learned.containsKey(l) || data?.lexicon?.contains(l) == true) 0 else LEARN_AFTER - (pending[l] ?: 0)
+    }
+
     fun onWordCommitted(word: String, previousWord: String? = null, previousWords: List<String>? = null) {
         val trimmed = word.trim()
         if (trimmed.isEmpty() || trimmed.length > 32 || !trimmed.all { it.isLetter() || it == '\'' }) return
@@ -577,11 +618,10 @@ class DictionaryEngine(private val context: Context) {
         val ctxs = contexts(prevs).take(2) // one and two words of context (plus "<s>" at a sentence start)
         for (c in ctxs) addPersonal(c, lower, 1)
         if (trimmed.length >= 2) synchronized(lock) {
-            if (data?.lexicon?.contains(lower) != true && learned.size < 3000) {
-                learned[lower] = (learned[lower] ?: 0L) + USER_WORD_COUNT
+            if (data?.lexicon?.contains(lower) != true) {
+                val times = (pending[lower] ?: 0) + 1
+                if (learned.containsKey(lower) || times >= LEARN_AFTER) learnLocked(lower) else pending[lower] = times
             }
-            // New words become swipeable too (only once the decoder exists).
-            if (data?.lexicon?.contains(lower) != true) data?.takeIf { it.glideBuilt }?.glide?.addWord(lower, USER_WORD_COUNT)
         }
         scope.launch(Dispatchers.IO) {
             if (trimmed.length >= 2) userDb.insertOrIncrementWord(trimmed, currentLanguage.name)
@@ -627,6 +667,8 @@ class DictionaryEngine(private val context: Context) {
 
         /** Corpus-scale count given to a word each time the user types it. */
         private const val USER_WORD_COUNT = 200_000L
+        /** Times a new word must be typed before it's learned (iOS learns after a few uses). */
+        const val LEARN_AFTER = 3
         private const val MAX_PERSONAL_CONTEXTS = 30_000
 
         private val CONTRACTIONS = mapOf(

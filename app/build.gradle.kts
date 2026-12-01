@@ -127,7 +127,7 @@ android {
             it.systemProperty("robolectric.graphicsMode", "NATIVE")
             it.systemProperty("screenshots.dir", rootProject.file("docs/screenshots").absolutePath)
             for (k in listOf("glide.tune", "glide.report", "ac.report", "ac.tune", "pred.report", "pred.tune", "showcase.dir")) System.getProperty(k)?.let { v -> it.systemProperty(k, v) }
-            it.maxHeapSize = "2g"
+            it.maxHeapSize = "4g"
             // Robolectric's Android runtime comes from Gradle (cached, retried) instead of
             // being downloaded by Robolectric at test time, which flaked in CI.
             it.dependsOn(copyRobolectricJars)

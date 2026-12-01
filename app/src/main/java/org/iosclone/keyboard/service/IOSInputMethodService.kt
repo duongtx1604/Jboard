@@ -157,6 +157,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
 
     override fun onCreate() {
         super.onCreate()
+        running = java.lang.ref.WeakReference(this)
         preferences = KeyboardPreferences(this)
         themeResolver = KeyboardTheme(this)
         audioHapticFeedback = AudioHapticFeedback(this)
@@ -189,6 +190,8 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         }
         voiceDictationEngine.onCommandRecognized = { command ->
             val ic = currentInputConnection
+            // The spoken command itself may be showing as live words: take those away first.
+            if (command != VoiceDictationEngine.VoiceCommand.STOP) liveDictation.clearLive()
             when (command) {
                 VoiceDictationEngine.VoiceCommand.DELETE_LAST_WORD -> {
                     val before = ic?.getTextBeforeCursor(50, 0)?.toString() ?: ""
@@ -250,11 +253,28 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
                 // window is known to be keyboard-sized (see checkBlurWindowSize).
                 win.setBackgroundBlurRadius(if (useWindowBlur() && blurWindowVerified) blurRadiusPx() else 0)
                 watchBlurWindowSize(win)
+                listenForSystemBlurChanges()
             } catch (_: Throwable) {}
         }
     }
 
     private fun blurRadiusPx() = (30 * resources.displayMetrics.density).toInt()
+
+    /** Battery Saver, "Reduce transparency" etc. switch cross-window blur on/off: follow live. */
+    private var blurListener: java.util.function.Consumer<Boolean>? = null
+
+    private fun listenForSystemBlurChanges() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || blurListener != null) return
+        val wm = getSystemService(WindowManager::class.java) ?: return
+        val l = java.util.function.Consumer<Boolean> { _ ->
+            mainHandler.post {
+                configureWindowTranslucency(window?.window)
+                expandSoftInputWindow(rootFrame)
+                applyCurrentTheme()
+            }
+        }
+        try { wm.addCrossWindowBlurEnabledListener(mainExecutor, l); blurListener = l } catch (_: Throwable) {}
+    }
 
     /** Window blur verified to cover only the keyboard on this device (this session). */
     private var blurWindowVerified = false
@@ -287,12 +307,14 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
      */
     fun checkBlurWindowSize(windowHeight: Int, keyboardHeight: Int,
                             wrapRequested: Boolean = window?.window?.attributes?.height == ViewGroup.LayoutParams.WRAP_CONTENT) {
+        blurDebug = "window ${windowHeight}px, keyboard ${keyboardHeight}px" + if (!wrapRequested) ", not wrapped yet" else ""
         if (!blurWanted() || windowTooTall || !wrapRequested) return
         val win = window?.window
         if (blurFitsWindow(windowHeight, keyboardHeight, resources.displayMetrics.density)) {
             if (!blurWindowVerified) {
                 blurWindowVerified = true
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) try { win?.setBackgroundBlurRadius(blurRadiusPx()) } catch (_: Throwable) {}
+                mainHandler.post { applyCurrentTheme() }
             }
         } else {
             android.util.Log.i("IOSKeyboard", "IME window ${windowHeight}px for a ${keyboardHeight}px keyboard: using the backdrop blur")
@@ -329,13 +351,41 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         val loc = IntArray(2); content.getLocationOnScreen(loc)
         val r = android.graphics.Rect(loc[0], loc[1], loc[0] + content.width, loc[1] + content.height)
         if (!blurBackdrop.show(window?.window?.decorView?.windowToken, r, 26f * resources.displayMetrics.density, blurRadiusPx())) {
+            blurDebug += ", backdrop refused"
             backdropRefused = true
             applyCurrentTheme()
         }
     }
 
-    /** Some kind of real blur is behind the glass (window or backdrop). */
-    private fun hasRealBlur() = useWindowBlur() || useBackdropBlur()
+    /** Tests: dictation shows [partial] live, then recognises [final] (commands included). */
+    fun dictateForTest(partial: String, final: String) {
+        voiceDictationEngine.onPartialTextRecognized?.invoke(partial)
+        voiceDictationEngine.speakForTest(final)
+    }
+
+    /**
+     * A blur is really behind the glass right now: the window blur once the window was
+     * measured keyboard-sized (and the radius set), or the backdrop window while it shows.
+     * Until then the glass stays frosted — "blur allowed" alone used to make the panel
+     * 88% see-through with nothing blurring behind it (it looked like plain transparency).
+     */
+    private fun hasRealBlur() = isWindowBlurActive() || (useBackdropBlur() && blurBackdrop.isShowing)
+
+    /** For the Settings status line: what the glass is doing on this phone right now. */
+    enum class BlurStatus { WORKING, WAITING, OFF_IN_SETTINGS, OFF_BY_ANDROID, UNSUPPORTED }
+
+    /** Short technical note for testers (Settings shows it when blur isn't running). */
+    @Volatile var blurDebug: String = "keyboard not measured yet"
+        private set
+
+    fun blurStatus(): BlurStatus {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return BlurStatus.UNSUPPORTED
+        if (!::themeResolver.isInitialized) return BlurStatus.WAITING
+        val cfg = appearance()
+        if (!cfg.glassBackground || !cfg.glassBlur) return BlurStatus.OFF_IN_SETTINGS
+        if (!blurWanted()) return BlurStatus.OFF_BY_ANDROID
+        return if (hasRealBlur()) BlurStatus.WORKING else BlurStatus.WAITING
+    }
 
     /** Tests: pretend the system does (or doesn't) support cross-window blur. */
     var crossWindowBlurForTest: Boolean? = null
@@ -1118,21 +1168,33 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
 
         when (key.keyType) {
             KeyType.SPACE -> {
-                val now = System.currentTimeMillis()
+                val now = android.os.SystemClock.uptimeMillis()
                 // Double tap space for period
                 val spaceBefore = ic.getTextBeforeCursor(2, 0)?.toString().orEmpty()
-                if (preferences.doubleSpacePeriodEnabled && lastKeyWasSpace && (now - lastSpacePressTime < 450) && wordBuffer.isEmpty() &&
-                    spaceBefore.length == 2 && spaceBefore[1] == ' ' && spaceBefore[0].isLetterOrDigit()) {
+                // Our own record of "the last key was a space right after a word" decides; what the
+                // app reports only vetoes when it clearly disagrees (some apps answer late).
+                val appAgrees = spaceBefore.length < 2 || (spaceBefore[1] == ' ' && spaceBefore[0].isLetterOrDigit())
+                if (preferences.doubleSpacePeriodEnabled && lastKeyWasSpace && spaceFollowedWord && (now - lastSpacePressTime < 700) &&
+                    wordBuffer.isEmpty() && appAgrees) {
                     ic.deleteSurroundingText(1, 0)
                     ic.commitText(". ", 1)
                     lastSpacePressTime = 0
+                    spaceFollowedWord = false
                     currentMode = KeyboardMode.UPPERCASE
                     updateKeyboardLayout()
                     updateNextWordPredictions()
                     return
                 }
+                spaceFollowedWord = !lastKeyWasSpace && (wordBuffer.isNotEmpty() || spaceBefore.lastOrNull()?.isLetterOrDigit() == true)
                 lastSpacePressTime = now
                 lastKeyWasSpace = true
+                // iOS: a space after punctuation typed on the 123 / #+= page goes back to letters
+                // (after digits it stays, for "10 20 30").
+                if ((currentMode == KeyboardMode.NUMERIC || currentMode == KeyboardMode.SYMBOL) &&
+                    spaceBefore.lastOrNull()?.let { !it.isDigit() && !it.isWhitespace() } == true) {
+                    currentMode = KeyboardMode.LOWERCASE
+                    updateKeyboardLayout()
+                }
 
                 if (autocorrectPendingWord(" ")) return
                 val textBefore = ic.getTextBeforeCursor(100, 0)?.toString() ?: ""
@@ -1196,13 +1258,14 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         val ic = currentInputConnection ?: return
         // Punctuation ends the word: autocorrect it first ("helo," → "hello,").
         if (text.length == 1 && text[0] in ".,!?;:" && autocorrectPendingWord(text)) {
-            if (text[0] in ".!?") { currentMode = KeyboardMode.UPPERCASE; updateKeyboardLayout() }
+            if (text[0] in ".!?" && currentMode != KeyboardMode.NUMERIC && currentMode != KeyboardMode.SYMBOL) { currentMode = KeyboardMode.UPPERCASE; updateKeyboardLayout() }
             return
         }
         ic.commitText(text, 1)
         if (text.length == 1 && text[0] in ".,!?") applyContextFix()
 
         if (text.length == 1 && (text[0].isLetter() || text[0] == '\'')) {
+            wordKeyMatrix()
             if (touchX >= 0f && touchY >= 0f) {
                 currentWordTouches.add(org.iosclone.keyboard.dictionary.TouchPoint(text[0], touchX, touchY))
             }
@@ -1250,6 +1313,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             val len = if (textBefore.endsWith(replacedWithSpace)) replacedWithSpace.length else undoRecord.autocorrectedTo.length
             ic.deleteSurroundingText(len, 0)
             ic.commitText(undoRecord.originalTyped, 1)
+            dictionaryEngine.learnWordNow(undoRecord.originalTyped)
             wordBuffer.clear()
             currentWordTouches.clear()
             wordBuffer.append(undoRecord.originalTyped)
@@ -1655,6 +1719,19 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
      * and on return, like iOS. Commits the fix followed by [separator] and returns true when
      * it changed something (the caller then doesn't type the separator itself).
      */
+    /** Letter positions the current word was typed on (the 123 page may be showing now). */
+    private var letterKeyMatrix: Map<Char, org.iosclone.keyboard.dictionary.KeyCenter>? = null
+
+    private fun wordKeyMatrix(): Map<Char, org.iosclone.keyboard.dictionary.KeyCenter>? {
+        val l = keyboardView?.layout
+        val letters = l != null && (l.mode == KeyboardMode.LOWERCASE || l.mode == KeyboardMode.UPPERCASE || l.mode == KeyboardMode.CAPS_LOCK)
+        if (letters) letterKeyMatrix = l!!.keyMatrix
+        return letterKeyMatrix ?: if (letters) l!!.keyMatrix else null
+    }
+
+    /** The last space typed came straight after a word (so a second one makes a period). */
+    private var spaceFollowedWord = false
+
     private fun autocorrectPendingWord(separator: String): Boolean {
         val ic = currentInputConnection ?: return false
         if (!preferences.autocorrectEnabled || wordBuffer.isEmpty()) return false
@@ -1667,7 +1744,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             previousWords = previousWords,
             autocorrectEnabled = true,
             touchPoints = currentWordTouches,
-            keyMatrix = keyboardView?.layout?.keyMatrix
+            keyMatrix = wordKeyMatrix()
         )
         if (!result.isAutocorrectCandidate || result.centerCandidate.isEmpty() || result.centerCandidate == typed) return false
         // A corrected word at the start of a sentence gets its capital like the layout would give it.
@@ -1727,6 +1804,8 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             updateNextWordPredictions()
             return
         }
+        // Tapping exactly what you typed (the quoted word in the bar) means "it's a word".
+        if (wordBuffer.isNotEmpty() && candidate == wordBuffer.toString()) dictionaryEngine.learnWordNow(candidate)
         if (wordBuffer.isNotEmpty()) {
             ic.deleteSurroundingText(wordBuffer.length, 0)
         }
@@ -1747,7 +1826,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         val ic = currentInputConnection ?: return
         val textBefore = ic.getTextBeforeCursor(100, 0)?.toString() ?: ""
         val previousWords = extractPreviousWords(textBefore)
-        val keyMatrix = keyboardView?.layout?.keyMatrix
+        val keyMatrix = wordKeyMatrix()
         val result = dictionaryEngine.getSuggestions(
             rawInput = wordBuffer.toString(),
             previousWords = previousWords,
@@ -1794,15 +1873,21 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     }
 
     companion object {
+        /** The keyboard while it runs (Settings shows its blur status). */
+        @Volatile var running: java.lang.ref.WeakReference<IOSInputMethodService>? = null
+            private set
+
         private val JA_PARTICLES = setOf("は", "を", "が", "に", "で", "と", "も", "の", "へ", "や", "か", "ね", "よ", "から", "まで", "より", "けど", "です", "ます")
         private val PLACE_PREFIXES = setOf("new", "san", "los", "las", "el", "hong", "saint", "st", "north", "south", "east", "west",
             "united", "sri", "costa", "puerto", "rio", "buenos", "abu", "kuala", "cape", "great", "santa", "le", "la", "de")
 
         /** The window may exceed the keyboard by the navigation bar, not by a screenful. */
-        /** Panel opacity without blur: 0% → opaque, default 45% → ~86%, 100% → ~30%. */
+        /** Panel opacity without blur (see [frostedAlpha]). */
         fun frostedAlpha(transparency: Float): Int {
+            // Never so clear that sharp text behind reads through (that looks broken, not
+            // like glass): 0% → opaque, default 45% → ~87%, 100% → ~58%.
             val t = transparency.coerceIn(0f, 1f)
-            return (255 * (1f - t * t * 0.7f)).toInt().coerceIn(0x4D, 0xFF)
+            return (255 * (1f - 0.42f * t * kotlin.math.sqrt(t))).toInt().coerceIn(0x94, 0xFF)
         }
 
         fun blurFitsWindow(windowHeight: Int, keyboardHeight: Int, density: Float): Boolean =
@@ -2160,6 +2245,10 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         voiceDictationEngine.destroy()
         audioHapticFeedback.release()
         blurBackdrop.hide()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) blurListener?.let { l ->
+            try { getSystemService(WindowManager::class.java)?.removeCrossWindowBlurEnabledListener(l) } catch (_: Throwable) {}
+        }
+        if (running?.get() === this) running = null
         translator.close()
         super.onDestroy()
     }

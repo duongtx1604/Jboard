@@ -15,10 +15,31 @@ class IOSSpellCheckerService : SpellCheckerService() {
     override fun createSession(): Session = IOSSession()
 
     private inner class IOSSession : Session() {
-        private lateinit var engine: DictionaryEngine
+        private var own: DictionaryEngine? = null
+        private var wanted = org.iosclone.keyboard.layout.LanguageLayout.QWERTY
+
+        override fun onClose() { own = null }
 
         override fun onCreate() {
-            engine = DictionaryEngine.shared(this@IOSSpellCheckerService)
+            // The language the app asks for (its text's locale), not the keyboard's current one.
+            wanted = try {
+                org.iosclone.keyboard.layout.LanguageLayout.fromLocale(locale ?: "en").takeIf { it.isLatin } ?: org.iosclone.keyboard.layout.LanguageLayout.QWERTY
+            } catch (_: Throwable) { org.iosclone.keyboard.layout.LanguageLayout.QWERTY }
+        }
+
+        /**
+         * The keyboard's dictionary when it is on the same language (no second copy in
+         * memory); otherwise one of our own for this language. Waits (on this background
+         * thread) for it to load: answering "correct" while loading would be remembered by
+         * the app, and those typos would never be underlined.
+         */
+        private val engine: DictionaryEngine get() {
+            val shared = DictionaryEngine.shared(this@IOSSpellCheckerService)
+            val e = if (shared.currentLanguage == wanted) shared
+                else own ?: DictionaryEngine(this@IOSSpellCheckerService).also { it.setLanguage(wanted); own = it }
+            val until = System.currentTimeMillis() + loadWaitMs
+            while (!e.isReady && System.currentTimeMillis() < until) Thread.sleep(25)
+            return e
         }
 
         override fun onGetSuggestions(textInfo: TextInfo?, suggestionsLimit: Int): SuggestionsInfo =
@@ -35,6 +56,7 @@ class IOSSpellCheckerService : SpellCheckerService() {
             }.toTypedArray()
 
         fun check(word: String, limit: Int, cookie: Int, seq: Int): SuggestionsInfo {
+            val engine = engine
             val w = word.trim()
             // Not loaded yet, numbers, very short words, names written with a capital: don't flag.
             if (!engine.isReady || w.length < 2 || w.any { it.isDigit() } || !w.all { it.isLetter() || it == '\'' } ||
@@ -47,6 +69,8 @@ class IOSSpellCheckerService : SpellCheckerService() {
     }
 
     companion object {
+        /** How long a check may wait for the dictionary to load (tests on a busy machine wait longer). */
+        @Volatile var loadWaitMs = 10_000L
         private val WORD = Regex("""[\p{L}']+""")
     }
 }

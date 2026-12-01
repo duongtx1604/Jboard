@@ -181,6 +181,31 @@ class ServiceSettingsTest {
         assertTrue(IOSInputMethodService.frostedAlpha(0.45f) in 0xD0..0xE0)
     }
 
+    /**
+     * S24 / Reddit: "blur is just transparency". Blur allowed by Android but not running
+     * yet (window not measured) must keep the glass frosted, never ~clear; and with no blur
+     * at all even 100% Transparency can't make sharp text behind readable.
+     */
+    @Test fun glassIsNeverClearWithoutARealBlur() {
+        service.crossWindowBlurForTest = true
+        liveChange { AppearanceStore(service).save(AppearanceConfig(glassBackground = true, glassBlur = true, glassTransparency = 1f)) }
+        assertTrue(!service.isWindowBlurActive())
+        assertEquals(IOSInputMethodService.BlurStatus.WAITING, service.blurStatus())
+        val waiting = org.iosclone.keyboard.theme.ColorMath.alpha(service.panelFillForTest())
+        assertTrue("panel alpha while blur isn't running: $waiting", waiting >= 0x94)
+        // Once the window is measured keyboard-sized, the blur runs and the glass may clear up.
+        val kbH = (300 * d).toInt()
+        service.checkBlurWindowSize(kbH + (48 * d).toInt(), kbH, wrapRequested = true); settle()
+        assertEquals(IOSInputMethodService.BlurStatus.WORKING, service.blurStatus())
+        val blurred = org.iosclone.keyboard.theme.ColorMath.alpha(service.panelFillForTest())
+        assertTrue("with blur: $blurred (never invisible)", blurred < waiting && blurred >= 0x3C)
+        // Android switches blur off (Power Saving …): frosted again, and Settings says why.
+        service.crossWindowBlurForTest = false
+        liveChange { AppearanceStore(service).save(AppearanceConfig(glassBackground = true, glassBlur = true, glassTransparency = 0.99f)) }
+        assertEquals(IOSInputMethodService.BlurStatus.OFF_BY_ANDROID, service.blurStatus())
+        assertTrue(org.iosclone.keyboard.theme.ColorMath.alpha(service.panelFillForTest()) >= 0x94)
+    }
+
     /** Phones that keep the keyboard window full-screen get the keyboard-sized backdrop blur. */
     @Test fun fullScreenWindowPhonesUseBackdropBlur() {
         service.crossWindowBlurForTest = true

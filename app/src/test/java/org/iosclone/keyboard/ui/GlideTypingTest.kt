@@ -131,9 +131,9 @@ class GlideTypingTest {
         assertTrue(top3("i'm").toString(), "i'm" in top3("i'm"))
         assertTrue(top3("ngl").toString(), "ngl" in top3("ngl"))
         assertTrue(top3("rizz").toString(), "rizz" in top3("rizz"))
-        // A word the keyboard has never seen becomes swipeable once the user types it.
+        // A word the keyboard has never seen becomes swipeable once the user has typed it a few times.
         assertTrue("florbix" !in top3("florbix"))
-        e.onWordCommitted("florbix")
+        repeat(org.iosclone.keyboard.dictionary.DictionaryEngine.LEARN_AFTER) { e.onWordCommitted("florbix") }
         assertEquals("florbix", top3("florbix").first())
         // Junk from book scans is gone.
         assertTrue(top3("caa").toString(), "caa" !in top3("caa"))
