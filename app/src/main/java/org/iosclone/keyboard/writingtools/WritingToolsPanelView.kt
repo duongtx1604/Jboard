@@ -165,7 +165,7 @@ class WritingToolsPanelView @JvmOverloads constructor(
         }, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
         if (instruction.isNotBlank()) {
             addView(ImageView(context).apply {
-                setImageDrawable(ui.icon("ic_arrow_up")); setColorFilter(Color.WHITE)
+                setImageDrawable(ui.icon("ic_arrow_up")); setColorFilter(theme.returnKeyText)
                 val p = ui.dp(6f); setPadding(p, p, p, p)
                 background = android.graphics.drawable.GradientDrawable().apply {
                     shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(theme.accentBlue)

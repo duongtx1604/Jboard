@@ -57,15 +57,16 @@ data class ThemeColors(
             modifierKeyBackgroundPressed = Color.parseColor("#FFD8DADF"),
             textPrimary = Color.parseColor("#FF000000"),
             textSecondary = Color.parseColor("#FF8A8A8E"),
-            accentBlue = Color.parseColor("#FF007AFF"),
-            returnKeyBlue = Color.parseColor("#FF007AFF"),
+            // Graphite accent (Liquid Glass look, no blue): action keys/buttons are near-black.
+            accentBlue = Color.parseColor("#FF1C1C1E"),
+            returnKeyBlue = Color.parseColor("#FF1C1C1E"),
             returnKeyText = Color.parseColor("#FFFFFFFF"),
             suggestionStripBackground = Color.TRANSPARENT,
             suggestionStripText = Color.parseColor("#FF3A3A3C"),
             suggestionAutocorrectBackground = Color.parseColor("#FFFFFFFF"),
             popupBackground = Color.parseColor("#FFFFFFFF"),
             popupShadow = Color.parseColor("#33000000"),
-            gestureTrailColor = Color.parseColor("#66007AFF"),
+            gestureTrailColor = Color.parseColor("#661C1C1E"),
             trackpadHighlightColor = Color.parseColor("#00000000")
         )
 
@@ -80,15 +81,16 @@ data class ThemeColors(
             modifierKeyBackgroundPressed = Color.parseColor("#FF8E8E93"),
             textPrimary = Color.parseColor("#FFFFFFFF"),
             textSecondary = Color.parseColor("#FF98989F"),
-            accentBlue = Color.parseColor("#FF0A84FF"),
-            returnKeyBlue = Color.parseColor("#FF0A84FF"),
-            returnKeyText = Color.parseColor("#FFFFFFFF"),
+            // Dark mode: soft-white accent with dark labels on it.
+            accentBlue = Color.parseColor("#FFF2F2F7"),
+            returnKeyBlue = Color.parseColor("#FFF2F2F7"),
+            returnKeyText = Color.parseColor("#FF1C1C1E"),
             suggestionStripBackground = Color.TRANSPARENT,
             suggestionStripText = Color.parseColor("#FFE5E5EA"),
             suggestionAutocorrectBackground = Color.parseColor("#FF636366"),
             popupBackground = Color.parseColor("#FF636366"),
             popupShadow = Color.parseColor("#66000000"),
-            gestureTrailColor = Color.parseColor("#660A84FF"),
+            gestureTrailColor = Color.parseColor("#66FFFFFF"),
             trackpadHighlightColor = Color.parseColor("#00000000")
         )
     }

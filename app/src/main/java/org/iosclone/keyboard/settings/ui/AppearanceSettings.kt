@@ -139,7 +139,7 @@ fun ColorSwatches(selected: Int?, allowNone: Boolean = false, onPick: (Int?) -> 
                     .size(34.dp)
                     .clip(CircleShape)
                     .background(if (dark) Color(0xFF2C2C2E) else Color(0xFFF2F2F7))
-                    .border(if (sel) 2.5.dp else 1.dp, if (sel) IOSBlue else Color(0x33000000), CircleShape)
+                    .border(if (sel) 2.5.dp else 1.dp, if (sel) glassAccent(isSystemInDarkTheme()) else Color(0x33000000), CircleShape)
                     .clickable { onPick(null) },
                 contentAlignment = Alignment.Center
             ) { Text("∅", fontSize = 15.sp, color = if (dark) IOSDarkTextSecondary else IOSLightTextSecondary) }
@@ -151,7 +151,7 @@ fun ColorSwatches(selected: Int?, allowNone: Boolean = false, onPick: (Int?) -> 
                     .size(34.dp)
                     .clip(CircleShape)
                     .background(Color(c))
-                    .border(if (sel) 3.dp else 1.dp, if (sel) IOSBlue else Color(0x22000000), CircleShape)
+                    .border(if (sel) 3.dp else 1.dp, if (sel) glassAccent(isSystemInDarkTheme()) else Color(0x22000000), CircleShape)
                     .clickable { onPick(c) }
             )
         }
@@ -181,11 +181,11 @@ fun PresetPicker(selected: ThemePreset, onPick: (ThemePreset) -> Unit) {
                         .size(48.dp)
                         .clip(RoundedCornerShape(14.dp))
                         .background(brush)
-                        .border(if (sel) 3.dp else 1.dp, if (sel) IOSBlue else Color(0x22000000), RoundedCornerShape(14.dp))
+                        .border(if (sel) 3.dp else 1.dp, if (sel) glassAccent(isSystemInDarkTheme()) else Color(0x22000000), RoundedCornerShape(14.dp))
                 )
                 Text(
                     p.title, fontSize = 12.sp,
-                    color = if (sel) IOSBlue else if (dark) IOSDarkTextSecondary else IOSLightTextSecondary,
+                    color = if (sel) glassAccent(isSystemInDarkTheme()) else if (dark) IOSDarkTextSecondary else IOSLightTextSecondary,
                     modifier = Modifier.padding(top = 4.dp)
                 )
             }
@@ -316,7 +316,7 @@ fun IOSMultiSelectSheet(title: String, options: List<String>, selected: Set<Int>
                 Text(title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
                     color = if (dark) IOSDarkText else IOSLightText, modifier = Modifier.weight(1f))
                 Text("Done", fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
-                    color = if (dark) IOSBlueDark else IOSBlue, modifier = Modifier.clickable { onDone(picked) })
+                    color = glassAccent(dark), modifier = Modifier.clickable { onDone(picked) })
             }
             Column(Modifier.heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.6f).dp).verticalScroll(rememberScrollState())) {
                 options.forEachIndexed { i, name ->
@@ -329,7 +329,7 @@ fun IOSMultiSelectSheet(title: String, options: List<String>, selected: Set<Int>
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(name, fontSize = 16.sp, color = if (dark) IOSDarkText else IOSLightText, modifier = Modifier.weight(1f))
-                        if (on) Text("✓", fontSize = 18.sp, color = if (dark) IOSBlueDark else IOSBlue)
+                        if (on) Text("✓", fontSize = 18.sp, color = glassAccent(dark))
                     }
                 }
             }

@@ -75,7 +75,7 @@ class GlassUi(private val context: Context, var theme: ThemeColors) {
     fun pill(label: String, iconName: String? = null, filled: Boolean = false, onClick: () -> Unit) = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER
-        val fg = if (filled) 0xFFFFFFFF.toInt() else theme.textPrimary
+        val fg = if (filled) theme.returnKeyText else theme.textPrimary
         setPadding(dp(16f), 0, dp(16f), 0)
         background = RippleDrawable(ColorStateList.valueOf(pressColor()),
             rounded(if (filled) theme.accentBlue else cardColor(), 20f, if (filled) null else hairline()), null)

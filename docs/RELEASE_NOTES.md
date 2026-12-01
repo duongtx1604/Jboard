@@ -1,5 +1,9 @@
 ## What's new in 1.5.5
 
+### A new look: graphite and Liquid Glass
+- The app is now **graphite and glass instead of blue**: frosted cards with bright glass edges over a soft backdrop, grey glass capsule buttons, graphite switches, and iOS-style thin sliders with a round thumb. Dark mode gets the same look in soft white.
+- On the keyboard, the action key (search, go, send, insert), Translate, Writing Tools, Clipboard and the swipe trail follow it too: graphite in light mode, soft white in dark mode.
+
 ### Translate, on your phone
 - **Translate while you type.** Hold 🌐 or 😀 and pick **Translate**: a Liquid Glass card takes the place of the prediction bar, shows what you type and its translation live, and the arrow (or the blue **insert** key) puts the translation in your message. Tap a language to change it, ⇄ to swap.
 - Powered by **Google ML Kit on-device translation**: each language downloads once (about 30 MB), then translation works offline and your text never leaves the phone. 34 languages.

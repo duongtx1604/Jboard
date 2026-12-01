@@ -46,6 +46,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.draw.shadow
+import androidx.compose.foundation.border
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -72,14 +78,17 @@ fun IOSSectionHeader(title: String) {
 @Composable
 fun IOSGroupedCard(content: @Composable ColumnScope.() -> Unit) {
     val dark = isSystemInDarkTheme()
-    val bgColor = if (dark) IOSDarkCardBackground else IOSLightCardBackground
-
+    // Liquid Glass card: frosted fill over the soft backdrop, a bright hairline edge and
+    // a soft shadow, with iOS 26's rounder corners.
+    val shape = RoundedCornerShape(22.dp)
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(bgColor),
+            .shadow(if (dark) 0.dp else 10.dp, shape, ambientColor = Color(0x14000000), spotColor = Color(0x1A000000))
+            .clip(shape)
+            .background(glassCard(dark))
+            .border(0.8.dp, glassEdge(dark), shape),
         content = content
     )
 }
@@ -120,9 +129,10 @@ fun IOSSettingsToggleRow(
                 onCheckedChange = onCheckedChange,
                 colors = SwitchDefaults.colors(
                     checkedThumbColor = Color.White,
-                    checkedTrackColor = IOSGreen,
+                    checkedTrackColor = if (dark) Color(0xFF8E8E93) else Color(0xFF3A3A3C),
+                    checkedBorderColor = Color.Transparent,
                     uncheckedThumbColor = Color.White,
-                    uncheckedTrackColor = if (dark) Color(0xFF39393D) else Color(0xFFE9E9EA),
+                    uncheckedTrackColor = if (dark) Color(0x52787880) else Color(0x29787880),
                     uncheckedBorderColor = Color.Transparent
                 )
             )
@@ -131,7 +141,7 @@ fun IOSSettingsToggleRow(
             HorizontalDivider(
                 modifier = Modifier.padding(start = 16.dp),
                 thickness = 0.5.dp,
-                color = separatorColor
+                color = separatorColor.copy(alpha = 0.55f)
             )
         }
     }
@@ -165,23 +175,14 @@ fun IOSSettingsSliderRow(
                 Spacer(modifier = Modifier.weight(1f))
                 Text(text = valueDisplay, fontSize = 14.sp, color = secondaryText)
             }
-            Slider(
-                value = value,
-                onValueChange = onValueChange,
-                valueRange = valueRange,
-                colors = SliderDefaults.colors(
-                    thumbColor = Color.White,
-                    activeTrackColor = if (dark) IOSBlueDark else IOSBlue,
-                    inactiveTrackColor = if (dark) Color(0xFF39393D) else Color(0xFFE9E9EA)
-                ),
-                modifier = Modifier.padding(top = 4.dp)
-            )
+            IOSSlider(value = value, valueRange = valueRange, onValueChange = onValueChange, dark = dark,
+                modifier = Modifier.padding(top = 4.dp))
         }
         if (showDivider) {
             HorizontalDivider(
                 modifier = Modifier.padding(start = 16.dp),
                 thickness = 0.5.dp,
-                color = separatorColor
+                color = separatorColor.copy(alpha = 0.55f)
             )
         }
     }
@@ -245,7 +246,7 @@ fun IOSSettingsActionRow(
             HorizontalDivider(
                 modifier = Modifier.padding(start = 16.dp),
                 thickness = 0.5.dp,
-                color = separatorColor
+                color = separatorColor.copy(alpha = 0.55f)
             )
         }
     }
@@ -293,8 +294,8 @@ data class IOSAlertSpec(
     val onNeutral: () -> Unit = {}
 )
 
-private val IOSSheetBackgroundDark = Color(0xF21C1C1E)
-private val IOSSheetBackgroundLight = Color(0xF2F6F6F6)
+private val IOSSheetBackgroundDark = Color(0xE62C2C2E)
+private val IOSSheetBackgroundLight = Color(0xE6F9F9FB)
 
 @Composable
 private fun Modifier.noRippleClickable(onClick: () -> Unit): Modifier = this.clickable(
@@ -312,7 +313,7 @@ fun IOSActionSheet(spec: IOSActionSheetSpec, onDismiss: () -> Unit) = CompactDia
     val dark = isSystemInDarkTheme()
     val bg = if (dark) IOSSheetBackgroundDark else IOSSheetBackgroundLight
     val textColor = if (dark) IOSDarkText else IOSLightText
-    val accent = if (dark) IOSBlueDark else IOSBlue
+    val accent = glassAccent(dark)
     val separator = if (dark) IOSDarkSeparator else IOSLightSeparator
     val sheetInteraction = remember { MutableInteractionSource() }
 
@@ -415,7 +416,7 @@ fun IOSAlertDialog(spec: IOSAlertSpec, onDismiss: () -> Unit) = CompactDialogTex
     val dark = isSystemInDarkTheme()
     val cardBg = if (dark) Color(0xF22C2C2E) else Color(0xF2F2F2F2)
     val textColor = if (dark) IOSDarkText else IOSLightText
-    val accent = if (dark) IOSBlueDark else IOSBlue
+    val accent = glassAccent(dark)
     val separator = if (dark) IOSDarkSeparator else IOSLightSeparator
     val fieldBg = if (dark) Color(0xFF1C1C1E) else Color(0xFFFFFFFF)
     val alertInteraction = remember { MutableInteractionSource() }
@@ -560,3 +561,103 @@ internal fun Modifier.fillMaxHeight(fraction: Float, keepShort: Boolean): Modifi
         val p = measurable.measure(constraints.copy(maxHeight = max.coerceAtLeast(constraints.minHeight)))
         layout(p.width, p.height) { p.place(0, 0) }
     })
+
+
+/**
+ * Liquid Glass capsule button (iOS 26): grey frosted pill with a graphite label, used for
+ * actions in rows ("Open Settings", "Download", "Choose") instead of blue text.
+ */
+@Composable
+fun GlassCapsuleButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, prominent: Boolean = false) {
+    val dark = isSystemInDarkTheme()
+    val shape = RoundedCornerShape(50)
+    val fill = if (prominent) (if (dark) Color(0xFFF2F2F7) else Color(0xFF1C1C1E)) else glassCapsule(dark)
+    val label = if (prominent) (if (dark) Color(0xFF1C1C1E) else Color.White) else glassAccent(dark)
+    Box(
+        modifier = modifier
+            .clip(shape)
+            .background(fill)
+            .border(0.6.dp, if (prominent) Color.Transparent else glassEdge(dark).copy(alpha = if (dark) 0.12f else 0.7f), shape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 7.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = label, maxLines = 1)
+    }
+}
+
+/**
+ * The soft backdrop behind the glass cards: a neutral grey wash with a couple of very
+ * faint, large light spots, so the frosted cards read as glass (not flat white boxes).
+ */
+@Composable
+fun GlassBackdrop(dark: Boolean, modifier: Modifier = Modifier) {
+    val base = if (dark) Color(0xFF000000) else Color(0xFFEDEDF2)
+    androidx.compose.foundation.Canvas(modifier.fillMaxSize()) {
+        drawRect(base)
+        val spots = if (dark) listOf(Color(0x332C2C30), Color(0x26303036)) else listOf(Color(0xB3FFFFFF), Color(0x80DADAE2))
+        drawCircle(
+            brush = androidx.compose.ui.graphics.Brush.radialGradient(listOf(spots[0], Color.Transparent),
+                center = androidx.compose.ui.geometry.Offset(size.width * 0.15f, size.height * 0.12f), radius = size.width * 0.9f),
+            radius = size.width * 0.9f, center = androidx.compose.ui.geometry.Offset(size.width * 0.15f, size.height * 0.12f))
+        drawCircle(
+            brush = androidx.compose.ui.graphics.Brush.radialGradient(listOf(spots[1], Color.Transparent),
+                center = androidx.compose.ui.geometry.Offset(size.width * 0.95f, size.height * 0.55f), radius = size.width * 0.8f),
+            radius = size.width * 0.8f, center = androidx.compose.ui.geometry.Offset(size.width * 0.95f, size.height * 0.55f))
+    }
+}
+
+
+/**
+ * iOS slider: a thin rounded track (graphite fill on a grey glass groove) and a round
+ * white thumb with a soft shadow — not Material's thick split track and bar thumb.
+ */
+@Composable
+fun IOSSlider(
+    value: Float,
+    valueRange: ClosedFloatingPointRange<Float>,
+    onValueChange: (Float) -> Unit,
+    dark: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val span = (valueRange.endInclusive - valueRange.start).takeIf { it > 0f } ?: 1f
+    val fraction = ((value - valueRange.start) / span).coerceIn(0f, 1f)
+    val fill = if (dark) Color(0xFFD1D1D6) else Color(0xFF3A3A3C)
+    val groove = if (dark) Color(0x52787880) else Color(0x29787880)
+    var widthPx by remember { mutableStateOf(1f) }
+    val thumb = 26.dp
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val thumbPx = with(density) { thumb.toPx() }
+    fun valueAt(x: Float): Float {
+        val f = ((x - thumbPx / 2f) / (widthPx - thumbPx).coerceAtLeast(1f)).coerceIn(0f, 1f)
+        return valueRange.start + f * span
+    }
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(34.dp)
+            .onSizeChanged { widthPx = it.width.toFloat() }
+            .pointerInput(valueRange) {
+                detectTapGestures { onValueChange(valueAt(it.x)) }
+            }
+            .pointerInput(valueRange) {
+                detectHorizontalDragGestures { change, _ -> change.consume(); onValueChange(valueAt(change.position.x)) }
+            },
+        contentAlignment = Alignment.CenterStart
+    ) {
+        androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(thumb)) {
+            val h = 4.dp.toPx(); val cy = size.height / 2f
+            val start = thumbPx / 2f; val end = size.width - thumbPx / 2f
+            val x = start + (end - start) * fraction
+            drawRoundRect(groove, topLeft = androidx.compose.ui.geometry.Offset(start, cy - h / 2), size = androidx.compose.ui.geometry.Size(end - start, h),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(h / 2))
+            drawRoundRect(fill, topLeft = androidx.compose.ui.geometry.Offset(start, cy - h / 2), size = androidx.compose.ui.geometry.Size(x - start, h),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(h / 2))
+            // Thumb: soft shadow, white disc, hairline edge.
+            drawCircle(Color(0x22000000), radius = thumbPx / 2f, center = androidx.compose.ui.geometry.Offset(x, cy + 1.5.dp.toPx()))
+            drawCircle(Color.White, radius = thumbPx / 2f - 0.5.dp.toPx(), center = androidx.compose.ui.geometry.Offset(x, cy))
+            drawCircle(Color(0x14000000), radius = thumbPx / 2f - 0.5.dp.toPx(), center = androidx.compose.ui.geometry.Offset(x, cy),
+                style = androidx.compose.ui.graphics.drawscope.Stroke(0.6.dp.toPx()))
+        }
+    }
+}

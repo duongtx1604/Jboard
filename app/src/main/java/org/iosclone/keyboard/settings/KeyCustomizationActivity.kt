@@ -100,10 +100,10 @@ class KeyCustomizationActivity : ComponentActivity() {
             if (uri != null) importImage(uri, selected)?.let { update(style.copy(imagePath = it)) }
         }
 
+        org.iosclone.keyboard.settings.ui.GlassBackdrop(dark)
         Column(
             Modifier
                 .fillMaxSize()
-                .background(if (dark) IOSDarkBackground else IOSLightBackground)
                 .verticalScroll(rememberScrollState())
                 .padding(top = 24.dp, bottom = 32.dp)
         ) {

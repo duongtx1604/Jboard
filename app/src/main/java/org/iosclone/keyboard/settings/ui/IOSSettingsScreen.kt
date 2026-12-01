@@ -134,6 +134,7 @@ fun IOSSettingsScreen(prefs: KeyboardPreferences, onAutoUpdateChanged: (Boolean)
     var alertSpec by remember { mutableStateOf<IOSAlertSpec?>(null) }
 
     Box(Modifier.fillMaxSize()) {
+        GlassBackdrop(dark)
         Scaffold(
         topBar = {
             TopAppBar(
@@ -146,11 +147,12 @@ fun IOSSettingsScreen(prefs: KeyboardPreferences, onAutoUpdateChanged: (Boolean)
                     )
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = if (dark) IOSDarkBackground else IOSLightBackground
+                    containerColor = Color.Transparent,
+                    scrolledContainerColor = Color.Transparent
                 )
             )
         },
-        containerColor = if (dark) IOSDarkBackground else IOSLightBackground
+        containerColor = Color.Transparent
     ) { paddingValues ->
         Column(
             modifier = Modifier
@@ -1139,13 +1141,13 @@ private fun KeyboardStatusCard() {
                     modifier = Modifier
                         .size(26.dp)
                         .clip(androidx.compose.foundation.shape.CircleShape)
-                        .background(if (done) green else if (dark) Color(0xFF3A3A3C) else Color(0xFFE5E5EA)),
+                        .background(if (done) glassAccent(dark) else glassCapsule(dark)),
                     contentAlignment = androidx.compose.ui.Alignment.Center
                 ) {
-                    Text(if (done) "✓" else "$n", color = if (done) Color.White else text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text(if (done) "✓" else "$n", color = if (done) (if (dark) Color.Black else Color.White) else text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                 }
                 Text(title, fontSize = 16.sp, color = text, modifier = Modifier.weight(1f).padding(start = 12.dp))
-                if (!done) Text(action, fontSize = 15.sp, color = if (dark) IOSBlueDark else IOSBlue, fontWeight = FontWeight.SemiBold)
+                if (!done) GlassCapsuleButton(action, onClick = onClick)
                 else Text("Done", fontSize = 15.sp, color = sub)
             }
             if (divider) androidx.compose.material3.HorizontalDivider(
@@ -1165,15 +1167,15 @@ private fun KeyboardStatusCard() {
             value = sample,
             onValueChange = { sample = it },
             textStyle = androidx.compose.ui.text.TextStyle(color = text, fontSize = 16.sp),
-            cursorBrush = androidx.compose.ui.graphics.SolidColor(if (dark) IOSBlueDark else IOSBlue),
+            cursorBrush = androidx.compose.ui.graphics.SolidColor(glassAccent(dark)),
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
             decorationBox = { inner ->
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(if (dark) Color(0xFF2C2C2E) else Color(0xFFF2F2F7))
-                        .padding(horizontal = 12.dp, vertical = 11.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(glassCapsule(dark))
+                        .padding(horizontal = 14.dp, vertical = 12.dp)
                 ) {
                     if (sample.isEmpty()) Text("Try the keyboard here…", fontSize = 16.sp, color = sub)
                     inner()

@@ -26,8 +26,9 @@ class ClipboardEmptyArt(context: Context, private var theme: ThemeColors) : View
     private var progress = 1f
     private var played = false
 
-    private val accentA get() = if (theme.isDark) 0xFF5E9BFF.toInt() else 0xFF0A84FF.toInt()
-    private val accentB get() = if (theme.isDark) 0xFFBF7BFF.toInt() else 0xFF8E5CFF.toInt()
+    // Silver / graphite glass (no blue), like the rest of the app.
+    private val accentA get() = if (theme.isDark) 0xFFAEAEB2.toInt() else 0xFF3A3A3C.toInt()
+    private val accentB get() = if (theme.isDark) 0xFF636366.toInt() else 0xFF8E8E93.toInt()
 
     fun setTheme(t: ThemeColors) { theme = t; invalidate() }
 

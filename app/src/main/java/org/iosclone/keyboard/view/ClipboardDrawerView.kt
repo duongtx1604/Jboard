@@ -17,11 +17,12 @@ import org.iosclone.keyboard.theme.ThemeColors
 
 /** What a clip looks like, for its leading icon. */
 enum class ClipKind(val icon: String, val tint: Int, val tint2: Int, val label: String) {
-    LINK("ic_link", 0xFF0A84FF.toInt(), 0xFF5AC8FA.toInt(), "Link"),
-    EMAIL("ic_mail", 0xFFFF9500.toInt(), 0xFFFFCC00.toInt(), "Email"),
-    CODE("ic_number", 0xFFAF52DE.toInt(), 0xFFFF2D92.toInt(), "Code"),
-    PHONE("ic_number", 0xFF30D158.toInt(), 0xFF34C759.toInt(), "Phone"),
-    NUMBER("ic_number", 0xFF34C759.toInt(), 0xFF63E6BE.toInt(), "Number"),
+    // Graphite glass badges in a few shades (the icon tells the kinds apart).
+    LINK("ic_link", 0xFF2C2C2E.toInt(), 0xFF636366.toInt(), "Link"),
+    EMAIL("ic_mail", 0xFF3A3A3C.toInt(), 0xFF7C7C80.toInt(), "Email"),
+    CODE("ic_number", 0xFF48484A.toInt(), 0xFF8E8E93.toInt(), "Code"),
+    PHONE("ic_number", 0xFF3A3A3C.toInt(), 0xFF7C7C80.toInt(), "Phone"),
+    NUMBER("ic_number", 0xFF48484A.toInt(), 0xFF8E8E93.toInt(), "Number"),
     TEXT("ic_text_doc", 0xFF8E8E93.toInt(), 0xFFAEAEB2.toInt(), "Text");
 
     companion object {

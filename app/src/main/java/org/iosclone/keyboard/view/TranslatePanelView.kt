@@ -191,7 +191,7 @@ class TranslatePanelView(context: Context, private var theme: ThemeColors) : Lin
         }
         val ready = translation.isNotBlank() && state == State.READY
         insertBtn.setImageDrawable(ui.icon("ic_arrow_up"))
-        insertBtn.setColorFilter(if (ready) Color.WHITE else theme.textSecondary)
+        insertBtn.setColorFilter(if (ready) theme.returnKeyText else theme.textSecondary)
         insertBtn.background = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
             setColor(if (ready) theme.accentBlue else ColorMath.withAlpha(theme.textSecondary, 0x33))

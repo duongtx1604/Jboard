@@ -476,7 +476,7 @@ class EmojiPickerView @JvmOverloads constructor(
                 setPadding(padH, padV, padH, padV)
                 background = GradientDrawable().apply {
                     setColor(currentTheme.accentBlue)
-                    cornerRadius = 12f * density
+                    cornerRadius = 19f * density
                 }
                 layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, (38 * density).toInt())
                 isClickable = true
@@ -491,7 +491,7 @@ class EmojiPickerView @JvmOverloads constructor(
                 text = "🍎 Larp? (iOS Sticker)"
                 textSize = 14f
                 typeface = Typeface.DEFAULT_BOLD
-                setTextColor(Color.WHITE)
+                setTextColor(currentTheme.returnKeyText)
             }
             larpBtn.addView(larpText)
             rootContainer.addView(larpBtn)
@@ -505,7 +505,7 @@ class EmojiPickerView @JvmOverloads constructor(
                 setPadding(padH, padV, padH, padV)
                 background = GradientDrawable().apply {
                     setColor(currentTheme.accentBlue)
-                    cornerRadius = 12f * density
+                    cornerRadius = 19f * density
                 }
                 layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, (38 * density).toInt()).apply {
                     bottomMargin = (8 * density).toInt()
@@ -522,7 +522,7 @@ class EmojiPickerView @JvmOverloads constructor(
                 text = "🚀 Auto-Apply iOS Emojis ($shortBrand)"
                 textSize = 14f
                 typeface = Typeface.DEFAULT_BOLD
-                setTextColor(Color.WHITE)
+                setTextColor(currentTheme.returnKeyText)
             }
             applyBtn.addView(applyText)
             rootContainer.addView(applyBtn)
