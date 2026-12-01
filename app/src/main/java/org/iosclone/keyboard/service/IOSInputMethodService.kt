@@ -217,10 +217,64 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             try {
                 // Never blur the whole screen; only the window background (keyboard area).
                 win.clearFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
-                win.setBackgroundBlurRadius(if (useWindowBlur()) (30 * resources.displayMetrics.density).toInt() else 0)
+                // The blur covers the whole window, so it is only switched on once the
+                // window is known to be keyboard-sized (see checkBlurWindowSize).
+                win.setBackgroundBlurRadius(if (useWindowBlur() && blurWindowVerified) blurRadiusPx() else 0)
+                watchBlurWindowSize(win)
             } catch (_: Throwable) {}
         }
     }
+
+    private fun blurRadiusPx() = (30 * resources.displayMetrics.density).toInt()
+
+    /** Window blur verified to cover only the keyboard on this device (this session). */
+    private var blurWindowVerified = false
+    private var blurSizeWatcherAdded = false
+
+    /**
+     * Some systems (Xiaomi HyperOS / MIUI among them) keep the IME window full-screen
+     * even when it asks to wrap its content. Window blur there blurs the whole app
+     * behind the keyboard, so once the window turns out taller than the keyboard the
+     * blur is switched off for good on this device and the keyboard uses the normal
+     * see-through glass instead.
+     */
+    private fun blurUnsupportedHere(): Boolean = getSharedPreferences(RUNTIME_PREFS, MODE_PRIVATE).getBoolean(KEY_BLUR_UNSUPPORTED, false)
+
+    private fun watchBlurWindowSize(win: Window) {
+        if (blurSizeWatcherAdded) return
+        blurSizeWatcherAdded = true
+        win.decorView.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
+            val content = rootLayout ?: return@addOnLayoutChangeListener
+            if (content.height > 0 && v.height > 0) checkBlurWindowSize(v.height, content.height)
+        }
+    }
+
+    /** Visible for tests: called with the IME window's and the keyboard's laid-out heights. */
+    fun checkBlurWindowSize(windowHeight: Int, keyboardHeight: Int) {
+        if (!useWindowBlur()) return
+        val win = window?.window
+        if (blurFitsWindow(windowHeight, keyboardHeight, resources.displayMetrics.density)) {
+            if (!blurWindowVerified) {
+                blurWindowVerified = true
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) try { win?.setBackgroundBlurRadius(blurRadiusPx()) } catch (_: Throwable) {}
+            }
+        } else {
+            android.util.Log.w("IOSKeyboard", "IME window ${windowHeight}px for a ${keyboardHeight}px keyboard: window blur off on this device")
+            getSharedPreferences(RUNTIME_PREFS, MODE_PRIVATE).edit().putBoolean(KEY_BLUR_UNSUPPORTED, true).apply()
+            blurWindowVerified = false
+            mainHandler.post {
+                configureWindowTranslucency(window?.window)
+                expandSoftInputWindow(rootFrame)
+                applySystemBarColors()
+            }
+        }
+    }
+
+    /** Tests: pretend the system does (or doesn't) support cross-window blur. */
+    var crossWindowBlurForTest: Boolean? = null
+
+    /** True when the blur rectangle (the window) is about the keyboard's size. */
+    fun isWindowBlurActive(): Boolean = useWindowBlur() && blurWindowVerified
 
     /**
      * Liquid Glass blur: Android 12+ can blur what is behind a window (the app under the
@@ -233,6 +287,8 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || !::themeResolver.isInitialized) return false
         val cfg = appearance()
         if (!cfg.glassBackground || !cfg.glassBlur) return false
+        if (isFullscreenMode || blurUnsupportedHere()) return false
+        crossWindowBlurForTest?.let { return it }
         val wm = getSystemService(WindowManager::class.java) ?: return false
         return try { wm.isCrossWindowBlurEnabled } catch (_: Throwable) { false }
     }
@@ -1548,6 +1604,12 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     }
 
     companion object {
+        private const val RUNTIME_PREFS = "keyboard_runtime"
+        private const val KEY_BLUR_UNSUPPORTED = "window_blur_unsupported"
+
+        /** The window may exceed the keyboard by the navigation bar, not by a screenful. */
+        fun blurFitsWindow(windowHeight: Int, keyboardHeight: Int, density: Float): Boolean =
+            windowHeight - keyboardHeight <= (72 * density).toInt()
         private val WORD_SPLIT = Regex("[^\\p{L}\\p{M}'0-9]+")
     }
 

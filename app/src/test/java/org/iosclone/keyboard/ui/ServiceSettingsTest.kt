@@ -139,4 +139,31 @@ class ServiceSettingsTest {
         liveChange { store.save(AppearanceConfig(customEnabled = true, preset = org.iosclone.keyboard.theme.ThemePreset.SUNSET)) }
         assertTrue(kb.currentTheme.keyBackground != org.iosclone.keyboard.theme.ThemeColors.Light.keyBackground)
     }
+
+    /** Xiaomi HyperOS keeps the IME window full-screen: blur would cover the whole app. */
+    @Test fun windowBlurNeverCoversTheWholeScreen() {
+        service.crossWindowBlurForTest = true
+        AppearanceStore(service).save(AppearanceConfig(glassBackground = true, glassBlur = true))
+        settle()
+        val kbH = (300 * d).toInt()
+        // Not verified yet: no blur until the window size is known.
+        assertTrue(!service.isWindowBlurActive())
+        // Keyboard-sized window (plus a navigation bar): blur on.
+        service.checkBlurWindowSize(kbH + (48 * d).toInt(), kbH)
+        assertTrue(service.isWindowBlurActive())
+
+        // Another device whose window is the whole screen: blur off, and stays off.
+        val other = Robolectric.setupService(IOSInputMethodService::class.java)
+        other.crossWindowBlurForTest = true
+        other.onCreateInputView()
+        other.checkBlurWindowSize((852 * d).toInt(), kbH)
+        assertTrue(!other.isWindowBlurActive())
+        other.checkBlurWindowSize(kbH, kbH)
+        assertTrue(!other.isWindowBlurActive())
+    }
+
+    @Test fun blurFitsOnlyKeyboardSizedWindows() {
+        assertTrue(IOSInputMethodService.blurFitsWindow(1100, 1000, 3f))
+        assertTrue(!IOSInputMethodService.blurFitsWindow(2400, 1000, 3f))
+    }
 }
