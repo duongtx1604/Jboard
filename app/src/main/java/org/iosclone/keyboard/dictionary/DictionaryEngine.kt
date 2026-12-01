@@ -135,6 +135,12 @@ class DictionaryEngine(private val context: Context) {
     private fun foldAccents(w: String): String =
         java.text.Normalizer.normalize(w, java.text.Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "").replace('ı', 'i').replace('ł', 'l')
 
+    /** English names, places and brands as they're written ("york" → "York", "iphone" → "iPhone"). */
+    private val properNouns = java.util.concurrent.ConcurrentHashMap<String, String>(16_000)
+
+    /** How a word is normally written (proper nouns get their capitals), else null. */
+    fun properForm(word: String): String? = if (currentLanguage == LanguageLayout.QWERTY) properNouns[word.lowercase()] else null
+
     /** Tests: secondary dictionaries currently loaded. */
     fun secondaryLanguagesForTest(): Set<LanguageLayout> = secondary.keys.toSet()
 
@@ -159,6 +165,11 @@ class DictionaryEngine(private val context: Context) {
                     context.assets.open("dictionaries/en_ngrams.txt").use { NextWordModel.load(it, lexicon.words) { w -> lexicon.rankOf(w) } }
                 } catch (_: Exception) { NextWordModel.EMPTY }
             } else NextWordModel.EMPTY
+            if (file == "en_words.txt" && properNouns.isEmpty()) try {
+                context.assets.open("dictionaries/en_proper.txt").bufferedReader().useLines { lines ->
+                    for (l in lines) { val t = l.indexOf('\t'); if (t > 0) properNouns[l.substring(0, t)] = l.substring(t + 1) }
+                }
+            } catch (_: Exception) {}
             val glideList = if (fileFor(language) == "en_words.txt") {
                 try { context.assets.open("dictionaries/en_glide.txt").use { loadGlideList(it, lexicon) } } catch (_: Exception) { null }
             } else null
@@ -254,6 +265,13 @@ class DictionaryEngine(private val context: Context) {
             }
         }
 
+        // Names, places and brands get their capitals ("london" → "London", "iphone" → "iPhone").
+        if (english && autocorrectEnabled && !ignored && rawInput.all { it.isLowerCase() || it == '\'' }) {
+            properNouns[lower]?.let { p ->
+                return AutocorrectResult(p, rawInput, "", false, rawInput, isAutocorrectCandidate = true)
+            }
+        }
+
         val d = data ?: return AutocorrectResult(rawInput, "", "", true, rawInput)
         val lex = d.lexicon
         val rank = lex.rankOf(lower)
@@ -331,7 +349,7 @@ class DictionaryEngine(private val context: Context) {
             bestScore - keepScore > tu.margin &&
             (runnerUp == null || bestScore - runnerUp > tu.runnerUpMargin)
 
-        val completionWords = completions.map { applyCasing(it.term, rawInput) }
+        val completionWords = completions.map { properNouns[it.term]?.takeIf { english } ?: applyCasing(it.term, rawInput) }
 
         return if (willCorrect) {
             val fixWord = if (useSplit) split!!.first else bestSingle!!.first.term

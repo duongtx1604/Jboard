@@ -41,6 +41,7 @@ def read_counts(path, limit=10**9):
 google = read_counts(os.path.join(src, "frequency_dictionary_en_82_765.txt"))
 
 aosp, aosp_bi, cur, aosp_abbr, offensive = {}, defaultdict(list), None, set(), set()
+aosp_caps, aosp_lower = {}, set()   # how AOSP writes each word (for proper-noun capitals)
 with open(aosp_path, encoding="utf-8") as f:
     for line in f:
         if line.startswith(" word="):
@@ -52,6 +53,8 @@ with open(aosp_path, encoding="utf-8") as f:
             if "possibly_offensive" in flags or "not_a_word" in flags: continue
             lw = w.lower()
             if fr <= 0 or not word_re.match(lw): continue
+            if re.fullmatch(r"[A-Z][a-z]+", w): aosp_caps[lw] = max(aosp_caps.get(lw, (0, w)), (fr, w))
+            elif w == lw: aosp_lower.add(lw)
             cur = lw
             aosp[lw] = max(aosp.get(lw, 0), fr)
             if "abbreviation" in flags: aosp_abbr.add(lw)
@@ -90,6 +93,22 @@ en = sorted(words.items(), key=lambda r: -r[1])
 with open(os.path.join(out, "en_words.txt"), "w", encoding="utf-8") as f:
     for w, c in en: f.write(f"{w}\t{c}\n")
 print("en_words.txt", len(en))
+
+# Proper nouns: words AOSP only ever writes with a capital (names, places, days …) and
+# that have no lowercase meaning; plus brand spellings. Autocorrect capitalises them.
+BRANDS = {"iphone": "iPhone", "ipad": "iPad", "imac": "iMac", "macbook": "MacBook", "airpods": "AirPods", "ios": "iOS",
+          "youtube": "YouTube", "whatsapp": "WhatsApp", "tiktok": "TikTok", "instagram": "Instagram", "facebook": "Facebook",
+          "google": "Google", "gmail": "Gmail", "netflix": "Netflix", "spotify": "Spotify", "snapchat": "Snapchat",
+          "linkedin": "LinkedIn", "paypal": "PayPal", "chatgpt": "ChatGPT", "openai": "OpenAI", "github": "GitHub",
+          "playstation": "PlayStation", "xbox": "Xbox", "nintendo": "Nintendo", "samsung": "Samsung", "android": "Android",
+          "facetime": "FaceTime", "imessage": "iMessage", "wifi": "Wi-Fi", "bluetooth": "Bluetooth", "uber": "Uber",
+          "amazon": "Amazon", "reddit": "Reddit", "discord": "Discord", "twitch": "Twitch", "minecraft": "Minecraft",
+          "fortnite": "Fortnite", "roblox": "Roblox", "pokemon": "Pokémon", "xiaomi": "Xiaomi", "oneplus": "OnePlus"}
+proper = {lw: w for lw, (fr, w) in aosp_caps.items() if lw not in aosp_lower and lw not in aosp_abbr and fr >= 40 and lw not in offensive}
+proper.update(BRANDS)
+with open(os.path.join(out, "en_proper.txt"), "w", encoding="utf-8") as f:
+    for lw in sorted(proper): f.write(f"{lw}\t{proper[lw]}\n")
+print("en_proper.txt", len(proper))
 
 # Glide typing list: only words a keyboard should produce from a swipe. Google Books
 # counts carry OCR / abbreviation noise ("der", "caa", "freq"), so this uses AOSP's

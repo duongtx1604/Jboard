@@ -1100,7 +1100,9 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             KeyType.SPACE -> {
                 val now = System.currentTimeMillis()
                 // Double tap space for period
-                if (preferences.doubleSpacePeriodEnabled && (now - lastSpacePressTime < 350) && wordBuffer.isEmpty()) {
+                val spaceBefore = ic.getTextBeforeCursor(2, 0)?.toString().orEmpty()
+                if (preferences.doubleSpacePeriodEnabled && lastKeyWasSpace && (now - lastSpacePressTime < 450) && wordBuffer.isEmpty() &&
+                    spaceBefore.length == 2 && spaceBefore[1] == ' ' && spaceBefore[0].isLetterOrDigit()) {
                     ic.deleteSurroundingText(1, 0)
                     ic.commitText(". ", 1)
                     lastSpacePressTime = 0
@@ -1110,46 +1112,18 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
                     return
                 }
                 lastSpacePressTime = now
+                lastKeyWasSpace = true
 
+                if (autocorrectPendingWord(" ")) return
                 val textBefore = ic.getTextBeforeCursor(100, 0)?.toString() ?: ""
                 val previousWords = extractPreviousWords(textBefore)
-
-                // Check Autocorrect on space
-                if (preferences.autocorrectEnabled && wordBuffer.isNotEmpty()) {
-                    val typed = wordBuffer.toString()
-                    val keyMatrix = keyboardView?.layout?.keyMatrix
-                    val result = dictionaryEngine.getSuggestions(
-                        rawInput = typed,
-                        previousWords = previousWords,
-                        autocorrectEnabled = true,
-                        touchPoints = currentWordTouches,
-                        keyMatrix = keyMatrix
-                    )
-                    if (result.isAutocorrectCandidate && result.centerCandidate.isNotEmpty() && !result.centerCandidate.equals(typed, ignoreCase = true)) {
-                        // If the corrected word begins a sentence, capitalize it like the layout would
-                        val replacement =
-                            if (isAtSentenceStart(textBefore.dropLast(typed.length)))
-                                result.centerCandidate.replaceFirstChar { if (it == 'ß') 'ẞ' else it.uppercaseChar() }
-                            else
-                                result.centerCandidate
-                        // Replace misspelled word with autocorrect candidate!
-                        ic.deleteSurroundingText(typed.length, 0)
-                        ic.commitText(replacement + " ", 1)
-                        dictionaryEngine.undoManager.recordReplacement(typed, replacement)
-                        dictionaryEngine.onWordCommitted(replacement, previousWords = previousWords)
-                        wordBuffer.clear()
-                        currentWordTouches.clear()
-                        updateNextWordPredictions()
-                        refreshAutoCapitalization()
-                        return
-                    }
-                }
 
                 if (wordBuffer.isNotEmpty()) {
                     val typed = wordBuffer.toString()
                     dictionaryEngine.onWordCommitted(typed, previousWords = previousWords)
                 }
                 ic.commitText(" ", 1)
+                applyContextFix()
                 wordBuffer.clear()
                 currentWordTouches.clear()
                 updateNextWordPredictions()
@@ -1157,6 +1131,8 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             }
 
             KeyType.RETURN -> {
+                lastKeyWasSpace = false
+                autocorrectPendingWord("")
                 if (returnActionId != EditorInfo.IME_ACTION_NONE && returnActionId != EditorInfo.IME_ACTION_UNSPECIFIED) {
                     ic.performEditorAction(returnActionId)
                 } else {
@@ -1195,8 +1171,15 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         }
         // Typing while dictating (iOS): keep listening; the live words step aside.
         if (voiceDictationEngine.isDictationActive) liveDictation.userEdited()
+        lastKeyWasSpace = false
         val ic = currentInputConnection ?: return
+        // Punctuation ends the word: autocorrect it first ("helo," → "hello,").
+        if (text.length == 1 && text[0] in ".,!?;:" && autocorrectPendingWord(text)) {
+            if (text[0] in ".!?") { currentMode = KeyboardMode.UPPERCASE; updateKeyboardLayout() }
+            return
+        }
         ic.commitText(text, 1)
+        if (text.length == 1 && text[0] in ".,!?") applyContextFix()
 
         if (text.length == 1 && (text[0].isLetter() || text[0] == '\'')) {
             if (touchX >= 0f && touchY >= 0f) {
@@ -1586,6 +1569,66 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         return dictionaryEngine.getTrie(currentLanguage)
     }
 
+    /** iOS-style wrong-word fixes from context once a word ends ("your welcome" → "you're welcome"). */
+    private fun applyContextFix() {
+        if (!preferences.autocorrectEnabled || currentLanguage != LanguageLayout.QWERTY) return
+        val ic = currentInputConnection ?: return
+        val before = ic.getTextBeforeCursor(60, 0)?.toString() ?: return
+        val (n, repl) = org.iosclone.keyboard.dictionary.ContextFixes.fix(before) ?: return
+        ic.beginBatchEdit(); ic.deleteSurroundingText(n, 0); ic.commitText(repl, 1); ic.endBatchEdit()
+    }
+
+    /** Set by the space bar, cleared by any other key (double-space period needs two in a row). */
+    private var lastKeyWasSpace = false
+
+    /**
+     * Autocorrects the word being typed when it ends: on space, on punctuation (". , ! ? ; :")
+     * and on return, like iOS. Commits the fix followed by [separator] and returns true when
+     * it changed something (the caller then doesn't type the separator itself).
+     */
+    private fun autocorrectPendingWord(separator: String): Boolean {
+        val ic = currentInputConnection ?: return false
+        if (!preferences.autocorrectEnabled || wordBuffer.isEmpty()) return false
+        val textBefore = ic.getTextBeforeCursor(100, 0)?.toString() ?: ""
+        val previousWords = extractPreviousWords(textBefore)
+        val typed = wordBuffer.toString()
+        if (!textBefore.endsWith(typed)) return false
+        val result = dictionaryEngine.getSuggestions(
+            rawInput = typed,
+            previousWords = previousWords,
+            autocorrectEnabled = true,
+            touchPoints = currentWordTouches,
+            keyMatrix = keyboardView?.layout?.keyMatrix
+        )
+        if (!result.isAutocorrectCandidate || result.centerCandidate.isEmpty() || result.centerCandidate == typed) return false
+        // A corrected word at the start of a sentence gets its capital like the layout would give it.
+        val replacement = if (isAtSentenceStart(textBefore.dropLast(typed.length)) && autoCapEligibleField)
+            result.centerCandidate.replaceFirstChar { if (it == 'ß') 'ẞ' else it.uppercaseChar() }
+        else result.centerCandidate
+        // Two-word places: "new york" → "New York", "san francisco" → "San Francisco".
+        val prevWord = previousWords.lastOrNull()
+        val before = textBefore.dropLast(typed.length)
+        val fixPrev = replacement.first().isUpperCase() && dictionaryEngine.properForm(typed) != null &&
+            prevWord != null && prevWord.lowercase() in PLACE_PREFIXES && prevWord == prevWord.lowercase() && before.endsWith("$prevWord ")
+        ic.beginBatchEdit()
+        if (fixPrev) {
+            ic.deleteSurroundingText(typed.length + prevWord!!.length + 1, 0)
+            ic.commitText(prevWord.replaceFirstChar { it.uppercaseChar() } + " " + replacement + separator, 1)
+        } else {
+            ic.deleteSurroundingText(typed.length, 0)
+            ic.commitText(replacement + separator, 1)
+        }
+        ic.endBatchEdit()
+        applyContextFix()
+        dictionaryEngine.undoManager.recordReplacement(typed, replacement)
+        dictionaryEngine.onWordCommitted(replacement, previousWords = previousWords)
+        wordBuffer.clear()
+        currentWordTouches.clear()
+        updateNextWordPredictions()
+        refreshAutoCapitalization()
+        return true
+    }
+
     private fun commitCandidate(candidate: String) {
         val ic = currentInputConnection ?: return
         cursorWordFix?.let { (before, after) ->
@@ -1678,6 +1721,8 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     }
 
     companion object {
+        private val PLACE_PREFIXES = setOf("new", "san", "los", "las", "el", "hong", "saint", "st", "north", "south", "east", "west",
+            "united", "sri", "costa", "puerto", "rio", "buenos", "abu", "kuala", "cape", "great", "santa", "le", "la", "de")
         private const val RUNTIME_PREFS = "keyboard_runtime"
         private const val KEY_BLUR_UNSUPPORTED = "window_blur_unsupported"
 
@@ -1709,6 +1754,12 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     private var translateReady = false
 
     fun isTranslateActive() = translateActive
+
+    /** Tests: the dictionary for the active language has loaded. */
+    fun dictionaryReadyForTest() = dictionaryEngine.isReady
+
+    /** Tests: tap a word in the prediction bar. */
+    fun tapSuggestionForTest(word: String) = commitCandidate(word)
     fun translatePanelForTest() = translatePanel
 
     /** Translate mode (keyboard menu › Translate): a glass card replaces the prediction bar while in use. */
