@@ -272,4 +272,107 @@ class ScreenshotTest {
         val s = KeyboardScene(ctx, light, layout(multi = true) { barShowsLayoutMenu = true; autoNarrow = true }); predictions(s); s.layoutAt(w)
         Shots.save("17_tablet", s.render())
     }
+
+    // ------------------------------------------------------------------ showcase
+    // Full-resolution marketing renders: ./gradlew testDebugUnitTest --tests '*ScreenshotTest.showcase*' -Dshowcase.dir=/path
+
+    private val showcaseDir: File? get() = System.getProperty("showcase.dir")?.let { File(it).apply { mkdirs() } }
+
+    private fun show(name: String, bmp: Bitmap) {
+        val dir = showcaseDir ?: return
+        FileOutputStream(File(dir, "$name.png")).use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    private fun themed(base: ThemeColors, cfg: AppearanceConfig, l: KeyboardLayout = layout(), strip: Boolean = true): KeyboardScene {
+        val s = KeyboardScene(ctx, ThemeEngine.apply(base, cfg), l); s.keyboard.appearance = cfg
+        if (strip) predictions(s)
+        s.layoutAt(widthPx)
+        return s
+    }
+
+    @Test fun showcaseKeyboards() {
+        org.junit.Assume.assumeTrue(showcaseDir != null)
+        val base = ThemeColors.Dark
+        show("dark_01_stock", themed(base, AppearanceConfig(), layout(multi = true)).render())
+        for ((i, p) in listOf(ThemePreset.MIDNIGHT, ThemePreset.LAVENDER, ThemePreset.SUNSET, ThemePreset.FOREST,
+                ThemePreset.ROSE, ThemePreset.OCEAN, ThemePreset.MINT, ThemePreset.GRAPHITE).withIndex())
+            show("dark_" + String.format("%02d", 2 + i) + "_theme_" + p.name.lowercase(),
+                themed(base, AppearanceConfig(customEnabled = true, preset = p)).render())
+        // Tinted Liquid Glass + rainbow keys + a picture on the space bar.
+        val img = Bitmap.createBitmap(300, 90, Bitmap.Config.ARGB_8888)
+        Backdrop.draw(Canvas(img), 300, 90, true)
+        val f = File(ctx.filesDir, "space_dark.png"); FileOutputStream(f).use { img.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        val rainbow = listOf(0xFFFF2D55, 0xFFFF9500, 0xFFFFCC00, 0xFF34C759, 0xFF5AC8FA, 0xFF007AFF, 0xFFAF52DE, 0xFFFF2D55, 0xFFFF9500, 0xFFFFCC00)
+        val keys = "qwertyuiop".mapIndexed { i, c -> c.toString() to KeyStyle(tint = rainbow[i].toInt(), tintStrength = 0.65f, glass = true) }.toMap() +
+            mapOf("space" to KeyStyle(imagePath = f.absolutePath, glass = true), "return" to KeyStyle(tint = 0xFF34C759.toInt(), tintStrength = 0.85f))
+        show("dark_10_custom_keys", themed(base, AppearanceConfig(customEnabled = true, preset = ThemePreset.MIDNIGHT, perKey = keys,
+            glassTint = 0xFF5E5CE6.toInt(), glassTintStrength = 0.4f)).render())
+        show("dark_11_glass_tint_pink", themed(base, AppearanceConfig(glassTint = 0xFFFF2D92.toInt(), glassTintStrength = 0.45f)).render())
+        show("dark_12_solid", themed(base, AppearanceConfig(glassBackground = false)).render())
+
+        // Functions in dark mode
+        val d = ThemeEngine.apply(base, AppearanceConfig())
+        val acc = KeyboardScene(ctx, d, layout()); acc.keyboard.preferences.keyPopupsEnabled = false; acc.layoutAt(widthPx)
+        acc.keyCenter("e").let { (x, y) ->
+            acc.keyboard.dispatchTouchEvent(MotionEvent.obtain(0, 0, MotionEvent.ACTION_DOWN, x, y, 0))
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(500))
+            acc.keyboard.dispatchTouchEvent(MotionEvent.obtain(0, 500, MotionEvent.ACTION_MOVE, x - 30 * acc.d, y, 0))
+        }
+        show("dark_13_accents", acc.render())
+        val tp = KeyboardScene(ctx, d, layout()); tp.layoutAt(widthPx)
+        tp.strip.setSuggestions(AutocorrectResult("The", "I", "I'm", true, ""))
+        tp.keyCenter("space").let { (x, y) -> tp.keyboard.dispatchTouchEvent(MotionEvent.obtain(0, 0, MotionEvent.ACTION_DOWN, x, y, 0)) }
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(500))
+        tp.strip.showLoupe("semantic memory and life", "long learning")
+        show("dark_14_trackpad_loupe", tp.render())
+        val dict = KeyboardScene(ctx, d, layout()); dict.layoutAt(widthPx)
+        dict.keyboard.dictationActive = true; dict.strip.setDictationStatus("Listening…")
+        show("dark_15_dictation", dict.render())
+        show("dark_16_numbers", KeyboardScene(ctx, d, layout(KeyboardMode.NUMERIC)).apply { layoutAt(widthPx) }.render())
+        show("dark_17_symbols", KeyboardScene(ctx, d, layout(KeyboardMode.SYMBOL)).apply { layoutAt(widthPx) }.render())
+        show("dark_18_one_handed", themed(base, AppearanceConfig(), layout { oneHandedMode = OneHandedMode.RIGHT_DOCKED }).render())
+        val pred = KeyboardScene(ctx, d, layout()); pred.layoutAt(widthPx)
+        pred.strip.setSuggestions(AutocorrectResult("know", "me", "you", true, ""))
+        show("dark_19_predictions", pred.render())
+    }
+
+    @Test fun showcasePanels() {
+        org.junit.Assume.assumeTrue(showcaseDir != null)
+        for ((tag, t) in listOf("dark" to dark, "light" to light)) {
+            show("${tag}_20_emoji", panelShot(t, EmojiPickerView(ctx).apply { applyTheme(t) }))
+            ClipboardDatabase(ctx).clearAll()
+            show("${tag}_21_clipboard_empty", panelShot(t, ClipboardDrawerView(ctx).apply { bindHelper(ClipboardManagerHelper(ctx)); applyTheme(t) }))
+            ClipboardDatabase(ctx).apply {
+                addClip("Meet at 7 at the usual place?")
+                setPinned(addClip("https://github.com/qxmcu/ios-keyboard-android"), true)
+                addClip("482913")
+                addClip("+1 (415) 555-0132")
+                addClip("john.appleseed@example.com")
+            }
+            show("${tag}_22_clipboard", panelShot(t, ClipboardDrawerView(ctx).apply { bindHelper(ClipboardManagerHelper(ctx)); applyTheme(t) }))
+            val prefs = org.iosclone.keyboard.settings.KeyboardPreferences(ctx)
+            prefs.geminiApiKey = ""; prefs.writingToolsSetupDeclined = true
+            val src = "i has went to the store yesterday and buyed some apple. it were realy good"
+            show("${tag}_23_writing_tools", panelShot(t, org.iosclone.keyboard.writingtools.WritingToolsPanelView(ctx).apply { applyTheme(t); open(src) }))
+            val res = org.iosclone.keyboard.writingtools.WritingToolsPanelView(ctx).apply { applyTheme(t); open(src) }
+            res.run(org.iosclone.keyboard.writingtools.WritingToolsPanelView.Tool.PROOFREAD)
+            repeat(20) { Thread.sleep(100); shadowOf(Looper.getMainLooper()).idle() }
+            show("${tag}_24_proofread", panelShot(t, res))
+        }
+        // Light-mode keyboards at full resolution too
+        show("light_01_stock", KeyboardScene(ctx, light, layout(multi = true)).apply { predictions(this); layoutAt(widthPx) }.render())
+        show("light_02_theme_ocean", themed(ThemeColors.Light, AppearanceConfig(customEnabled = true, preset = ThemePreset.OCEAN)).render())
+        show("light_03_theme_rose", themed(ThemeColors.Light, AppearanceConfig(customEnabled = true, preset = ThemePreset.ROSE)).render())
+    }
+
+    @Test @Config(qualifiers = "w840dp-h600dp-land-xhdpi")
+    fun showcaseFoldableDark() {
+        org.junit.Assume.assumeTrue(showcaseDir != null)
+        val w = (840 * ctx.resources.displayMetrics.density).toInt()
+        val l = KeyboardLayoutFactory.createLayout(LanguageLayout.QWERTY, KeyboardMode.LOWERCASE, split = true).apply {
+            split = true; barShowsLayoutMenu = true; barLeftKey = KeyType.EMOJI; autoNarrow = true
+        }
+        val s = KeyboardScene(ctx, dark, l); predictions(s); s.layoutAt(w)
+        show("dark_25_foldable_split", s.render())
+    }
 }

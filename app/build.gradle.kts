@@ -38,8 +38,8 @@ android {
         applicationId = "org.iosclone.keyboard"
         minSdk = 26
         targetSdk = 35
-        versionCode = 16
-        versionName = "1.5.3"
+        versionCode = 17
+        versionName = "1.5.4"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Phones only (ARM); keeps the Vosk native library out of the APK for x86 emulators.
@@ -116,7 +116,7 @@ android {
         unitTests.all {
             it.systemProperty("robolectric.graphicsMode", "NATIVE")
             it.systemProperty("screenshots.dir", rootProject.file("docs/screenshots").absolutePath)
-            for (k in listOf("glide.tune", "glide.report", "ac.report", "ac.tune", "pred.report", "pred.tune")) System.getProperty(k)?.let { v -> it.systemProperty(k, v) }
+            for (k in listOf("glide.tune", "glide.report", "ac.report", "ac.tune", "pred.report", "pred.tune", "showcase.dir")) System.getProperty(k)?.let { v -> it.systemProperty(k, v) }
             it.maxHeapSize = "2g"
             // Robolectric's Android runtime comes from Gradle (cached, retried) instead of
             // being downloaded by Robolectric at test time, which flaked in CI.
