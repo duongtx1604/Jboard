@@ -42,8 +42,6 @@ android {
         versionName = "1.5.5"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        // Phones only (ARM); keeps the Vosk native library out of the APK for x86 emulators.
-        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
         vectorDrawables {
             useSupportLibrary = true
         }
@@ -97,6 +95,18 @@ android {
     // inflated into RAM every time the emoji keyboard opens.
     androidResources {
         noCompress += listOf("ttf")
+    }
+
+    // One APK per phone type (64-bit arm64 for almost every phone since 2017, 32-bit
+    // armv7 for older ones): each carries only its own native libraries (Vosk, ML Kit),
+    // about 9 MB less to download. The in-app updater picks the right one.
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a", "armeabi-v7a")
+            isUniversalApk = false
+        }
     }
 
     // Compress native libraries in the APK (Vosk's ~10 MB .so shrinks to ~3 MB download).

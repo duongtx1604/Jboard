@@ -30,7 +30,7 @@ Split keyboard on a foldable:
 
 ## Install
 
-1. Download the APK from [Releases](https://github.com/qxmcu/ios-keyboard-android/releases) and install it.
+1. Download the APK from [Releases](https://github.com/qxmcu/ios-keyboard-android/releases) and install it: `…-arm64.apk` for almost every phone, `…-armv7.apk` for older 32-bit phones (the in-app updater picks the right one by itself).
 2. Open **iOS Keyboard**, tap **Enable Keyboard**, then **Switch Active Keyboard**.
 
 ### Updating

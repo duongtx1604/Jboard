@@ -100,26 +100,39 @@ object AppUpdateChecker {
         val cleanTag = tagName.removePrefix("v").trim()
         val body = obj.optString("body", "").ifBlank { "Bug fixes and performance enhancements." }
 
-        // Prefer the release APK; fall back to any APK.
-        var releaseUrl: String? = null
-        var anyUrl: String? = null
+        val list = ArrayList<Pair<String, String>>()
         val assets = obj.optJSONArray("assets")
-        if (assets != null) {
-            for (i in 0 until assets.length()) {
-                val asset = assets.getJSONObject(i)
-                val name = asset.optString("name", "")
-                if (!name.endsWith(".apk", ignoreCase = true)) continue
-                val url = asset.optString("browser_download_url", "").ifBlank { null } ?: continue
-                if (!name.contains("debug", ignoreCase = true) && releaseUrl == null) releaseUrl = url
-                if (anyUrl == null) anyUrl = url
-            }
+        if (assets != null) for (i in 0 until assets.length()) {
+            val asset = assets.getJSONObject(i)
+            val url = asset.optString("browser_download_url", "").ifBlank { null } ?: continue
+            list += asset.optString("name", "") to url
         }
+        val picked = pickApk(list, android.os.Build.SUPPORTED_ABIS ?: emptyArray())
         return UpdateInfo(
             hasUpdate = compareVersions(cleanTag, currentVersion) > 0,
             latestVersion = if (tagName.isNotEmpty()) tagName else "v$cleanTag",
             releaseNotes = body,
-            apkDownloadUrl = releaseUrl ?: anyUrl
+            apkDownloadUrl = picked
         )
+    }
+
+    /**
+     * The APK for this phone: the release build for its CPU ("…-arm64.apk" / "…-armv7.apk"),
+     * else a universal release APK, else any APK.
+     */
+    fun pickApk(assets: List<Pair<String, String>>, abis: Array<String>): String? {
+        val apks = assets.filter { it.first.endsWith(".apk", ignoreCase = true) }
+        val release = apks.filter { !it.first.contains("debug", ignoreCase = true) }
+        val tag = when {
+            abis.any { it == "arm64-v8a" } -> "arm64"
+            abis.any { it.startsWith("armeabi") } -> "armv7"
+            else -> null
+        }
+        val tagged = { n: String -> n.contains("arm64", true) || n.contains("armv7", true) }
+        return (tag?.let { t -> release.firstOrNull { it.first.contains(t, ignoreCase = true) } }
+            ?: release.firstOrNull { !tagged(it.first) }
+            ?: release.firstOrNull { it.first.contains("armv7", true) && tag == null }
+            ?: apks.firstOrNull())?.second
     }
 
     private fun openConnectionWithRedirects(initialUrl: String, rangeBytes: Long = 0L): Pair<HttpURLConnection, Long> {
