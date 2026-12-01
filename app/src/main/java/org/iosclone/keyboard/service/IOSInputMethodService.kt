@@ -905,7 +905,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             visibility = View.GONE
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, (300 * density).toInt())
             setRecents(preferences.recentEmojis)
-            onRecentsChanged = { preferences.recentEmojis = it }
+            onRecentsChanged = { used -> used.forEach { preferences.recordEmojiUse(it) } }
             onEmojiSelected = { emoji -> currentInputConnection?.commitText(emoji, 1) }
             onEmojiLarpRequested = { emoji ->
                 val handled = org.iosclone.keyboard.emoji.EmojiStickerHelper.commitEmojiSticker(
@@ -1044,7 +1044,11 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         translatePanel?.visibility = if (translateActive) View.VISIBLE else View.GONE
     }
 
-    private fun showEmojiPicker() = showPanel(ensureEmojiPicker())
+    private fun showEmojiPicker() {
+        val picker = ensureEmojiPicker()
+        picker.setRecents(preferences.recentEmojis.take(32))
+        showPanel(picker)
+    }
 
     private fun showClipboardDrawer() {
         val c = ensureClipboard()
@@ -1640,6 +1644,9 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
 
     private fun commitCandidate(candidate: String) {
         val ic = currentInputConnection ?: return
+        // An emoji picked from the prediction bar counts as used too.
+        if (candidate.isNotEmpty() && candidate.codePoints().allMatch { Character.getType(it) == Character.OTHER_SYMBOL.toInt() || it == 0xFE0F || it == 0x200D || Character.getType(it) == Character.NON_SPACING_MARK.toInt() || it in 0x1F3FB..0x1F3FF })
+            preferences.recordEmojiUse(candidate)
         cursorWordFix?.let { (before, after) ->
             // Replace the word the cursor is in.
             cursorWordFix = null

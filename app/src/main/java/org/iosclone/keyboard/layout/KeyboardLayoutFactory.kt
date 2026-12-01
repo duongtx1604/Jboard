@@ -22,7 +22,20 @@ object KeyboardLayoutFactory {
         '"' to listOf("“", "”", "„", "»", "«"),
         '\'' to listOf("‘", "’", "`"),
         '-' to listOf("–", "—", "•"),
-        '/' to listOf("\\")
+        '/' to listOf("\\"),
+        'е' to listOf("ё"),
+        'ь' to listOf("ъ"),
+        'г' to listOf("ґ"),
+        'ا' to listOf("أ", "إ", "آ", "ٱ"),
+        'ي' to listOf("ئ", "ى"),
+        'و' to listOf("ؤ"),
+        'ه' to listOf("ة"),
+        'र' to listOf("ृ", "ऋ"),
+        'क' to listOf("क़"),
+        'ज' to listOf("ज़"),
+        'फ' to listOf("फ़"),
+        'ค' to listOf("ฅ"),
+        'ข' to listOf("ฃ")
     )
 
     /**
@@ -111,101 +124,73 @@ object KeyboardLayoutFactory {
         return row
     }
 
+    /**
+     * Letter rows for a language (top to bottom; the last one gets shift / delete).
+     * Scripts without capitals give Shift a second set of letters instead (Thai, Hindi
+     * InScript, Korean double consonants), like their iOS / standard layouts.
+     */
+    private fun letterRows(language: LanguageLayout, shifted: Boolean): List<String> = when (language) {
+        LanguageLayout.QWERTY, LanguageLayout.CHINESE_PINYIN, LanguageLayout.JAPANESE,
+        LanguageLayout.ITALIAN, LanguageLayout.PORTUGUESE, LanguageLayout.DUTCH, LanguageLayout.POLISH,
+        LanguageLayout.INDONESIAN -> listOf("qwertyuiop", "asdfghjkl", "zxcvbnm")
+        LanguageLayout.QWERTZ -> listOf("qwertzuiop", "asdfghjkl", "yxcvbnm")
+        LanguageLayout.AZERTY -> listOf("azertyuiop", "qsdfghjklm", "wxcvbn")
+        LanguageLayout.SPANISH -> listOf("qwertyuiop", "asdfghjklñ", "zxcvbnm")
+        LanguageLayout.SWEDISH -> listOf("qwertyuiopå", "asdfghjklöä", "zxcvbnm")
+        LanguageLayout.NORWEGIAN -> listOf("qwertyuiopå", "asdfghjkløæ", "zxcvbnm")
+        LanguageLayout.DANISH -> listOf("qwertyuiopå", "asdfghjklæø", "zxcvbnm")
+        LanguageLayout.TURKISH -> listOf("qwertyuıopğü", "asdfghjklşi", "zxcvbnmöç")
+        LanguageLayout.CYRILLIC -> listOf("йцукенгшщзхъ", "фывапролджэ", "ячсмитьбю")
+        LanguageLayout.UKRAINIAN -> listOf("йцукенгшщзхї", "фівапролджє", "ячсмитьбю")
+        // Arabic (standard layout, all 28 letters + hamza forms; no capitals, so no shift).
+        LanguageLayout.ARABIC -> listOf("ضصثقفغعهخحجد", "شسيبلاتنمكط", "ذئءؤرىةوزظ")
+        // Hindi InScript: Shift gives aspirated consonants and full vowels.
+        LanguageLayout.HINDI -> if (!shifted) listOf("ौैाीूबहगदजड", "ोे्िुपरकतचट", "ंमनवलसय")
+            else listOf("औऐआईऊभङघधझढ", "ओएअइउफऱखथछठ", "ँणञळशषः")
+        // Korean 2-beolsik: Shift gives the double consonants and ㅒ ㅖ.
+        LanguageLayout.KOREAN -> if (!shifted) listOf("ㅂㅈㄷㄱㅅㅛㅕㅑㅐㅔ", "ㅁㄴㅇㄹㅎㅗㅓㅏㅣ", "ㅋㅌㅊㅍㅠㅜㅡ")
+            else listOf("ㅃㅉㄸㄲㅆㅛㅕㅑㅒㅖ", "ㅁㄴㅇㄹㅎㅗㅓㅏㅣ", "ㅋㅌㅊㅍㅠㅜㅡ")
+        // Thai Kedmanee: four letter rows (like iOS), Shift for the rest.
+        LanguageLayout.THAI -> if (!shifted) listOf("ๅภถุึคตจขช", "ๆไำพะัีรนยบล", "ฟหกดเ้่าสวง", "ผปแอิืทมใฝ")
+            else listOf("๑๒๓๔ู๕๖๗๘๙", "๐ฎฑธํ๊ณฯญฐ", "ฤฆฏโฌ็๋ษศซ", "ฉฮฺ์ฒฬฦ")
+    }
+
+    /** Scripts with a real second Shift layer (labels come from [letterRows], not upper-casing). */
+    private val SHIFT_LAYER = setOf(LanguageLayout.HINDI, LanguageLayout.KOREAN, LanguageLayout.THAI)
+    /** No capitals and nothing for Shift to do. */
+    private val NO_SHIFT = setOf(LanguageLayout.ARABIC)
+
     private fun createAlphaRows(
         language: LanguageLayout,
         uppercase: Boolean,
         showNumberRow: Boolean,
         bottom: BottomRowSpec
     ): List<List<KeyDefinition>> {
-        val (row1Chars, row2Chars, row3Chars) = when (language) {
-            LanguageLayout.QWERTY -> Triple("qwertyuiop", "asdfghjkl", "zxcvbnm")
-            LanguageLayout.QWERTZ -> Triple("qwertzuiop", "asdfghjkl", "yxcvbnm")
-            LanguageLayout.AZERTY -> Triple("azertyuiop", "qsdfghjklm", "wxcvbn")
-            LanguageLayout.SPANISH -> Triple("qwertyuiop", "asdfghjklñ", "zxcvbnm")
-            LanguageLayout.CYRILLIC -> Triple("йцукенгшщзхъ", "фывапролджэ", "ячсмитьбю")
-            LanguageLayout.ARABIC -> Triple("ضصثقفغعهخحج", "شسيبلاتنمكط", "ئءؤرلاىةوزظ")
-            LanguageLayout.HINDI -> Triple("ौैाीूबहकदग", "ोे्िुपरकतच", "ंमणनवलशषस")
-            LanguageLayout.CHINESE_PINYIN, LanguageLayout.JAPANESE -> Triple("qwertyuiop", "asdfghjkl", "zxcvbnm")
-            LanguageLayout.KOREAN -> Triple("ㅂㅈㄷㄱㅅㅛㅕㅑㅐㅔ", "ㅁㄴㅇㄹㅎㅗㅓㅏㅣ", "ㅋㅌㅊㅍㅠㅜㅡ")
-            LanguageLayout.THAI -> Triple("ๆไำพะัีรนยบล", "ฟหกดเ้่าสวง", "ผปแอิืทมใฝ")
-            LanguageLayout.ITALIAN, LanguageLayout.PORTUGUESE, LanguageLayout.DUTCH, LanguageLayout.POLISH,
-            LanguageLayout.INDONESIAN -> Triple("qwertyuiop", "asdfghjkl", "zxcvbnm")
-            LanguageLayout.SWEDISH -> Triple("qwertyuiopå", "asdfghjklöä", "zxcvbnm")
-            LanguageLayout.NORWEGIAN -> Triple("qwertyuiopå", "asdfghjkløæ", "zxcvbnm")
-            LanguageLayout.DANISH -> Triple("qwertyuiopå", "asdfghjklæø", "zxcvbnm")
-            LanguageLayout.TURKISH -> Triple("qwertyuıopğü", "asdfghjklşi", "zxcvbnmöç")
-            LanguageLayout.UKRAINIAN -> Triple("йцукенгшщзхї", "фівапролджє", "ячсмитьбю")
+        val layer = language in SHIFT_LAYER
+        val rowsChars = letterRows(language, shifted = uppercase && layer)
+        fun keyFor(c: Char): KeyDefinition {
+            val charStr = if (uppercase && !layer) language.upper(c) else c.toString()
+            return KeyDefinition(code = charStr[0].code, label = charStr, keyType = KeyType.CHARACTER, weight = 1.0f,
+                accents = accentsFor(language, c, uppercase && !layer))
         }
 
-        val row1 = row1Chars.map { c ->
-            val charStr = if (uppercase) language.upper(c) else c.toString()
-            val accents = accentsFor(language, c, uppercase)
-            KeyDefinition(
-                code = charStr[0].code,
-                label = charStr,
-                keyType = KeyType.CHARACTER,
-                weight = 1.0f,
-                accents = accents
-            )
-        }
-
-        val row2 = row2Chars.map { c ->
-            val charStr = if (uppercase) language.upper(c) else c.toString()
-            val accents = accentsFor(language, c, uppercase)
-            KeyDefinition(
-                code = charStr[0].code,
-                label = charStr,
-                keyType = KeyType.CHARACTER,
-                weight = 1.0f,
-                accents = accents
-            )
-        }
-
-        val row3Keys = mutableListOf<KeyDefinition>()
-        // Shift Key (left)
-        row3Keys.add(
-            KeyDefinition(
-                code = -1,
-                label = "⇧",
-                keyType = KeyType.SHIFT,
-                weight = 1.4f
-            )
-        )
-
-        for (c in row3Chars) {
-            val charStr = if (uppercase) language.upper(c) else c.toString()
-            val accents = accentsFor(language, c, uppercase)
-            row3Keys.add(
-                KeyDefinition(
-                    code = charStr[0].code,
-                    label = charStr,
-                    keyType = KeyType.CHARACTER,
-                    weight = 1.0f,
-                    accents = accents
-                )
-            )
-        }
-
-        // Delete Key (right)
-        row3Keys.add(
-            KeyDefinition(
-                code = -5,
-                label = "⌫",
-                keyType = KeyType.DELETE,
-                weight = 1.4f
-            )
-        )
+        val letterRowsKeys = rowsChars.dropLast(1).map { r -> r.map { keyFor(it) } }
+        val lastRow = mutableListOf<KeyDefinition>()
+        if (language !in NO_SHIFT) lastRow.add(KeyDefinition(code = -1, label = "⇧", keyType = KeyType.SHIFT, weight = 1.4f))
+        for (c in rowsChars.last()) lastRow.add(keyFor(c))
+        lastRow.add(KeyDefinition(code = -5, label = "⌫", keyType = KeyType.DELETE, weight = 1.4f))
 
         val row4Keys = bottomRow(KeyDefinition(code = -2, label = "123", keyType = KeyType.SWITCH_NUMERIC, weight = 1.35f), bottom)
 
-        return if (showNumberRow) {
+        // Thai already has four letter rows: no extra number row.
+        return if (showNumberRow && rowsChars.size == 3) {
             val numberRow = "1234567890".map { c ->
                 val accents = ACCENTS_MAP[c] ?: emptyList()
                 KeyDefinition(code = c.code, label = c.toString(), keyType = KeyType.CHARACTER, weight = 1.0f, accents = accents)
             }
-            listOf(numberRow, row1, row2, row3Keys, row4Keys)
+            listOf(numberRow) + letterRowsKeys + listOf(lastRow, row4Keys)
         } else {
-            listOf(row1, row2, row3Keys, row4Keys)
+            letterRowsKeys + listOf(lastRow, row4Keys)
         }
     }
 

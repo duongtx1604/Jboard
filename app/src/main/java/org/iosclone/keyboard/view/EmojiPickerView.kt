@@ -345,12 +345,14 @@ class EmojiPickerView @JvmOverloads constructor(
     }
 
     private fun onEmojiClicked(unicode: String) {
-        recentEmojis.remove(unicode)
-        recentEmojis.add(0, unicode)
-        while (recentEmojis.size > 32) recentEmojis.removeAt(recentEmojis.lastIndex)
-        onRecentsChanged?.invoke(recentEmojis.toList())
+        // Saved now; the Frequently Used row updates next time the page opens (like iOS,
+        // so the grid doesn't jump under your finger).
+        onRecentsChanged?.invoke(listOf(unicode))
         onEmojiSelected?.invoke(unicode)
     }
+
+    /** Tests: the emoji shown in the Frequently Used section, in order. */
+    fun frequentlyUsedForTest(): List<String> = recentEmojis.toList()
 
     private fun showEmojiLarpPopup(item: EmojiItem, anchor: View) {
         val dialog = Dialog(context)

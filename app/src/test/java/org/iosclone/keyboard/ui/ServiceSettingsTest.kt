@@ -293,4 +293,20 @@ class ServiceSettingsTest {
         fresh.onCreateInputView()
         assertEquals("window", fresh.blurModeForTest())
     }
+
+    /** Reddit: "frequently used emoji doesn't show up". */
+    @Test fun frequentlyUsedEmojiShowUp() {
+        service.onEmojiPickerRequested(); settle()
+        val picker = find<org.iosclone.keyboard.view.EmojiPickerView>()!!
+        assertTrue(picker.frequentlyUsedForTest().isEmpty())
+        fun use(e: String) { picker.onRecentsChanged!!(listOf(e)); picker.onEmojiSelected?.invoke(e) }
+        use("🙏"); repeat(3) { use("😂") }; use("🔥")
+        service.onKey(kb.layout?.rows?.flatten()?.firstOrNull() ?: return) // back to letters is fine either way
+        service.onEmojiPickerRequested(); settle()
+        val shown = picker.frequentlyUsedForTest()
+        assertEquals("😂", shown.first())
+        assertTrue(shown.containsAll(listOf("🙏", "🔥")))
+        // Kept across restarts.
+        assertEquals("😂", KeyboardPreferences(service).recentEmojis.first())
+    }
 }

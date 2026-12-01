@@ -211,6 +211,26 @@ class KeyboardPreferences(context: Context) {
         get() = prefs.getInt("keyboard_horizontal_bias", 0)
         set(value) = prefs.edit().putInt("keyboard_horizontal_bias", value.coerceIn(-100, 100)).apply()
 
+    /** How often each emoji was used (for the Frequently Used section). */
+    var emojiCounts: Map<String, Int>
+        get() = prefs.getString("emoji_counts", "")!!.split('\u0001').mapNotNull {
+            val i = it.lastIndexOf('\u0002'); if (i <= 0) null else it.substring(0, i) to (it.substring(i + 1).toIntOrNull() ?: 0)
+        }.toMap()
+        set(value) = prefs.edit().putString("emoji_counts", value.entries.sortedByDescending { it.value }.take(80)
+            .joinToString("\u0001") { "${it.key}\u0002${it.value}" }).apply()
+
+    /** Records an emoji the user sent; returns the Frequently Used order (most used, then most recent). */
+    fun recordEmojiUse(emoji: String): List<String> {
+        val counts = emojiCounts.toMutableMap()
+        counts[emoji] = (counts[emoji] ?: 0) + 1
+        emojiCounts = counts
+        val recency = (listOf(emoji) + recentEmojis.filter { it != emoji })
+        // Frequency first, recency breaks ties and lets new favourites rise quickly.
+        val ordered = recency.withIndex().sortedByDescending { (i, e) -> (counts[e] ?: 1) / (1.0 + i * 0.08) }.map { it.value }
+        recentEmojis = ordered
+        return ordered
+    }
+
     var recentEmojis: List<String>
         get() = prefs.getString("recent_emojis", "")!!.split('\u0001').filter { it.isNotEmpty() }
         set(value) = prefs.edit().putString("recent_emojis", value.take(40).joinToString("\u0001")).apply()
