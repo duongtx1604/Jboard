@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Known problems
+    url: https://github.com/qxmcu/ios-keyboard-android#whats-still-rough
+    about: Things that are already known to be rough. Have a look before reporting.

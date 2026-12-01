@@ -1,0 +1,47 @@
+name: Autocorrect or prediction mistake
+description: It changed a word it shouldn't have, missed a typo, or suggested something odd
+labels: [autocorrect]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The autocorrect and prediction engine is still young. Reports like this are exactly how it gets better, thank you.
+        Please don't paste anything private. Make up a sentence that shows the same problem.
+  - type: input
+    id: typed
+    attributes:
+      label: What you typed
+      placeholder: "helo, how r u"
+    validations:
+      required: true
+  - type: input
+    id: got
+    attributes:
+      label: What you got
+      placeholder: "Help, how r u"
+    validations:
+      required: true
+  - type: input
+    id: wanted
+    attributes:
+      label: What you wanted
+      placeholder: "Hello, how r u"
+    validations:
+      required: true
+  - type: dropdown
+    id: language
+    attributes:
+      label: Keyboard language
+      options: [English, Spanish, French, German, Italian, Portuguese, Dutch, Polish, Swedish, Norwegian, Danish, Turkish, Indonesian, Russian, Ukrainian, Other]
+    validations:
+      required: true
+  - type: dropdown
+    id: how
+    attributes:
+      label: How did you type it?
+      options: [Tapping, Glide typing, Dictation, Not sure]
+  - type: input
+    id: version
+    attributes:
+      label: Keyboard version
+      placeholder: 1.5.5

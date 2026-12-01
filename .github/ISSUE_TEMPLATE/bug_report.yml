@@ -1,0 +1,62 @@
+name: Bug report
+description: Something doesn't work or looks wrong
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time! A screenshot or a short screen recording helps more than anything else.
+        Before posting, have a quick look at "What's still rough" in the README, it might already be known.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead?
+      placeholder: |
+        I opened WhatsApp, held the globe key and tapped Translate.
+        I expected the translation card, but the keyboard closed.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to make it happen again
+      placeholder: |
+        1. …
+        2. …
+        3. …
+  - type: input
+    id: phone
+    attributes:
+      label: Phone and Android version
+      placeholder: Samsung S24, Android 15 (One UI 7)
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Keyboard version
+      description: Settings › Software Update shows it.
+      placeholder: 1.5.5
+    validations:
+      required: true
+  - type: input
+    id: app
+    attributes:
+      label: Which app were you typing in?
+      placeholder: WhatsApp, Instagram, Samsung Notes…
+  - type: checkboxes
+    id: settings
+    attributes:
+      label: Anything turned on that might matter?
+      options:
+        - label: Liquid Glass / Blur
+        - label: Glide typing
+        - label: More than one keyboard language
+        - label: Custom look / themes
+        - label: Power Saving mode on the phone
+  - type: textarea
+    id: media
+    attributes:
+      label: Screenshots or recording
+      description: Drag them in here.

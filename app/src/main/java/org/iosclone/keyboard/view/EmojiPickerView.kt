@@ -21,7 +21,6 @@ import org.iosclone.keyboard.emoji.DeviceDetector
 import org.iosclone.keyboard.emoji.EmojiCategory
 import org.iosclone.keyboard.emoji.EmojiData
 import org.iosclone.keyboard.emoji.EmojiItem
-import org.iosclone.keyboard.emoji.EmojiSkinTone
 import org.iosclone.keyboard.emoji.EmojiTextView
 import org.iosclone.keyboard.emoji.ZFontAutomator
 import org.iosclone.keyboard.theme.ThemeColors
@@ -88,6 +87,7 @@ class EmojiPickerView @JvmOverloads constructor(
         set(v) { field = v; micIconView.visibility = if (v) View.VISIBLE else View.INVISIBLE }
 
     init {
+        EmojiData.init(context)
         orientation = VERTICAL
         setBackgroundColor(Color.TRANSPARENT)
 
@@ -273,7 +273,7 @@ class EmojiPickerView @JvmOverloads constructor(
     private fun rebuildBrowseList() {
         sectionStart.clear()
         val all = ArrayList<EmojiItem>()
-        val recents = recentEmojis.mapNotNull { u -> EmojiData.allEmojis.firstOrNull { it.unicode == u } ?: EmojiItem(u, u, EmojiCategory.RECENTS) }
+        val recents = recentEmojis.mapNotNull { u -> EmojiData.find(u) ?: EmojiItem(u, u, EmojiCategory.RECENTS) }
         if (recents.isNotEmpty()) { sectionStart[EmojiCategory.RECENTS] = 0; all.addAll(recents) }
         val order = listOf(
             EmojiCategory.SMILEYS, EmojiCategory.PEOPLE, EmojiCategory.ANIMALS, EmojiCategory.FOOD,
@@ -425,34 +425,53 @@ class EmojiPickerView @JvmOverloads constructor(
 
         // If supports skin tone, show horizontal tone picker
         if (item.supportsSkinTone) {
-            val tonesRow = LinearLayout(context).apply {
-                orientation = HORIZONTAL
+            // All of Unicode's versions: 5 tones, or up to 25 mixed-tone pairs (👩🏻‍🤝‍👨🏿),
+            // in rows of 6 (pairs: rows of 5, one per first person's tone).
+            val all = listOf(item.unicode) + item.toneVariants
+            val perRow = if (item.toneVariants.size > 5) 5 else 6
+            val grid = LinearLayout(context).apply {
+                orientation = VERTICAL
                 gravity = Gravity.CENTER
                 layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
                     bottomMargin = (10 * density).toInt()
                 }
             }
-
-            for (tone in EmojiSkinTone.entries) {
-                val variant = tone.applyTo(item.unicode)
-                val btn = EmojiTextView(context).apply {
-                    text = variant
-                    textSize = 24f
-                    gravity = Gravity.CENTER
-                    val size = (38 * density).toInt()
-                    layoutParams = LayoutParams(size, size).apply {
-                        marginEnd = (4 * density).toInt()
+            val rowsOf = if (item.toneVariants.size > 5) listOf(listOf(item.unicode)) + item.toneVariants.chunked(perRow) else all.chunked(perRow)
+            for (chunk in rowsOf) {
+                val row = LinearLayout(context).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER }
+                for (variant in chunk) {
+                    val btn = EmojiTextView(context).apply {
+                        text = variant
+                        textSize = 24f
+                        gravity = Gravity.CENTER
+                        val size = (38 * density).toInt()
+                        layoutParams = LayoutParams(size, size).apply { marginEnd = (4 * density).toInt() }
+                        // Tap: type this version (iOS). Hold: pick it for the sticker below
+                        // (the preview shows it and the popup stays open).
+                        setOnClickListener {
+                            currentSelectedVariant = variant
+                            previewTv.text = variant
+                            onEmojiClicked(variant)
+                            dialog.dismiss()
+                        }
+                        setOnLongClickListener {
+                            currentSelectedVariant = variant
+                            previewTv.text = variant
+                            for (i in 0 until grid.childCount) (grid.getChildAt(i) as? LinearLayout)?.let { r ->
+                                for (j in 0 until r.childCount) r.getChildAt(j).background = null
+                            }
+                            background = GradientDrawable().apply {
+                                setColor(if (currentTheme.isDark) 0x33FFFFFF else 0x1A000000); cornerRadius = 10f * density
+                            }
+                            performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+                            true
+                        }
                     }
-                    setOnClickListener {
-                        currentSelectedVariant = variant
-                        previewTv.text = variant
-                        onEmojiClicked(variant)
-                        dialog.dismiss()
-                    }
+                    row.addView(btn)
                 }
-                tonesRow.addView(btn)
+                grid.addView(row)
             }
-            rootContainer.addView(tonesRow)
+            rootContainer.addView(grid)
         }
 
         try {

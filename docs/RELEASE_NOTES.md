@@ -25,6 +25,8 @@
 - **Microphone Key**: hide the mic (Dictation stays in the keyboard menu). With both, the bar under the keys shrinks away.
 
 ### Autocorrect and predictions, rebuilt
+*Honest note: the autocorrect and predictive text engine is still young and not as accurate as iOS yet. I've tried my best, and it will keep improving in future updates. Mistakes reported through the new issue template help a lot.*
+
 - **Autocorrect now fixes the word before punctuation** ("helo," → *Hello,*), on return, and turns a lone "i" into *I* everywhere.
 - **Names and brands get their capitals**: *iPhone*, *TikTok*, *London*, *New York*, *YouTube*.
 - **Fixes from context**, like iOS: "your welcome" → *you're welcome*, "could of" → *could have*, "alot" → *a lot*, "better then" → *better than*, "to much!" → *too much!*
@@ -50,6 +52,8 @@
 - **Swipe Left on ⌫ to Delete Words**: hold delete and slide left to select whole words, let go to delete them (slide back to cancel).
 - **Swipe the Space Bar to Move the Cursor** (on/off).
 - **Long-Press for Numbers**: small digits on the top row; hold a letter to type its number (with or without the number row, and with Character Preview off too).
+- **Every emoji.** All 3,781 emoji in Unicode 16.0 are in the keyboard now, including every country flag and all skin tones (mixed tones for couples too) on long-press. Before, only about 300 were listed, with a handful of flags. Emoji search ranks the best match first ("fire" → 🔥).
+- **Stickers with skin tones**: hold an emoji, hold a tone to pick it, then tap *Insert as iOS Sticker*.
 - **Frequently Used emoji** fill in as you use them, and the emoji page opens on them like iOS (it used to reopen wherever you last scrolled, with them off-screen), with the iOS section titles over the grid.
 
 ### Glass and blur
@@ -69,6 +73,9 @@
 - **Glass Transparency works on every phone.** Without system blur, the slider was stuck near opaque.
 - **Real blur on Xiaomi / HyperOS** (and other phones that make the keyboard window full-screen): a keyboard-sized blur layer now sits behind the keys, so the app is blurred only under the keyboard.
 - Split keyboard on small foldables: long rows (Arabic, Thai) no longer overlap.
+
+### Thanks
+Big thanks to TESTERS_PLACEHOLDER for testing 1.5.5 before release.
 
 ## What's new in 1.5.4
 

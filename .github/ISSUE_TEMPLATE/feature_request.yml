@@ -1,0 +1,15 @@
+name: Feature idea
+description: Something you'd like the keyboard to do
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like?
+      description: If it's something iOS does, say what it does there. A screenshot or video from an iPhone helps a lot.
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why would it help you?

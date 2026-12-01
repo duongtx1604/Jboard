@@ -5,8 +5,11 @@ data class EmojiItem(
     val name: String,
     val category: EmojiCategory,
     val tags: List<String> = emptyList(),
-    val supportsSkinTone: Boolean = false
+    /** Unicode's skin-tone versions (5, or 25 for mixed-tone pairs), empty when it has none. */
+    val toneVariants: List<String> = emptyList()
 ) {
+    val supportsSkinTone: Boolean get() = toneVariants.isNotEmpty()
+
     fun matchesQuery(query: String): Boolean {
         val q = query.trim().lowercase()
         if (q.isEmpty()) return true

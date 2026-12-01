@@ -72,3 +72,8 @@ from Google once, then translation runs offline.
 ## Other
 - Apple Color Emoji font and iOS design references belong to Apple Inc.; this
   project is not affiliated with Apple.
+
+
+## Unicode emoji data
+
+`app/src/main/assets/emoji/emoji.tsv` is generated from Unicode's `emoji-test.txt` (version 16.0), © Unicode, Inc., used under the [Unicode License v3](https://www.unicode.org/license.txt).
