@@ -440,4 +440,18 @@ class ScreenshotTest {
             show("new_dark_lang_$name", sc.render())
         }
     }
+
+    /** Every language, letters and Shift, light and dark (for checking layouts). */
+    @Test fun allLanguageShots() {
+        org.junit.Assume.assumeTrue(showcaseDir != null)
+        for (lang in LanguageLayout.entries) for ((tag, t) in listOf("light" to light, "dark" to dark)) {
+            for (mode in listOf(KeyboardMode.LOWERCASE, KeyboardMode.UPPERCASE)) {
+                val l = KeyboardLayoutFactory.createLayout(lang, mode, emojiInRow = true).apply {
+                    barLeftKey = KeyType.GLOBE; spaceTag = lang.localeCode.substringBefore('_').uppercase()
+                }
+                val sc = KeyboardScene(ctx, t, l); predictions(sc); sc.layoutAt(widthPx)
+                show("lang_${lang.name.lowercase()}_${if (mode == KeyboardMode.LOWERCASE) "letters" else "shift"}_$tag", sc.render())
+            }
+        }
+    }
 }

@@ -84,14 +84,16 @@ object KeyboardLayoutFactory {
         showPeriodKey: Boolean = false,
         emojiInRow: Boolean = false,
         dictationInRow: Boolean = false,
-        split: Boolean = false
+        split: Boolean = false,
+        globeInRow: Boolean = false,
+        numberHints: Boolean = false
     ): KeyboardLayout {
-        val bottom = BottomRowSpec(showPeriodKey, emojiInRow, dictationInRow, split)
+        val bottom = BottomRowSpec(showPeriodKey, emojiInRow, dictationInRow, split, globeInRow)
         val rows = when (mode) {
             KeyboardMode.NUMERIC -> createNumericRows(bottom)
             KeyboardMode.SYMBOL -> createSymbolRows(bottom)
-            KeyboardMode.LOWERCASE -> createAlphaRows(language, uppercase = false, showNumberRow = showNumberRow, bottom = bottom)
-            KeyboardMode.UPPERCASE, KeyboardMode.CAPS_LOCK -> createAlphaRows(language, uppercase = true, showNumberRow = showNumberRow, bottom = bottom)
+            KeyboardMode.LOWERCASE -> createAlphaRows(language, uppercase = false, showNumberRow = showNumberRow, bottom = bottom, numberHints = numberHints)
+            KeyboardMode.UPPERCASE, KeyboardMode.CAPS_LOCK -> createAlphaRows(language, uppercase = true, showNumberRow = showNumberRow, bottom = bottom, numberHints = numberHints)
         }
 
         return KeyboardLayout(rows, mode, language).apply {
@@ -105,7 +107,8 @@ object KeyboardLayoutFactory {
         val period: Boolean,
         val emoji: Boolean,
         val dictation: Boolean,
-        val split: Boolean
+        val split: Boolean,
+        val globe: Boolean = false
     )
 
     /**
@@ -115,6 +118,7 @@ object KeyboardLayoutFactory {
      */
     private fun bottomRow(switchKey: KeyDefinition, spec: BottomRowSpec): List<KeyDefinition> {
         val row = mutableListOf(switchKey)
+        if (spec.globe) row.add(KeyDefinition(code = -6, label = "🌐", keyType = KeyType.GLOBE, weight = 1.2f))
         if (spec.emoji) row.add(KeyDefinition(code = -7, label = "🙂", keyType = KeyType.EMOJI, weight = 1.2f))
         if (spec.dictation) row.add(KeyDefinition(code = -11, label = "🎙", keyType = KeyType.DICTATION, weight = 1.2f))
         row.add(KeyDefinition(code = 32, label = "space", keyType = KeyType.SPACE, weight = 5.0f))
@@ -164,7 +168,8 @@ object KeyboardLayoutFactory {
         language: LanguageLayout,
         uppercase: Boolean,
         showNumberRow: Boolean,
-        bottom: BottomRowSpec
+        bottom: BottomRowSpec,
+        numberHints: Boolean = false
     ): List<List<KeyDefinition>> {
         val layer = language in SHIFT_LAYER
         val rowsChars = letterRows(language, shifted = uppercase && layer)
@@ -174,7 +179,13 @@ object KeyboardLayoutFactory {
                 accents = accentsFor(language, c, uppercase && !layer))
         }
 
-        val letterRowsKeys = rowsChars.dropLast(1).map { r -> r.map { keyFor(it) } }
+        var letterRowsKeys = rowsChars.dropLast(1).map { r -> r.map { keyFor(it) } }
+        // Long-press numbers: the top letter row's keys offer 1…0 first (no number row then).
+        if (numberHints && !showNumberRow && rowsChars.size == 3) letterRowsKeys = letterRowsKeys.mapIndexed { ri, row ->
+            if (ri != 0) row else row.mapIndexed { i, k ->
+                if (i >= 10) k else k.copy(accents = listOf("1234567890"[i].toString()) + k.accents.ifEmpty { listOf(k.label) }, secondaryLabel = "1234567890"[i].toString())
+            }
+        }
         val lastRow = mutableListOf<KeyDefinition>()
         if (language !in NO_SHIFT) lastRow.add(KeyDefinition(code = -1, label = "⇧", keyType = KeyType.SHIFT, weight = 1.4f))
         for (c in rowsChars.last()) lastRow.add(keyFor(c))

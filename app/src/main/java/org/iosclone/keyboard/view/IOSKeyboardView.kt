@@ -171,6 +171,9 @@ class IOSKeyboardView @JvmOverloads constructor(
         }
     }
 
+    /** Words selected by dragging left from ⌫ (-1 = not swiping). */
+    private var deleteSwipeWords = -1
+
     // Space-bar trackpad
     var isTrackpadMode = false
         private set
@@ -405,6 +408,14 @@ class IOSKeyboardView @JvmOverloads constructor(
                 // Lowercase letters sit a touch high on iOS (optical centring on x-height).
                 val lift = if (key.label.length == 1 && key.label[0].isLowerCase()) 1.2f * d else 0f
                 drawLabel(canvas, key.label, b, fg, size, lift)
+                // Long-press number hint (Settings › Long-Press for Numbers).
+                key.secondaryLabel?.let { hint ->
+                    tagPaint.color = t.textSecondary
+                    tagPaint.textSize = 10f * d
+                    tagPaint.typeface = tagTypeface
+                    tagPaint.textAlign = Paint.Align.RIGHT
+                    canvas.drawText(hint, b.right - 4f * d, b.top + 12f * d, tagPaint)
+                }
             }
         }
     }
@@ -513,6 +524,8 @@ class IOSKeyboardView @JvmOverloads constructor(
                 val items = key.accents
                 accentItems = items
                 accentBaseIndex = items.indexOf(key.label).let { if (it < 0) 0 else it }
+                // Long-press numbers: the number is picked unless the finger slides.
+                if (key.secondaryLabel != null && items.firstOrNull() == key.secondaryLabel) accentBaseIndex = 0
                 accentSelected = accentBaseIndex
                 accentStartX = downX
                 popupOverlay?.hideMagnifier()
@@ -549,7 +562,9 @@ class IOSKeyboardView @JvmOverloads constructor(
         if (key.keyType == KeyType.DELETE) {
             popupOverlay?.hideMagnifier()
             backspaceRepeatCount = 0
-            actionListener?.onDelete()
+            deleteSwipeWords = -1
+            // With swipe-to-delete on, a tap deletes on release (a drag may become a word swipe).
+            if (!preferences.swipeToDeleteWords) actionListener?.onDelete()
             mainHandler.postDelayed(backspaceRepeatRunnable, 450L)
         } else {
             if (preferences.keyPopupsEnabled && key.keyType == KeyType.CHARACTER) {
@@ -630,6 +645,28 @@ class IOSKeyboardView @JvmOverloads constructor(
 
                 if (previewMode) return true
 
+                // Drag left from ⌫: select whole words to delete (release deletes them).
+                val pk = pressedKey
+                if (pk?.keyType == KeyType.DELETE && preferences.swipeToDeleteWords && backspaceRepeatCount == 0 &&
+                    (deleteSwipeWords >= 0 || downX - x > 16f * d)) {
+                    mainHandler.removeCallbacks(backspaceRepeatRunnable)
+                    val pulled = downX - x
+                    val words = if (pulled < 16f * d) 0 else ((pulled - 16f * d) / (24f * d)).toInt() + 1
+                    if (words != deleteSwipeWords) {
+                        deleteSwipeWords = words
+                        playFeedback(SoundType.STANDARD, soundToo = false)
+                        actionListener?.onDeleteSwipe(words)
+                    }
+                    return true
+                }
+                // Swipe along the space bar: move the cursor straight away.
+                if (pk?.keyType == KeyType.SPACE && preferences.spaceSwipeCursor && preferences.spacebarTrackpadEnabled &&
+                    abs(x - downX) > 14f * d && abs(x - downX) > abs(y - downY)) {
+                    mainHandler.removeCallbacks(longPressRunnable)
+                    onLongPress()
+                    return true
+                }
+
                 if (isGliding) {
                     gestureStrokePoints.add(org.iosclone.keyboard.gesture.GesturePoint(x, y, System.currentTimeMillis()))
                     gestureTrailRenderer.addPoint(x, y)
@@ -652,6 +689,8 @@ class IOSKeyboardView @JvmOverloads constructor(
                     return true
                 }
 
+                // A press that started on ⌫ stays on ⌫ (never slides onto a letter).
+                if (pk?.keyType == KeyType.DELETE) return true
                 // Sliding to another key (iOS commits the key under the finger on release)
                 val key = l.findKeyAt(x, y)
                 if (key !== pressedKey) {
@@ -682,6 +721,14 @@ class IOSKeyboardView @JvmOverloads constructor(
                     return true
                 }
 
+                if (deleteSwipeWords >= 0) {
+                    actionListener?.onDeleteSwipeEnd(deleteSwipeWords > 0)
+                    deleteSwipeWords = -1
+                    pressedKey = null
+                    invalidate()
+                    return true
+                }
+
                 val items = accentItems
                 if (items != null) {
                     val chosen = items.getOrNull(accentSelected)
@@ -708,6 +755,7 @@ class IOSKeyboardView @JvmOverloads constructor(
                 if (key != null) {
                     if (previewMode) onKeyPicked?.invoke(key)
                     else if (key.keyType != KeyType.DELETE) dispatchKeyAction(key, x, y)
+                    else if (preferences.swipeToDeleteWords && backspaceRepeatCount == 0) actionListener?.onDelete()
                 }
                 invalidate()
                 return true

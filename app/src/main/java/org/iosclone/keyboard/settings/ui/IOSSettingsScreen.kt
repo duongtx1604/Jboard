@@ -108,6 +108,10 @@ fun IOSSettingsScreen(prefs: KeyboardPreferences, onAutoUpdateChanged: (Boolean)
     var showPeriodKey by remember { mutableStateOf(prefs.showPeriodKey) }
     var showMicKey by remember { mutableStateOf(prefs.showMicKey) }
     var multilingual by remember { mutableStateOf(prefs.multilingualTyping) }
+    var keysBelow by remember { mutableStateOf(prefs.keysBelowKeyboard) }
+    var swipeDelete by remember { mutableStateOf(prefs.swipeToDeleteWords) }
+    var spaceSwipe by remember { mutableStateOf(prefs.spaceSwipeCursor) }
+    var longPressNumbers by remember { mutableStateOf(prefs.longPressNumbers) }
     var emojiKeyInRow by remember { mutableStateOf(prefs.emojiKeyInRow) }
     var bottomSpacing by remember { mutableIntStateOf(prefs.bottomSpacingDp) }
 
@@ -386,6 +390,18 @@ fun IOSSettingsScreen(prefs: KeyboardPreferences, onAutoUpdateChanged: (Boolean)
                     }
                 )
                 IOSSettingsToggleRow(
+                    title = "Swipe Space Bar to Move Cursor",
+                    subtitle = "Slide along the space bar to move the cursor without holding first",
+                    checked = spaceSwipe,
+                    onCheckedChange = { spaceSwipe = it; prefs.spaceSwipeCursor = it }
+                )
+                IOSSettingsToggleRow(
+                    title = "Swipe Left on ⌫ to Delete Words",
+                    subtitle = "Drag left from delete to select whole words, let go to delete them",
+                    checked = swipeDelete,
+                    onCheckedChange = { swipeDelete = it; prefs.swipeToDeleteWords = it }
+                )
+                IOSSettingsToggleRow(
                     title = "Writing Tools Button",
                     subtitle = "Siri button in the prediction bar (Proofread, Rewrite, Summarize)",
                     checked = writingTools,
@@ -605,6 +621,18 @@ fun IOSSettingsScreen(prefs: KeyboardPreferences, onAutoUpdateChanged: (Boolean)
                         showPeriodKey = it
                         prefs.showPeriodKey = it
                     }
+                )
+                IOSSettingsToggleRow(
+                    title = "Keys Below the Keyboard",
+                    subtitle = "Globe, emoji and mic under the keys like iOS. Off: they move into the bottom row and the space below goes away",
+                    checked = keysBelow,
+                    onCheckedChange = { keysBelow = it; prefs.keysBelowKeyboard = it }
+                )
+                IOSSettingsToggleRow(
+                    title = "Long-Press for Numbers",
+                    subtitle = "Hold q–p for 1–0, with small hints on the keys",
+                    checked = longPressNumbers,
+                    onCheckedChange = { longPressNumbers = it; prefs.longPressNumbers = it }
                 )
                 IOSSettingsToggleRow(
                     title = "Emoji Key in Keyboard",

@@ -128,6 +128,26 @@ class KeyboardPreferences(context: Context) {
         get() = prefs.getBoolean("multilingual_typing", true)
         set(value) = prefs.edit().putBoolean("multilingual_typing", value).apply()
 
+    /** iOS: globe / emoji / mic sit in a bar below the keys. Off: they move into the bottom row. */
+    var keysBelowKeyboard: Boolean
+        get() = prefs.getBoolean("keys_below_keyboard", true)
+        set(value) = prefs.edit().putBoolean("keys_below_keyboard", value).apply()
+
+    /** Drag left from ⌫ to select whole words, release to delete them. */
+    var swipeToDeleteWords: Boolean
+        get() = prefs.getBoolean("swipe_delete_words", true)
+        set(value) = prefs.edit().putBoolean("swipe_delete_words", value).apply()
+
+    /** Swipe along the space bar to move the cursor straight away (no hold). */
+    var spaceSwipeCursor: Boolean
+        get() = prefs.getBoolean("space_swipe_cursor", true)
+        set(value) = prefs.edit().putBoolean("space_swipe_cursor", value).apply()
+
+    /** Hold a top-row letter for its number (1–0), with small hints on the keys. */
+    var longPressNumbers: Boolean
+        get() = prefs.getBoolean("long_press_numbers", false)
+        set(value) = prefs.edit().putBoolean("long_press_numbers", value).apply()
+
     /** Microphone key in the bar under the keys (dictation stays available from the menu when hidden). */
     var showMicKey: Boolean
         get() = prefs.getBoolean("show_mic_key", true)

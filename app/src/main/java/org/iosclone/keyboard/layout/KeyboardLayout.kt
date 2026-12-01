@@ -248,8 +248,8 @@ class KeyboardLayout(
     /** Width of a bottom-row key in "key units" (1 unit = letter key + gap). */
     private fun bottomUnits(k: KeyDefinition, row: List<KeyDefinition>): Float? = when (k.keyType) {
         KeyType.SWITCH_NUMERIC, KeyType.SWITCH_ALPHA ->
-            if (row.any { it.keyType == KeyType.EMOJI || it.keyType == KeyType.DICTATION }) 1.25f else 2.45f
-        KeyType.EMOJI, KeyType.DICTATION -> 1.25f
+            if (row.any { it.keyType == KeyType.EMOJI || it.keyType == KeyType.DICTATION || it.keyType == KeyType.GLOBE }) 1.25f else 2.45f
+        KeyType.EMOJI, KeyType.DICTATION, KeyType.GLOBE -> 1.15f
         KeyType.RETURN -> 2.45f
         KeyType.SPACE -> null
         else -> 1f
@@ -289,7 +289,7 @@ class KeyboardLayout(
         val widths = keys.map { k ->
             when (k.keyType) {
                 KeyType.SHIFT, KeyType.DELETE, KeyType.SWITCH_SYMBOL -> 1.3f * base
-                KeyType.SWITCH_NUMERIC, KeyType.SWITCH_ALPHA, KeyType.EMOJI, KeyType.DICTATION -> 1.25f * unit - gap
+                KeyType.SWITCH_NUMERIC, KeyType.SWITCH_ALPHA, KeyType.EMOJI, KeyType.DICTATION, KeyType.GLOBE -> 1.25f * unit - gap
                 KeyType.RETURN -> 2f * unit - gap
                 KeyType.SPACE -> -1f
                 else -> base

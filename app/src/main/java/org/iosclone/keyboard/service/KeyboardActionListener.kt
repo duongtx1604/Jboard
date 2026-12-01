@@ -37,6 +37,10 @@ interface KeyboardActionListener {
 
     /** Accent bar shown/updated (items != null) or hidden (items == null). */
     fun onAccentBar(items: List<String>?, selectedIndex: Int) {}
+    /** Drag left from ⌫: select the last [words] words (0 = none). */
+    fun onDeleteSwipe(words: Int) {}
+    /** Drag from ⌫ ended: delete the selected words, or put the cursor back. */
+    fun onDeleteSwipeEnd(delete: Boolean) {}
     /** Which accent-bar letter is under the finger (screen x), if the bar is showing. */
     fun accentIndexAt(screenX: Float): Int? = null
 

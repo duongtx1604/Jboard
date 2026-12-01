@@ -103,5 +103,22 @@ class TypingHarness(inputType: Int = EditorInfo.TYPE_CLASS_TEXT or EditorInfo.TY
     /** true: type exactly the given case (ignore auto-capitalisation). */
     var forceCase = false
 
+    private var t = 0L
+    /** A real finger gesture on the keyboard: down on [from], moves through [path] (dx, dy in dp), up. */
+    fun gesture(from: org.iosclone.keyboard.layout.KeyDefinition, path: List<Pair<Float, Float>>, holdMs: Long = 0) {
+        val d = root.resources.displayMetrics.density
+        val x0 = from.bounds.centerX(); val y0 = from.bounds.centerY()
+        fun ev(a: Int, x: Float, y: Float) { keyboard.dispatchTouchEvent(android.view.MotionEvent.obtain(0, t, a, x, y, 0)); t += 16 }
+        ev(android.view.MotionEvent.ACTION_DOWN, x0, y0)
+        if (holdMs > 0) idle(holdMs)
+        var last = x0 to y0
+        for ((dx, dy) in path) { last = (x0 + dx * d) to (y0 + dy * d); ev(android.view.MotionEvent.ACTION_MOVE, last.first, last.second); idle(16) }
+        ev(android.view.MotionEvent.ACTION_UP, last.first, last.second)
+        idle(60)
+    }
+
+    fun keyOf(type: KeyType) = key(type)
+    fun keyLabeled(label: String) = keyboard.layout!!.rows.flatten().first { it.label.equals(label, true) }
+
     fun tap(word: String) { service.tapSuggestionForTest(word); idle(60) }
 }

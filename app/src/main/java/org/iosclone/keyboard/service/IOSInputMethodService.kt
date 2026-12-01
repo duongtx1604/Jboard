@@ -860,17 +860,20 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             },
             showNumberRow = preferences.showNumberRow,
             showPeriodKey = preferences.showPeriodKey,
-            emojiInRow = multi || shortLand || preferences.emojiKeyInRow,
-            dictationInRow = shortLand && preferences.dictationEnabled && preferences.showMicKey,
+            emojiInRow = multi || shortLand || preferences.emojiKeyInRow || !preferences.keysBelowKeyboard,
+            dictationInRow = (shortLand || !preferences.keysBelowKeyboard) && preferences.dictationEnabled && preferences.showMicKey,
+            globeInRow = multi && !preferences.keysBelowKeyboard && !shortLand,
+            numberHints = preferences.longPressNumbers,
             split = split
         ).apply {
             barHeightDp = if (shortLand) 0f else 46f
             barLeftKey = when {
+                !preferences.keysBelowKeyboard -> null
                 multi -> KeyType.GLOBE
                 preferences.emojiKeyInRow -> null
                 else -> KeyType.EMOJI
             }
-            barShowsMic = preferences.dictationEnabled && preferences.showMicKey
+            barShowsMic = preferences.dictationEnabled && preferences.showMicKey && preferences.keysBelowKeyboard
             barShowsLayoutMenu = wide
             // Nothing left in the bar under the keys (emoji key moved in, mic hidden): collapse it.
             if (!shortLand && barLeftKey == null && !barShowsMic && !wide) barHeightDp = 14f
@@ -1597,6 +1600,51 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         val before = ic.getTextBeforeCursor(60, 0)?.toString() ?: return
         val (n, repl) = org.iosclone.keyboard.dictionary.ContextFixes.fix(before) ?: return
         ic.beginBatchEdit(); ic.deleteSurroundingText(n, 0); ic.commitText(repl, 1); ic.endBatchEdit()
+    }
+
+    // Drag left from ⌫ to delete whole words.
+    private var swipeAnchor = -1
+    private var swipeLen = 0
+
+    override fun onDeleteSwipe(words: Int) {
+        val ic = currentInputConnection ?: return
+        if (swipeAnchor < 0) {
+            if (isComposing()) resetComposition(commit = true)
+            val et = ic.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0)
+            swipeAnchor = if (et != null) et.startOffset + et.selectionEnd else -1
+            if (swipeAnchor < 0) return
+        }
+        swipeLen = wordsBackLength(fullTextBeforeAnchor(ic), words)
+        ic.setSelection(swipeAnchor - swipeLen, swipeAnchor)
+    }
+
+    override fun onDeleteSwipeEnd(delete: Boolean) {
+        val ic = currentInputConnection
+        if (ic != null && swipeAnchor >= 0) {
+            if (delete && swipeLen > 0) { ic.setSelection(swipeAnchor - swipeLen, swipeAnchor); ic.commitText("", 1) }
+            else ic.setSelection(swipeAnchor, swipeAnchor)
+        }
+        swipeAnchor = -1; swipeLen = 0
+        wordBuffer.clear(); currentWordTouches.clear()
+        updateNextWordPredictions()
+        refreshAutoCapitalization()
+    }
+
+    private fun fullTextBeforeAnchor(ic: android.view.inputmethod.InputConnection): String {
+        val et = ic.getExtractedText(android.view.inputmethod.ExtractedTextRequest().apply { hintMaxChars = 4000 }, 0) ?: return ""
+        val end = (swipeAnchor - et.startOffset).coerceIn(0, et.text.length)
+        return et.text.substring(0, end)
+    }
+
+    /** Length of the last [words] words (with the spaces before each) at the end of [before]. */
+    private fun wordsBackLength(before: String, words: Int): Int {
+        var i = before.length
+        repeat(words) {
+            while (i > 0 && before[i - 1].isWhitespace()) i--
+            if (i > 0 && !before[i - 1].isLetterOrDigit()) { while (i > 0 && !before[i - 1].isLetterOrDigit() && !before[i - 1].isWhitespace()) i-- }
+            else while (i > 0 && (before[i - 1].isLetterOrDigit() || before[i - 1] == '\'')) i--
+        }
+        return before.length - i
     }
 
     /** Set by the space bar, cleared by any other key (double-space period needs two in a row). */
