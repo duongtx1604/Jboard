@@ -160,7 +160,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         preferences = KeyboardPreferences(this)
         themeResolver = KeyboardTheme(this)
         audioHapticFeedback = AudioHapticFeedback(this)
-        dictionaryEngine = DictionaryEngine(this)
+        dictionaryEngine = DictionaryEngine.shared(this)
         clipboardHelper = ClipboardManagerHelper(this)
         voiceDictationEngine = VoiceDictationEngine(this)
 

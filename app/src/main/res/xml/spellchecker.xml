@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<spell-checker xmlns:android="http://schemas.android.com/apk/res/android"
+    android:label="@string/ime_name"
+    android:settingsActivity="org.iosclone.keyboard.settings.SettingsActivity">
+    <subtype android:label="@string/ime_name" android:subtypeLocale="en_US" />
+    <subtype android:label="@string/ime_name" android:subtypeLocale="en_GB" />
+    <subtype android:label="@string/ime_name" android:subtypeLocale="es" />
+    <subtype android:label="@string/ime_name" android:subtypeLocale="fr" />
+    <subtype android:label="@string/ime_name" android:subtypeLocale="de" />
+    <subtype android:label="@string/ime_name" android:subtypeLocale="it" />
+    <subtype android:label="@string/ime_name" android:subtypeLocale="pt" />
+    <subtype android:label="@string/ime_name" android:subtypeLocale="nl" />
+</spell-checker>

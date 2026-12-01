@@ -389,6 +389,20 @@ fun IOSSettingsScreen(prefs: KeyboardPreferences, onAutoUpdateChanged: (Boolean)
                         prefs.spacebarTrackpadEnabled = it
                     }
                 )
+                IOSSettingsActionRow(
+                    title = "Spell Check in Apps",
+                    subtitle = "Red underlines and fixes in other apps: choose iOS Keyboard as Android's spell checker",
+                    onClick = {
+                        val intents = listOf(
+                            android.content.Intent("android.settings.SPELL_CHECKER_SETTINGS"),
+                            android.content.Intent(android.provider.Settings.ACTION_INPUT_METHOD_SETTINGS),
+                            android.content.Intent(android.provider.Settings.ACTION_LOCALE_SETTINGS)
+                        )
+                        for (i in intents) {
+                            try { context.startActivity(i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)); break } catch (_: Exception) {}
+                        }
+                    }
+                )
                 IOSSettingsToggleRow(
                     title = "Swipe Space Bar to Move Cursor",
                     subtitle = "Slide along the space bar to move the cursor without holding first",

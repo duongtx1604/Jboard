@@ -24,6 +24,8 @@ import kotlin.math.ln
  */
 class DictionaryEngine(private val context: Context) {
 
+    internal val appContext: Context = context.applicationContext
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val userDb = UserDictionaryDb.getInstance(context)
 
@@ -613,6 +615,16 @@ class DictionaryEngine(private val context: Context) {
     }
 
     companion object {
+        @Volatile private var sharedInstance: DictionaryEngine? = null
+
+        /** One engine per process: the keyboard and the system spell checker share it. */
+        fun shared(context: Context): DictionaryEngine = sharedInstance?.takeIf { it.appContext === context.applicationContext } ?: synchronized(this) {
+            sharedInstance?.takeIf { it.appContext === context.applicationContext } ?: DictionaryEngine(context.applicationContext).also {
+                it.setLanguage(LanguageLayout.QWERTY)
+                sharedInstance = it
+            }
+        }
+
         /** Corpus-scale count given to a word each time the user types it. */
         private const val USER_WORD_COUNT = 200_000L
         private const val MAX_PERSONAL_CONTEXTS = 30_000
