@@ -46,7 +46,7 @@
 - **Swipe Left on ⌫ to Delete Words**: hold delete and slide left to select whole words, let go to delete them (slide back to cancel).
 - **Swipe the Space Bar to Move the Cursor** (on/off).
 - **Long-Press for Numbers**: small digits on the top row; hold a letter to type its number (with or without the number row, and with Character Preview off too).
-- **Frequently Used emoji** now fill in as you use them.
+- **Frequently Used emoji** fill in as you use them, and the emoji page opens on them like iOS (it used to reopen wherever you last scrolled, with them off-screen), with the iOS section titles over the grid.
 
 ### Glass and blur
 - **Glass is never "just transparent" any more.** Until the blur is really running behind the keyboard (and on phones where Android has blur switched off), the glass stays frosted, so the app behind never reads through sharp. Before, the keyboard could go almost invisible at high Transparency with nothing blurring behind it.

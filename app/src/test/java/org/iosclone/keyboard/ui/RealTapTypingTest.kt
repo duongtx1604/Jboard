@@ -120,6 +120,9 @@ class RealTapTypingTest {
         assertTrue("cells on first open: ${g.childCount}", g.childCount > 8)
         val used = (0 until 3).map { i -> (g.getChildAt(i) as android.widget.TextView).text.toString().also { g.getChildAt(i).performClick(); h.idle(50) } }
         assertEquals(used.joinToString(""), h.text)
+        // Browse further along (like scrolling to Animals) before leaving: the old code
+        // reopened right there, with Frequently Used off-screen to the left.
+        g.scrollToPosition(400); h.settle()
         // Back to letters, then emoji again.
         h.service.onModeChange(org.iosclone.keyboard.layout.KeyboardMode.LOWERCASE); h.settle()
         h.service.onEmojiPickerRequested(); h.settle()
@@ -130,8 +133,11 @@ class RealTapTypingTest {
             val c = g2.getChildAt(i)
             assertTrue("cell $i is ${c.width}x${c.height}", c.width > 10 && c.height > 10)
         }
+        val lm = g2.layoutManager as androidx.recyclerview.widget.GridLayoutManager
+        assertEquals("reopens at the start", 0, lm.findFirstVisibleItemPosition())
         val firstShown = (0 until 3).map { (g2.getChildAt(it) as android.widget.TextView).text.toString() }
         assertTrue("frequently used first: $firstShown vs $used", firstShown.toSet() == used.toSet())
+        assertEquals("FREQUENTLY USED", picker().sectionTitleForTest())
     }
 
     @Test fun bundledEmojiFontReallyDraws() {

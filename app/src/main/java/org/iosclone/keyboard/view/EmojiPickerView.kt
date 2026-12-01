@@ -69,6 +69,8 @@ class EmojiPickerView @JvmOverloads constructor(
         EmojiCategory.FLAGS
     )
     private val categoryIconViews = LinkedHashMap<EmojiCategory, ImageView>()
+    /** iOS section title over the grid ("FREQUENTLY USED", "SMILEYS & PEOPLE" …). */
+    private val sectionTitle: TextView
     private val sectionStart = LinkedHashMap<EmojiCategory, Int>()
     private val recentEmojis = mutableListOf<String>()
     private var currentCategory = EmojiCategory.SMILEYS
@@ -130,7 +132,17 @@ class EmojiPickerView @JvmOverloads constructor(
         searchRow.addView(searchClose)
         addView(searchRow)
 
-        // 2. Emoji grid (horizontal, like iOS)
+        // 2. Section title + emoji grid (horizontal, like iOS)
+        sectionTitle = TextView(context).apply {
+            textSize = 11.5f
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            letterSpacing = 0.02f
+            maxLines = 1
+            setPadding((12 * d).toInt(), 0, (12 * d).toInt(), (2 * d).toInt())
+            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
+        }
+        addView(sectionTitle)
+
         gridManager = GridLayoutManager(context, 4, GridLayoutManager.HORIZONTAL, false)
         recyclerView = RecyclerView(context).apply {
             layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f)
@@ -154,6 +166,7 @@ class EmojiPickerView @JvmOverloads constructor(
                 if (first < 0) return
                 val cat = sectionStart.entries.lastOrNull { it.value <= first }?.key ?: return
                 val barCat = if (cat == EmojiCategory.PEOPLE) EmojiCategory.SMILEYS else cat
+                setSectionTitle(cat)
                 if (barCat != currentCategory) { currentCategory = barCat; updateCategoryIconHighlights() }
             }
         })
@@ -273,6 +286,8 @@ class EmojiPickerView @JvmOverloads constructor(
             all.addAll(items)
         }
         adapter.setItems(all)
+        val first = gridManager.findFirstVisibleItemPosition().coerceAtLeast(0)
+        setSectionTitle(sectionStart.entries.lastOrNull { it.value <= first }?.key ?: EmojiCategory.SMILEYS)
     }
 
     private fun selectCategory(category: EmojiCategory) {
@@ -281,6 +296,24 @@ class EmojiPickerView @JvmOverloads constructor(
         val target = if (category == EmojiCategory.RECENTS && !sectionStart.containsKey(EmojiCategory.RECENTS)) 0
         else sectionStart[category] ?: return
         gridManager.scrollToPositionWithOffset(target, 0)
+        setSectionTitle(if (category == EmojiCategory.RECENTS && !sectionStart.containsKey(EmojiCategory.RECENTS)) EmojiCategory.SMILEYS else category)
+    }
+
+    private fun setSectionTitle(cat: EmojiCategory) {
+        sectionTitle.text = (if (cat == EmojiCategory.SMILEYS || cat == EmojiCategory.PEOPLE) "Smileys & People" else cat.title).uppercase()
+    }
+
+    /**
+     * Opening the emoji page, like iOS: it starts at Frequently Used (or the first smileys
+     * when nothing is used yet), not wherever it was scrolled to last time.
+     */
+    fun showFromStart() {
+        if (isSearching) return
+        val first = if (sectionStart.containsKey(EmojiCategory.RECENTS)) EmojiCategory.RECENTS else EmojiCategory.SMILEYS
+        currentCategory = first
+        updateCategoryIconHighlights()
+        gridManager.scrollToPositionWithOffset(0, 0)
+        setSectionTitle(first)
     }
 
     // ---------------------------------------------------------------- search
@@ -290,6 +323,7 @@ class EmojiPickerView @JvmOverloads constructor(
         isSearching = true
         searchQuery = ""
         recyclerView.layoutManager = resultsManager
+        sectionTitle.visibility = View.GONE
         categoryBar.visibility = View.GONE
         bottomBar.visibility = View.GONE
         searchClose.visibility = View.VISIBLE
@@ -302,6 +336,7 @@ class EmojiPickerView @JvmOverloads constructor(
         isSearching = false
         searchQuery = ""
         recyclerView.layoutManager = gridManager
+        sectionTitle.visibility = View.VISIBLE
         categoryBar.visibility = View.VISIBLE
         bottomBar.visibility = View.VISIBLE
         searchClose.visibility = View.GONE
@@ -350,6 +385,9 @@ class EmojiPickerView @JvmOverloads constructor(
         onRecentsChanged?.invoke(listOf(unicode))
         onEmojiSelected?.invoke(unicode)
     }
+
+    /** Tests: the section title shown over the grid. */
+    fun sectionTitleForTest(): String = sectionTitle.text.toString()
 
     /** Tests: the emoji shown in the Frequently Used section, in order. */
     fun frequentlyUsedForTest(): List<String> = recentEmojis.toList()
@@ -516,6 +554,7 @@ class EmojiPickerView @JvmOverloads constructor(
             cornerRadius = 19f * d
         }
         searchIcon.setColorFilter(theme.textSecondary)
+        sectionTitle.setTextColor(theme.textSecondary)
         searchClose.setTextColor(theme.accentBlue)
         backToAlphaBtn.setTextColor(theme.textPrimary)
         backspaceBtn.setColorFilter(theme.textPrimary)

@@ -133,6 +133,15 @@ class ScreenshotTest {
         Shots.save("07_emoji", panelShot(light, picker))
     }
 
+    @Test fun emojiFrequentlyUsed() {
+        val picker = EmojiPickerView(ctx).apply {
+            applyTheme(light)
+            setRecents(listOf("😂", "❤️", "🙏", "🔥", "😭", "👍", "🥹", "✨", "😍", "🎉", "💀", "😅"))
+            showFromStart()
+        }
+        Shots.save("32_emoji_frequently_used", panelShot(light, picker))
+    }
+
     @Test fun clipboard() {
         ClipboardDatabase(ctx).apply {
             addClip("Meet at 7 at the usual place?")

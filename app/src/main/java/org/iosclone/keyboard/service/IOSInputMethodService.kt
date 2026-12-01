@@ -1102,6 +1102,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     private fun showEmojiPicker() {
         val picker = ensureEmojiPicker()
         picker.setRecents(preferences.recentEmojis.take(32))
+        picker.showFromStart()
         showPanel(picker)
     }
 
