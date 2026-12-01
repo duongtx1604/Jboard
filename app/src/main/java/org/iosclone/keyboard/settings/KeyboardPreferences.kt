@@ -115,10 +115,6 @@ class KeyboardPreferences(context: Context) {
         get() = prefs.getBoolean("dictation_auto_punctuation", true)
         set(value) = prefs.edit().putBoolean("dictation_auto_punctuation", value).apply()
 
-    var inlinePredictionsEnabled: Boolean
-        get() = prefs.getBoolean("inline_predictions_enabled", true)
-        set(value) = prefs.edit().putBoolean("inline_predictions_enabled", value).apply()
-
     var showNumberRow: Boolean
         get() = prefs.getBoolean("show_number_row", false)
         set(value) = prefs.edit().putBoolean("show_number_row", value).apply()
