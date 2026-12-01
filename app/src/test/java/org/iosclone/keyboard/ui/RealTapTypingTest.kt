@@ -160,4 +160,86 @@ class RealTapTypingTest {
         h.idle(50)
         assertEquals("See you tomorrow at six", h.text.trimEnd())
     }
+
+    /** Two thumbs, overlapping: the second lands before the first lifts (fast typing). */
+    private fun rollingTaps(h: TypingHarness, word: String, firstLiftsFirst: Boolean) {
+        val kb = h.keyboard
+        var t = 1000L
+        fun ev(action: Int, pts: List<Pair<Int, android.graphics.PointF>>): android.view.MotionEvent {
+            val props = pts.map { (id, _) -> android.view.MotionEvent.PointerProperties().apply { this.id = id; toolType = android.view.MotionEvent.TOOL_TYPE_FINGER } }.toTypedArray()
+            val coords = pts.map { (_, pt) -> android.view.MotionEvent.PointerCoords().apply { x = pt.x; y = pt.y; pressure = 1f; size = 1f } }.toTypedArray()
+            return android.view.MotionEvent.obtain(t, t, action, pts.size, props, coords, 0, 0, 1f, 1f, 0, 0, 0, 0)
+        }
+        fun at(c: Char) = h.keyLabeled(c.toString()).bounds.let { android.graphics.PointF(it.centerX(), it.centerY()) }
+        if (firstLiftsFirst) {
+            // Rolling: each thumb lands before the other lifts, all the way through the word.
+            var prev: Pair<Int, android.graphics.PointF>? = null
+            for ((i, c) in word.withIndex()) {
+                val cur = (i % 2) to at(c)
+                if (prev == null) kb.dispatchTouchEvent(ev(android.view.MotionEvent.ACTION_DOWN, listOf(cur)))
+                else {
+                    val both = listOf(prev, cur)
+                    kb.dispatchTouchEvent(ev(android.view.MotionEvent.ACTION_POINTER_DOWN or (1 shl android.view.MotionEvent.ACTION_POINTER_INDEX_SHIFT), both))
+                    t += 30; h.idle(30)
+                    kb.dispatchTouchEvent(ev(android.view.MotionEvent.ACTION_MOVE, both.map { (id, p) -> id to android.graphics.PointF(p.x + 4, p.y + 3) }))
+                    // The earlier thumb lifts; Android now reports the later one as pointer 0.
+                    kb.dispatchTouchEvent(ev(android.view.MotionEvent.ACTION_POINTER_UP or (0 shl android.view.MotionEvent.ACTION_POINTER_INDEX_SHIFT), both))
+                    kb.dispatchTouchEvent(ev(android.view.MotionEvent.ACTION_MOVE, listOf(cur.first to android.graphics.PointF(cur.second.x + 3, cur.second.y + 2))))
+                }
+                t += 40; h.idle(40)
+                prev = cur
+            }
+            kb.dispatchTouchEvent(ev(android.view.MotionEvent.ACTION_UP, listOf(prev!!)))
+        } else {
+            // Pairs: second thumb lands and lifts while the first is still down.
+            var i = 0
+            while (i < word.length) {
+                val a = 0 to at(word[i])
+                kb.dispatchTouchEvent(ev(android.view.MotionEvent.ACTION_DOWN, listOf(a)))
+                t += 30; h.idle(30)
+                if (i + 1 < word.length) {
+                    val b = 1 to at(word[i + 1])
+                    val both = listOf(a, b)
+                    kb.dispatchTouchEvent(ev(android.view.MotionEvent.ACTION_POINTER_DOWN or (1 shl android.view.MotionEvent.ACTION_POINTER_INDEX_SHIFT), both))
+                    t += 30; h.idle(30)
+                    kb.dispatchTouchEvent(ev(android.view.MotionEvent.ACTION_POINTER_UP or (1 shl android.view.MotionEvent.ACTION_POINTER_INDEX_SHIFT), both))
+                    t += 20; h.idle(20)
+                }
+                kb.dispatchTouchEvent(ev(android.view.MotionEvent.ACTION_UP, listOf(a)))
+                t += 40; h.idle(40)
+                i += 2
+            }
+        }
+        h.idle(100)
+    }
+
+    /** GMAERS_07: glide typing on, typing normally sometimes glides. Overlapping thumbs must type letters. */
+    @Test fun fastTwoThumbTypingNeverGlides() {
+        for (firstLiftsFirst in listOf(true, false)) {
+            val h = TypingHarness { gestureTypingEnabled = true; autocorrectEnabled = false }
+            rollingTaps(h, "typing", firstLiftsFirst)
+            assertEquals("lifting ${if (firstLiftsFirst) "first" else "second"} thumb first", "Typing", h.text)
+        }
+    }
+
+    /** A tap whose thumb slides 20 dp is still that letter, not a glide. */
+    @Test fun aSlidingTapIsNotAGlide() {
+        val h = TypingHarness { gestureTypingEnabled = true; autocorrectEnabled = false }
+        h.forceCase = true
+        h.gesture(h.keyLabeled("g"), listOf(4f to 2f, 8f to 3f, 10f to 4f))
+        assertEquals("g", h.text.lowercase())
+        // Sliding onto the next key types that key on release (iOS), still not a glide.
+        h.gesture(h.keyLabeled("g"), listOf(8f to 2f, 16f to 4f, 22f to 5f))
+        assertEquals(2, h.text.trim().length)
+        // A real swipe still glides.
+        val h2 = TypingHarness { gestureTypingEnabled = true }
+        val hk = h2.keyLabeled("h"); val ek = h2.keyLabeled("e"); val lk = h2.keyLabeled("l"); val ok = h2.keyLabeled("o")
+        val dpx = h2.root.resources.displayMetrics.density
+        fun rel(k: org.iosclone.keyboard.layout.KeyDefinition) = ((k.bounds.centerX() - hk.bounds.centerX()) / dpx) to ((k.bounds.centerY() - hk.bounds.centerY()) / dpx)
+        val path = ArrayList<Pair<Float, Float>>()
+        var last = 0f to 0f
+        for (k in listOf(ek, lk, ok)) { val r = rel(k); for (s in 1..6) path += (last.first + (r.first - last.first) * s / 6f) to (last.second + (r.second - last.second) * s / 6f); last = r }
+        h2.gesture(hk, path)
+        assertTrue(h2.text, h2.text.trim().equals("hello", true))
+    }
 }

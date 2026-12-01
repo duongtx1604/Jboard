@@ -577,8 +577,58 @@ class IOSKeyboardView @JvmOverloads constructor(
         }
     }
 
+    /** The finger being tracked; other fingers either already typed their key or are ignored. */
+    private var activePointerId = MotionEvent.INVALID_POINTER_ID
+    /** The tracked finger already typed its key (another finger came down / lifted first). */
+    private var pointerDone = false
+
+    /**
+     * Multi-touch like iOS: fast two-thumb typing puts the next finger down before the last
+     * one lifts. The new finger types the previous key straight away and becomes the one
+     * tracked. (Ignoring it used to lose letters, and when the first finger lifted Android
+     * made the second one "pointer 0", which looked like a long slide and started a glide.)
+     */
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        fun single(action: Int, index: Int): Boolean {
+            val ev = MotionEvent.obtain(event.downTime, event.eventTime, action, event.getX(index), event.getY(index), event.metaState)
+            return try { onSingleTouch(ev) } finally { ev.recycle() }
+        }
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                activePointerId = event.getPointerId(0); pointerDone = false
+                return single(MotionEvent.ACTION_DOWN, 0)
+            }
+            MotionEvent.ACTION_POINTER_DOWN -> {
+                // A glide, the trackpad, the accent bar or a delete swipe keep their finger.
+                if (isGliding || isTrackpadMode || accentItems != null || deleteSwipeWords > 0) return true
+                val active = event.findPointerIndex(activePointerId)
+                if (active >= 0 && !pointerDone) single(MotionEvent.ACTION_UP, active)
+                activePointerId = event.getPointerId(event.actionIndex); pointerDone = false
+                return single(MotionEvent.ACTION_DOWN, event.actionIndex)
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (pointerDone) return true
+                val i = event.findPointerIndex(activePointerId)
+                return if (i >= 0) single(MotionEvent.ACTION_MOVE, i) else true
+            }
+            MotionEvent.ACTION_POINTER_UP -> {
+                if (event.getPointerId(event.actionIndex) == activePointerId && !pointerDone) {
+                    single(MotionEvent.ACTION_UP, event.actionIndex)
+                    pointerDone = true
+                }
+                return true
+            }
+            MotionEvent.ACTION_UP -> {
+                val mine = event.getPointerId(event.actionIndex) == activePointerId && !pointerDone
+                activePointerId = MotionEvent.INVALID_POINTER_ID; pointerDone = false
+                return if (mine) single(MotionEvent.ACTION_UP, event.actionIndex) else true
+            }
+            else -> return onSingleTouch(event)
+        }
+    }
+
+    private fun onSingleTouch(event: MotionEvent): Boolean {
         val l = layout ?: return false
         val x = event.x
         val y = event.y
@@ -674,10 +724,13 @@ class IOSKeyboardView @JvmOverloads constructor(
                     return true
                 }
 
-                val dist = abs(x - downX) + abs(y - downY)
+                // A glide is a deliberate drag: about a key's width, onto another key. (A thumb
+                // rolling a little while tapping used to start one after half a key.)
+                val dist = kotlin.math.hypot(x - downX, y - downY)
                 val p = pressedKey
-                if (dist > 18f * d && preferences.gestureTypingEnabled && p != null && p.keyType == KeyType.CHARACTER &&
-                    p.label.length == 1 && p.label[0].isLetter()
+                val keyW = p?.bounds?.width() ?: (32f * d)
+                if (dist > maxOf(keyW * 0.85f, 26f * d) && preferences.gestureTypingEnabled && p != null && p.keyType == KeyType.CHARACTER &&
+                    p.label.length == 1 && p.label[0].isLetter() && l.findKeyAt(x, y).let { it != null && it !== p }
                 ) {
                     isGliding = true
                     popupOverlay?.hideMagnifier()
@@ -742,6 +795,21 @@ class IOSKeyboardView @JvmOverloads constructor(
 
                 if (isGliding) {
                     isGliding = false
+                    // A quick, short flick is a tap that slid, not a word: type the key it started on.
+                    val pts = gestureStrokePoints
+                    var length = 0f
+                    for (i in 1 until pts.size) length += kotlin.math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y)
+                    length += if (pts.isNotEmpty()) kotlin.math.hypot(pts[0].x - downX, pts[0].y - downY) else 0f
+                    val start = pressedKey
+                    val keyW = start?.bounds?.width() ?: (32f * density)
+                    val ms = if (pts.size >= 2) pts.last().timestamp - pts.first().timestamp else 0L
+                    if (start != null && length < keyW * 1.6f && ms < 220) {
+                        gestureStrokePoints.clear(); gestureTrailRenderer.clear()
+                        pressedKey = null
+                        dispatchKeyAction(start, downX, downY)
+                        invalidate()
+                        return true
+                    }
                     val candidates = decodeGlide(l)
                     if (candidates.isNotEmpty()) actionListener?.onGlideTypingCompleted(candidates)
                     gestureStrokePoints.clear()

@@ -58,6 +58,7 @@
 - **Half the size**: about 47 MB instead of 95 MB. There's now one APK per phone type: *arm64* (almost every phone since 2017) and *armv7* (older 32-bit phones). The in-app updater picks the right one. The emoji font is stored at the size it is shown, and only your phone's native code is included.
 
 ### Fixed
+- **Glide typing no longer fires while you tap.** Fast two-thumb typing (the next thumb landing before the last one lifts) looked like a long slide and started a glide, and could drop letters. Every finger is now tracked like on iOS, and a glide needs a deliberate drag of about a key's width onto another key.
 - **Dictation commands inside a sentence**: "see you at five delete word six" now deletes the word, and the spoken command never stays in the text.
 - If a phone can't draw the built-in emoji font, the emoji keyboard uses the phone's own emoji instead of showing blank cells.
 - **Every setting applies instantly** to the open keyboard: toggles and sliders no longer need the keyboard reopened.
