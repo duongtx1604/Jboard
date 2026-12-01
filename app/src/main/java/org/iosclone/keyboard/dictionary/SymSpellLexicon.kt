@@ -203,54 +203,113 @@ class SymSpellLexicon private constructor(
 
 /**
  * Next-word model (en_ngrams.txt, built by tools/build_dictionaries.py): for a context
- * of one word ("thank") or two ("thank you"; "<s>" = start of a sentence), the most
- * likely next words with P(next | context). Mixes conversational counts (Tatoeba) with
- * book counts (Google Books via SymSpell, AOSP).
+ * of one to three words ("thank", "thank you", "<s> thank" where "<s>" = start of a
+ * sentence), the most likely next words with P(next | context). Mixes conversational
+ * counts (Tatoeba) with book counts (Google Books via SymSpell, AOSP).
+ *
+ * Packed for memory: contexts are 64-bit hashes in a sorted LongArray, next words are
+ * lexicon ranks (IntArray) with probabilities in 1/10000 (ShortArray). ~10 MB for
+ * 230k contexts instead of ~40 MB of Strings and HashMaps.
  */
 class NextWordModel private constructor(
-    private val table: HashMap<String, Array<String>>,
-    private val probs: HashMap<String, ShortArray>
+    private val ctxHash: LongArray,
+    private val start: IntArray,
+    private val ranks: IntArray,
+    private val probs: ShortArray,
+    private val words: Array<String>
 ) {
-    /** Most likely next words after [context] (one or two words, lowercase). */
-    fun next(context: String, limit: Int = 3): List<String> = table[context]?.take(limit) ?: emptyList()
+    private fun find(context: String): Int {
+        val h = hash(context)
+        var lo = 0; var hi = ctxHash.size - 1
+        while (lo <= hi) {
+            val m = (lo + hi) ushr 1
+            val v = ctxHash[m]
+            if (v == h) return m
+            if (v < h) lo = m + 1 else hi = m - 1
+        }
+        return -1
+    }
+
+    /** Most likely next words after [context] (one to three words, lowercase). */
+    fun next(context: String, limit: Int = 3): List<String> {
+        val i = find(context)
+        if (i < 0) return emptyList()
+        val out = ArrayList<String>(minOf(limit, start[i + 1] - start[i]))
+        for (k in start[i] until minOf(start[i + 1], start[i] + limit)) out += words[ranks[k]]
+        return out
+    }
 
     /** P(word | context), 0 when [word] isn't among the listed followers. */
     fun prob(context: String, word: String): Double {
-        val ws = table[context] ?: return 0.0
-        val i = ws.indexOf(word)
-        return if (i >= 0) probs[context]!![i] / 10_000.0 else 0.0
+        val i = find(context)
+        if (i < 0) return 0.0
+        for (k in start[i] until start[i + 1]) if (words[ranks[k]] == word) return probs[k] / 10_000.0
+        return 0.0
     }
 
-    fun hasContext(context: String) = table.containsKey(context)
+    fun hasContext(context: String) = find(context) >= 0
 
     /** Legacy scale (count-like) for callers that take logs of counts. */
     fun count(prev: String, word: String): Long = (prob(prev, word) * 1e7).toLong()
 
     companion object {
-        val EMPTY = NextWordModel(HashMap(), HashMap())
+        val EMPTY = NextWordModel(LongArray(0), IntArray(1), IntArray(0), ShortArray(0), emptyArray())
 
-        /** [intern] lets followers share the lexicon's String objects (saves memory). */
-        fun load(input: InputStream, intern: (String) -> String = { it }): NextWordModel {
-            val t = HashMap<String, Array<String>>(140_000)
-            val c = HashMap<String, ShortArray>(140_000)
+        /** 64-bit FNV-1a: collisions among ~230k contexts are practically impossible. */
+        fun hash(s: String): Long {
+            var h = -0x340d631b7bdddcdbL
+            for (c in s) { h = h xor c.code.toLong(); h *= 0x100000001b3L }
+            return h
+        }
+
+        /**
+         * [rankOf] maps a word to its lexicon rank (−1 = unknown, skipped); [words] is the
+         * lexicon's word array, so next words share its Strings.
+         */
+        fun load(input: InputStream, words: Array<String>, rankOf: (String) -> Int): NextWordModel {
+            var hashes = LongArray(240_000); var hn = 0
+            val starts = ArrayList<Int>(240_000)
+            var r = IntArray(1_400_000); var p = ShortArray(1_400_000); var n = 0
             BufferedReader(InputStreamReader(input, Charsets.UTF_8), 64 * 1024).useLines { lines ->
                 for (line in lines) {
                     val tab = line.indexOf('\t')
                     if (tab <= 0) continue
-                    val parts = line.substring(tab + 1).split(' ')
-                    val ws = ArrayList<String>(parts.size); val ps = ShortArray(parts.size)
-                    for (it in parts) {
-                        val k = it.lastIndexOf(':')
-                        if (k <= 0) continue
-                        ps[ws.size] = (it.substring(k + 1).toIntOrNull() ?: 0).coerceIn(0, 10_000).toShort()
-                        ws += intern(it.substring(0, k))
+                    val first = n
+                    var i = tab + 1
+                    while (i < line.length) {
+                        var sp = line.indexOf(' ', i); if (sp < 0) sp = line.length
+                        val colon = line.lastIndexOf(':', sp - 1)
+                        if (colon > i) {
+                            val rank = rankOf(line.substring(i, colon))
+                            if (rank >= 0) {
+                                if (n == r.size) { r = r.copyOf(n * 2); p = p.copyOf(n * 2) }
+                                r[n] = rank
+                                p[n] = (line.substring(colon + 1, sp).toIntOrNull() ?: 0).coerceIn(0, 10_000).toShort()
+                                n++
+                            }
+                        }
+                        i = sp + 1
                     }
-                    val key = intern(line.substring(0, tab))
-                    t[key] = ws.toTypedArray()
-                    c[key] = ps.copyOf(ws.size)
+                    if (n > first) {
+                        if (hn == hashes.size) hashes = hashes.copyOf(hn * 2)
+                        hashes[hn++] = hash(line.substring(0, tab)); starts += first
+                    }
                 }
             }
-            return NextWordModel(t, c)
+            // Sort contexts by hash, carrying their follower ranges along.
+            val m = starts.size
+            val h = hashes
+            val order = (0 until m).sortedBy { h[it] }
+            val ctx = LongArray(m); val st = IntArray(m + 1)
+            val rr = IntArray(n); val pp = ShortArray(n)
+            var o = 0
+            for ((j, idx) in order.withIndex()) {
+                ctx[j] = h[idx]; st[j] = o
+                val from = starts[idx]; val to = if (idx + 1 < m) starts[idx + 1] else n
+                for (k in from until to) { rr[o] = r[k]; pp[o] = p[k]; o++ }
+            }
+            st[m] = o
+            return NextWordModel(ctx, st, rr, pp, words)
         }
     }
 }

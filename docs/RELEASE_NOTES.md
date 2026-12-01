@@ -8,10 +8,11 @@
 - On 600 realistic typos: **95% fixed** (was 82%), **wrong fixes 2.5%** (was 7.8%), the right word in the bar **97%** (was 90%), missed spaces **93%** (was 0%). Real words are never changed, and slang and brand names (ikr, imma, npc, xiaomi, roblox …) are left alone.
 
 ### Predictions that sound like people
-- Next-word predictions now learn from **2 million everyday sentences** ([Tatoeba](https://tatoeba.org), CC BY 2.0 FR) mixed with the book data, and look at the **last two words**: "let me" → *know*, "thank you" → *for* / *so*.
-- Finishing a word uses the sentence too, not just how common the word is.
+- Next-word predictions now learn from **2 million everyday sentences** ([Tatoeba](https://tatoeba.org), CC BY 2.0 FR) mixed with the book data, and look at up to the **last three words**: "let me" → *know*, "thank you" → *for* / *so*, "i'm on my" → *way*.
+- **Learns how you write.** Phrases you type are remembered on the phone (with one and two words of context, contractions included) and count as extra evidence on top of the built-in data, so the bar adapts to you without being thrown off by one-offs.
+- Finishing a word uses the sentence and your own phrases too, not just how common the word is.
 - Nothing offensive or misspelled is ever predicted.
-- On held-out everyday messages: the next word is in the bar **42%** of the time (was 27%), the middle suggestion is right **26%** (was 14%), and the bar saves **51% of keystrokes** (was 41%).
+- On held-out everyday messages: the next word is in the bar **50%** of the time (was 27%), the middle suggestion is right **33%** (was 14%), and the bar saves **56% of keystrokes** (was 41%; 57% once it has learned your typing).
 
 ### Proofread (offline Writing Tools), rewritten
 - Fixes its/it's, your/you're, their/there/they're, then/than, to/too, lose/loose, fewer/less, could of → could have, supposed/used to, verb forms ("has went", "did you went", "I seen", "buyed" → "bought", "I have gone there yesterday" → "I went there yesterday"), agreement ("she dont", "they was", "where is you"), double comparatives, "me and him went", a/an by sound ("an hour", "a university", "an FBI agent"), missing apostrophes, spelling (using the keyboard's autocorrect), spacing, capitals and end punctuation (including "?").

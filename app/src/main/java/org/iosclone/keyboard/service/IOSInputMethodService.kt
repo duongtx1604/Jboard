@@ -1084,7 +1084,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
                         ic.deleteSurroundingText(typed.length, 0)
                         ic.commitText(replacement + " ", 1)
                         dictionaryEngine.undoManager.recordReplacement(typed, replacement)
-                        dictionaryEngine.onWordCommitted(replacement, previousWords.lastOrNull())
+                        dictionaryEngine.onWordCommitted(replacement, previousWords = previousWords)
                         wordBuffer.clear()
                         currentWordTouches.clear()
                         updateNextWordPredictions()
@@ -1095,7 +1095,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
 
                 if (wordBuffer.isNotEmpty()) {
                     val typed = wordBuffer.toString()
-                    dictionaryEngine.onWordCommitted(typed, previousWords.lastOrNull())
+                    dictionaryEngine.onWordCommitted(typed, previousWords = previousWords)
                 }
                 ic.commitText(" ", 1)
                 wordBuffer.clear()
@@ -1491,7 +1491,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         ic.commitText("$lead$top ", 1)
         lastGlideWord = "$top "
         val textBefore = ic.getTextBeforeCursor(100, 0)?.toString() ?: ""
-        dictionaryEngine.onWordCommitted(top, extractPreviousWords(textBefore).dropLast(1).lastOrNull())
+        dictionaryEngine.onWordCommitted(top, previousWords = extractPreviousWords(textBefore).dropLast(1))
         wordBuffer.clear()
         currentWordTouches.clear()
         if (currentMode == KeyboardMode.UPPERCASE) { currentMode = KeyboardMode.LOWERCASE; updateKeyboardLayout() }
@@ -1550,7 +1550,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         ic.commitText(candidate + " ", 1)
         val textBefore = ic.getTextBeforeCursor(100, 0)?.toString() ?: ""
         val previousWords = extractPreviousWords(textBefore)
-        dictionaryEngine.onWordCommitted(candidate, previousWords.dropLast(1).lastOrNull())
+        dictionaryEngine.onWordCommitted(candidate, previousWords = previousWords.dropLast(1))
         wordBuffer.clear()
         currentWordTouches.clear()
         updateNextWordPredictions()

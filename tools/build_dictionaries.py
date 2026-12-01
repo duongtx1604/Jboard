@@ -132,7 +132,11 @@ held = set()
 if heldout_path:
     with open(heldout_path, encoding="utf-8") as f: held = {norm(l) for l in f if l.strip()}
 NAMES = {"tom", "tom's", "mary", "mary's", "john", "sami", "sami's", "layla", "layla's", "ziri", "rima", "yanni", "skura", "mennad", "baya", "taninna", "alice", "toms"}
-bi = defaultdict(lambda: defaultdict(int)); tri = defaultdict(lambda: defaultdict(int))
+bi = defaultdict(lambda: defaultdict(int)); tri = defaultdict(lambda: defaultdict(int)); quad = defaultdict(lambda: defaultdict(int))
+# Size / weight knobs (defaults tuned with PredictionReport on the Tatoeba hold-out).
+TRI_MIN = int(os.environ.get("NG_TRI_MIN", 8)); TRI_TOP = int(os.environ.get("NG_TRI_TOP", 8))
+TRI_MINCOUNT = int(os.environ.get("NG_TRI_MINCOUNT", 2)); TAT_W = float(os.environ.get("NG_TAT_W", 0.75))
+QUAD_MIN = int(os.environ.get("NG_QUAD_MIN", 15))  # 0 = no three-word contexts
 n_sent = 0
 with open(tatoeba_path, encoding="utf-8") as f:
     for line in f:
@@ -149,6 +153,7 @@ with open(tatoeba_path, encoding="utf-8") as f:
         for i in range(1, len(seq)):
             bi[seq[i - 1]][seq[i]] += 1
             if i >= 2: tri[seq[i - 2] + " " + seq[i - 1]][seq[i]] += 1
+            if QUAD_MIN and i >= 3: quad[seq[i - 3] + " " + seq[i - 2] + " " + seq[i - 1]][seq[i]] += 1
 print("tatoeba sentences counted:", n_sent)
 
 # Apostrophe-less contractions ("dont", "im") are typos to fix, never predictions.
@@ -167,7 +172,7 @@ for x in sorted(set(bi) | set(book)):
     if x not in top_prev: continue
     pt = probs(bi.get(x, {})); pb = probs(book.get(x, {}))
     nt = sum(bi.get(x, {}).values())
-    wt = 0.0 if not pt else (0.75 if nt >= 20 else 0.5 if nt >= 5 else 0.3) if pb else 1.0
+    wt = 0.0 if not pt else (TAT_W if nt >= 20 else TAT_W * 0.67 if nt >= 5 else TAT_W * 0.4) if pb else 1.0
     mix = defaultdict(float)
     for y, p_ in pt.items(): mix[y] += wt * p_
     for y, p_ in pb.items(): mix[y] += (1 - wt) * p_
@@ -177,14 +182,20 @@ for x in sorted(set(bi) | set(book)):
 tri_rows = 0
 for ctx in sorted(tri):
     c = tri[ctx]; tot = sum(c.values())
-    if tot < 25: continue
-    top = [(y, n / tot) for y, n in sorted(c.items(), key=lambda r: -r[1]) if ok(y) and n >= 3][:6]
+    if tot < TRI_MIN: continue
+    top = [(y, n / tot) for y, n in sorted(c.items(), key=lambda r: -r[1]) if ok(y) and n >= TRI_MINCOUNT][:TRI_TOP]
     top = [(y, p_) for y, p_ in top if p_ >= 0.02]
+    if top: rows.append((ctx, top)); tri_rows += 1
+for ctx in sorted(quad) if QUAD_MIN else []:
+    c = quad[ctx]; tot = sum(c.values())
+    if tot < QUAD_MIN: continue
+    top = [(y, n / tot) for y, n in sorted(c.items(), key=lambda r: -r[1]) if ok(y) and n >= TRI_MINCOUNT][:TRI_TOP]
+    top = [(y, p_) for y, p_ in top if p_ >= 0.03]
     if top: rows.append((ctx, top)); tri_rows += 1
 with open(os.path.join(out, "en_ngrams.txt"), "w", encoding="utf-8") as f:
     for ctx, top in rows:
         f.write(ctx + "\t" + " ".join(f"{y}:{max(1, round(p_ * 10000))}" for y, p_ in top) + "\n")
-print("en_ngrams.txt", len(rows) - tri_rows, "word contexts +", tri_rows, "two-word contexts")
+print("en_ngrams.txt", len(rows) - tri_rows, "word contexts +", tri_rows, "two- and three-word contexts")
 
 def write_simple(name, path, limit):
     rows = sorted(read_counts(path).items(), key=lambda r: -r[1])[:limit]

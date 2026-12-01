@@ -110,7 +110,7 @@ class DictionaryEngine(private val context: Context) {
             }
             val nextWords = if (fileFor(language) == "en_words.txt") {
                 try {
-                    context.assets.open("dictionaries/en_ngrams.txt").use { NextWordModel.load(it) { w -> lexicon.rankOf(w).let { r -> if (r >= 0) lexicon.words[r] else w } } }
+                    context.assets.open("dictionaries/en_ngrams.txt").use { NextWordModel.load(it, lexicon.words) { w -> lexicon.rankOf(w) } }
                 } catch (_: Exception) { NextWordModel.EMPTY }
             } else NextWordModel.EMPTY
             val glideList = if (fileFor(language) == "en_words.txt") {
@@ -120,6 +120,7 @@ class DictionaryEngine(private val context: Context) {
             val trie = Trie()
             val top = minOf(30_000, lexicon.size)
             for (i in 0 until top) trie.insert(lexicon.words[i], frequencyScore(lexicon.counts[i]))
+            if (language == LanguageLayout.QWERTY) synchronized(personal) { personal.clear(); personalTotal.clear() }.also { loadPersonal() }
             synchronized(lock) {
                 loading.remove(language)
                 if (language == currentLanguage) {
@@ -221,9 +222,10 @@ class DictionaryEngine(private val context: Context) {
         val completions = run {
             val pool = LinkedHashSet<String>()
             lex.completions(lower, limit = 40, maxScan = 20_000).forEach { if (unigram(d, it.term) > 0) pool += it.term }
-            for (ctx in listOfNotNull(prevWord ?: "<s>", previousWords.takeLast(2).takeIf { it.size == 2 }?.joinToString(" ") { it.lowercase() }))
+            for (ctx in contexts(previousWords))
                 d.nextWords.next(ctx, 20).forEach { if (it.length > lower.length && it.startsWith(lower)) pool += it }
             synchronized(lock) { learned.keys.forEach { if (it.length > lower.length && it.startsWith(lower)) pool += it } }
+            personalNext(previousWords, 20).forEach { if (it.length > lower.length && it.startsWith(lower)) pool += it }
             val ct = tu.copy(contextLambda = predictionTuning.completionLambda)
             pool.map { it to languageScore(d, it, previousWords, ct) }.sortedByDescending { it.second }.take(4)
                 .map { SymSpellLexicon.Suggestion(it.first, 0, 0) }
@@ -323,30 +325,57 @@ class DictionaryEngine(private val context: Context) {
     /** Prediction weights; tuned with PredictionReport. */
     data class PredictionTuning(
         val trigramWeight: Double = 0.9,   // two-word context vs one-word context
-        val userWeight: Double = 0.15,     // what this user tends to type next
-        val completionLambda: Double = 0.7 // context vs overall frequency when finishing a word
+        val personalPrior: Double = 150.0,  // how many of the user's own uses after one word outweigh the built-in data
+        val personalPrior2: Double = 20.0,  // …after two words
+        val completionLambda: Double = 0.95 // context vs overall frequency when finishing a word
     )
 
     var predictionTuning = PredictionTuning()
 
-    /** P(word | the previous one or two words) from the n-gram table (0 if unlisted). */
+    /** The last 1–3 words as n-gram contexts ("<s>" marks the start of the sentence), longest last. */
+    private fun contexts(prevWords: List<String>): List<String> {
+        val w = (listOf("<s>") + prevWords.map { it.lowercase() }).takeLast(3)
+        return (w.size - 1 downTo 0).map { w.subList(it, w.size).joinToString(" ") }.filter { it != "<s>" || prevWords.isEmpty() }
+    }
+
+    /**
+     * P(word | the previous words) from the n-gram table (0 if unlisted): the longest
+     * context the table knows, interpolated with the shorter ones.
+     */
     private fun contextProb(d: LangData, w: String, prevWords: List<String>): Double {
-        val p1 = prevWords.lastOrNull()?.lowercase() ?: "<s>"
-        val p2 = if (prevWords.size >= 2) prevWords[prevWords.size - 2].lowercase() else if (prevWords.size == 1) "<s>" else null
-        val bi = d.nextWords.prob(p1, w)
-        val ctx2 = p2?.let { "$it $p1" }
-        if (ctx2 == null || !d.nextWords.hasContext(ctx2)) return bi
-        val l3 = predictionTuning.trigramWeight
-        return l3 * d.nextWords.prob(ctx2, w) + (1 - l3) * bi
+        val all = contexts(prevWords)
+        val ctxs = all.filter { d.nextWords.hasContext(it) }
+        val l = predictionTuning.trigramWeight
+        var p = 0.0
+        if (ctxs.isNotEmpty()) {
+            p = d.nextWords.prob(ctxs[0], w)
+            for (i in 1 until ctxs.size) p = l * d.nextWords.prob(ctxs[i], w) + (1 - l) * p
+        }
+        // The user's own phrases count as extra evidence on top of the built-in odds
+        // (P = (times typed + α·P) / (n + α)), longest context first.
+        synchronized(personal) {
+            for (c in all) {
+                val n = personalTotal[c] ?: continue
+                if (n <= 0) continue
+                val k = personal[c]?.get(w) ?: 0
+                // A repeated phrase ("at the gym") is stronger evidence than a habit after one word.
+                val a = if (' ' in c) predictionTuning.personalPrior2 else predictionTuning.personalPrior
+                p = (k + a * p) / (n + a)
+            }
+        }
+        return p
+    }
+
+    /** Words the user has typed after these contexts, most frequent first. */
+    private fun personalNext(prevWords: List<String>, limit: Int): List<String> = synchronized(personal) {
+        contexts(prevWords).reversed().flatMap { c -> personal[c]?.entries?.sortedByDescending { it.value }?.take(limit)?.map { it.key } ?: emptyList() }.distinct()
     }
 
     /** ln P(word | previous words): unigram interpolated with the n-gram table and the user's habits. */
     private fun languageScore(d: LangData, w: String, prevWords: List<String>, tu: AutocorrectTuning): Double {
         val uni = unigram(d, w).toDouble() / kotlin.math.exp(d.lnTotal)
-        val prev = prevWords.lastOrNull()?.lowercase()
         val ctx = contextProb(d, w, prevWords)
-        val user = if (prev != null) languageModel.getContextScore(w, prev) / 100.0 * 0.05 else 0.0
-        return ln((1 - tu.contextLambda) * uni + tu.contextLambda * ctx + user + 1e-12)
+        return ln((1 - tu.contextLambda) * uni + tu.contextLambda * ctx + 1e-12)
     }
 
     /** Best two-word reading of a run-together word, with its score. */
@@ -369,24 +398,12 @@ class DictionaryEngine(private val context: Context) {
     private fun nextWordResult(previousWords: List<String>): AutocorrectResult {
         val prev = previousWords.lastOrNull()?.lowercase()
         val d = data
-        val pt = predictionTuning
         val scores = HashMap<String, Double>()
         if (d != null) {
-            val p1 = prev ?: "<s>"
-            val ctx2 = when {
-                previousWords.size >= 2 -> "${previousWords[previousWords.size - 2].lowercase()} $p1"
-                previousWords.size == 1 -> "<s> $p1"
-                else -> null
-            }
             val cands = LinkedHashSet<String>()
-            ctx2?.let { cands += d.nextWords.next(it, 8) }
-            cands += d.nextWords.next(p1, 10)
+            for (ctx in contexts(previousWords).reversed()) cands += d.nextWords.next(ctx, 10)
+            cands += personalNext(previousWords, 5).filter { it !in CONTRACTIONS }
             for (w in cands) scores[w] = contextProb(d, w, previousWords)
-        }
-        // The user's own habits (learned on the device).
-        if (prev != null) for (w in languageModel.predictNextWords(previousWords, limit = 3)) {
-            val lw = w.lowercase().let { CONTRACTIONS[it]?.lowercase() ?: it }
-            scores[lw] = (scores[lw] ?: 0.0) + pt.userWeight * languageModel.getContextScore(lw, prev) / 100.0
         }
         if (scores.isEmpty() && currentLanguage == LanguageLayout.QWERTY && prev == null) listOf("i", "the", "i'm").forEachIndexed { i, w -> scores[w] = 1.0 - i * 0.1 }
         val startOfSentence = previousWords.isEmpty()
@@ -410,7 +427,6 @@ class DictionaryEngine(private val context: Context) {
         )
     }
 
-    private fun userPrefers(prev: String, word: String) = languageModel.getContextScore(word, prev) >= 40
 
     private fun learnedLookup(input: String): List<SymSpellLexicon.Suggestion> = synchronized(lock) {
         learned.entries.mapNotNull { (w, c) ->
@@ -435,12 +451,44 @@ class DictionaryEngine(private val context: Context) {
 
     private var wordsSinceLastBackup = 0
 
-    /** Learns words and word pairs the user types (kept on the device). */
-    fun onWordCommitted(word: String, previousWord: String? = null) {
+    /**
+     * What this user types after a given context ("<s>", "see", "see you" → next word →
+     * times). Learned as they type, kept on the device (user dictionary database), and
+     * mixed into predictions, completions and autocorrect: the more often a phrase is
+     * used, the more it is trusted over the built-in data.
+     */
+    private val personal = HashMap<String, HashMap<String, Int>>()
+    private val personalTotal = HashMap<String, Int>()
+
+    private fun addPersonal(ctx: String, w: String, n: Int) = synchronized(personal) {
+        if (personal.size >= MAX_PERSONAL_CONTEXTS && !personal.containsKey(ctx)) return
+        val m = personal.getOrPut(ctx) { HashMap() }
+        if (m.size >= 40 && !m.containsKey(w)) {
+            val weakest = m.minByOrNull { it.value }!!
+            m.remove(weakest.key); personalTotal[ctx] = (personalTotal[ctx] ?: 0) - weakest.value
+        }
+        m[w] = (m[w] ?: 0) + n
+        personalTotal[ctx] = (personalTotal[ctx] ?: 0) + n
+    }
+
+    /** Tests: forget the user's phrases (memory only). */
+    fun resetPersonalForTest() = synchronized(personal) { personal.clear(); personalTotal.clear() }
+
+    private fun loadPersonal() {
+        try {
+            for ((ctx, list) in userDb.getAllBigrams()) for ((w, f) in list) addPersonal(ctx, w, f)
+        } catch (_: Exception) {}
+    }
+
+    /** Learns words and phrases the user types (kept on the device). */
+    fun onWordCommitted(word: String, previousWord: String? = null, previousWords: List<String>? = null) {
         val trimmed = word.trim()
-        if (trimmed.length !in 2..32 || !trimmed.all { it.isLetter() || it == '\'' }) return
+        if (trimmed.isEmpty() || trimmed.length > 32 || !trimmed.all { it.isLetter() || it == '\'' }) return
         val lower = trimmed.lowercase()
-        synchronized(lock) {
+        val prevs = previousWords ?: listOfNotNull(previousWord)
+        val ctxs = contexts(prevs).take(2) // one and two words of context (plus "<s>" at a sentence start)
+        for (c in ctxs) addPersonal(c, lower, 1)
+        if (trimmed.length >= 2) synchronized(lock) {
             if (data?.lexicon?.contains(lower) != true && learned.size < 3000) {
                 learned[lower] = (learned[lower] ?: 0L) + USER_WORD_COUNT
             }
@@ -448,8 +496,8 @@ class DictionaryEngine(private val context: Context) {
             if (data?.lexicon?.contains(lower) != true) data?.takeIf { it.glideBuilt }?.glide?.addWord(lower, USER_WORD_COUNT)
         }
         scope.launch(Dispatchers.IO) {
-            userDb.insertOrIncrementWord(trimmed, currentLanguage.name)
-            if (!previousWord.isNullOrBlank()) languageModel.learnBigram(previousWord, trimmed)
+            if (trimmed.length >= 2) userDb.insertOrIncrementWord(trimmed, currentLanguage.name)
+            for (c in ctxs) try { userDb.learnBigram(c, lower) } catch (_: Exception) {}
             if (++wordsSinceLastBackup >= 20) {
                 wordsSinceLastBackup = 0
                 UserDictionaryBackupHelper.backup(context, userDb)
@@ -481,6 +529,7 @@ class DictionaryEngine(private val context: Context) {
     companion object {
         /** Corpus-scale count given to a word each time the user types it. */
         private const val USER_WORD_COUNT = 200_000L
+        private const val MAX_PERSONAL_CONTEXTS = 30_000
 
         private val CONTRACTIONS = mapOf(
             "dont" to "don't", "cant" to "can't", "wont" to "won't", "im" to "I'm", "ive" to "I've",

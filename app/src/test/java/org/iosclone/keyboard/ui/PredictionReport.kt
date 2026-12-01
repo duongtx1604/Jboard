@@ -23,18 +23,22 @@ class PredictionReport {
         if (System.getProperty("pred.tune") == "true") {
             // Tune on the Tatoeba hold-out (never counted), report on the messages.
             var best = e.predictionTuning; var bestV = -1.0
-            for (l3 in listOf(0.3, 0.45, 0.6, 0.75, 0.9)) for (cl in listOf(0.2, 0.35, 0.5, 0.7, 0.85, 0.95)) {
-                e.predictionTuning = best.copy(trigramWeight = l3, completionLambda = cl)
-                val r = measure(e, holdout)
+            for (l3 in listOf(0.9)) for (pp in listOf(3.0, 6.0, 10.0, 20.0, 40.0, 150.0)) {
+                e.predictionTuning = best.copy(trigramWeight = l3, personalPrior2 = pp)
+                val r = measure(e, holdout, learn = true)
                 val v = r.nextRate + r.ksr
+                sb.append("  l3=$l3 prior=$pp → $r\n")
                 if (v > bestV) { bestV = v; best = e.predictionTuning }
             }
             e.predictionTuning = best
             sb.append("tuned=$best\n")
         }
         sb.append("Tatoeba hold-out: ${measure(e, holdout)}\n")
+        sb.append("Tatoeba hold-out, learning as you type: ${measure(AutocorrectReport.engine(), holdout, learn = true)}\n")
         val r = measure(e)
-        sb.append("messages: $r\nnext-word misses: ${r.misses.take(60)}")
+        sb.append("messages: $r\n")
+        sb.append("messages, keyboard learning as you type: ${measure(AutocorrectReport.engine(), sentences, learn = true)}\n")
+        sb.append("next-word misses: ${r.misses.take(60)}")
         File("build/prediction-report.txt").writeText(sb.toString())
     }
 
@@ -55,7 +59,8 @@ class PredictionReport {
             if (!f.exists()) emptyList() else f.readLines().filter { it.isNotBlank() }.map { it.trim().split(' ') }
         }
 
-        fun measure(e: DictionaryEngine, set: List<List<String>> = sentences): Result {
+        fun measure(e: DictionaryEngine, set: List<List<String>> = sentences, learn: Boolean = false): Result {
+            e.resetPersonalForTest()
             var hit = 0; var n = 0; var saved = 0; var total = 0; var first = 0
             val miss = ArrayList<String>()
             for (s in set) for (i in s.indices) {
@@ -73,6 +78,8 @@ class PredictionReport {
                         (if (r.isAutocorrectCandidate) emptyList() else listOf(r.leftCandidate.lowercase())))
                     if (k < w.length && w in sl) { saved += w.length + 1 - (k + 1); break }
                 }
+                // The keyboard learns each word as it's committed (as on the phone).
+                if (learn) e.onWordCommitted(w, previousWords = prev)
             }
             return Result(hit, n, saved, total, first, miss)
         }
