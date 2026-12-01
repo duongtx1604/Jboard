@@ -1,0 +1,107 @@
+package org.iosclone.keyboard.ui
+
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import org.iosclone.keyboard.dictionary.DictionaryEngine
+import org.iosclone.keyboard.dictionary.TouchPoint
+import org.iosclone.keyboard.layout.KeyboardLayoutFactory
+import org.iosclone.keyboard.layout.KeyboardMode
+import org.iosclone.keyboard.layout.LanguageLayout
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/** New languages: layouts, dictionaries, accent-free typing, multilingual typing, glide. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class LanguagesTest {
+    private val ctx: Context = ApplicationProvider.getApplicationContext()
+
+    private fun engine(lang: LanguageLayout): DictionaryEngine = DictionaryEngine(ctx).also {
+        it.setLanguage(lang)
+        val t = System.currentTimeMillis() + 30_000
+        while (!it.isReady && System.currentTimeMillis() < t) Thread.sleep(50)
+        assertTrue("$lang dictionary loaded", it.isReady)
+    }
+
+    /** Autocorrect on space with taps on the key centres (letters without a key: no touch data). */
+    private fun DictionaryEngine.fix(lang: LanguageLayout, typed: String): String? {
+        val keys = KeyboardLayoutFactory.createLayout(lang, KeyboardMode.LOWERCASE).apply { measure(1179f, 900f, 3f, 60f) }.keyMatrix
+        val tp = typed.map { c -> keys[c]?.let { TouchPoint(c, it.x, it.y) } }
+        val touches = if (tp.all { it != null }) tp.filterNotNull() else null
+        return getSuggestions(typed, emptyList(), true, touches, if (touches != null) keys else null)
+            .let { if (it.isAutocorrectCandidate) it.centerCandidate else null }
+    }
+
+    @Test fun layoutsMatchIos() {
+        fun row(lang: LanguageLayout, i: Int, mode: KeyboardMode = KeyboardMode.LOWERCASE) =
+            KeyboardLayoutFactory.createLayout(lang, mode).rows[i].filter { it.keyType == org.iosclone.keyboard.layout.KeyType.CHARACTER }.joinToString("") { it.label }
+        assertEquals("qwertyuiopå", row(LanguageLayout.SWEDISH, 0))
+        assertEquals("asdfghjklöä", row(LanguageLayout.SWEDISH, 1))
+        assertEquals("asdfghjkløæ", row(LanguageLayout.NORWEGIAN, 1))
+        assertEquals("asdfghjklæø", row(LanguageLayout.DANISH, 1))
+        assertEquals("qwertyuıopğü", row(LanguageLayout.TURKISH, 0))
+        assertEquals("QWERTYUIOPĞÜ", row(LanguageLayout.TURKISH, 0, KeyboardMode.UPPERCASE))
+        assertEquals("ASDFGHJKLŞİ", row(LanguageLayout.TURKISH, 1, KeyboardMode.UPPERCASE)) // dotted capital İ
+        assertEquals("фівапролджє", row(LanguageLayout.UKRAINIAN, 1))
+    }
+
+    @Test fun newLanguagesCorrectTypos() {
+        val cases = mapOf(
+            LanguageLayout.ITALIAN to ("grazei" to "grazie"),
+            LanguageLayout.PORTUGUESE to ("obrigdo" to "obrigado"),
+            LanguageLayout.DUTCH to ("bedakt" to "bedankt"),
+            LanguageLayout.POLISH to ("dziekuje" to "dziękuję"),      // typed without accents
+            LanguageLayout.SWEDISH to ("tcak" to "tack"),
+            LanguageLayout.NORWEGIAN to ("takkk" to "takk"),
+            LanguageLayout.DANISH to ("hejsaa" to "hejsa"),
+            LanguageLayout.TURKISH to ("tesekkurler" to "teşekkürler"),
+            LanguageLayout.INDONESIAN to ("selamt" to "selamat"),
+            LanguageLayout.CYRILLIC to ("пирвет" to "привет"),
+            LanguageLayout.UKRAINIAN to ("дякуюю" to "дякую")
+        )
+        val wrong = cases.mapNotNull { (lang, p) ->
+            val e = engine(lang)
+            val got = e.fix(lang, p.first)
+            if (got != p.second) "$lang ${p.first}→$got (want ${p.second})" else null
+        }
+        assertTrue("$wrong", wrong.isEmpty())
+    }
+
+    @Test fun scriptsWithoutADictionaryAreNeverCorrectedIntoEnglish() {
+        val e = DictionaryEngine(ctx).apply { setLanguage(LanguageLayout.JAPANESE) }
+        Thread.sleep(500)
+        val r = e.getSuggestions("konnichiha")
+        assertTrue(!r.isAutocorrectCandidate)
+    }
+
+    @Test fun multilingualTypingLeavesOtherLanguagesAlone() {
+        val e = engine(LanguageLayout.QWERTY)
+        assertEquals("before: Spanish word gets 'fixed'", true, e.getSuggestions("gracias").isAutocorrectCandidate || !e.isKnownWord("gracias"))
+        e.setSecondaryLanguages(listOf(LanguageLayout.SPANISH))
+        val t = System.currentTimeMillis() + 10_000
+        while (LanguageLayout.SPANISH !in e.secondaryLanguagesForTest() && System.currentTimeMillis() < t) Thread.sleep(50)
+        for (w in listOf("gracias", "mañana", "también", "porque"))
+            assertTrue("must keep $w", !e.getSuggestions(w).isAutocorrectCandidate)
+        val r = e.getSuggestions("graci")
+        assertTrue(listOf(r.leftCandidate, r.centerCandidate, r.rightCandidate).toString(), "gracias" in listOf(r.leftCandidate, r.centerCandidate, r.rightCandidate))
+        // English typos are still fixed.
+        assertEquals("hello", e.fix(LanguageLayout.QWERTY, "helo"))
+    }
+
+    @Test fun glideWorksInOtherAlphabets() {
+        for ((lang, word) in listOf(LanguageLayout.CYRILLIC to "привет", LanguageLayout.AZERTY to "très", LanguageLayout.TURKISH to "güzel")) {
+            val e = engine(lang)
+            val l = KeyboardLayoutFactory.createLayout(lang, KeyboardMode.LOWERCASE).apply { measure(1179f, 900f, 3f, 60f) }
+            val kw = l.rows[0][0].bounds.width()
+            val pts = word.map { c -> l.keyMatrix[c] ?: l.keyMatrix[org.iosclone.keyboard.gesture.GlideTypingDecoder.baseLetter(c)]!! }
+            val xs = ArrayList<Float>(); val ys = ArrayList<Float>()
+            for (i in pts.indices) { val a = pts[i]; val b = pts.getOrElse(i + 1) { a }; for (s in 0 until 8) { xs += a.x + (b.x - a.x) * s / 8f; ys += a.y + (b.y - a.y) * s / 8f } }
+            val r = e.glideDecoder()!!.decode(xs.toFloatArray(), ys.toFloatArray(), l.keyMatrix, kw)
+            assertTrue("$lang $word → $r", word in r)
+        }
+    }
+}

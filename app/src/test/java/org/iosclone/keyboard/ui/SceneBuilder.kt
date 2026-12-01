@@ -75,6 +75,12 @@ class KeyboardScene(val context: Context, val theme: ThemeColors, layout: Keyboa
         addView(panel, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
     }
 
+    /** Puts [view] where the prediction bar is (Translate mode). */
+    fun replaceStrip(view: View) {
+        panel.removeView(strip)
+        panel.addView(view, 0, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+    }
+
     fun layoutAt(widthPx: Int, extraTopDp: Float = 56f) {
         panel.measure(View.MeasureSpec.makeMeasureSpec(widthPx, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
         val h = panel.measuredHeight + (extraTopDp * d).toInt()

@@ -24,7 +24,8 @@ class NoisyChannel(private val t: Costs = Costs()) {
         val insertDouble: Double = 1.5, // …the same letter twice
         val insertNeighbour: Double = 3.0, // …a neighbour of the letter before or after
         val transpose: Double = 1.0,
-        val apostrophe: Double = 0.2    // "dont" for "don't"
+        val apostrophe: Double = 0.2,   // "dont" for "don't"
+        val accent: Double = 0.35       // the plain letter for an accented one
     )
 
     private val layout: Map<Char, Pair<Float, Float>> = run {
@@ -53,6 +54,9 @@ class NoisyChannel(private val t: Costs = Costs()) {
         return hypot(p.first - q.first, p.second - q.second) < 1.2f
     }
 
+    private fun base(c: Char): Char =
+        java.text.Normalizer.normalize(c.toString(), java.text.Normalizer.Form.NFD).firstOrNull()?.let { if (it == 'ı') 'i' else it } ?: c
+
     fun keyWidth(keys: Map<Char, KeyCenter>?): Float {
         val q = keys?.get('q') ?: return 0f
         val w = keys['w'] ?: return 0f
@@ -78,6 +82,8 @@ class NoisyChannel(private val t: Costs = Costs()) {
                 val ic = intended[j - 1]
                 val sub = if (ic == tc) 0.0
                 else if (!ic.isLetter() || !tc.isLetter()) 6.0
+                // A letter typed without its accent ("dziekuje" → "dziękuję", "tesekkur" → "teşekkür").
+                else if (base(ic) == base(tc)) t.accent
                 else (t.subBase + t.touchScale * z2(tc, touch, ic, keys, kw) - own).coerceAtLeast(0.3)
                 var best = dp[i - 1][j - 1] + sub
                 best = min(best, dp[i - 1][j] + insertCost(typed, i - 1, intended.getOrNull(j - 1)))

@@ -44,6 +44,26 @@ class SettingsScreenshotTest {
     }
 }
 
+/** The whole settings page on a very tall screen (for checking / sharing the new sections). */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "w393dp-h5200dp-xxhdpi")
+class SettingsFullPageShot {
+    @Test fun fullPage() {
+        val dir = System.getProperty("showcase.dir") ?: return
+        for (night in listOf(false, true)) {
+            if (night) org.robolectric.RuntimeEnvironment.setQualifiers("+night")
+            val a = Robolectric.buildActivity(SettingsActivity::class.java).setup().get()
+            repeat(3) { shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(300)) }
+            val v = a.window.decorView
+            val bmp = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888)
+            v.draw(Canvas(bmp))
+            java.io.File(dir).mkdirs()
+            java.io.FileOutputStream(java.io.File(dir, "settings_full_${if (night) "dark" else "light"}.png")).use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
+    }
+}
+
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "xxxhdpi")

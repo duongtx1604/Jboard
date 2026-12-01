@@ -38,8 +38,8 @@ android {
         applicationId = "org.iosclone.keyboard"
         minSdk = 26
         targetSdk = 35
-        versionCode = 18
-        versionName = "1.5.4"
+        versionCode = 19
+        versionName = "1.5.5"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Phones only (ARM); keeps the Vosk native library out of the APK for x86 emulators.
@@ -160,6 +160,8 @@ dependencies {
     implementation("net.java.dev.jna:jna:5.18.1@aar")
 
     // Coroutines
+    // On-device translation (Google ML Kit, free; language packs download once, then offline).
+    implementation("com.google.mlkit:translate:17.0.3")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.8.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
 

@@ -203,5 +203,15 @@ def write_simple(name, path, limit):
         for w, c in rows: f.write(f"{w}\t{c}\n")
     print(name, len(rows))
 
+# More languages: FrequencyWords by Hermit Dave (word counts from OpenSubtitles 2018;
+# code MIT, data CC BY-SA 4.0), 50k words each. Set FREQ_DIR to the folder holding
+# <code>_50k.txt files (https://github.com/hermitdave/FrequencyWords, content/2018).
+FREQ_DIR = os.environ.get("FREQ_DIR")
+if FREQ_DIR:
+    for src_code, out_code in [("it", "it"), ("pt_br", "pt"), ("nl", "nl"), ("pl", "pl"), ("sv", "sv"), ("no", "no"),
+                               ("da", "da"), ("tr", "tr"), ("id", "id"), ("uk", "uk"), ("ru", "ru")]:
+        path = os.path.join(FREQ_DIR, f"{src_code}_50k.txt")
+        if os.path.exists(path): write_simple(f"{out_code}_words.txt", path, 50000)
+
 write_simple("fr_words.txt", os.path.join(src, "fr-100k.txt"), 100000)
 write_simple("es_words.txt", os.path.join(src, "es-100l.txt"), 100000)

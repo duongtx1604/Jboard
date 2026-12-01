@@ -1,3 +1,31 @@
+## What's new in 1.5.5
+
+### Translate, on your phone
+- **Translate while you type.** Hold 🌐 or 😀 and pick **Translate**: a Liquid Glass card takes the place of the prediction bar, shows what you type and its translation live, and the arrow (or the blue **insert** key) puts the translation in your message. Tap a language to change it, ⇄ to swap.
+- Powered by **Google ML Kit on-device translation**: each language downloads once (about 30 MB), then translation works offline and your text never leaves the phone. 34 languages.
+- The keyboard looks exactly the same until you use it. Turn it on in **Settings › Translate**. The old online translation bar (MyMemory) is gone.
+
+### Type in more languages
+- **New keyboards:** Italian, Portuguese, Dutch, Polish, Swedish, Norwegian, Danish, Turkish (with İ/ı done right), Indonesian and Ukrainian, laid out like iOS (å ä ö, æ ø, ğ ü ş ı, ї і є keys).
+- Each comes with its own 50,000-word dictionary for autocorrect and predictions, and Russian now has one too (it used to autocorrect against English).
+- **Missing accents are fixed**: "dziekuje" → *dziękuję*, "tesekkurler" → *teşekkürler*.
+- **Multilingual typing** (on by default): with more than one keyboard, words from your other languages are never "corrected" and show up as suggestions, so you can mix languages without switching.
+- **Offline dictation** for Italian, Portuguese, Dutch, Polish, Turkish and Ukrainian (Vosk voice packs).
+- Glide typing now works with accented and non-Latin words (French, Russian, Turkish …).
+
+### Dictation, like iOS
+- **Words appear in the text field as you speak**, and you can keep typing, deleting or moving the cursor while dictating. Dictation keeps listening, and the finished phrase lands where your cursor is.
+
+### Your keyboard, your way
+- **Emoji Key in Keyboard**: put the emoji key next to 123 instead of below the keys.
+- **Microphone Key**: hide the mic (Dictation stays in the keyboard menu). With both, the bar under the keys shrinks away.
+
+### Fixed
+- **Every setting applies instantly** to the open keyboard: toggles and sliders no longer need the keyboard reopened.
+- **Glass Transparency works on every phone.** Without system blur, the slider was stuck near opaque.
+- **Real blur on Xiaomi / HyperOS** (and other phones that make the keyboard window full-screen): a keyboard-sized blur layer now sits behind the keys, so the app is blurred only under the keyboard.
+- Split keyboard on small foldables: long rows (Arabic, Thai) no longer overlap.
+
 ## What's new in 1.5.4
 
 ### Autocorrect, rebuilt

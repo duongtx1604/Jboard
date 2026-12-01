@@ -92,6 +92,9 @@ class SuggestionStripView @JvmOverloads constructor(
         invalidate()
     }
 
+    /** Tests: the three words currently in the bar. */
+    fun visibleSuggestionsForTest(): List<String> = slots.toList()
+
     fun clearSuggestions() {
         slots.fill("")
         raw = ""

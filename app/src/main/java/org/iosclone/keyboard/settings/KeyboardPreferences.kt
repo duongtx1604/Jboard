@@ -107,11 +107,6 @@ class KeyboardPreferences(context: Context) {
         get() = prefs.getString("translation_target_lang", "es") ?: "es"
         set(value) = prefs.edit().putString("translation_target_lang", value).apply()
 
-    var translationEndpoint: String
-        get() = prefs.getString("translation_endpoint", org.iosclone.keyboard.translate.TranslationEngine.DEFAULT_ENDPOINT)
-            ?: org.iosclone.keyboard.translate.TranslationEngine.DEFAULT_ENDPOINT
-        set(value) = prefs.edit().putString("translation_endpoint", value).apply()
-
     var writingToolsEnabled: Boolean
         get() = prefs.getBoolean("writing_tools_enabled", true)
         set(value) = prefs.edit().putBoolean("writing_tools_enabled", value).apply()
@@ -127,6 +122,21 @@ class KeyboardPreferences(context: Context) {
     var showNumberRow: Boolean
         get() = prefs.getBoolean("show_number_row", false)
         set(value) = prefs.edit().putBoolean("show_number_row", value).apply()
+
+    /** iOS multilingual typing: words from the other added keyboards aren't corrected, and are suggested. */
+    var multilingualTyping: Boolean
+        get() = prefs.getBoolean("multilingual_typing", true)
+        set(value) = prefs.edit().putBoolean("multilingual_typing", value).apply()
+
+    /** Microphone key in the bar under the keys (dictation stays available from the menu when hidden). */
+    var showMicKey: Boolean
+        get() = prefs.getBoolean("show_mic_key", true)
+        set(value) = prefs.edit().putBoolean("show_mic_key", value).apply()
+
+    /** Emoji key next to 123 in the bottom row instead of the bar under the keys. */
+    var emojiKeyInRow: Boolean
+        get() = prefs.getBoolean("emoji_key_in_row", false)
+        set(value) = prefs.edit().putBoolean("emoji_key_in_row", value).apply()
 
     var showPeriodKey: Boolean
         get() = prefs.getBoolean("show_period_key", false)

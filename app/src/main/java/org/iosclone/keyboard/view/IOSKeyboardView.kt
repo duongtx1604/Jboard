@@ -317,7 +317,7 @@ class IOSKeyboardView @JvmOverloads constructor(
         if (b.isEmpty) return
         val t = currentTheme
         val retLabel = l.returnKeyLabel.lowercase()
-        val blueReturn = key.keyType == KeyType.RETURN && (retLabel == "search" || retLabel == "go" || retLabel == "send")
+        val blueReturn = key.keyType == KeyType.RETURN && (retLabel == "search" || retLabel == "go" || retLabel == "send" || retLabel == "insert")
         val style = styleFor(key)
 
         if (isTrackpadMode) {

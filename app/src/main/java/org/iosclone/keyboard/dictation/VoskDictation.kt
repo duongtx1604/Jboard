@@ -34,7 +34,13 @@ object VoskModels {
         "hi" to Info("https://alphacephei.com/vosk/models/vosk-model-small-hi-0.22.zip", 42),
         "ja" to Info("https://alphacephei.com/vosk/models/vosk-model-small-ja-0.22.zip", 48),
         "ko" to Info("https://alphacephei.com/vosk/models/vosk-model-small-ko-0.22.zip", 82),
-        "zh" to Info("https://alphacephei.com/vosk/models/vosk-model-small-cn-0.22.zip", 42)
+        "zh" to Info("https://alphacephei.com/vosk/models/vosk-model-small-cn-0.22.zip", 42),
+        "it" to Info("https://alphacephei.com/vosk/models/vosk-model-small-it-0.22.zip", 48),
+        "pt" to Info("https://alphacephei.com/vosk/models/vosk-model-small-pt-0.3.zip", 31),
+        "nl" to Info("https://alphacephei.com/vosk/models/vosk-model-small-nl-0.22.zip", 39),
+        "pl" to Info("https://alphacephei.com/vosk/models/vosk-model-small-pl-0.22.zip", 51),
+        "tr" to Info("https://alphacephei.com/vosk/models/vosk-model-small-tr-0.3.zip", 35),
+        "uk" to Info("https://alphacephei.com/vosk/models/vosk-model-small-uk-v3-nano.zip", 74)
     )
 
     /** Larger, more accurate models (more storage and memory). */

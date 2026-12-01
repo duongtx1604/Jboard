@@ -375,4 +375,69 @@ class ScreenshotTest {
         val s = KeyboardScene(ctx, dark, l); predictions(s); s.layoutAt(w)
         show("dark_25_foldable_split", s.render())
     }
+
+    // ------------------------------------------------------------------ v1.5.5 feature renders
+
+    /** An app text field drawn above the keyboard (for dictation renders). */
+    private fun drawField(c: Canvas, s: KeyboardScene, t: ThemeColors, text: CharSequence) {
+        val d = s.d
+        val tv = android.widget.TextView(ctx).apply {
+            this.text = text; textSize = 17f; setTextColor(t.textPrimary)
+            setPadding((16 * d).toInt(), (12 * d).toInt(), (16 * d).toInt(), (12 * d).toInt())
+            background = android.graphics.drawable.GradientDrawable().apply { setColor(if (t.isDark) 0xFF2C2C2E.toInt() else 0xFFFFFFFF.toInt()); cornerRadius = 18 * d }
+        }
+        val w = s.root.width - (24 * d).toInt()
+        tv.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        tv.layout(0, 0, w, tv.measuredHeight)
+        c.save(); c.translate(12 * d, 18 * d); tv.draw(c); c.restore()
+    }
+
+    @Test fun newFeatureShots() {
+        org.junit.Assume.assumeTrue(showcaseDir != null)
+        for ((tag, t) in listOf("light" to light, "dark" to dark)) {
+            // Translate
+            val tp = org.iosclone.keyboard.view.TranslatePanelView(ctx, t).apply {
+                setLanguages("en", "es"); setSource("How are you doing today?"); showTranslation("¿Cómo estás hoy?")
+            }
+            val s = KeyboardScene(ctx, t, layout { returnKeyLabel = "insert" }); s.replaceStrip(tp); s.layoutAt(widthPx)
+            show("new_${tag}_translate", s.render())
+            val dl = org.iosclone.keyboard.view.TranslatePanelView(ctx, t).apply { setLanguages("en", "ja"); setSource("Good morning"); showDownloading("Japanese") }
+            val s2 = KeyboardScene(ctx, t, layout { returnKeyLabel = "insert" }); s2.replaceStrip(dl); s2.layoutAt(widthPx)
+            show("new_${tag}_translate_downloading", s2.render())
+            val empty = org.iosclone.keyboard.view.TranslatePanelView(ctx, t).apply { setLanguages("en", "fr") }
+            val s3 = KeyboardScene(ctx, t, layout { returnKeyLabel = "insert" }); s3.replaceStrip(empty); s3.layoutAt(widthPx)
+            show("new_${tag}_translate_empty", s3.render())
+
+            // Emoji key in the keyboard, no mic
+            val k = KeyboardScene(ctx, t, KeyboardLayoutFactory.createLayout(LanguageLayout.QWERTY, KeyboardMode.LOWERCASE, emojiInRow = true).apply {
+                barLeftKey = null; barShowsMic = false; barHeightDp = 14f })
+            predictions(k); k.layoutAt(widthPx)
+            show("new_${tag}_emoji_in_row_no_mic", k.render())
+
+            // Live dictation: words appear in the field as you speak
+            val dict = KeyboardScene(ctx, t, layout()); dict.layoutAt(widthPx, extraTopDp = 96f)
+            dict.keyboard.dictationActive = true; dict.strip.setDictationStatus("see you at the park")
+            val live = android.text.SpannableStringBuilder("Running late, ").apply {
+                val st = length; append("see you at the park")
+                setSpan(android.text.style.UnderlineSpan(), st, length, 0)
+                setSpan(android.text.style.ForegroundColorSpan(t.accentBlue), st, length, 0)
+            }
+            show("new_${tag}_live_dictation", dict.render { c -> drawField(c, dict, t, live) })
+
+            // Multilingual: Spanish completion on the English keyboard
+            val ml = KeyboardScene(ctx, t, layout(multi = true)); ml.layoutAt(widthPx)
+            ml.strip.setSuggestions(AutocorrectResult("gracias", "\"graci\"", "gracious", false, "graci"))
+            show("new_${tag}_multilingual", ml.render())
+        }
+        // New languages
+        for ((name, lang, mode) in listOf(
+            Triple("swedish", LanguageLayout.SWEDISH, KeyboardMode.LOWERCASE), Triple("norwegian", LanguageLayout.NORWEGIAN, KeyboardMode.LOWERCASE),
+            Triple("turkish", LanguageLayout.TURKISH, KeyboardMode.UPPERCASE), Triple("ukrainian", LanguageLayout.UKRAINIAN, KeyboardMode.LOWERCASE),
+            Triple("polish", LanguageLayout.POLISH, KeyboardMode.LOWERCASE), Triple("italian", LanguageLayout.ITALIAN, KeyboardMode.UPPERCASE)
+        )) {
+            val l = KeyboardLayoutFactory.createLayout(lang, mode, emojiInRow = true).apply { barLeftKey = KeyType.GLOBE; spaceTag = lang.localeCode.substringBefore('_').uppercase() }
+            val sc = KeyboardScene(ctx, dark, l); predictions(sc); sc.layoutAt(widthPx)
+            show("new_dark_lang_$name", sc.render())
+        }
+    }
 }

@@ -72,6 +72,17 @@ class LayoutGeometryTest {
         assertTrue(abs(sw.width() - emoji.width()) < 1f)
     }
 
+    /** Every language on foldables and tablets, split and not, with number row / emoji key. */
+    @Test fun allLanguagesFitOnFoldablesAndTablets() {
+        for (w in listOf(600f, 673f, 840f, 1024f, 1280f)) for (lang in LanguageLayout.entries) for (mode in listOf(KeyboardMode.LOWERCASE, KeyboardMode.UPPERCASE, KeyboardMode.NUMERIC)) {
+            for ((name, l) in listOf(
+                "narrow" to measured(w, heightDp = 340f, lang = lang, mode = mode) { autoNarrow = true },
+                "split" to measured(w, heightDp = 300f, lang = lang, mode = mode, split = true) { this.split = true },
+                "numrow" to measured(w, heightDp = 340f, lang = lang, mode = mode, numberRow = true, emojiInRow = true) { autoNarrow = true }
+            )) try { assertSane(l, w) } catch (e: AssertionError) { throw AssertionError("$lang $mode ${w}dp $name: ${e.message}") }
+        }
+    }
+
     @Test fun foldablesAndTabletsGetCentredNarrowerKeys() {
         for (w in listOf(673f, 840f, 1280f)) {
             val l = measured(w, heightDp = 340f) { autoNarrow = true }

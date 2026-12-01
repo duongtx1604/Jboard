@@ -92,12 +92,53 @@ class DictionaryEngine(private val context: Context) {
         scope.launch { load(language) }
     }
 
-    private fun fileFor(language: LanguageLayout) = when (language) {
+    /** Word list for a language; null = no dictionary (scripts without one get no autocorrect). */
+    private fun fileFor(language: LanguageLayout): String? = when (language) {
+        LanguageLayout.QWERTY -> "en_words.txt"
         LanguageLayout.SPANISH -> "es_words.txt"
         LanguageLayout.AZERTY -> "fr_words.txt"
         LanguageLayout.QWERTZ -> "de_words.txt"
-        else -> "en_words.txt"
+        LanguageLayout.CYRILLIC -> "ru_words.txt"
+        LanguageLayout.ITALIAN -> "it_words.txt"
+        LanguageLayout.PORTUGUESE -> "pt_words.txt"
+        LanguageLayout.DUTCH -> "nl_words.txt"
+        LanguageLayout.POLISH -> "pl_words.txt"
+        LanguageLayout.SWEDISH -> "sv_words.txt"
+        LanguageLayout.NORWEGIAN -> "no_words.txt"
+        LanguageLayout.DANISH -> "da_words.txt"
+        LanguageLayout.TURKISH -> "tr_words.txt"
+        LanguageLayout.INDONESIAN -> "id_words.txt"
+        LanguageLayout.UKRAINIAN -> "uk_words.txt"
+        else -> null
     }
+
+    // ------------------------------------------------------------------ multilingual typing
+
+    /**
+     * Other keyboards the user has (iOS multilingual typing): their words are never
+     * "corrected" and are offered as completions, without switching keyboards. Kept
+     * light: word lists only (no correction index), 60k words each.
+     */
+    private val secondary = java.util.concurrent.ConcurrentHashMap<LanguageLayout, SymSpellLexicon>()
+
+    fun setSecondaryLanguages(languages: Collection<LanguageLayout>) {
+        val want = languages.filter { it != currentLanguage && fileFor(it) != null }.toSet()
+        secondary.keys.filter { it !in want }.forEach { secondary.remove(it) }
+        for (lang in want) if (!secondary.containsKey(lang)) scope.launch {
+            try {
+                val lex = context.assets.open("dictionaries/${fileFor(lang)}").use { SymSpellLexicon.load(it, maxWords = 60_000, indexedWords = 0) }
+                secondary[lang] = lex
+            } catch (e: Exception) { android.util.Log.w("DictionaryEngine", "No secondary dictionary for $lang", e) }
+        }
+    }
+
+    private fun foldAccents(w: String): String =
+        java.text.Normalizer.normalize(w, java.text.Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "").replace('ı', 'i').replace('ł', 'l')
+
+    /** Tests: secondary dictionaries currently loaded. */
+    fun secondaryLanguagesForTest(): Set<LanguageLayout> = secondary.keys.toSet()
+
+    private fun knownInOtherLanguage(w: String): Boolean = secondary.values.any { it.contains(w) }
 
     private fun load(language: LanguageLayout) {
         try {
@@ -105,7 +146,12 @@ class DictionaryEngine(private val context: Context) {
             try {
                 for ((w, f) in userDb.getAllWordsForLanguage(language.name)) user[w.lowercase()] = USER_WORD_COUNT * f.coerceAtLeast(1)
             } catch (_: Exception) {}
-            val lexicon = context.assets.open("dictionaries/${fileFor(language)}").use {
+            val file = fileFor(language)
+            if (file == null) {
+                synchronized(lock) { loading.remove(language); if (language == currentLanguage) { data = null; dataLanguage = language } }
+                return
+            }
+            val lexicon = context.assets.open("dictionaries/$file").use {
                 SymSpellLexicon.load(it, maxWords = 200_000, indexedWords = 50_000, extra = user)
             }
             val nextWords = if (fileFor(language) == "en_words.txt") {
@@ -140,7 +186,7 @@ class DictionaryEngine(private val context: Context) {
     fun isKnownWord(word: String): Boolean {
         val w = word.lowercase()
         val d = data ?: return true // unknown until loaded: never flag anything
-        return d.lexicon.contains(w) || synchronized(lock) { learned.containsKey(w) }
+        return d.lexicon.contains(w) || synchronized(lock) { learned.containsKey(w) } || knownInOtherLanguage(w)
     }
 
     /** For benchmarks: words of the active lexicon, most frequent first. */
@@ -213,7 +259,7 @@ class DictionaryEngine(private val context: Context) {
         val rank = lex.rankOf(lower)
         val learnedCount = synchronized(lock) { learned[lower] }
         // "Known" = a real word (or one the user has typed). Junk-only entries are not.
-        val known = (rank >= 0 && d.cleanCount[rank] > 0) || learnedCount != null
+        val known = (rank >= 0 && d.cleanCount[rank] > 0) || learnedCount != null || knownInOtherLanguage(lower)
         val tu = autocorrectTuning
 
         // Candidates: completions of what is typed + corrections within two edits.
@@ -227,8 +273,15 @@ class DictionaryEngine(private val context: Context) {
             synchronized(lock) { learned.keys.forEach { if (it.length > lower.length && it.startsWith(lower)) pool += it } }
             personalNext(previousWords, 20).forEach { if (it.length > lower.length && it.startsWith(lower)) pool += it }
             val ct = tu.copy(contextLambda = predictionTuning.completionLambda)
-            pool.map { it to languageScore(d, it, previousWords, ct) }.sortedByDescending { it.second }.take(4)
-                .map { SymSpellLexicon.Suggestion(it.first, 0, 0) }
+            val ranked = pool.map { it to languageScore(d, it, previousWords, ct) }.sortedByDescending { it.second }.take(4).map { it.first }
+            // Multilingual: the most likely completion from the user's other keyboards too.
+            val otherLex = secondary.values.mapNotNull { lx -> lx.completions(lower, limit = 1).firstOrNull()?.let { lx to it.term } }
+                .minByOrNull { (lx, w) -> lx.rankOf(w) }
+            val other = otherLex?.second
+            // Put it first when it's more common in its language than our best guess is in ours.
+            val otherFirst = otherLex != null && ranked.firstOrNull()?.let { otherLex.first.rankOf(otherLex.second) < lex.rankOf(it).let { r -> if (r < 0) Int.MAX_VALUE else r } } != false
+            (if (other == null || other in ranked) ranked else if (otherFirst) listOf(other) + ranked else ranked.take(2) + other + ranked.drop(2)).take(4)
+                .map { SymSpellLexicon.Suggestion(it, 0, 0) }
         }
         val lettersOnly = lower.length >= 2 && lower.all { it.isLetter() || it == '\'' }
         val corrections = if (!known && lettersOnly)
@@ -242,6 +295,21 @@ class DictionaryEngine(private val context: Context) {
         val ranked = corrections.distinctBy { it.term }.map { s ->
             s to (tu.lmWeight * lm(s.term) - channel.cost(lower, s.term, touchPoints, keyMatrix, kw))
         }.sortedByDescending { it.second }.toMutableList()
+
+        // Typed without accents ("dziekuje", "tesekkurler"): subtitle word lists contain the
+        // bare spelling too, so it looks "known". Fix it when the accented word is far more common.
+        if (known && !english && rank >= 0 && autocorrectEnabled && !ignored && lower.length >= 4) {
+            val folded = foldAccents(lower)
+            if (folded == lower) {
+                val accented = lex.lookup(lower, maxDistance = 2, limit = 20)
+                    .filter { it.term != lower && foldAccents(it.term) == lower && it.count >= lex.counts[rank] * 20 }
+                    .maxByOrNull { it.count }
+                if (accented != null) {
+                    val fix = applyCasing(accented.term, rawInput)
+                    return AutocorrectResult(fix, rawInput, "", false, rawInput, isAutocorrectCandidate = true)
+                }
+            }
+        }
 
         // Missed space ("ofthe") or space typed as c/v/b/n ("ofvthe").
         val split = if (!known && lettersOnly && lower.length >= 4) bestSplit(d, lower, previousWords, tu) else null

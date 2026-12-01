@@ -1,0 +1,68 @@
+package org.iosclone.keyboard.translate
+
+import com.google.android.gms.tasks.Task
+import com.google.mlkit.common.model.DownloadConditions
+import com.google.mlkit.nl.translate.TranslateLanguage
+import com.google.mlkit.nl.translate.Translation
+import com.google.mlkit.nl.translate.TranslatorOptions
+import kotlinx.coroutines.suspendCancellableCoroutine
+import java.util.Locale
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+
+/** Translation used by the keyboard's Translate mode (swappable for tests). */
+interface KeyboardTranslator {
+    /** Makes sure both languages are on the phone (downloads them once if needed). */
+    suspend fun prepare(from: String, to: String)
+    suspend fun translate(text: String, from: String, to: String): String
+    fun close() {}
+}
+
+/** Languages offered in Translate (ML Kit's on-device set, most-used first). */
+object TranslateLanguages {
+    val codes = listOf(
+        "en", "es", "fr", "de", "it", "pt", "nl", "pl", "sv", "no", "da", "fi", "tr", "ru", "uk", "ar", "hi", "bn",
+        "ur", "zh", "ja", "ko", "th", "vi", "id", "ms", "tl", "el", "cs", "ro", "hu", "he", "fa", "sw"
+    )
+
+    fun name(code: String): String = Locale.forLanguageTag(code).let { it.getDisplayLanguage(Locale.ENGLISH) }
+        .ifBlank { code.uppercase() }
+
+    /** The keyboard's locale ("pt_BR", "nb_NO") → a Translate code ("pt", "no"). */
+    fun fromLocale(locale: String): String = when (val c = locale.substringBefore('_').substringBefore('-').lowercase()) {
+        "nb", "nn" -> "no"
+        "fil" -> "tl"
+        else -> c
+    }
+}
+
+/**
+ * Google ML Kit on-device translation (free; each language is a ~30 MB pack downloaded
+ * once, after which translation works offline and nothing leaves the phone).
+ */
+class MlKitTranslator : KeyboardTranslator {
+    private val clients = HashMap<String, com.google.mlkit.nl.translate.Translator>()
+
+    private fun client(from: String, to: String): com.google.mlkit.nl.translate.Translator {
+        val src = TranslateLanguage.fromLanguageTag(from) ?: throw IllegalArgumentException("${TranslateLanguages.name(from)} isn't supported")
+        val dst = TranslateLanguage.fromLanguageTag(to) ?: throw IllegalArgumentException("${TranslateLanguages.name(to)} isn't supported")
+        return synchronized(clients) {
+            clients.getOrPut("$src>$dst") { Translation.getClient(TranslatorOptions.Builder().setSourceLanguage(src).setTargetLanguage(dst).build()) }
+        }
+    }
+
+    override suspend fun prepare(from: String, to: String) {
+        client(from, to).downloadModelIfNeeded(DownloadConditions.Builder().build()).await()
+    }
+
+    override suspend fun translate(text: String, from: String, to: String): String =
+        if (text.isBlank() || from == to) text else client(from, to).translate(text).await()
+
+    override fun close() = synchronized(clients) { clients.values.forEach { it.close() }; clients.clear() }
+}
+
+private suspend fun <T> Task<T>.await(): T = suspendCancellableCoroutine { cont ->
+    addOnSuccessListener { cont.resume(it) }
+    addOnFailureListener { cont.resumeWithException(it) }
+    addOnCanceledListener { cont.cancel() }
+}

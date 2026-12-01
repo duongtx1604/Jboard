@@ -104,7 +104,7 @@ class IOSContextMenu(
      * Shows the card above [anchorView]-relative rect ([anchorLeft], [anchorTop]),
      * left-aligned with it like the iOS globe menu, clamped to the anchor view.
      */
-    fun show(anchorView: View, anchorLeft: Float, anchorTop: Float, widthDp: Int = 250, alignRight: Boolean = false) {
+    fun show(anchorView: View, anchorLeft: Float, anchorTop: Float, widthDp: Int = 250, alignRight: Boolean = false, below: Boolean = false) {
         if (anchorView.windowToken == null) return
         val content = buildContent()
         val w = (widthDp * d).toInt()
@@ -123,7 +123,7 @@ class IOSContextMenu(
         val margin = (8 * d).toInt()
         var x = loc[0] + anchorLeft.toInt() - (if (alignRight) w else 0)
         x = x.coerceIn(loc[0] + margin, loc[0] + anchorView.width - w - margin)
-        val y = (loc[1] + anchorTop.toInt() - h - margin).coerceAtLeast(margin)
+        val y = if (below) loc[1] + anchorTop.toInt() + margin else (loc[1] + anchorTop.toInt() - h - margin).coerceAtLeast(margin)
         try {
             popup?.showAtLocation(anchorView, Gravity.NO_GRAVITY, x, y)
         } catch (_: Exception) {

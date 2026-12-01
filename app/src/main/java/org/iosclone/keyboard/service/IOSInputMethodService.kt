@@ -2,6 +2,7 @@ package org.iosclone.keyboard.service
 
 import android.content.Context
 import android.content.Intent
+import kotlinx.coroutines.launch
 import android.content.SharedPreferences
 import android.content.res.Configuration
 import android.inputmethodservice.InputMethodService
@@ -45,14 +46,11 @@ import org.iosclone.keyboard.settings.KeyboardPreferences
 import org.iosclone.keyboard.settings.SettingsActivity
 import org.iosclone.keyboard.theme.KeyboardTheme
 import org.iosclone.keyboard.theme.ThemeColors
-import org.iosclone.keyboard.translate.InlineTranslator
-import org.iosclone.keyboard.translate.TranslationEngine
 import org.iosclone.keyboard.view.ClipboardDrawerView
 import org.iosclone.keyboard.view.EmojiPickerView
 import org.iosclone.keyboard.view.IOSContextMenu
 import org.iosclone.keyboard.view.IOSKeyboardView
 import org.iosclone.keyboard.view.SuggestionStripView
-import org.iosclone.keyboard.view.TranslationBarView
 import org.iosclone.keyboard.writingtools.WritingToolsPanelView
 
 class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
@@ -70,9 +68,8 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     private lateinit var audioHapticFeedback: AudioHapticFeedback
     private lateinit var dictionaryEngine: DictionaryEngine
     private lateinit var clipboardHelper: ClipboardManagerHelper
-    private lateinit var translationEngine: TranslationEngine
-    private lateinit var inlineTranslator: InlineTranslator
     private lateinit var voiceDictationEngine: VoiceDictationEngine
+    private val liveDictation = org.iosclone.keyboard.dictation.LiveDictationWriter { currentInputConnection }
     private val mainHandler = Handler(Looper.getMainLooper())
 
     // Views
@@ -81,7 +78,6 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     private var panelDrawable: LiquidGlassPanelDrawable? = null
     private var keyPopupOverlayView: org.iosclone.keyboard.view.KeyPopupOverlayView? = null
     private var suggestionStripView: SuggestionStripView? = null
-    private var translationBarView: TranslationBarView? = null
     private var contentContainer: LinearLayout? = null
     private var keyboardView: IOSKeyboardView? = null
     private var emojiPickerView: EmojiPickerView? = null
@@ -121,12 +117,42 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     private val refreshFromPrefs = Runnable {
         appearanceCache = null
         if (rootLayout?.isAttachedToWindow == true) {
+            applyNonVisualSettings()
             currentTheme = themeResolver.resolveTheme(preferences.themeMode)
             configureWindowTranslucency(window?.window)
             expandSoftInputWindow(rootFrame)
             applyCurrentTheme()
             updateKeyboardLayout()
+            // Prediction / autocorrect toggles show straight away in the bar.
+            if (!preferences.predictiveTextEnabled) suggestionStripView?.clearSuggestions()
+            else if (wordBuffer.isEmpty()) updateNextWordPredictions() else updateSuggestions()
         }
+    }
+
+    /**
+     * Settings that aren't drawn (languages, one-handed side, dictation and translation
+     * options): applied when the keyboard opens and again whenever a setting changes
+     * while it's open, so every toggle takes effect immediately.
+     */
+    private fun updateSecondaryLanguages() {
+        val langs = preferences.enabledLanguages
+        dictionaryEngine.setSecondaryLanguages(
+            if (preferences.multilingualTyping && currentLanguage.isLatin) langs.filter { it.isLatin } else emptyList()
+        )
+    }
+
+    private fun applyNonVisualSettings() {
+        // Keep the language inside the user's keyboard list.
+        val langs = preferences.enabledLanguages
+        if (currentLanguage !in langs) {
+            currentLanguage = langs.first()
+            dictionaryEngine.setLanguage(currentLanguage)
+        }
+        oneHandedMode = preferences.oneHandedMode
+        updateSecondaryLanguages()
+        voiceDictationEngine.autoCapitalize = preferences.dictationAutoPunctuation
+        if (!preferences.dictationEnabled && voiceDictationEngine.isDictationActive) { voiceDictationEngine.stopListening(); setDictationUi(false) }
+        if (!preferences.translationEnabled && translateActive) endTranslate()
     }
 
     override fun onCreate() {
@@ -136,8 +162,6 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         audioHapticFeedback = AudioHapticFeedback(this)
         dictionaryEngine = DictionaryEngine(this)
         clipboardHelper = ClipboardManagerHelper(this)
-        translationEngine = TranslationEngine()
-        inlineTranslator = InlineTranslator(translationEngine)
         voiceDictationEngine = VoiceDictationEngine(this)
 
         currentLanguage = preferences.activeLanguage
@@ -156,10 +180,11 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
 
         // Dictation
         voiceDictationEngine.textBeforeProvider = {
+            liveDictation.clearLive()
             try { currentInputConnection?.getTextBeforeCursor(64, 0)?.toString() ?: "" } catch (_: Exception) { "" }
         }
         voiceDictationEngine.onTextRecognized = { text ->
-            currentInputConnection?.commitText(text, 1)
+            liveDictation.final(text)
             updateNextWordPredictions()
         }
         voiceDictationEngine.onCommandRecognized = { command ->
@@ -181,7 +206,11 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
                 VoiceDictationEngine.VoiceCommand.STOP -> setDictationUi(false)
             }
         }
-        voiceDictationEngine.onPartialTextRecognized = { partial -> suggestionStripView?.setDictationStatus(partial) }
+        voiceDictationEngine.onPartialTextRecognized = { partial ->
+            suggestionStripView?.setDictationStatus(partial)
+            // iOS: the words appear in the field as they're spoken.
+            if (!wtDescribeActive && !emojiSearchActive) liveDictation.partial(partial)
+        }
         voiceDictationEngine.onStatusChanged = { status ->
             if (voiceDictationEngine.isDictationActive) suggestionStripView?.setDictationStatus(status)
         }
@@ -246,8 +275,44 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         win.decorView.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
             val content = rootLayout ?: return@addOnLayoutChangeListener
             if (content.height > 0 && v.height > 0) checkBlurWindowSize(v.height, content.height)
+            updateBlurBackdrop()
+        }
+        rootLayout?.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> updateBlurBackdrop() }
+    }
+
+    private val blurBackdrop by lazy { BlurBackdrop(this) }
+    private var backdropRefused = false
+
+    /**
+     * Phones that keep the keyboard window full-screen get the blur from a keyboard-sized
+     * window behind the keyboard instead (see BlurBackdrop).
+     */
+    private fun useBackdropBlur(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || !::themeResolver.isInitialized || backdropRefused) return false
+        val cfg = appearance()
+        if (!cfg.glassBackground || !cfg.glassBlur || isFullscreenMode || !blurUnsupportedHere()) return false
+        crossWindowBlurForTest?.let { return it }
+        val wm = getSystemService(WindowManager::class.java) ?: return false
+        return try { wm.isCrossWindowBlurEnabled } catch (_: Throwable) { false }
+    }
+
+    /** Keeps the backdrop exactly under the keyboard panel (or hides it). */
+    private fun updateBlurBackdrop() {
+        val content = rootLayout
+        if (!useBackdropBlur() || content == null || !content.isShown || content.height == 0 || !isInputViewShown) {
+            if (blurBackdrop.isShowing) blurBackdrop.hide()
+            return
+        }
+        val loc = IntArray(2); content.getLocationOnScreen(loc)
+        val r = android.graphics.Rect(loc[0], loc[1], loc[0] + content.width, loc[1] + content.height)
+        if (!blurBackdrop.show(window?.window?.decorView?.windowToken, r, 26f * resources.displayMetrics.density, blurRadiusPx())) {
+            backdropRefused = true
+            applyCurrentTheme()
         }
     }
+
+    /** Some kind of real blur is behind the glass (window or backdrop). */
+    private fun hasRealBlur() = useWindowBlur() || useBackdropBlur()
 
     /** Visible for tests: called with the IME window's and the keyboard's laid-out heights. */
     fun checkBlurWindowSize(windowHeight: Int, keyboardHeight: Int) {
@@ -275,6 +340,12 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
 
     /** True when the blur rectangle (the window) is about the keyboard's size. */
     fun isWindowBlurActive(): Boolean = useWindowBlur() && blurWindowVerified
+
+    /** Tests: the blur that applies now ("window", "backdrop" or "none"). */
+    fun blurModeForTest(): String = when { useWindowBlur() -> "window"; useBackdropBlur() -> "backdrop"; else -> "none" }
+
+    /** Tests: the panel colour actually drawn behind the keys. */
+    fun panelFillForTest(): Int = panelDrawable?.fillColor ?: 0
 
     /**
      * Liquid Glass blur: Android 12+ can blur what is behind a window (the app under the
@@ -361,31 +432,6 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             onWritingToolsRequested = { openWritingTools() }
         }
         rootLayout?.addView(suggestionStripView)
-
-        // 2. Translation bar (Settings › Inline Translation)
-        translationBarView = TranslationBarView(this).apply {
-            visibility = View.GONE
-            setLanguages(inlineTranslator.sourceLang, inlineTranslator.targetLang)
-            onSwapLanguages = {
-                val temp = inlineTranslator.sourceLang
-                inlineTranslator.sourceLang = inlineTranslator.targetLang
-                inlineTranslator.targetLang = temp
-                setLanguages(inlineTranslator.sourceLang, inlineTranslator.targetLang)
-                inlineTranslator.onTextChanged(currentSentence())
-            }
-            onInsertClicked = { previewText ->
-                val sentence = currentSentence()
-                if (previewText.isNotBlank()) {
-                    currentInputConnection?.deleteSurroundingText(sentence.length, 0)
-                    currentInputConnection?.commitText(previewText, 1)
-                    wordBuffer.clear()
-                    setTranslationPreview("")
-                }
-            }
-            onCloseClicked = { visibility = View.GONE }
-        }
-        rootLayout?.addView(translationBarView)
-        inlineTranslator.onTranslationResult = { translated -> translationBarView?.setTranslationPreview(translated) }
 
         // 3. Content: emoji / clipboard panels stacked above the key area
         contentContainer = LinearLayout(this).apply {
@@ -561,19 +607,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             else -> KeyboardMode.LOWERCASE
         }
 
-        // Keep the language inside the user's keyboard list.
-        val langs = preferences.enabledLanguages
-        if (currentLanguage !in langs) {
-            currentLanguage = langs.first()
-            dictionaryEngine.setLanguage(currentLanguage)
-        }
-        oneHandedMode = preferences.oneHandedMode
-        voiceDictationEngine.autoCapitalize = preferences.dictationAutoPunctuation
-        inlineTranslator.targetLang = preferences.translationTargetLang
-        inlineTranslator.sourceLang = currentLanguage.localeCode.substringBefore('_')
-        inlineTranslator.endpoint = preferences.translationEndpoint
-        translationBarView?.setLanguages(inlineTranslator.sourceLang, inlineTranslator.targetLang)
-        translationBarView?.visibility = if (preferences.translationEnabled) View.VISIBLE else View.GONE
+        applyNonVisualSettings()
 
         currentTheme = themeResolver.resolveTheme(preferences.themeMode)
         configureWindowTranslucency(window?.window)
@@ -593,6 +627,8 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         oldSelStart: Int, oldSelEnd: Int, newSelStart: Int, newSelEnd: Int, candidatesStart: Int, candidatesEnd: Int
     ) {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
+        // Cursor moved by the user while live dictation words are showing: they step aside.
+        if (liveDictation.showingLive && (newSelStart != newSelEnd || newSelEnd != candidatesEnd)) liveDictation.userEdited()
         if (keyboardView?.isTrackpadMode == true) return
         if (newSelStart == newSelEnd && wordBuffer.isEmpty()) {
             checkCursorWordForSuggestions()
@@ -749,13 +785,14 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     )
 
     private fun applyCurrentTheme() {
+        updateBlurBackdrop()
         val appearance = appearance()
         panelDrawable?.apply {
-            // Without the system blur, see-through glass would show sharp text behind
-            // the keys; keep it frosted (more opaque) in that case.
-            fillColor = if (appearance.glassBackground && !useWindowBlur())
-                org.iosclone.keyboard.theme.ColorMath.withAlpha(currentTheme.keyboardBackground,
-                    maxOf(org.iosclone.keyboard.theme.ColorMath.alpha(currentTheme.keyboardBackground), 0xD9))
+            // Without any blur, see-through glass would show sharp text behind the keys:
+            // keep it frosted, but still follow the Transparency slider (default look as
+            // before, 100% → about 30% opaque).
+            fillColor = if (appearance.glassBackground && !hasRealBlur())
+                org.iosclone.keyboard.theme.ColorMath.withAlpha(currentTheme.keyboardBackground, frostedAlpha(appearance.glassTransparency))
             else currentTheme.keyboardBackground
             highlightColor = currentTheme.panelHighlight
         }
@@ -768,12 +805,12 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         suggestionStripView?.applyTheme(currentTheme)
         suggestionStripView?.showOrb = preferences.writingToolsEnabled
         suggestionStripView?.showClipboardButton = preferences.showClipboardButton
-        translationBarView?.applyTheme(currentTheme)
         emojiPickerView?.applyTheme(currentTheme)
-        emojiPickerView?.showMic = preferences.dictationEnabled
+        emojiPickerView?.showMic = preferences.dictationEnabled && preferences.showMicKey
         clipboardDrawerView?.historyEnabled = preferences.clipboardHistoryEnabled
         clipboardDrawerView?.applyTheme(currentTheme)
         writingToolsView?.applyTheme(currentTheme)
+        translatePanel?.applyTheme(currentTheme)
         keyPopupOverlayView?.setTheme(currentTheme)
     }
 
@@ -806,19 +843,26 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             oneHandedMode = if (wide) OneHandedMode.NORMAL else oneHandedMode,
             returnKeyLabel = when {
                 emojiSearchActive -> "search"
+                translateActive -> "insert"
                 wtDescribeActive -> "go"
                 else -> returnActionLabel
             },
             showNumberRow = preferences.showNumberRow,
             showPeriodKey = preferences.showPeriodKey,
-            emojiInRow = multi || shortLand,
-            dictationInRow = shortLand && preferences.dictationEnabled,
+            emojiInRow = multi || shortLand || preferences.emojiKeyInRow,
+            dictationInRow = shortLand && preferences.dictationEnabled && preferences.showMicKey,
             split = split
         ).apply {
             barHeightDp = if (shortLand) 0f else 46f
-            barLeftKey = if (multi) KeyType.GLOBE else KeyType.EMOJI
-            barShowsMic = preferences.dictationEnabled
+            barLeftKey = when {
+                multi -> KeyType.GLOBE
+                preferences.emojiKeyInRow -> null
+                else -> KeyType.EMOJI
+            }
+            barShowsMic = preferences.dictationEnabled && preferences.showMicKey
             barShowsLayoutMenu = wide
+            // Nothing left in the bar under the keys (emoji key moved in, mic hidden): collapse it.
+            if (!shortLand && barLeftKey == null && !barShowsMic && !wide) barHeightDp = 14f
             autoNarrow = wide
             widthFraction = preferences.keyboardWidthPercent / 100f
             horizontalBias = preferences.keyboardHorizontalBias / 100f
@@ -874,7 +918,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
 
         contentContainer?.addView(emojiPickerView, 0)
         emojiPickerView!!.applyTheme(currentTheme)
-        emojiPickerView!!.showMic = preferences.dictationEnabled
+        emojiPickerView!!.showMic = preferences.dictationEnabled && preferences.showMicKey
         return emojiPickerView!!
     }
 
@@ -975,7 +1019,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         for (other in listOf(emojiPickerView, clipboardDrawerView, writingToolsView)) if (other !== panel) other?.visibility = View.GONE
         keyboardView?.visibility = View.GONE
         suggestionStripView?.visibility = View.GONE
-        translationBarView?.visibility = View.GONE
+        translatePanel?.visibility = View.GONE
         panel.visibility = View.VISIBLE
     }
 
@@ -987,8 +1031,8 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         emojiPickerView?.visibility = View.GONE
         clipboardDrawerView?.visibility = View.GONE
         writingToolsView?.visibility = View.GONE
-        suggestionStripView?.visibility = View.VISIBLE
-        if (preferences.translationEnabled) translationBarView?.visibility = View.VISIBLE
+        suggestionStripView?.visibility = if (translateActive) View.GONE else View.VISIBLE
+        translatePanel?.visibility = if (translateActive) View.VISIBLE else View.GONE
     }
 
     private fun showEmojiPicker() = showPanel(ensureEmojiPicker())
@@ -1025,6 +1069,14 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     // ---------------------------------------------------------------- KeyboardActionListener
 
     override fun onKey(key: KeyDefinition) {
+        if (translateActive) {
+            when (key.keyType) {
+                KeyType.SPACE -> { translatePanel?.append(" "); retranslate() }
+                KeyType.RETURN -> insertTranslation()
+                else -> Unit
+            }
+            if (key.keyType == KeyType.SPACE || key.keyType == KeyType.RETURN) return
+        }
         val ic = currentInputConnection ?: return
 
         if (wtDescribeActive) {
@@ -1135,10 +1187,14 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             emojiPickerView?.appendSearch(text)
             return
         }
-        if (voiceDictationEngine.isDictationActive) {
-            voiceDictationEngine.stopListening()
-            setDictationUi(false)
+        if (translateActive) {
+            translatePanel?.append(text)
+            retranslate()
+            if (currentMode == KeyboardMode.UPPERCASE) { currentMode = KeyboardMode.LOWERCASE; updateKeyboardLayout() }
+            return
         }
+        // Typing while dictating (iOS): keep listening; the live words step aside.
+        if (voiceDictationEngine.isDictationActive) liveDictation.userEdited()
         val ic = currentInputConnection ?: return
         ic.commitText(text, 1)
 
@@ -1148,7 +1204,6 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             }
             wordBuffer.append(text)
             updateSuggestions()
-            if (preferences.translationEnabled) inlineTranslator.onTextChanged(currentSentence())
 
             if (currentMode == KeyboardMode.UPPERCASE) {
                 currentMode = KeyboardMode.LOWERCASE
@@ -1174,10 +1229,12 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             emojiPickerView?.deleteSearchChar()
             return
         }
-        if (voiceDictationEngine.isDictationActive) {
-            voiceDictationEngine.stopListening()
-            setDictationUi(false)
+        if (translateActive) {
+            translatePanel?.deleteChar()
+            retranslate()
+            return
         }
+        if (voiceDictationEngine.isDictationActive) liveDictation.userEdited()
         val ic = currentInputConnection ?: return
         val textBefore = ic.getTextBeforeCursor(100, 0)?.toString() ?: ""
 
@@ -1212,7 +1269,6 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         if (wordBuffer.isNotEmpty()) {
             wordBuffer.deleteCharAt(wordBuffer.length - 1)
             updateSuggestions()
-            if (preferences.translationEnabled) inlineTranslator.onTextChanged(currentSentence())
         } else {
             updateNextWordPredictions()
             keyboardView?.post { refreshAutoCapitalization() }
@@ -1306,6 +1362,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         currentLanguage = language
         preferences.activeLanguage = currentLanguage
         dictionaryEngine.setLanguage(currentLanguage)
+        updateSecondaryLanguages()
         updateKeyboardLayout()
     }
 
@@ -1345,6 +1402,8 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             menu.item(lang.displayName, selected = lang == currentLanguage) { onLanguageSelected(lang) }
         }
         menu.item("Emoji") { showEmojiPicker() }
+        if (preferences.translationEnabled) menu.item("Translate") { startTranslate() }
+        if (preferences.dictationEnabled && !preferences.showMicKey) menu.item("Dictation") { startDictation() }
         menu.item("Clipboard") { showClipboardDrawer() }
         menu.item("Keyboard Feedback…") {
             openUrl("https://github.com/qxmcu/ios-keyboard-android/issues")
@@ -1475,6 +1534,12 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
 
     override fun onGlideTypingCompleted(candidates: List<String>) {
         if (candidates.isEmpty()) return
+        if (translateActive) {
+            val p = translatePanel ?: return
+            p.append((if (p.sourceText.isNotEmpty() && !p.sourceText.endsWith(" ")) " " else "") + candidates.first() + " ")
+            retranslate()
+            return
+        }
         val ic = currentInputConnection ?: return
         if (currentMode == KeyboardMode.NUMERIC || currentMode == KeyboardMode.SYMBOL) {
             ic.commitText(candidates.first(), 1)
@@ -1617,6 +1682,12 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         private const val KEY_BLUR_UNSUPPORTED = "window_blur_unsupported"
 
         /** The window may exceed the keyboard by the navigation bar, not by a screenful. */
+        /** Panel opacity without blur: 0% → opaque, default 45% → ~86%, 100% → ~30%. */
+        fun frostedAlpha(transparency: Float): Int {
+            val t = transparency.coerceIn(0f, 1f)
+            return (255 * (1f - t * t * 0.7f)).toInt().coerceIn(0x4D, 0xFF)
+        }
+
         fun blurFitsWindow(windowHeight: Int, keyboardHeight: Int, density: Float): Boolean =
             windowHeight - keyboardHeight <= (72 * density).toInt()
         private val WORD_SPLIT = Regex("[^\\p{L}\\p{M}'0-9]+")
@@ -1625,6 +1696,121 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     // ---------------------------------------------------------------- helpers
 
     /** Text of the sentence being typed (for inline translation). */
+    // ---------------------------------------------------------------- Translate
+
+    /** On-device translation (ML Kit); tests swap in a fake. */
+    var translator: org.iosclone.keyboard.translate.KeyboardTranslator = org.iosclone.keyboard.translate.MlKitTranslator()
+    private var translatePanel: org.iosclone.keyboard.view.TranslatePanelView? = null
+    private var translateActive = false
+    private var translateFrom = "en"
+    private var translateTo = "es"
+    private val translateScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main)
+    private var translateJob: kotlinx.coroutines.Job? = null
+    private var translateReady = false
+
+    fun isTranslateActive() = translateActive
+    fun translatePanelForTest() = translatePanel
+
+    /** Translate mode (keyboard menu › Translate): a glass card replaces the prediction bar while in use. */
+    fun startTranslate() {
+        if (!preferences.translationEnabled) return
+        showMainKeyboard()
+        val panel = translatePanel ?: org.iosclone.keyboard.view.TranslatePanelView(this, currentTheme).also { p ->
+            p.onClose = { endTranslate() }
+            p.onSwap = { setTranslateLanguages(translateTo, translateFrom) }
+            p.onInsert = { insertTranslation() }
+            p.onPickLanguage = { target, anchor -> pickTranslateLanguage(target, anchor) }
+            val index = rootLayout?.indexOfChild(suggestionStripView)?.takeIf { it >= 0 }?.plus(1) ?: 0
+            rootLayout?.addView(p, index, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            translatePanel = p
+        }
+        translateActive = true
+        panel.clear()
+        panel.applyTheme(currentTheme)
+        val from = org.iosclone.keyboard.translate.TranslateLanguages.fromLocale(currentLanguage.localeCode)
+        var to = preferences.translationTargetLang
+        if (to == from) to = if (from == "en") "es" else "en"
+        setTranslateLanguages(from, to)
+        suggestionStripView?.visibility = View.GONE
+        panel.visibility = View.VISIBLE
+        updateKeyboardLayout()
+    }
+
+    fun endTranslate() {
+        translateActive = false
+        translateJob?.cancel()
+        translatePanel?.visibility = View.GONE
+        suggestionStripView?.visibility = View.VISIBLE
+        updateKeyboardLayout()
+        updateNextWordPredictions()
+    }
+
+    private fun setTranslateLanguages(from: String, to: String) {
+        translateFrom = from; translateTo = to
+        translatePanel?.setLanguages(from, to)
+        translateReady = false
+        val name = org.iosclone.keyboard.translate.TranslateLanguages.name(if (from == "en") to else from)
+        translateJob?.cancel()
+        translateJob = translateScope.launch {
+            // Only show "Downloading…" if the packs aren't on the phone yet (takes a moment).
+            val hint = launch { kotlinx.coroutines.delay(350); translatePanel?.showDownloading(name) }
+            try {
+                translator.prepare(from, to)
+                hint.cancel()
+                translateReady = true
+                translatePanel?.showTranslation("")
+                retranslate(immediate = true)
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e
+            } catch (e: Exception) {
+                hint.cancel()
+                translatePanel?.showError(if (e is IllegalArgumentException) e.message ?: "Not supported" else "Couldn't download $name. Connect to the internet once, then try again.")
+            }
+        }
+    }
+
+    private fun retranslate(immediate: Boolean = false) {
+        val panel = translatePanel ?: return
+        if (!translateReady) return
+        val text = panel.sourceText
+        translateJob?.cancel()
+        if (text.isBlank()) { panel.showTranslation(""); return }
+        translateJob = translateScope.launch {
+            if (!immediate) kotlinx.coroutines.delay(220)
+            try {
+                val out = translator.translate(text.trim(), translateFrom, translateTo)
+                translatePanel?.showTranslation(out)
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e
+            } catch (_: Exception) { translatePanel?.showError("Couldn't translate this.") }
+        }
+    }
+
+    private fun insertTranslation() {
+        val panel = translatePanel ?: return
+        val out = panel.translationText.trim()
+        if (out.isEmpty()) return
+        val ic = currentInputConnection ?: return
+        val before = ic.getTextBeforeCursor(1, 0)?.toString().orEmpty()
+        val lead = if (before.isNotEmpty() && !before.last().isWhitespace()) " " else ""
+        ic.commitText("$lead$out ", 1)
+        panel.clear()
+    }
+
+    private fun pickTranslateLanguage(target: Boolean, anchor: View) {
+        val root = rootFrame ?: return
+        val current = if (target) translateTo else translateFrom
+        val menu = IOSContextMenu(this, currentTheme)
+        val codes = (listOf(current) + org.iosclone.keyboard.translate.TranslateLanguages.codes).distinct().take(12)
+        for (c in codes) menu.item(org.iosclone.keyboard.translate.TranslateLanguages.name(c), selected = c == current) {
+            if (target) { preferences.translationTargetLang = c; setTranslateLanguages(translateFrom, c) }
+            else setTranslateLanguages(c, translateTo)
+        }
+        val loc = IntArray(2); anchor.getLocationInWindow(loc)
+        val rl = IntArray(2); root.getLocationInWindow(rl)
+        openMenu?.dismiss()
+        openMenu = menu
+        menu.show(root, (loc[0] - rl[0]).toFloat(), (loc[1] - rl[1] + anchor.height).toFloat(), widthDp = 220, below = true)
+    }
+
     private fun currentSentence(): String {
         val before = try { currentInputConnection?.getTextBeforeCursor(300, 0)?.toString() ?: "" } catch (_: Exception) { "" }
         val cut = before.indexOfLast { it == '.' || it == '!' || it == '?' || it == '\n' }
@@ -1687,6 +1873,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     }
 
     private fun setDictationUi(active: Boolean) {
+        if (!active) liveDictation.stop()
         keyboardView?.dictationActive = active
         suggestionStripView?.setDictationStatus(if (active) "Listening…" else null)
     }
@@ -1698,12 +1885,19 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         if (!dictationAfterPermission) setDictationUi(false)
         openMenu?.dismiss()
         if (emojiSearchActive) endEmojiSearch(relayout = false)
+        if (translateActive) endTranslate()
         wtDescribeActive = false
         writingToolsView?.close()
         suggestionStripView?.showAccentBar(null, -1)
         suggestionStripView?.showLoupe(null)
         keyPopupOverlayView?.hideCursorLoupe()
         keyboardView?.cancelPendingTouchWork()
+        blurBackdrop.hide()
+    }
+
+    override fun onWindowHidden() {
+        super.onWindowHidden()
+        blurBackdrop.hide()
     }
 
     override fun onDestroy() {
@@ -1712,6 +1906,8 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         clipboardHelper.stopListening()
         voiceDictationEngine.destroy()
         audioHapticFeedback.release()
+        blurBackdrop.hide()
+        translator.close()
         super.onDestroy()
     }
 }

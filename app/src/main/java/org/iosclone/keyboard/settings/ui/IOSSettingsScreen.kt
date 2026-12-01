@@ -106,6 +106,9 @@ fun IOSSettingsScreen(prefs: KeyboardPreferences, onAutoUpdateChanged: (Boolean)
 
     var showNumberRow by remember { mutableStateOf(prefs.showNumberRow) }
     var showPeriodKey by remember { mutableStateOf(prefs.showPeriodKey) }
+    var showMicKey by remember { mutableStateOf(prefs.showMicKey) }
+    var multilingual by remember { mutableStateOf(prefs.multilingualTyping) }
+    var emojiKeyInRow by remember { mutableStateOf(prefs.emojiKeyInRow) }
     var bottomSpacing by remember { mutableIntStateOf(prefs.bottomSpacingDp) }
 
     var isCheckingUpdate by remember { mutableStateOf(false) }
@@ -577,6 +580,15 @@ fun IOSSettingsScreen(prefs: KeyboardPreferences, onAutoUpdateChanged: (Boolean)
                     showDivider = true
                 )
                 IOSSettingsToggleRow(
+                    title = "Multilingual Typing",
+                    subtitle = "Type in any of your keyboards' languages without switching",
+                    checked = multilingual,
+                    onCheckedChange = {
+                        multilingual = it
+                        prefs.multilingualTyping = it
+                    }
+                )
+                IOSSettingsToggleRow(
                     title = "Dedicated Number Row",
                     subtitle = "Display 5th row with numbers 1-0 above QWERTY",
                     checked = showNumberRow,
@@ -592,6 +604,24 @@ fun IOSSettingsScreen(prefs: KeyboardPreferences, onAutoUpdateChanged: (Boolean)
                     onCheckedChange = {
                         showPeriodKey = it
                         prefs.showPeriodKey = it
+                    }
+                )
+                IOSSettingsToggleRow(
+                    title = "Emoji Key in Keyboard",
+                    subtitle = "Next to 123 in the bottom row instead of below the keys",
+                    checked = emojiKeyInRow,
+                    onCheckedChange = {
+                        emojiKeyInRow = it
+                        prefs.emojiKeyInRow = it
+                    }
+                )
+                IOSSettingsToggleRow(
+                    title = "Microphone Key",
+                    subtitle = "Show the dictation key below the keys",
+                    checked = showMicKey,
+                    onCheckedChange = {
+                        showMicKey = it
+                        prefs.showMicKey = it
                     },
                     showDivider = false
                 )
@@ -637,12 +667,12 @@ fun IOSSettingsScreen(prefs: KeyboardPreferences, onAutoUpdateChanged: (Boolean)
                 )
             }
 
-            // Section 7: Inline Translation
-            IOSSectionHeader(title = "Inline Translation")
+            // Section 7: Translate (on-device)
+            IOSSectionHeader(title = "Translate")
             IOSGroupedCard {
                 IOSSettingsToggleRow(
-                    title = "Inline Translation Bar",
-                    subtitle = "Translates the sentence you type (uses the free MyMemory service; text is sent online only while this is on)",
+                    title = "Translate in Keyboard",
+                    subtitle = "Hold 🌐 or 😀 and choose Translate. Runs on your phone: each language downloads once (about 30 MB), then works offline",
                     checked = translationEnabled,
                     onCheckedChange = {
                         translationEnabled = it
@@ -650,14 +680,13 @@ fun IOSSettingsScreen(prefs: KeyboardPreferences, onAutoUpdateChanged: (Boolean)
                     }
                 )
                 IOSSettingsActionRow(
-                    title = "Target Language",
-                    trailingText = targetLanguage.uppercase(),
+                    title = "Translate To",
+                    trailingText = org.iosclone.keyboard.translate.TranslateLanguages.name(targetLanguage),
                     onClick = {
-                        val targets = listOf("Spanish (es)", "French (fr)", "German (de)", "Russian (ru)", "Arabic (ar)")
-                        val codes = listOf("es", "fr", "de", "ru", "ar")
+                        val codes = org.iosclone.keyboard.translate.TranslateLanguages.codes
                         sheetSpec = IOSActionSheetSpec(
-                            title = "Select Target Language",
-                            options = targets,
+                            title = "Translate To",
+                            options = codes.map { org.iosclone.keyboard.translate.TranslateLanguages.name(it) },
                             selectedIndex = codes.indexOf(targetLanguage).coerceAtLeast(0)
                         ) { which ->
                             targetLanguage = codes[which]
@@ -870,7 +899,7 @@ fun IOSSettingsScreen(prefs: KeyboardPreferences, onAutoUpdateChanged: (Boolean)
                     onClick = {
                         alertSpec = IOSAlertSpec(
                             title = "Privacy Guarantee",
-                            message = "Typing, learned words and clipboard history stay on your phone. No analytics, no tracking. The only optional network features are Writing Tools (Gemini, with your own key), Inline Translation and update checks — each can be turned off."
+                            message = "Typing, learned words and clipboard history stay on your phone. No analytics, no tracking. The only optional network features are Writing Tools (Gemini, with your own key), the one-time Translate language downloads and update checks — each can be turned off."
                         )
                     }
                 )

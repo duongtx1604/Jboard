@@ -20,6 +20,10 @@ An Android keyboard that looks and behaves like the iOS 26 keyboard: Liquid Glas
 | --- | --- | --- | --- |
 | ![](docs/screenshots/21_writing_tools.png) | ![](docs/screenshots/08_clipboard.png) | ![](docs/screenshots/09_globe_menu.png) | ![](docs/screenshots/12_custom_keys.png) |
 
+| Translate | Live dictation | More languages | Emoji key in the keyboard |
+| --- | --- | --- | --- |
+| ![](docs/screenshots/28_translate.png) | ![](docs/screenshots/29_live_dictation.png) | ![](docs/screenshots/30_turkish.png) | ![](docs/screenshots/31_emoji_in_row.png) |
+
 Split keyboard on a foldable:
 
 ![](docs/screenshots/16_foldable_split.png)
@@ -47,13 +51,14 @@ Settings › Software Update checks GitHub and installs new versions. If a relea
 | Caps lock | Double-tap shift |
 | Paste from history | Tap the clipboard icon in the prediction bar; hold a clip to pin, copy or delete it |
 | Search emoji | Tap **Search Emoji** and type |
+| Translate | Hold the globe or emoji key › **Translate**, type, tap the arrow to insert (on-device, turn on in Settings › Translate) |
 | Writing Tools | Tap the Siri button: Proofread, Rewrite, Friendly / Professional / Concise, Summary, Key Points, List, Table, or describe your own change. Uses your free Gemini key, or basic on-device tools without one |
 
 ### Dictation
 
 Dictation runs on [Vosk](https://alphacephei.com/vosk), open-source speech recognition that works offline. Download the voice model once in **Settings › Dictation**: about 40 MB per language, plus an optional 128 MB high-accuracy English model. Phones with Google's speech service can use that instead (Engine: Automatic / Offline / Google).
 
-Tap the mic; it turns into a dark circle while listening. Stop by tapping it again, saying “stop dictation”, or staying quiet for 30 seconds.
+Tap the mic; it turns into a dark circle while listening. Words appear in the text field as you speak, and you can keep typing or move the cursor while dictating. Stop by tapping it again, saying “stop dictation”, or staying quiet for 30 seconds.
 
 | Say | Get |
 | --- | --- |
@@ -83,11 +88,11 @@ Everything below is optional — out of the box the keyboard looks like stock iO
 
 ## Predictions and autocorrect
 
-Autocorrect finds candidates with [SymSpell](https://github.com/wolfgarbe/SymSpell) (MIT) and picks between them with a typing-error model: how likely the word is after the words before it, and how likely your taps (where your finger actually landed) produced what you typed. It only ever corrects *to* real words, splits run-together words ("ofthe" → "of the"), never changes a real word, and backspace right after a fix undoes it. The English dictionary has 165k words: the AOSP keyboard word list (Apache 2.0) ranked with Google Books Ngram frequencies, plus modern and Gen Z words (ok, tbh, ngl, rizz, lowkey, delulu …) so they aren't "corrected". French and Spanish have 100k words each, plus a German list. Predictions look at up to the last three words and come from 2 million everyday sentences ([Tatoeba](https://tatoeba.org), CC BY 2.0 FR) mixed with book data, plus the phrases you type (learned on the phone); nothing offensive is ever suggested. Glide typing matches your swipe against 90k real words (the AOSP list plus slang, without the abbreviations and scan noise in book counts) by path location, shape and how closely it passes each letter, then uses the previous word to break ties; words you type become swipeable too. Everything runs on the phone in about a millisecond per key. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for licences.
+Autocorrect finds candidates with [SymSpell](https://github.com/wolfgarbe/SymSpell) (MIT) and picks between them with a typing-error model: how likely the word is after the words before it, and how likely your taps (where your finger actually landed) produced what you typed. It only ever corrects *to* real words, splits run-together words ("ofthe" → "of the"), never changes a real word, and backspace right after a fix undoes it. The English dictionary has 165k words: the AOSP keyboard word list (Apache 2.0) ranked with Google Books Ngram frequencies, plus modern and Gen Z words (ok, tbh, ngl, rizz, lowkey, delulu …) so they aren't "corrected". French and Spanish have 100k words each; German, Russian, Italian, Portuguese, Dutch, Polish, Swedish, Norwegian, Danish, Turkish, Indonesian and Ukrainian have their own lists, and with several keyboards added you can mix languages without switching (multilingual typing). Predictions look at up to the last three words and come from 2 million everyday sentences ([Tatoeba](https://tatoeba.org), CC BY 2.0 FR) mixed with book data, plus the phrases you type (learned on the phone); nothing offensive is ever suggested. Glide typing matches your swipe against 90k real words (the AOSP list plus slang, without the abbreviations and scan noise in book counts) by path location, shape and how closely it passes each letter, then uses the previous word to break ties; words you type become swipeable too. Everything runs on the phone in about a millisecond per key. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for licences.
 
 ## Privacy
 
-Typing, learned words and clipboard history stay on the phone. There is no analytics. The only things that ever touch the network are opt-in: Writing Tools (Google Gemini with your key), Inline Translation (MyMemory), the Google speech engine, the one-time offline voice model download, and the update check. Each can be turned off in Settings, and offline dictation keeps your voice on the phone.
+Typing, learned words and clipboard history stay on the phone. There is no analytics. The only things that ever touch the network are opt-in: Writing Tools (Google Gemini with your key), the Google speech engine, the one-time downloads of offline voice models and Translate language packs, and the update check. Translation itself runs on the phone. Each can be turned off in Settings, and offline dictation keeps your voice on the phone.
 
 ## Battery
 
@@ -111,6 +116,8 @@ The screenshots above are rendered by the tests from the real keyboard views (Ro
 - [Vosk](https://alphacephei.com/vosk) by Alpha Cephei powers offline dictation (Apache 2.0).
 - The AOSP English word list (Apache 2.0) via [HeliBoard's dictionaries](https://codeberg.org/Helium314/aosp-dictionaries).
 - [Tatoeba](https://tatoeba.org) sentences (CC BY 2.0 FR) for next-word predictions.
+- [FrequencyWords](https://github.com/hermitdave/FrequencyWords) by Hermit Dave (CC BY-SA 4.0) for the new languages' dictionaries.
+- [Google ML Kit](https://developers.google.com/ml-kit/language/translation) on-device translation.
 - [Coopsec161](https://github.com/Coopsec161) — the flush bottom-edge fix, German keyboard, auto-capitalization and the iOS-style settings dialogs come from [their fork](https://github.com/Coopsec161/ios-keyboard-android). Thanks!
 
 ## Disclaimer

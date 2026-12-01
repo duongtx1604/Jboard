@@ -8,7 +8,7 @@ object KeyboardLayoutFactory {
         'u' to listOf("û", "ü", "ù", "ú", "ū"),
         'i' to listOf("î", "ï", "í", "ī", "į", "ì"),
         'o' to listOf("ô", "ö", "ò", "ó", "œ", "ø", "ō", "õ"),
-        'a' to listOf("à", "á", "â", "ä", "æ", "ã", "å", "ā"),
+        'a' to listOf("à", "á", "â", "ä", "æ", "ã", "å", "ā", "ą"),
         's' to listOf("ß", "ś", "š"),
         'd' to listOf("ð"),
         'l' to listOf("ł"),
@@ -128,10 +128,17 @@ object KeyboardLayoutFactory {
             LanguageLayout.CHINESE_PINYIN, LanguageLayout.JAPANESE -> Triple("qwertyuiop", "asdfghjkl", "zxcvbnm")
             LanguageLayout.KOREAN -> Triple("ㅂㅈㄷㄱㅅㅛㅕㅑㅐㅔ", "ㅁㄴㅇㄹㅎㅗㅓㅏㅣ", "ㅋㅌㅊㅍㅠㅜㅡ")
             LanguageLayout.THAI -> Triple("ๆไำพะัีรนยบล", "ฟหกดเ้่าสวง", "ผปแอิืทมใฝ")
+            LanguageLayout.ITALIAN, LanguageLayout.PORTUGUESE, LanguageLayout.DUTCH, LanguageLayout.POLISH,
+            LanguageLayout.INDONESIAN -> Triple("qwertyuiop", "asdfghjkl", "zxcvbnm")
+            LanguageLayout.SWEDISH -> Triple("qwertyuiopå", "asdfghjklöä", "zxcvbnm")
+            LanguageLayout.NORWEGIAN -> Triple("qwertyuiopå", "asdfghjkløæ", "zxcvbnm")
+            LanguageLayout.DANISH -> Triple("qwertyuiopå", "asdfghjklæø", "zxcvbnm")
+            LanguageLayout.TURKISH -> Triple("qwertyuıopğü", "asdfghjklşi", "zxcvbnmöç")
+            LanguageLayout.UKRAINIAN -> Triple("йцукенгшщзхї", "фівапролджє", "ячсмитьбю")
         }
 
         val row1 = row1Chars.map { c ->
-            val charStr = if (uppercase) c.uppercase() else c.toString()
+            val charStr = if (uppercase) language.upper(c) else c.toString()
             val accents = accentsFor(language, c, uppercase)
             KeyDefinition(
                 code = charStr[0].code,
@@ -143,7 +150,7 @@ object KeyboardLayoutFactory {
         }
 
         val row2 = row2Chars.map { c ->
-            val charStr = if (uppercase) c.uppercase() else c.toString()
+            val charStr = if (uppercase) language.upper(c) else c.toString()
             val accents = accentsFor(language, c, uppercase)
             KeyDefinition(
                 code = charStr[0].code,
@@ -166,7 +173,7 @@ object KeyboardLayoutFactory {
         )
 
         for (c in row3Chars) {
-            val charStr = if (uppercase) c.uppercase() else c.toString()
+            val charStr = if (uppercase) language.upper(c) else c.toString()
             val accents = accentsFor(language, c, uppercase)
             row3Keys.add(
                 KeyDefinition(

@@ -298,12 +298,20 @@ class KeyboardLayout(
         val fixed = widths.filter { it >= 0 }.sum() + gap * (keys.size - 1)
         val spaceCount = widths.count { it < 0 }
         val spaceW = if (spaceCount == 0) 0f else ((halfWidth - fixed) / spaceCount).coerceAtLeast(base * 1.5f)
-        val total = widths.sumOf { (if (it < 0) spaceW else it).toDouble() }.toFloat() + gap * (keys.size - 1)
+        var total = widths.sumOf { (if (it < 0) spaceW else it).toDouble() }.toFloat() + gap * (keys.size - 1)
         // Second letter row is indented half a key like the full keyboard.
-        val indent = if (type == 2) base * 0.5f else 0f
+        var indent = if (type == 2) base * 0.5f else 0f
+        // Long rows (Arabic, Thai, Cyrillic: up to 7 keys a side) shrink to fit their half.
+        var scale = 1f
+        if (total + indent > halfWidth) {
+            indent = 0f
+            val gaps = gap * (keys.size - 1)
+            scale = ((halfWidth - gaps) / (total - gaps)).coerceAtLeast(0.1f)
+            total = halfWidth
+        }
         var x = if (alignRight) x0 + halfWidth - total - indent else x0 + indent
         for ((i, k) in keys.withIndex()) {
-            val w = if (widths[i] < 0) spaceW else widths[i]
+            val w = (if (widths[i] < 0) spaceW else widths[i]) * scale
             setKeyBounds(k, x, y, w, rowHeight, gap, rowGap)
             x += w + gap
         }

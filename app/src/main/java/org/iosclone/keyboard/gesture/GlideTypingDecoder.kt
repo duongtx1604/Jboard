@@ -57,7 +57,7 @@ class GlideTypingDecoder(words: Array<String>, counts: LongArray, curated: Boole
 
     @Synchronized fun addWord(word: String, count: Long) {
         val w = word.lowercase()
-        if (w.length < 2 || !w.all { it in 'a'..'z' || it == '\'' } || extraWords.size >= 3000) return
+        if (w.length < 2 || !w.all { it.isLetter() || it == '\'' } || extraWords.size >= 3000) return
         val i = extraWords.indexOf(w)
         if (i >= 0) extraCounts[i] = extraCounts[i] + count else { extraWords += w; extraCounts += count }
     }
@@ -69,7 +69,7 @@ class GlideTypingDecoder(words: Array<String>, counts: LongArray, curated: Boole
 
     private fun buildIndex(): Map<Long, IntArray> {
         val tmp = HashMap<Long, MutableList<Int>>()
-        for (i in words.indices) tmp.getOrPut(pairKey(words[i].first(), words[i].last())) { ArrayList() }.add(i)
+        for (i in words.indices) tmp.getOrPut(pairKey(baseLetter(words[i].first()), baseLetter(words[i].last()))) { ArrayList() }.add(i)
         return tmp.mapValues { it.value.toIntArray() }
     }
 
@@ -128,7 +128,7 @@ class GlideTypingDecoder(words: Array<String>, counts: LongArray, curated: Boole
         val dpCost = DoubleArray(N); val dpWorst = DoubleArray(N); val nxCost = DoubleArray(N); val nxWorst = DoubleArray(N)
 
         val extras: List<Pair<String, Long>> = synchronized(this) {
-            extraWords.indices.filter { extraWords[it].first() in starts && extraWords[it].last() in ends }.map { extraWords[it] to extraCounts[it] }
+            extraWords.indices.filter { baseLetter(extraWords[it].first()) in starts && baseLetter(extraWords[it].last()) in ends }.map { extraWords[it] to extraCounts[it] }
         }
         val lists = ArrayList<IntArray>()
         for (s in starts) for (e in ends) idx[pairKey(s, e)]?.let { lists += it }
@@ -148,7 +148,7 @@ class GlideTypingDecoder(words: Array<String>, counts: LongArray, curated: Boole
                 var ok = true
                 for (ch in w) {
                     if (ch == prev || ch == '\'') continue
-                    val c = keys[ch]
+                    val c = keys[ch] ?: keys[baseLetter(ch)]
                     if (c == null) { ok = false; break }
                     if (n < MAX_WORD) { px[n] = c.x; py[n] = c.y; n++ }
                     prev = ch
@@ -213,12 +213,20 @@ class GlideTypingDecoder(words: Array<String>, counts: LongArray, curated: Boole
 
         private val COMMON_VOWELLESS = setOf("my", "by", "why", "try", "fly", "dry", "sky", "shy", "cry", "gym", "hmm", "nth", "psst", "rhythm", "rhythms", "myth", "myths", "lynx", "tryst", "crypt", "lynch", "spry", "sly", "ply", "pry", "wry", "thy", "brr", "shh", "tsk", "pfft", "hmmm")
 
-        /** Real-looking words only: letters, has a vowel (or is a known exception). */
+        /**
+         * Real-looking words only: letters (any alphabet), and for plain a–z words a vowel
+         * or a known exception (frequency lists are full of "adsl", "ms", "pol").
+         */
         fun isGlideWord(w: String): Boolean {
-            if (w.length < 2 || !w.all { it in 'a'..'z' || it == '\'' }) return false
-            if (w.none { it in "aeiou" } && w !in COMMON_VOWELLESS) return false
+            if (w.length < 2 || !w.all { it.isLetter() || it == '\'' }) return false
+            val ascii = w.all { it in 'a'..'z' || it == '\'' }
+            if (ascii && w.none { it in "aeiouy" } && w !in COMMON_VOWELLESS) return false
             return true
         }
+
+        /** "é" → 'e': letters without their own key are swiped through the base letter. */
+        fun baseLetter(c: Char): Char =
+            java.text.Normalizer.normalize(c.toString(), java.text.Normalizer.Form.NFD).firstOrNull() ?: c
 
         fun pathLength(xs: FloatArray, ys: FloatArray, n: Int = xs.size): Float {
             var l = 0f

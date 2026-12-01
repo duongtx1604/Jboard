@@ -109,24 +109,24 @@ class ServiceSettingsTest {
     }
 
     @Test fun oneHandedApplies() {
-        reopenChange { prefs.oneHandedMode = OneHandedMode.RIGHT_DOCKED }
+        liveChange { prefs.oneHandedMode = OneHandedMode.RIGHT_DOCKED }
         assertEquals(OneHandedMode.RIGHT_DOCKED, kb.layout!!.oneHandedMode)
         assertTrue(kb.layout!!.rows.flatten().minOf { it.bounds.left } > kb.width * 0.14f)
     }
 
     @Test fun rowAndKeyTogglesApply() {
-        reopenChange { prefs.showNumberRow = true; prefs.showPeriodKey = true }
+        liveChange { prefs.showNumberRow = true; prefs.showPeriodKey = true }
         assertEquals(5, kb.layout!!.rows.size)
         assertTrue(kb.layout!!.rows.last().any { it.label == "." })
-        reopenChange { prefs.dictationEnabled = false }
+        liveChange { prefs.dictationEnabled = false }
         assertTrue(kb.layout!!.dictationButtonBounds.isEmpty)
-        reopenChange { prefs.enabledLanguages = listOf(org.iosclone.keyboard.layout.LanguageLayout.QWERTY, org.iosclone.keyboard.layout.LanguageLayout.SPANISH) }
+        liveChange { prefs.enabledLanguages = listOf(org.iosclone.keyboard.layout.LanguageLayout.QWERTY, org.iosclone.keyboard.layout.LanguageLayout.SPANISH) }
         assertEquals(KeyType.GLOBE, kb.layout!!.barLeftKey)
         assertTrue(kb.layout!!.rows.last().any { it.keyType == KeyType.EMOJI })
     }
 
     @Test fun predictionBarButtonsApply() {
-        reopenChange { prefs.showClipboardButton = false; prefs.writingToolsEnabled = false }
+        liveChange { prefs.showClipboardButton = false; prefs.writingToolsEnabled = false }
         val strip = find<SuggestionStripView>()!!
         assertTrue(!strip.showClipboardButton && !strip.showOrb)
     }
@@ -165,5 +165,115 @@ class ServiceSettingsTest {
     @Test fun blurFitsOnlyKeyboardSizedWindows() {
         assertTrue(IOSInputMethodService.blurFitsWindow(1100, 1000, 3f))
         assertTrue(!IOSInputMethodService.blurFitsWindow(2400, 1000, 3f))
+    }
+
+    /** Reddit/HyperOS: the Transparency slider must visibly change the glass even without blur. */
+    @Test fun transparencySliderAppliesLiveWithoutBlur() {
+        service.crossWindowBlurForTest = false
+        val store = AppearanceStore(service)
+        liveChange { store.save(AppearanceConfig(glassBackground = true, glassTransparency = 0.1f)) }
+        val opaque = org.iosclone.keyboard.theme.ColorMath.alpha(service.panelFillForTest())
+        liveChange { store.save(AppearanceConfig(glassBackground = true, glassTransparency = 0.9f)) }
+        val clear = org.iosclone.keyboard.theme.ColorMath.alpha(service.panelFillForTest())
+        assertTrue("alpha at 10% = $opaque, at 90% = $clear", opaque - clear > 80)
+        assertEquals("none", service.blurModeForTest())
+        // Default stays as frosted as before.
+        assertTrue(IOSInputMethodService.frostedAlpha(0.45f) in 0xD0..0xE0)
+    }
+
+    /** Phones that keep the keyboard window full-screen get the keyboard-sized backdrop blur. */
+    @Test fun fullScreenWindowPhonesUseBackdropBlur() {
+        service.crossWindowBlurForTest = true
+        liveChange { AppearanceStore(service).save(AppearanceConfig(glassBackground = true, glassBlur = true)) }
+        assertEquals("window", service.blurModeForTest())
+        service.checkBlurWindowSize((852 * d).toInt(), (300 * d).toInt()) // a HyperOS-style full-screen window
+        settle()
+        assertEquals("backdrop", service.blurModeForTest())
+        assertTrue(!service.isWindowBlurActive())
+        // Turning blur off in Settings turns the backdrop off too.
+        liveChange { AppearanceStore(service).save(AppearanceConfig(glassBackground = true, glassBlur = false)) }
+        assertEquals("none", service.blurModeForTest())
+    }
+
+    @Test fun predictionToggleAppliesLive() {
+        liveChange { prefs.predictiveTextEnabled = false }
+        val strip = find<SuggestionStripView>()!!
+        assertTrue(strip.visibleSuggestionsForTest().all { it.isBlank() })
+    }
+
+    /** Reddit request: hide the mic key; emoji key inside the keyboard, applied live. */
+    @Test fun micKeyAndEmojiInRowApplyLive() {
+        assertTrue(!kb.layout!!.dictationButtonBounds.isEmpty)
+        liveChange { prefs.showMicKey = false }
+        assertTrue(kb.layout!!.dictationButtonBounds.isEmpty)
+        val tall = kb.height
+        liveChange { prefs.emojiKeyInRow = true }
+        assertTrue(kb.layout!!.rows.last().any { it.keyType == KeyType.EMOJI })
+        assertEquals(null, kb.layout!!.barLeftKey)
+        assertTrue("empty bar collapses: ${kb.height} vs $tall", kb.height < tall - 20 * d)
+        liveChange { prefs.emojiKeyInRow = false; prefs.showMicKey = true }
+        assertEquals(KeyType.EMOJI, kb.layout!!.barLeftKey)
+        assertTrue(!kb.layout!!.dictationButtonBounds.isEmpty)
+    }
+
+    /** Fake on-device translator: "upper-cases" text, optionally slow to "download". */
+    private class FakeTranslator(var downloadMs: Long = 0) : org.iosclone.keyboard.translate.KeyboardTranslator {
+        var prepared = mutableListOf<String>()
+        override suspend fun prepare(from: String, to: String) { kotlinx.coroutines.delay(downloadMs); prepared += "$from>$to" }
+        override suspend fun translate(text: String, from: String, to: String) = "[$to] " + text.uppercase()
+    }
+
+    @Test fun translateIsHiddenUntilUsedAndTranslatesLive() {
+        val fake = FakeTranslator()
+        service.translator = fake
+        liveChange { prefs.translationEnabled = true; prefs.translationTargetLang = "es" }
+        // Nothing changes on the keyboard until Translate is opened.
+        assertTrue(service.translatePanelForTest() == null || service.translatePanelForTest()!!.visibility != View.VISIBLE)
+        val stripBefore = find<SuggestionStripView>()!!
+        assertEquals(View.VISIBLE, stripBefore.visibility)
+
+        service.startTranslate(); settle()
+        val panel = service.translatePanelForTest()!!
+        assertEquals(View.VISIBLE, panel.visibility)
+        assertEquals(View.GONE, stripBefore.visibility)
+        assertEquals(listOf("en>es"), fake.prepared)
+        for (c in "hello") service.onText(c.toString(), -1f, -1f)
+        service.onKey(kb.layout!!.rows.flatten().first { it.keyType == KeyType.SPACE })
+        for (c in "there") service.onText(c.toString(), -1f, -1f)
+        settle()
+        assertEquals("hello there", panel.sourceText)
+        assertEquals("[es] HELLO THERE", panel.translationText)
+        service.onDelete(); settle()
+        assertEquals("hello ther", panel.sourceText)
+        assertEquals("insert", kb.layout!!.returnKeyLabel)
+
+        service.endTranslate(); settle()
+        assertEquals(View.GONE, panel.visibility)
+        assertEquals(View.VISIBLE, stripBefore.visibility)
+    }
+
+    @Test fun translateShowsDownloadingThenWorks() {
+        val fake = FakeTranslator(downloadMs = 2_000)
+        service.translator = fake
+        liveChange { prefs.translationEnabled = true; prefs.translationTargetLang = "de" }
+        service.startTranslate()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(600))
+        val texts = ArrayList<String>()
+        fun collect(v: View) { if (v is android.widget.TextView) texts += v.text.toString(); if (v is ViewGroup) for (i in 0 until v.childCount) collect(v.getChildAt(i)) }
+        collect(service.translatePanelForTest()!!)
+        assertTrue(texts.toString(), texts.any { it.startsWith("Downloading German") })
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(2_000))
+        for (c in "hi") service.onText(c.toString(), -1f, -1f)
+        settle()
+        assertEquals("[de] HI", service.translatePanelForTest()!!.translationText)
+    }
+
+    @Test fun turningTranslateOffClosesIt() {
+        service.translator = FakeTranslator()
+        liveChange { prefs.translationEnabled = true }
+        service.startTranslate(); settle()
+        assertTrue(service.isTranslateActive())
+        liveChange { prefs.translationEnabled = false }
+        assertTrue(!service.isTranslateActive())
     }
 }
