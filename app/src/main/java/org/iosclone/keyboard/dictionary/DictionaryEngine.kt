@@ -33,8 +33,22 @@ class DictionaryEngine(private val context: Context) {
 
     private class LangData(
         val lexicon: SymSpellLexicon, val nextWords: NextWordModel, val trie: Trie,
-        private val glideList: Pair<Array<String>, LongArray>?, private val userWords: Map<String, Long>
+        private val glideList: Pair<Array<String>, LongArray>?, val userWords: Map<String, Long>
     ) {
+        /**
+         * Language-model counts for autocorrect, by lexicon rank: the curated real-word
+         * list where there is one (book-scan noise like "bery" or "wat" gets 0 there, so
+         * it can't block a correction), else the lexicon's own counts.
+         */
+        val cleanCount: LongArray = if (glideList == null) lexicon.counts else LongArray(lexicon.size).also { arr ->
+            for (i in glideList.first.indices) {
+                val r = lexicon.rankOf(glideList.first[i])
+                if (r >= 0) arr[r] = maxOf(arr[r], glideList.second[i])
+            }
+            for ((w, c) in userWords) { val r = lexicon.rankOf(w); if (r >= 0) arr[r] = maxOf(arr[r], c) }
+        }
+        val lnTotal: Double = kotlin.math.ln(cleanCount.sumOf { it.toDouble() }.coerceAtLeast(1.0))
+
         /**
          * Glide decoder, built on first swipe: the curated glide list (en_glide.txt, 90k
          * real words) where there is one, else the 40k most common lexicon words; plus
@@ -95,7 +109,9 @@ class DictionaryEngine(private val context: Context) {
                 SymSpellLexicon.load(it, maxWords = 200_000, indexedWords = 50_000, extra = user)
             }
             val nextWords = if (fileFor(language) == "en_words.txt") {
-                try { context.assets.open("dictionaries/en_bigrams.txt").use { NextWordModel.load(it) } } catch (_: Exception) { NextWordModel.EMPTY }
+                try {
+                    context.assets.open("dictionaries/en_ngrams.txt").use { NextWordModel.load(it) { w -> lexicon.rankOf(w).let { r -> if (r >= 0) lexicon.words[r] else w } } }
+                } catch (_: Exception) { NextWordModel.EMPTY }
             } else NextWordModel.EMPTY
             val glideList = if (fileFor(language) == "en_words.txt") {
                 try { context.assets.open("dictionaries/en_glide.txt").use { loadGlideList(it, lexicon) } } catch (_: Exception) { null }
@@ -185,7 +201,7 @@ class DictionaryEngine(private val context: Context) {
                 else -> CONTRACTIONS[lower] ?: TypoCorrectionCorpus.findCorrection(lower)?.takeIf { !it.equals(lower, true) }
             }
             if (fix != null && fix != rawInput) {
-                val cased = if (fix == "I" || fix.startsWith("I'")) fix else applyCasing(fix, rawInput)
+                val cased = if (fix == "I" || fix.startsWith("I'") || fix.startsWith("I ")) fix else applyCasing(fix, rawInput)
                 val emoji = PredictiveEmojiEngine.getSuggestedEmojis(fix)?.firstOrNull()
                 return AutocorrectResult(cased, rawInput, emoji ?: "", false, rawInput, isAutocorrectCandidate = true, suggestedEmoji = emoji)
             }
@@ -193,53 +209,73 @@ class DictionaryEngine(private val context: Context) {
 
         val d = data ?: return AutocorrectResult(rawInput, "", "", true, rawInput)
         val lex = d.lexicon
-        val known = lex.contains(lower) || synchronized(lock) { learned.containsKey(lower) }
+        val rank = lex.rankOf(lower)
+        val learnedCount = synchronized(lock) { learned[lower] }
+        // "Known" = a real word (or one the user has typed). Junk-only entries are not.
+        val known = (rank >= 0 && d.cleanCount[rank] > 0) || learnedCount != null
+        val tu = autocorrectTuning
 
-        // Candidates: completions of what is typed + SymSpell corrections.
-        val completions = lex.completions(lower, limit = 4)
-        val corrections = if (!known && lower.length >= 2 && lower.all { it.isLetter() || it == '\'' })
-            lex.lookup(lower, maxDistance = if (lower.length <= 3) 1 else 2, limit = 10) + learnedLookup(lower)
+        // Candidates: completions of what is typed + corrections within two edits.
+        // Completions: real words starting with what's typed, ranked by how likely they
+        // follow the previous word (not just by overall frequency).
+        val completions = run {
+            val pool = LinkedHashSet<String>()
+            lex.completions(lower, limit = 40, maxScan = 20_000).forEach { if (unigram(d, it.term) > 0) pool += it.term }
+            for (ctx in listOfNotNull(prevWord ?: "<s>", previousWords.takeLast(2).takeIf { it.size == 2 }?.joinToString(" ") { it.lowercase() }))
+                d.nextWords.next(ctx, 20).forEach { if (it.length > lower.length && it.startsWith(lower)) pool += it }
+            synchronized(lock) { learned.keys.forEach { if (it.length > lower.length && it.startsWith(lower)) pool += it } }
+            val ct = tu.copy(contextLambda = predictionTuning.completionLambda)
+            pool.map { it to languageScore(d, it, previousWords, ct) }.sortedByDescending { it.second }.take(4)
+                .map { SymSpellLexicon.Suggestion(it.first, 0, 0) }
+        }
+        val lettersOnly = lower.length >= 2 && lower.all { it.isLetter() || it == '\'' }
+        val corrections = if (!known && lettersOnly)
+            (lex.lookup(lower, maxDistance = if (lower.length <= 3) 1 else 2, limit = 60) + learnedLookup(lower))
+                .filter { s -> s.distance > 0 && (unigram(d, s.term) > 0) }
         else emptyList()
 
-        fun context(word: String): Double {
-            if (prevWord == null) return 0.0
-            val bigram = d.nextWords.count(prevWord, word)
-            val user = languageModel.getContextScore(word, prevWord)
-            return (if (bigram > 0) ln(bigram.toDouble()) * 0.25 else 0.0) + user * 0.02
-        }
+        fun lm(word: String): Double = languageScore(d, word, previousWords, tu)
+        val kw = channel.keyWidth(keyMatrix)
 
         val ranked = corrections.distinctBy { it.term }.map { s ->
-            val spatial = SpatialKeyDistance.spatialDistance(lower, s.term, touchPoints, keyMatrix)
-            // A missing / extra double letter ("helo", "untill") is the most common real typo.
-            val doubleSlip = if (collapseDoubles(lower) == collapseDoubles(s.term)) 6.0 else 0.0
-            val score = ln(s.count.toDouble() + 1) - spatial * 3.2 - s.distance * 1.5 + context(s.term) + doubleSlip
-            s to score
-        }.sortedByDescending { it.second }
+            s to (tu.lmWeight * lm(s.term) - channel.cost(lower, s.term, touchPoints, keyMatrix, kw))
+        }.sortedByDescending { it.second }.toMutableList()
 
-        val best = ranked.firstOrNull()
-        val runnerUp = ranked.getOrNull(1)
+        // Missed space ("ofthe") or space typed as c/v/b/n ("ofvthe").
+        val split = if (!known && lettersOnly && lower.length >= 4) bestSplit(d, lower, previousWords, tu) else null
+
+        // Score of leaving the word as typed: a junk-list entry or an unknown word (name, slang).
+        val keepScore = tu.lmWeight * (if (rank >= 0 && d.cleanCount[rank] == 0L) ln(lex.counts[rank].toDouble() + 1) - d.lnTotal - tu.junkPenalty
+            else tu.novelWord - lower.length * tu.novelPerLetter)
+        val bestSingle = ranked.firstOrNull()
+        val useSplit = split != null && (bestSingle == null || split.second > bestSingle.second)
+        val bestScore = if (useSplit) split!!.second else bestSingle?.second
+        val runnerUp = if (useSplit) bestSingle?.second else ranked.getOrNull(1)?.second
+
         val emojiFor: (String) -> String? = { PredictiveEmojiEngine.getSuggestedEmojis(it)?.firstOrNull() }
+        if (debugScores) lastDebug = "keep=%.2f split=%s ranked=%s".format(keepScore, split, ranked.take(5).map { "${it.first.term}:%.2f".format(it.second) })
 
-        // Autocorrect when the word is unknown and one fix clearly wins.
-        val willCorrect = autocorrectEnabled && !known && !ignored && best != null &&
+        // Autocorrect when the word isn't a real word and one fix clearly beats keeping it.
+        val willCorrect = autocorrectEnabled && !known && !ignored && bestScore != null &&
             rawInput.length >= 2 && !(rawInput.length > 1 && rawInput.all { it.isUpperCase() }) &&
-            (best.first.distance == 1 || lower.length >= 5) &&
-            (runnerUp == null || best.second - runnerUp.second > 0.6 || best.first.distance < runnerUp.first.distance)
+            bestScore - keepScore > tu.margin &&
+            (runnerUp == null || bestScore - runnerUp > tu.runnerUpMargin)
 
         val completionWords = completions.map { applyCasing(it.term, rawInput) }
-            .sortedByDescending { context(it.lowercase()) * 4 + ln(lex.count(it.lowercase()).toDouble() + 1) }
 
         return if (willCorrect) {
-            val fix = applyCasing(best!!.first.term, rawInput)
-            val alt = ranked.drop(1).map { applyCasing(it.first.term, rawInput) }.firstOrNull { !it.equals(fix, true) }
-                ?: completionWords.firstOrNull { !it.equals(fix, true) }
-            val emoji = emojiFor(best.first.term)
+            val fixWord = if (useSplit) split!!.first else bestSingle!!.first.term
+            val fix = applyCasing(fixWord, rawInput)
+            // The other slot: a completion if the word may be unfinished, else the next-best fix.
+            val alt = completionWords.firstOrNull { !it.equals(fix, true) }
+                ?: ranked.map { applyCasing(it.first.term, rawInput) }.firstOrNull { !it.equals(fix, true) }
+            val emoji = emojiFor(fixWord.substringAfterLast(' '))
             AutocorrectResult(fix, rawInput, emoji ?: alt ?: "", false, rawInput, isAutocorrectCandidate = true, suggestedEmoji = emoji)
         } else {
             // Keep what was typed in the middle (quoted on the left on iOS) and offer completions / fixes.
             // Finishing the word being typed comes first (iOS), then spelling alternatives.
-            val fixes = ranked.map { applyCasing(it.first.term, rawInput) }
-            val others = (if (known) completionWords else completionWords.take(1) + fixes + completionWords.drop(1))
+            val fixes = (listOfNotNull(split?.takeIf { useSplit }?.first) + ranked.map { it.first.term }).map { applyCasing(it, rawInput) }
+            val others = (if (known) completionWords else fixes.take(1) + completionWords.take(1) + fixes.drop(1) + completionWords.drop(1))
                 .filter { !it.equals(rawInput, true) }.distinct()
             val emoji = emojiFor(lower)
             AutocorrectResult(
@@ -255,19 +291,112 @@ class DictionaryEngine(private val context: Context) {
         }
     }
 
+    /** Autocorrect weights (log-probabilities in nats); tuned with AutocorrectReport. */
+    data class AutocorrectTuning(
+        val novelWord: Double = -14.0,      // log-prob of a word the dictionary doesn't know…
+        val novelPerLetter: Double = 1.3,  // …minus this per letter (long unknown words are mostly typos)
+        val junkPenalty: Double = 3.5,     // book-scan entries count for less than real words
+        val margin: Double = 0.5,          // a fix must beat keeping the word by this much
+        val runnerUpMargin: Double = 0.25, // …and the second-best fix by this much
+        val contextLambda: Double = 0.35,  // weight of the previous word
+        val splitCost: Double = 1.0,       // missed space bar
+        val slipSplitCost: Double = 4.0,   // space typed as c / v / b / n
+        val lmWeight: Double = 0.6,        // word likelihood vs typing-error likelihood
+        val channel: NoisyChannel.Costs = NoisyChannel.Costs()
+    )
+
+    /** Scores behind the last suggestion (tests / tuning only; off on the keyboard). */
+    @Volatile var lastDebug: String = ""
+    var debugScores = false
+
+    var autocorrectTuning = AutocorrectTuning()
+        set(value) { field = value; channel = NoisyChannel(value.channel) }
+    private var channel = NoisyChannel(autocorrectTuning.channel)
+
+    /** Corpus count of a real word (0 for junk entries and unknown words). */
+    private fun unigram(d: LangData, w: String): Long {
+        val r = d.lexicon.rankOf(w)
+        val c = if (r >= 0) d.cleanCount[r] else 0L
+        return maxOf(c, synchronized(lock) { learned[w] } ?: 0L)
+    }
+
+    /** Prediction weights; tuned with PredictionReport. */
+    data class PredictionTuning(
+        val trigramWeight: Double = 0.9,   // two-word context vs one-word context
+        val userWeight: Double = 0.15,     // what this user tends to type next
+        val completionLambda: Double = 0.7 // context vs overall frequency when finishing a word
+    )
+
+    var predictionTuning = PredictionTuning()
+
+    /** P(word | the previous one or two words) from the n-gram table (0 if unlisted). */
+    private fun contextProb(d: LangData, w: String, prevWords: List<String>): Double {
+        val p1 = prevWords.lastOrNull()?.lowercase() ?: "<s>"
+        val p2 = if (prevWords.size >= 2) prevWords[prevWords.size - 2].lowercase() else if (prevWords.size == 1) "<s>" else null
+        val bi = d.nextWords.prob(p1, w)
+        val ctx2 = p2?.let { "$it $p1" }
+        if (ctx2 == null || !d.nextWords.hasContext(ctx2)) return bi
+        val l3 = predictionTuning.trigramWeight
+        return l3 * d.nextWords.prob(ctx2, w) + (1 - l3) * bi
+    }
+
+    /** ln P(word | previous words): unigram interpolated with the n-gram table and the user's habits. */
+    private fun languageScore(d: LangData, w: String, prevWords: List<String>, tu: AutocorrectTuning): Double {
+        val uni = unigram(d, w).toDouble() / kotlin.math.exp(d.lnTotal)
+        val prev = prevWords.lastOrNull()?.lowercase()
+        val ctx = contextProb(d, w, prevWords)
+        val user = if (prev != null) languageModel.getContextScore(w, prev) / 100.0 * 0.05 else 0.0
+        return ln((1 - tu.contextLambda) * uni + tu.contextLambda * ctx + user + 1e-12)
+    }
+
+    /** Best two-word reading of a run-together word, with its score. */
+    private fun bestSplit(d: LangData, typed: String, prevWords: List<String>, tu: AutocorrectTuning): Pair<String, Double>? {
+        var best: Pair<String, Double>? = null
+        fun ok(w: String) = (w.length >= 2 || w == "a" || w == "i") && unigram(d, w) > 0
+        fun consider(a: String, b: String, cost: Double) {
+            if (!ok(a) || !ok(b)) return
+            val sc = tu.lmWeight * (languageScore(d, a, prevWords, tu) + languageScore(d, b, prevWords + a, tu)) - cost
+            if (best == null || sc > best!!.second) best = "${if (a == "i") "I" else a} $b" to sc
+        }
+        for (i in 1 until typed.length) {
+            consider(typed.substring(0, i), typed.substring(i), tu.splitCost)
+            if (typed[i] in "cvbn" && i < typed.length - 1) consider(typed.substring(0, i), typed.substring(i + 1), tu.slipSplitCost)
+        }
+        return best
+    }
+
     /** Next-word predictions after a space (or at the start of a sentence). */
     private fun nextWordResult(previousWords: List<String>): AutocorrectResult {
         val prev = previousWords.lastOrNull()?.lowercase()
-        val preds = LinkedHashSet<String>()
-        if (prev == null) {
-            preds.addAll(if (currentLanguage == LanguageLayout.QWERTY) listOf("I", "The", "I'm") else emptyList())
-        } else {
-            // What this user tends to type next comes first, then the corpus.
-            preds.addAll(languageModel.predictNextWords(previousWords, limit = 2).filter { userPrefers(prev, it) })
-            data?.nextWords?.next(prev, 5)?.forEach { preds.add(if (it == "i") "I" else it) }
-            if (preds.size < 3) languageModel.predictNextWords(previousWords, limit = 3).forEach { preds.add(it) }
+        val d = data
+        val pt = predictionTuning
+        val scores = HashMap<String, Double>()
+        if (d != null) {
+            val p1 = prev ?: "<s>"
+            val ctx2 = when {
+                previousWords.size >= 2 -> "${previousWords[previousWords.size - 2].lowercase()} $p1"
+                previousWords.size == 1 -> "<s> $p1"
+                else -> null
+            }
+            val cands = LinkedHashSet<String>()
+            ctx2?.let { cands += d.nextWords.next(it, 8) }
+            cands += d.nextWords.next(p1, 10)
+            for (w in cands) scores[w] = contextProb(d, w, previousWords)
         }
-        val list = preds.filter { it.isNotBlank() }.take(3)
+        // The user's own habits (learned on the device).
+        if (prev != null) for (w in languageModel.predictNextWords(previousWords, limit = 3)) {
+            val lw = w.lowercase().let { CONTRACTIONS[it]?.lowercase() ?: it }
+            scores[lw] = (scores[lw] ?: 0.0) + pt.userWeight * languageModel.getContextScore(lw, prev) / 100.0
+        }
+        if (scores.isEmpty() && currentLanguage == LanguageLayout.QWERTY && prev == null) listOf("i", "the", "i'm").forEachIndexed { i, w -> scores[w] = 1.0 - i * 0.1 }
+        val startOfSentence = previousWords.isEmpty()
+        val list = scores.entries.sortedByDescending { it.value }.map { it.key }.take(3).map { w ->
+            when {
+                w == "i" || w.startsWith("i'") -> w.replaceFirstChar { it.uppercaseChar() }
+                startOfSentence -> w.replaceFirstChar { it.uppercaseChar() }
+                else -> w
+            }
+        }
         val emoji = prev?.let { PredictiveEmojiEngine.getSuggestedEmojis(it)?.firstOrNull() }
         if (list.isEmpty() && emoji == null) return AutocorrectResult.Empty
         // iOS puts the most likely word in the middle.
@@ -328,6 +457,16 @@ class DictionaryEngine(private val context: Context) {
         }
     }
 
+    /**
+     * Spell checker for Proofread: the autocorrect decision for one word, given the words
+     * before it (null = leave it). Text-replacement shortcuts are not expanded.
+     */
+    fun proofreadSpeller(): (String, List<String>) -> String? = { word, prev ->
+        if (word.length < 2 || textReplacementManager.getReplacement(word) != null || isKnownWord(word)) null
+        else getSuggestions(word, prev, autocorrectEnabled = true).takeIf { it.isAutocorrectCandidate && it.shortcutReplacement == null }
+            ?.centerCandidate?.takeIf { it.isNotBlank() && !it.equals(word, true) }
+    }
+
     /** Spelling suggestions for a word under the cursor (tap-to-fix callout). */
     fun getFuzzySuggestions(word: String, limit: Int = 3): List<String> {
         val lower = word.lowercase().trim()
@@ -351,7 +490,7 @@ class DictionaryEngine(private val context: Context) {
             "hasnt" to "hasn't", "hadnt" to "hadn't", "thats" to "that's", "whats" to "what's",
             "theres" to "there's", "heres" to "here's", "youve" to "you've", "youll" to "you'll",
             "theyve" to "they've", "weve" to "we've", "shes" to "she's", "hes" to "he's", "itll" to "it'll",
-            "lets" to "let's", "ain't" to "ain't", "aint" to "ain't", "yall" to "y'all", "id" to "I'd"
+            "lets" to "let's", "ain't" to "ain't", "aint" to "ain't", "yall" to "y'all", "id" to "I'd", "iam" to "I am"
         )
     }
 }

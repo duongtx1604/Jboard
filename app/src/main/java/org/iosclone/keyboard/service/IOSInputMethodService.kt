@@ -901,6 +901,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     private fun ensureWritingTools(): WritingToolsPanelView {
         writingToolsView?.let { return it }
         val v = WritingToolsPanelView(this).apply {
+            speller = dictionaryEngine.proofreadSpeller()
             visibility = View.GONE
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, (300 * resources.displayMetrics.density).toInt())
             applyTheme(currentTheme)

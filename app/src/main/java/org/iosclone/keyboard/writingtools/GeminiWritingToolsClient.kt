@@ -150,7 +150,11 @@ class GeminiWritingToolsClient(private val context: Context) {
     private fun buildPrompt(task: WritingToolsTask, text: String, instruction: String): String {
         return when (task) {
             WritingToolsTask.PROOFREAD ->
-                "You are Apple Intelligence Writing Tools. Proofread and correct any spelling, grammatical, punctuation, and typographical mistakes in the text below. Preserve the author's tone and exact meaning. Return ONLY the corrected text with no introductions, preamble, or surrounding quotes:\n\n$text"
+                "You are a careful proofreader. Fix spelling, grammar, punctuation, capitalisation and word-choice mistakes " +
+                    "(its/it's, your/you're, their/there/they're, then/than, a/an, verb forms, agreement) in the text below. " +
+                    "Change only what is wrong: keep the author's words, tone, slang, emoji, names, links, line breaks and formatting. " +
+                    "Don't rephrase sentences that are already correct. If nothing is wrong, return the text unchanged. " +
+                    "Return ONLY the corrected text, with no introduction, notes or quotes:\n\n$text"
 
             WritingToolsTask.REWRITE ->
                 "You are Apple Intelligence Writing Tools. Rewrite the following text to improve clarity, flow, and natural phrasing while keeping the core message intact. Return ONLY the rewritten text with no preamble or quotes:\n\n$text"

@@ -1,3 +1,32 @@
+## What's new in 1.5.4
+
+### Autocorrect, rebuilt
+- **A real typing-error model.** Each fix is scored on how likely the word is (with the words before it) and how likely your taps produced the typo: a slip onto the neighbouring key, a missed or extra letter, swapped letters, a missed double letter. Where your finger actually landed counts.
+- **Book-scan junk no longer blocks fixes.** The old dictionary held entries like "bery", "wat" and "srt" from scanned books, so those typos were never corrected. Autocorrect now only corrects *to* real words.
+- **Run-together words are split**: "ofthe" → *of the*, "thankyou" → *thank you*, and a space typed as c/v/b/n ("ofvthe").
+- **Contractions fixed in the dictionary**: "don't" used to rank around #42,000 and "I'm" was rare.
+- On 600 realistic typos: **95% fixed** (was 82%), **wrong fixes 2.5%** (was 7.8%), the right word in the bar **97%** (was 90%), missed spaces **93%** (was 0%). Real words are never changed, and slang and brand names (ikr, imma, npc, xiaomi, roblox …) are left alone.
+
+### Predictions that sound like people
+- Next-word predictions now learn from **2 million everyday sentences** ([Tatoeba](https://tatoeba.org), CC BY 2.0 FR) mixed with the book data, and look at the **last two words**: "let me" → *know*, "thank you" → *for* / *so*.
+- Finishing a word uses the sentence too, not just how common the word is.
+- Nothing offensive or misspelled is ever predicted.
+- On held-out everyday messages: the next word is in the bar **42%** of the time (was 27%), the middle suggestion is right **26%** (was 14%), and the bar saves **51% of keystrokes** (was 41%).
+
+### Proofread (offline Writing Tools), rewritten
+- Fixes its/it's, your/you're, their/there/they're, then/than, to/too, lose/loose, fewer/less, could of → could have, supposed/used to, verb forms ("has went", "did you went", "I seen", "buyed" → "bought", "I have gone there yesterday" → "I went there yesterday"), agreement ("she dont", "they was", "where is you"), double comparatives, "me and him went", a/an by sound ("an hour", "a university", "an FBI agent"), missing apostrophes, spelling (using the keyboard's autocorrect), spacing, capitals and end punctuation (including "?").
+- **Never breaks links, e-mail addresses, prices, times or abbreviations** ("e.g.", "p.m.", "U.S."), and keeps legit repeats like "had had".
+- On 30 everyday mistakes written after the rules were done: **27/30 fixed first time** (the old proofreader: 10/30), and **0 correct sentences damaged** (was 3 in 10).
+- The Gemini proofread prompt now asks for minimal edits that keep your slang, emoji, names and links.
+
+### Glide typing
+- New decoder that checks your swipe passes each letter of a word in order, weighs where you start and stop, and uses the previous word. On 400 simulated swipes: **97%** right first time (was 90%), **92%** for sloppy swipes (was 87%), ~98% with the previous word.
+- A dedicated 90k-word glide dictionary without abbreviations or scan noise; "dont" swipes to *don't*, slang works, and words you type become swipeable.
+
+### Fixed
+- **Xiaomi / HyperOS: the whole screen was blurred** behind the keyboard. Window blur now only turns on once the keyboard's window is confirmed keyboard-sized, and switches itself off for good on phones that keep it full-screen.
+- **Dialogs are compact** iOS-sized cards again, even with a large system font or display size: fixed width, at most ¾ of the screen tall, long text scrolls, lists are left-aligned.
+
 ## What's new in 1.5.3
 
 ### Fixed

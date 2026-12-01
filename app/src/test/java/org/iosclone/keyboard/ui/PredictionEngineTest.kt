@@ -30,8 +30,17 @@ class PredictionEngineTest {
         return e
     }
 
-    private fun DictionaryEngine.correct(word: String, prev: List<String> = emptyList()): String? =
-        getSuggestions(word, prev).let { if (it.isAutocorrectCandidate) it.centerCandidate else null }
+    private val keys by lazy {
+        org.iosclone.keyboard.layout.KeyboardLayoutFactory.createLayout(LanguageLayout.QWERTY, org.iosclone.keyboard.layout.KeyboardMode.LOWERCASE)
+            .apply { measure(1179f, 900f, 3f, 60f) }.keyMatrix
+    }
+
+    /** What autocorrect does on space, with taps on the centres of the typed keys (as on the keyboard). */
+    private fun DictionaryEngine.correct(word: String, prev: List<String> = emptyList()): String? {
+        val touches = word.map { c -> keys[c.lowercaseChar()]?.let { org.iosclone.keyboard.dictionary.TouchPoint(c, it.x, it.y) } }
+        val tp = if (touches.all { it != null }) touches.filterNotNull() else null
+        return getSuggestions(word, prev, true, tp, if (tp != null) keys else null).let { if (it.isAutocorrectCandidate) it.centerCandidate else null }
+    }
 
     private fun AutocorrectResult.slots() = listOf(leftCandidate, centerCandidate, rightCandidate)
 
@@ -84,11 +93,18 @@ class PredictionEngineTest {
     @Test fun nextWordPredictions() {
         val e = engine()
         assertTrue(e.getSuggestions("", listOf("thank")).slots().contains("you"))
-        assertTrue(e.getSuggestions("", listOf("how")).slots().contains("to"))
+        assertTrue(e.getSuggestions("", listOf("how")).slots().any { it in listOf("to", "are", "do", "much", "about") })
         val afterI = e.getSuggestions("", listOf("i")).slots()
         assertTrue(afterI.toString(), afterI.any { it in listOf("have", "am", "was", "think") })
         assertEquals("most likely word sits in the middle", "you", e.getSuggestions("", listOf("thank")).centerCandidate)
-        assertEquals(setOf("I", "The", "I'm"), e.getSuggestions("", emptyList()).slots().toSet())
+        val start = e.getSuggestions("", emptyList()).slots()
+        assertTrue("sentence start $start", "I" in start && start.all { it.isEmpty() || it[0].isUpperCase() })
+        // Two words of context: "let me" → "know", "thank you" → "for" / "so".
+        assertEquals("know", e.getSuggestions("", listOf("let", "me")).centerCandidate)
+        assertTrue(e.getSuggestions("", listOf("thank", "you")).slots().any { it in listOf("for", "so", "very") })
+        // Nothing offensive or misspelled is ever predicted.
+        for (ctx in listOf(listOf("the", "movie"), listOf("i"), listOf("you", "are"), listOf("my")))
+            assertTrue(e.getSuggestions("", ctx).slots().none { it in listOf("porn", "dont", "im", "fuck", "shit") })
     }
 
     @Test fun completionsWhileTyping() {

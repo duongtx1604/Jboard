@@ -33,19 +33,23 @@ Speech models are downloaded by the user from https://alphacephei.com/vosk/model
 `app/src/test/resources/audio/vosk_test.wav` is Vosk's sample recording (Apache 2.0).
 
 ## Word lists
-- `assets/dictionaries/en_words.txt`, `en_bigrams.txt` combine:
+- `assets/dictionaries/en_words.txt`, `en_glide.txt`, `en_ngrams.txt` combine:
   - the AOSP LatinIME English word list and next-word data (Apache License 2.0,
     © The Android Open Source Project), via OpenBoard / HeliBoard's aosp-dictionaries;
   - `tools/slang_en.txt` (modern / Gen Z words, written for this project);
   - SymSpell's
   `frequency_dictionary_en_82_765.txt` and `frequency_bigramdictionary_en_243_342.txt`,
   built from Google Books Ngram data (CC BY 3.0, https://creativecommons.org/licenses/by/3.0/)
-  intersected with SCOWL (Spell Checker Oriented Word Lists, http://wordlist.aspell.net/).
+  intersected with SCOWL (Spell Checker Oriented Word Lists, http://wordlist.aspell.net/);
+  - word-pair and word-triple counts from the Tatoeba sentence collection
+    (https://tatoeba.org, CC BY 2.0 FR, https://creativecommons.org/licenses/by/2.0/fr/).
+    Only counts are shipped, not the sentences.
 - `fr_words.txt`, `es_words.txt`: from SymSpell's `SymSpell.FrequencyDictionary`
   (fr-100k, es-100l), trimmed to 60,000 words.
 - `de_words.txt`: German frequency list contributed in Coopsec161's fork.
 
-Rebuild with `python3 tools/build_dictionaries.py <SymSpell files dir> <main_en_US.combined>`.
+Rebuild with `python3 tools/build_dictionaries.py <SymSpell files dir> <main_en_US.combined> <eng_sentences.tsv> app/src/test/resources/messages_en.txt`
+(Tatoeba's `eng_sentences.tsv` from https://downloads.tatoeba.org/exports/per_language/eng/; the last file is the prediction test set, kept out of the counts).
 
 ## Other
 - Apple Color Emoji font and iOS design references belong to Apple Inc.; this

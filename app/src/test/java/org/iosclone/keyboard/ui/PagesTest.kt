@@ -48,7 +48,10 @@ class PagesTest {
         assertEquals(ClipKind.LINK, ClipKind.of("https://apple.com/ios"))
         assertEquals(ClipKind.LINK, ClipKind.of("www.example.org/a?b=c"))
         assertEquals(ClipKind.EMAIL, ClipKind.of("john.appleseed@example.com"))
-        assertEquals(ClipKind.NUMBER, ClipKind.of("+1 (415) 555-0132"))
+        assertEquals(ClipKind.PHONE, ClipKind.of("+1 (415) 555-0132"))
+        assertEquals(ClipKind.CODE, ClipKind.of("482913"))
+        assertEquals(ClipKind.NUMBER, ClipKind.of("1,250.00"))
+        assertEquals("github.com" to "/qxmcu/repo", ClipKind.splitLink("https://www.github.com/qxmcu/repo/"))
         assertEquals(ClipKind.TEXT, ClipKind.of("See you at 8!"))
         assertEquals(ClipKind.TEXT, ClipKind.of("12"))
     }
@@ -63,7 +66,7 @@ class PagesTest {
             onClipSelected = { pasted = it }
         }
         val all = texts(drawer)
-        assertTrue(all.containsAll(listOf("Clipboard", "PINNED", "RECENT", "hello there", "https://apple.com")))
+        assertTrue(all.containsAll(listOf("Clipboard", "PINNED", "RECENT", "hello there", "apple.com")))
         // Tap the "hello there" row
         fun rowOf(v: View, label: String): View? {
             if (v is ViewGroup && v.isClickable && texts(v).contains(label)) return v

@@ -10,12 +10,18 @@ English = three sources merged:
   3. tools/slang_en.txt: modern / internet / Gen Z words (this project).
 French / Spanish: SymSpell.FrequencyDictionary lists.
 
-Usage: python3 tools/build_dictionaries.py <symspell dir> <main_en_US.combined>
+  4. Tatoeba sentences (CC BY 2.0 FR, https://tatoeba.org): ~2M everyday English
+     sentences, counted into word pairs / triples for next-word prediction, so the
+     keyboard predicts how people talk rather than how books are written.
+
+Usage: python3 tools/build_dictionaries.py <symspell dir> <main_en_US.combined> <eng_sentences.tsv> [held-out.txt]
+  held-out.txt: sentences to leave out of the counts (the prediction test set).
 """
 import math, os, re, sys
 from collections import defaultdict
 
-src, aosp_path = sys.argv[1], sys.argv[2]
+src, aosp_path, tatoeba_path = sys.argv[1], sys.argv[2], sys.argv[3]
+heldout_path = sys.argv[4] if len(sys.argv) > 4 else None
 here = os.path.dirname(os.path.abspath(__file__))
 out = os.path.join(here, "..", "app", "src", "main", "assets", "dictionaries")
 word_re = re.compile(r"^[^\W\d_]+(?:['’-][^\W\d_]+)*$", re.UNICODE)
@@ -34,7 +40,7 @@ def read_counts(path, limit=10**9):
 # --- English ---------------------------------------------------------------
 google = read_counts(os.path.join(src, "frequency_dictionary_en_82_765.txt"))
 
-aosp, aosp_bi, cur, aosp_abbr = {}, defaultdict(list), None, set()
+aosp, aosp_bi, cur, aosp_abbr, offensive = {}, defaultdict(list), None, set(), set()
 with open(aosp_path, encoding="utf-8") as f:
     for line in f:
         if line.startswith(" word="):
@@ -42,6 +48,7 @@ with open(aosp_path, encoding="utf-8") as f:
             w, fr = m.group(1), int(m.group(2))
             flags = line
             cur = None
+            if "possibly_offensive" in flags: offensive.add(w.lower())
             if "possibly_offensive" in flags or "not_a_word" in flags: continue
             lw = w.lower()
             if fr <= 0 or not word_re.match(lw): continue
@@ -101,29 +108,83 @@ with open(os.path.join(out, "en_glide.txt"), "w", encoding="utf-8") as f:
     for w, lc in gl: f.write(f"{w}\t{round(lc * 100)}\n")
 print("en_glide.txt", len(gl))
 
-# Next words: SymSpell counts first, then AOSP's ranked lists.
+# --- Next words -------------------------------------------------------------
+# Book counts (SymSpell / Google Books bigrams, plus AOSP's ranked lists) …
 vocab = set(words)
-nexts = defaultdict(dict)
+book = defaultdict(dict)
 with open(os.path.join(src, "frequency_bigramdictionary_en_243_342.txt"), encoding="utf-8-sig") as f:
     for line in f:
         p = line.split()
         if len(p) >= 3 and p[2].isdigit():
             x, y = p[0].lower(), p[1].lower()
-            if x in vocab and y in vocab: nexts[x][y] = max(nexts[x].get(y, 0), int(p[2]))
+            if x in vocab and y in vocab: book[x][y] = max(book[x].get(y, 0), int(p[2]))
 for x, lst in aosp_bi.items():
     if x not in vocab: continue
     base = words.get(x, 1000)
     for y, rank in lst:
-        if y in vocab and y not in nexts[x]:
-            nexts[x][y] = max(1, int(base / (rank + 3) / 50))
-top_prev = {w for w, _ in en[:80000]}
-with open(os.path.join(out, "en_bigrams.txt"), "w", encoding="utf-8") as f:
-    cnt = 0
-    for x in sorted(nexts):
-        if x not in top_prev: continue
-        top = sorted(nexts[x].items(), key=lambda r: -r[1])[:5]
-        f.write(x + "\t" + " ".join(f"{y}:{c}" for y, c in top) + "\n"); cnt += 1
-print("en_bigrams.txt", cnt)
+        if y in vocab and y not in book[x]:
+            book[x][y] = max(1, int(base / (rank + 3) / 50))
+
+# … and conversational counts from Tatoeba. "<s>" marks the start of a sentence.
+tok_re = re.compile(r"[a-z]+(?:'[a-z]+)?")
+def norm(t): return " ".join(tok_re.findall(t.lower().replace("’", "'")))
+held = set()
+if heldout_path:
+    with open(heldout_path, encoding="utf-8") as f: held = {norm(l) for l in f if l.strip()}
+NAMES = {"tom", "tom's", "mary", "mary's", "john", "sami", "sami's", "layla", "layla's", "ziri", "rima", "yanni", "skura", "mennad", "baya", "taninna", "alice", "toms"}
+bi = defaultdict(lambda: defaultdict(int)); tri = defaultdict(lambda: defaultdict(int))
+n_sent = 0
+with open(tatoeba_path, encoding="utf-8") as f:
+    for line in f:
+        parts = line.rstrip("\n").split("\t")
+        if len(parts) < 3 or not parts[0].isdigit(): continue
+        if int(parts[0]) % 50 == 0: continue            # 2% held out for testing
+        toks = tok_re.findall(parts[2].lower().replace("\u2019", "'"))
+        if not toks or " ".join(toks) in held: continue
+        n_sent += 1
+        # Tatoeba's stock characters (Tom, Mary, Sami, Layla, …) are far more common
+        # there than in anyone's messages: drop their sentences 9 times out of 10.
+        if NAMES.intersection(toks) and int(parts[0]) % 10: continue
+        seq = ["<s>"] + toks
+        for i in range(1, len(seq)):
+            bi[seq[i - 1]][seq[i]] += 1
+            if i >= 2: tri[seq[i - 2] + " " + seq[i - 1]][seq[i]] += 1
+print("tatoeba sentences counted:", n_sent)
+
+# Apostrophe-less contractions ("dont", "im") are typos to fix, never predictions.
+no_apostrophe = {"dont", "cant", "wont", "im", "ive", "youre", "theyre", "isnt", "arent", "didnt", "doesnt", "wasnt",
+                 "werent", "couldnt", "shouldnt", "wouldnt", "havent", "hasnt", "hadnt", "thats", "whats", "theres",
+                 "heres", "youve", "youll", "theyve", "theyll", "weve", "itll", "yall", "aint", "shouldve", "couldve", "wouldve"}
+clean = set(glide) - no_apostrophe
+def ok(y): return y in clean and y not in offensive
+def probs(counter):
+    tot = sum(counter.values())
+    return {y: c / tot for y, c in counter.items()} if tot else {}
+
+top_prev = {w for w, _ in en[:80000]} | {"<s>"}
+rows = []
+for x in sorted(set(bi) | set(book)):
+    if x not in top_prev: continue
+    pt = probs(bi.get(x, {})); pb = probs(book.get(x, {}))
+    nt = sum(bi.get(x, {}).values())
+    wt = 0.0 if not pt else (0.75 if nt >= 20 else 0.5 if nt >= 5 else 0.3) if pb else 1.0
+    mix = defaultdict(float)
+    for y, p_ in pt.items(): mix[y] += wt * p_
+    for y, p_ in pb.items(): mix[y] += (1 - wt) * p_
+    top = [(y, p_) for y, p_ in sorted(mix.items(), key=lambda r: -r[1]) if ok(y)][:10]
+    top = [(y, p_) for y, p_ in top if p_ >= 0.002]
+    if top: rows.append((x, top))
+tri_rows = 0
+for ctx in sorted(tri):
+    c = tri[ctx]; tot = sum(c.values())
+    if tot < 25: continue
+    top = [(y, n / tot) for y, n in sorted(c.items(), key=lambda r: -r[1]) if ok(y) and n >= 3][:6]
+    top = [(y, p_) for y, p_ in top if p_ >= 0.02]
+    if top: rows.append((ctx, top)); tri_rows += 1
+with open(os.path.join(out, "en_ngrams.txt"), "w", encoding="utf-8") as f:
+    for ctx, top in rows:
+        f.write(ctx + "\t" + " ".join(f"{y}:{max(1, round(p_ * 10000))}" for y, p_ in top) + "\n")
+print("en_ngrams.txt", len(rows) - tri_rows, "word contexts +", tri_rows, "two-word contexts")
 
 def write_simple(name, path, limit):
     rows = sorted(read_counts(path).items(), key=lambda r: -r[1])[:limit]

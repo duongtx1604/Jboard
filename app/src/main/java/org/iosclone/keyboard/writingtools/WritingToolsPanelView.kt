@@ -62,7 +62,9 @@ class WritingToolsPanelView @JvmOverloads constructor(
 
     private val prefs = KeyboardPreferences(context)
     private val client = GeminiWritingToolsClient(context)
-    private val local by lazy { WritingToolsEngine() }
+    /** The keyboard's spell checker, used by offline Proofread. */
+    var speller: ((String, List<String>) -> String?)? = null
+    private val local by lazy { WritingToolsEngine(speller) }
     private var scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
     private var job: Job? = null
     private var spin: ValueAnimator? = null

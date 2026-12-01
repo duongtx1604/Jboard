@@ -202,36 +202,52 @@ class SymSpellLexicon private constructor(
 }
 
 /**
- * Next-word prediction from SymSpell's English bigram dictionary (Google Books
- * Ngram counts): for each word, its most likely followers. ~16k context words.
+ * Next-word model (en_ngrams.txt, built by tools/build_dictionaries.py): for a context
+ * of one word ("thank") or two ("thank you"; "<s>" = start of a sentence), the most
+ * likely next words with P(next | context). Mixes conversational counts (Tatoeba) with
+ * book counts (Google Books via SymSpell, AOSP).
  */
-class NextWordModel private constructor(private val table: HashMap<String, Array<String>>, private val tableCounts: HashMap<String, LongArray>) {
-    fun next(prev: String, limit: Int = 3): List<String> = table[prev]?.take(limit) ?: emptyList()
+class NextWordModel private constructor(
+    private val table: HashMap<String, Array<String>>,
+    private val probs: HashMap<String, ShortArray>
+) {
+    /** Most likely next words after [context] (one or two words, lowercase). */
+    fun next(context: String, limit: Int = 3): List<String> = table[context]?.take(limit) ?: emptyList()
 
-    /** Bigram count of "prev word", 0 if unknown. */
-    fun count(prev: String, word: String): Long {
-        val ws = table[prev] ?: return 0
+    /** P(word | context), 0 when [word] isn't among the listed followers. */
+    fun prob(context: String, word: String): Double {
+        val ws = table[context] ?: return 0.0
         val i = ws.indexOf(word)
-        return if (i >= 0) tableCounts[prev]!![i] else 0
+        return if (i >= 0) probs[context]!![i] / 10_000.0 else 0.0
     }
+
+    fun hasContext(context: String) = table.containsKey(context)
+
+    /** Legacy scale (count-like) for callers that take logs of counts. */
+    fun count(prev: String, word: String): Long = (prob(prev, word) * 1e7).toLong()
 
     companion object {
         val EMPTY = NextWordModel(HashMap(), HashMap())
 
-        fun load(input: InputStream): NextWordModel {
-            val t = HashMap<String, Array<String>>(20_000)
-            val c = HashMap<String, LongArray>(20_000)
+        /** [intern] lets followers share the lexicon's String objects (saves memory). */
+        fun load(input: InputStream, intern: (String) -> String = { it }): NextWordModel {
+            val t = HashMap<String, Array<String>>(140_000)
+            val c = HashMap<String, ShortArray>(140_000)
             BufferedReader(InputStreamReader(input, Charsets.UTF_8), 64 * 1024).useLines { lines ->
                 for (line in lines) {
                     val tab = line.indexOf('\t')
                     if (tab <= 0) continue
-                    val items = line.substring(tab + 1).split(' ').mapNotNull {
+                    val parts = line.substring(tab + 1).split(' ')
+                    val ws = ArrayList<String>(parts.size); val ps = ShortArray(parts.size)
+                    for (it in parts) {
                         val k = it.lastIndexOf(':')
-                        if (k <= 0) null else it.substring(0, k) to (it.substring(k + 1).toLongOrNull() ?: 0L)
+                        if (k <= 0) continue
+                        ps[ws.size] = (it.substring(k + 1).toIntOrNull() ?: 0).coerceIn(0, 10_000).toShort()
+                        ws += intern(it.substring(0, k))
                     }
-                    val key = line.substring(0, tab)
-                    t[key] = items.map { it.first }.toTypedArray()
-                    c[key] = LongArray(items.size) { items[it].second }
+                    val key = intern(line.substring(0, tab))
+                    t[key] = ws.toTypedArray()
+                    c[key] = ps.copyOf(ws.size)
                 }
             }
             return NextWordModel(t, c)

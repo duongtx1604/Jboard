@@ -139,6 +139,7 @@ class ScreenshotTest {
             val pinned = addClip("https://github.com/qxmcu/ios-keyboard-android")
             setPinned(pinned, true)
             addClip("Order #48213 — arriving Thursday")
+            addClip("482913")
             addClip("john.appleseed@example.com")
             addClip("Don't forget the charger 🔌")
         }
@@ -168,6 +169,8 @@ class ScreenshotTest {
         ClipboardDatabase(ctx).clearAll()
         val drawer = ClipboardDrawerView(ctx).apply { bindHelper(ClipboardManagerHelper(ctx)); applyTheme(dark) }
         Shots.save("25_clipboard_empty", panelShot(dark, drawer))
+        val lightDrawer = ClipboardDrawerView(ctx).apply { bindHelper(ClipboardManagerHelper(ctx)); applyTheme(light) }
+        Shots.save("27_clipboard_empty_light", panelShot(light, lightDrawer))
     }
 
     @Test fun clipboardDark() {

@@ -16,25 +16,38 @@ import org.iosclone.keyboard.clipboard.ClipboardManagerHelper
 import org.iosclone.keyboard.theme.ThemeColors
 
 /** What a clip looks like, for its leading icon. */
-enum class ClipKind(val icon: String, val tint: Int, val label: String) {
-    LINK("ic_link", 0xFF0A84FF.toInt(), "Link"),
-    EMAIL("ic_mail", 0xFFFF9500.toInt(), "Email"),
-    NUMBER("ic_number", 0xFF34C759.toInt(), "Number"),
-    TEXT("ic_text_doc", 0xFF8E8E93.toInt(), "Text");
+enum class ClipKind(val icon: String, val tint: Int, val tint2: Int, val label: String) {
+    LINK("ic_link", 0xFF0A84FF.toInt(), 0xFF5AC8FA.toInt(), "Link"),
+    EMAIL("ic_mail", 0xFFFF9500.toInt(), 0xFFFFCC00.toInt(), "Email"),
+    CODE("ic_number", 0xFFAF52DE.toInt(), 0xFFFF2D92.toInt(), "Code"),
+    PHONE("ic_number", 0xFF30D158.toInt(), 0xFF34C759.toInt(), "Phone"),
+    NUMBER("ic_number", 0xFF34C759.toInt(), 0xFF63E6BE.toInt(), "Number"),
+    TEXT("ic_text_doc", 0xFF8E8E93.toInt(), 0xFFAEAEB2.toInt(), "Text");
 
     companion object {
         private val url = Regex("""^(https?://|www\.)\S+$""", RegexOption.IGNORE_CASE)
         private val email = Regex("""^[\w.+-]+@[\w-]+\.[\w.-]+$""")
-        private val number = Regex("""^[+\d][\d\s().\-/#]{2,}$""")
+        private val number = Regex("""^[+\d][\d\s().,\-/#]{2,}$""")
+        private val code = Regex("""^(?:\d{4,8}|[A-Z0-9]{6,8}|\d{3}[- ]\d{3})$""")
+        private val phone = Regex("""^\+?[\d\s().\-]{7,}$""")
 
         fun of(text: String): ClipKind {
             val t = text.trim()
             return when {
                 url.matches(t) -> LINK
                 email.matches(t) -> EMAIL
+                code.matches(t) && t.any { it.isDigit() } -> CODE
+                phone.matches(t) && t.count { it.isDigit() } in 7..15 && (t.startsWith("+") || t.contains(' ') || t.contains('-') || t.contains('(')) -> PHONE
                 number.matches(t) && t.count { it.isDigit() } >= 3 -> NUMBER
                 else -> TEXT
             }
+        }
+
+        /** "https://www.github.com/user/repo" → ("github.com", "/user/repo"). */
+        fun splitLink(t: String): Pair<String, String> {
+            val noScheme = t.trim().replace(Regex("^(?i)https?://"), "").removePrefix("www.")
+            val slash = noScheme.indexOf('/')
+            return if (slash < 0) noScheme to "" else noScheme.substring(0, slash) to noScheme.substring(slash).trimEnd('/')
         }
     }
 }
@@ -119,17 +132,25 @@ class ClipboardDrawerView @JvmOverloads constructor(
         if (clips.isEmpty()) {
             scroll.visibility = View.GONE
             empty.visibility = View.VISIBLE
-            empty.addView(ui.badge("ic_clipboard", theme.accentBlue, 52f).apply {
-                (layoutParams as LayoutParams).bottomMargin = ui.dp(12f)
+            empty.addView(ClipboardEmptyArt(context, theme), LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = ui.dp(6f)
             })
-            empty.addView(ui.text(if (historyEnabled) "Nothing Copied Yet" else "Clipboard History Is Off", 17f, bold = true).apply {
-                gravity = Gravity.CENTER
+            empty.addView(ui.text(if (historyEnabled) "Nothing Copied Yet" else "Clipboard History Is Off", 19f, bold = true).apply {
+                gravity = Gravity.CENTER; letterSpacing = -0.01f
             }, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
             empty.addView(ui.text(
-                if (historyEnabled) "Text you copy shows up here, ready to paste." else "Turn it on in Keyboard Settings › Clipboard.",
+                if (historyEnabled) "Copy text in any app and it’s here, ready to paste." else "Turn it on in Keyboard Settings › Clipboard.",
                 14f, theme.textSecondary
-            ).apply { gravity = Gravity.CENTER; setPadding(ui.dp(32f), ui.dp(6f), ui.dp(32f), 0) },
+            ).apply { gravity = Gravity.CENTER; setPadding(ui.dp(36f), ui.dp(5f), ui.dp(36f), 0) },
                 LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+            if (historyEnabled) {
+                val tips = LinearLayout(context).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER }
+                tips.addView(tip("ic_pin", "Hold to pin", ClipKind.CODE.tint))
+                tips.addView(tip("ic_link", "Links & codes", ClipKind.LINK.tint).apply {
+                    (layoutParams as LayoutParams).marginStart = ui.dp(8f)
+                })
+                empty.addView(tips, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { topMargin = ui.dp(16f) })
+            }
             return
         }
         scroll.visibility = View.VISIBLE
@@ -138,6 +159,31 @@ class ClipboardDrawerView @JvmOverloads constructor(
         val recent = clips.filter { !it.isPinned }
         if (pinned.isNotEmpty()) section("Pinned", pinned)
         if (recent.isNotEmpty()) section("Recent", recent)
+    }
+
+    /** Small glass capsule with an icon: a hint on the empty page. */
+    private fun tip(icon: String, label: String, tint: Int) = LinearLayout(context).apply {
+        orientation = HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(ui.dp(10f), ui.dp(6f), ui.dp(12f), ui.dp(6f))
+        background = ui.rounded(ui.cardColor(), 14f, ui.hairline())
+        addView(ImageView(context).apply {
+            setImageDrawable(ui.icon(icon)); setColorFilter(tint)
+            layoutParams = LayoutParams(ui.dp(14f), ui.dp(14f)).apply { marginEnd = ui.dp(6f) }
+        })
+        addView(ui.text(label, 13f, theme.textPrimary))
+        layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)
+    }
+
+    /** iOS-Settings-style icon tile: a vertical gradient square with a white glyph. */
+    private fun tile(kind: ClipKind, sizeDp: Float = 34f) = ImageView(context).apply {
+        setImageDrawable(ui.icon(kind.icon)); setColorFilter(Color.WHITE)
+        val p = ui.dp(sizeDp * 0.24f); setPadding(p, p, p, p)
+        background = android.graphics.drawable.GradientDrawable(
+            android.graphics.drawable.GradientDrawable.Orientation.TL_BR, intArrayOf(kind.tint2, kind.tint)
+        ).apply { cornerRadius = ui.dp(sizeDp * 0.27f).toFloat() }
+        elevation = ui.dp(1f).toFloat()
+        layoutParams = LayoutParams(ui.dp(sizeDp), ui.dp(sizeDp))
     }
 
     private fun section(title: String, clips: List<ClipboardEntry>) {
@@ -149,7 +195,7 @@ class ClipboardDrawerView @JvmOverloads constructor(
         }
         clips.forEachIndexed { i, clip ->
             group.addView(row(clip))
-            if (i < clips.lastIndex) group.addView(ui.separator(62f))
+            if (i < clips.lastIndex) group.addView(ui.separator(64f))
         }
         list.addView(group, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
             setMargins(ui.dp(12f), 0, ui.dp(12f), ui.dp(4f))
@@ -167,15 +213,25 @@ class ClipboardDrawerView @JvmOverloads constructor(
                 android.content.res.ColorStateList.valueOf(ui.pressColor()), null,
                 android.graphics.drawable.ColorDrawable(Color.WHITE)
             )
-            addView(ui.badge(kind.icon, kind.tint, 32f))
+            addView(tile(kind))
             val texts = LinearLayout(context).apply {
                 orientation = VERTICAL
                 setPadding(ui.dp(14f), 0, ui.dp(8f), 0)
             }
-            texts.addView(ui.text(clip.text.trim().replace(Regex("\\s+"), " "), 15.5f).apply {
-                maxLines = 2; ellipsize = TextUtils.TruncateAt.END
-                setLineSpacing(0f, 1.1f)
-            })
+            val oneLine = clip.text.trim().replace(Regex("\\s+"), " ")
+            if (kind == ClipKind.LINK) {
+                val (host, path) = ClipKind.splitLink(oneLine)
+                texts.addView(ui.text(host, 15.5f, bold = true).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
+                if (path.isNotEmpty()) texts.addView(ui.text(path, 13.5f, theme.textSecondary).apply {
+                    maxLines = 1; ellipsize = TextUtils.TruncateAt.MIDDLE; setPadding(0, ui.dp(1f), 0, 0)
+                })
+            } else {
+                texts.addView(ui.text(oneLine, 15.5f).apply {
+                    maxLines = 2; ellipsize = TextUtils.TruncateAt.END
+                    setLineSpacing(0f, 1.1f)
+                    if (kind == ClipKind.CODE) { letterSpacing = 0.12f; typeface = android.graphics.Typeface.create(typeface, android.graphics.Typeface.BOLD) }
+                })
+            }
             texts.addView(ui.text("${kind.label} · ${ago(clip.timestamp)}", 12.5f, theme.textSecondary).apply {
                 setPadding(0, ui.dp(4f), 0, 0)
             })

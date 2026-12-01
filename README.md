@@ -83,7 +83,7 @@ Everything below is optional — out of the box the keyboard looks like stock iO
 
 ## Predictions and autocorrect
 
-Autocorrect uses [SymSpell](https://github.com/wolfgarbe/SymSpell) (MIT). The English dictionary has 165k words: the AOSP keyboard word list (Apache 2.0) ranked with Google Books Ngram frequencies, plus modern and Gen Z words (ok, tbh, ngl, rizz, lowkey, delulu …) so they aren't "corrected". French and Spanish have 100k words each, plus a German list. Candidates are ranked by how common they are, how close the keys are and the previous word. A real word is never changed, and backspace right after a fix undoes it. The prediction bar suggests your next word from 75k English contexts and from what you type. Everything runs on the phone in about a millisecond per key. Glide typing matches your swipe against 90k real words (the AOSP list plus slang, without the abbreviations and scan noise in book counts) by path location, shape and how closely it passes each letter, then uses the previous word to break ties; words you type become swipeable too. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for licences.
+Autocorrect finds candidates with [SymSpell](https://github.com/wolfgarbe/SymSpell) (MIT) and picks between them with a typing-error model: how likely the word is after the words before it, and how likely your taps (where your finger actually landed) produced what you typed. It only ever corrects *to* real words, splits run-together words ("ofthe" → "of the"), never changes a real word, and backspace right after a fix undoes it. The English dictionary has 165k words: the AOSP keyboard word list (Apache 2.0) ranked with Google Books Ngram frequencies, plus modern and Gen Z words (ok, tbh, ngl, rizz, lowkey, delulu …) so they aren't "corrected". French and Spanish have 100k words each, plus a German list. Predictions look at the last two words and come from 2 million everyday sentences ([Tatoeba](https://tatoeba.org), CC BY 2.0 FR) mixed with book data, plus what you type; nothing offensive is ever suggested. Glide typing matches your swipe against 90k real words (the AOSP list plus slang, without the abbreviations and scan noise in book counts) by path location, shape and how closely it passes each letter, then uses the previous word to break ties; words you type become swipeable too. Everything runs on the phone in about a millisecond per key. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for licences.
 
 ## Privacy
 
@@ -110,6 +110,7 @@ The screenshots above are rendered by the tests from the real keyboard views (Ro
 - [SymSpell](https://github.com/wolfgarbe/SymSpell) by Wolf Garbe powers autocorrect (MIT).
 - [Vosk](https://alphacephei.com/vosk) by Alpha Cephei powers offline dictation (Apache 2.0).
 - The AOSP English word list (Apache 2.0) via [HeliBoard's dictionaries](https://codeberg.org/Helium314/aosp-dictionaries).
+- [Tatoeba](https://tatoeba.org) sentences (CC BY 2.0 FR) for next-word predictions.
 - [Coopsec161](https://github.com/Coopsec161) — the flush bottom-edge fix, German keyboard, auto-capitalization and the iOS-style settings dialogs come from [their fork](https://github.com/Coopsec161/ios-keyboard-android). Thanks!
 
 ## Disclaimer

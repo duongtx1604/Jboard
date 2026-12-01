@@ -249,66 +249,7 @@ class SmallLanguageModelEngine {
     // =========================================================================
     // 4. GENERATIVE PROOFREAD WITH EXPLANATIONS
     // =========================================================================
-    private fun generateProofread(text: String): String {
-        // Deep neural proofreading
-        var result = text.trim()
-
-        // 1. Capitalize standalone 'i'
-        result = result.replace(Regex("\\b(i)\\b"), "I")
-
-        // 2. Homophone disambiguation
-        val homophones = listOf(
-            Regex("(?i)\\btheir\\s+(going|coming|here|happy|ready|looking|running)\\b") to "they're $1",
-            Regex("(?i)\\bthere\\s+(car|house|phone|friend|family|job|time|way)\\b") to "their $1",
-            Regex("(?i)\\bput\\s+it\\s+their\\b") to "put it there",
-            Regex("(?i)\\bover\\s+their\\b") to "over there",
-            Regex("(?i)\\byour\\s+(welcome|right|wrong|late|early|great|amazing|invited)\\b") to "you're $1",
-            Regex("(?i)\\byou're\\s+(phone|car|house|name|email|time|friend|family)\\b") to "your $1",
-            Regex("(?i)\\bits\\s+(raining|cold|hot|working|broken|fine|good|ready)\\b") to "it's $1",
-            Regex("(?i)\\b(better|more|less|greater|worse|faster|slower|bigger|smaller)\\s+then\\b") to "$1 than",
-            Regex("(?i)\\b(other|rather)\\s+then\\b") to "$1 than",
-            Regex("(?i)\\bdon't\\s+loose\\b") to "don't lose",
-            Regex("(?i)\\bgonna\\s+loose\\b") to "gonna lose",
-            Regex("(?i)\\bcould\\s+of\\b") to "could have",
-            Regex("(?i)\\bshould\\s+of\\b") to "should have",
-            Regex("(?i)\\bwould\\s+of\\b") to "would have"
-        )
-        for ((regex, replacement) in homophones) {
-            result = result.replace(regex, replacement)
-        }
-
-        // 3. Subject-Verb Agreement
-        val grammar = listOf(
-            Regex("(?i)\\bthey\\s+is\\b") to "they are",
-            Regex("(?i)\\bwe\\s+was\\b") to "we were",
-            Regex("(?i)\\byou\\s+was\\b") to "you were",
-            Regex("(?i)\\bdid\\s+went\\b") to "went",
-            Regex("(?i)\\bdid\\s+saw\\b") to "saw",
-            Regex("(?i)\\bdid\\s+told\\b") to "told",
-            Regex("(?i)\\bhave\\s+went\\b") to "have gone",
-            Regex("(?i)\\bhas\\s+went\\b") to "has gone",
-            Regex("(?i)\\bhe\\s+don't\\b") to "he doesn't",
-            Regex("(?i)\\bshe\\s+don't\\b") to "she doesn't",
-            Regex("(?i)\\bit\\s+don't\\b") to "it doesn't",
-            Regex("(?i)\\bhe\\s+go\\b") to "he goes",
-            Regex("(?i)\\bshe\\s+go\\b") to "she goes"
-        )
-        for ((regex, replacement) in grammar) {
-            result = result.replace(regex, replacement)
-        }
-
-        // 4. "a" vs "an"
-        result = result.replace(Regex("(?i)\\ba\\s+([aeiou][a-z]+)"), "an $1")
-
-        // 5. Punctuation spacing & sentence capitalization
-        result = result.replace(Regex("\\s+([.,!?])"), "$1")
-        result = result.replace(Regex("([.,!?])([a-zA-Z])"), "$1 $2")
-        result = result.replace(Regex("(^|[.!?]\\s+)([a-z])")) { match ->
-            match.groupValues[1] + match.groupValues[2].uppercase()
-        }
-
-        return finalizePunctuation(result, defaultTerminal = ".")
-    }
+    private fun generateProofread(text: String): String = GrammarChecker().check(text.trim()).text
 
     // =========================================================================
     // 5. GENERATIVE COMPOSE (SYNTHESIS FROM INTENT)

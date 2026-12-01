@@ -7,7 +7,10 @@ import org.iosclone.keyboard.dictionary.TypoCorrectionCorpus
  * Provides advanced neural-grade proofreading, semantic tone rewriting (Friendly, Professional, Concise),
  * TextRank/TF-IDF text summarization, and Genmoji generation with zero cloud dependency and zero battery drain.
  */
-class WritingToolsEngine {
+class WritingToolsEngine(
+    /** Spell checker with sentence context (the keyboard's autocorrect); null = built-in list only. */
+    var speller: ((word: String, previousWords: List<String>) -> String?)? = null
+) {
 
     private val slm = SmallLanguageModelEngine()
 
@@ -40,134 +43,8 @@ class WritingToolsEngine {
      * punctuation, capitalization, and common misspellings using on-device Small Language Model.
      */
     fun proofread(text: String): ProofreadResult {
-        if (text.isBlank()) return ProofreadResult(text, text, emptyList())
-
-        var result = text
-        val changes = mutableListOf<String>()
-
-        // 1. Standalone pronoun 'I'
-        val iRegex = Regex("\\b(i)\\b")
-        if (iRegex.containsMatchIn(result)) {
-            result = result.replace(iRegex, "I")
-            changes.add("Capitalized pronoun 'I'")
-        }
-
-        // 2. Homophone & Confusable Word Disambiguation
-        val homophoneRules = listOf(
-            // their vs there vs they're
-            Regex("\\btheir\\s+(going|coming|here|happy|ready|looking|running)\\b", RegexOption.IGNORE_CASE) to "they're $1",
-            Regex("\\bthere\\s+(car|house|phone|friend|family|job|time|way)\\b", RegexOption.IGNORE_CASE) to "their $1",
-            Regex("\\bput\\s+it\\s+their\\b", RegexOption.IGNORE_CASE) to "put it there",
-            Regex("\\bover\\s+their\\b", RegexOption.IGNORE_CASE) to "over there",
-
-            // your vs you're
-            Regex("\\byour\\s+(welcome|right|wrong|late|early|great|amazing|invited)\\b", RegexOption.IGNORE_CASE) to "you're $1",
-            Regex("\\byou're\\s+(phone|car|house|name|email|time|friend|family)\\b", RegexOption.IGNORE_CASE) to "your $1",
-
-            // its vs it's
-            Regex("\\bits\\s+(raining|cold|hot|working|broken|fine|good|ready)\\b", RegexOption.IGNORE_CASE) to "it's $1",
-
-            // then vs than
-            Regex("\\b(better|more|less|greater|worse|faster|slower|bigger|smaller)\\s+then\\b", RegexOption.IGNORE_CASE) to "$1 than",
-            Regex("\\b(other|rather)\\s+then\\b", RegexOption.IGNORE_CASE) to "$1 than",
-            Regex("\\bnow\\s+and\\s+than\\b", RegexOption.IGNORE_CASE) to "now and then",
-
-            // loose vs lose
-            Regex("\\bdon't\\s+loose\\b", RegexOption.IGNORE_CASE) to "don't lose",
-            Regex("\\bgonna\\s+loose\\b", RegexOption.IGNORE_CASE) to "gonna lose",
-            Regex("\\bwill\\s+loose\\b", RegexOption.IGNORE_CASE) to "will lose",
-
-            // could of / would of / should of
-            Regex("\\bcould\\s+of\\b", RegexOption.IGNORE_CASE) to "could have",
-            Regex("\\bshould\\s+of\\b", RegexOption.IGNORE_CASE) to "should have",
-            Regex("\\bwould\\s+of\\b", RegexOption.IGNORE_CASE) to "would have",
-            Regex("\\bmight\\s+of\\b", RegexOption.IGNORE_CASE) to "might have"
-        )
-
-        for ((regex, replacement) in homophoneRules) {
-            if (regex.containsMatchIn(result)) {
-                result = result.replace(regex, replacement)
-                changes.add("Resolved contextual word choice ('$replacement')")
-            }
-        }
-
-        // 3. Subject-Verb Agreement & Verb Tenses
-        val grammarRules = listOf(
-            Regex("\\bthey\\s+is\\b", RegexOption.IGNORE_CASE) to "they are",
-            Regex("\\bwe\\s+was\\b", RegexOption.IGNORE_CASE) to "we were",
-            Regex("\\byou\\s+was\\b", RegexOption.IGNORE_CASE) to "you were",
-            Regex("\\bdid\\s+went\\b", RegexOption.IGNORE_CASE) to "went",
-            Regex("\\bdid\\s+saw\\b", RegexOption.IGNORE_CASE) to "saw",
-            Regex("\\bdid\\s+told\\b", RegexOption.IGNORE_CASE) to "told",
-            Regex("\\bhave\\s+went\\b", RegexOption.IGNORE_CASE) to "have gone",
-            Regex("\\bhas\\s+went\\b", RegexOption.IGNORE_CASE) to "has gone",
-            Regex("\\bhe\\s+don't\\b", RegexOption.IGNORE_CASE) to "he doesn't",
-            Regex("\\bshe\\s+don't\\b", RegexOption.IGNORE_CASE) to "she doesn't",
-            Regex("\\bit\\s+don't\\b", RegexOption.IGNORE_CASE) to "it doesn't",
-            Regex("\\bhe\\s+go\\b", RegexOption.IGNORE_CASE) to "he goes",
-            Regex("\\bshe\\s+go\\b", RegexOption.IGNORE_CASE) to "she goes",
-            Regex("\\bdoes\\s+has\\b", RegexOption.IGNORE_CASE) to "does have"
-        )
-
-        for ((regex, replacement) in grammarRules) {
-            if (regex.containsMatchIn(result)) {
-                result = result.replace(regex, replacement)
-                changes.add("Corrected grammatical agreement ('$replacement')")
-            }
-        }
-
-        // 4. Common Misspellings and Typos from TypoCorrectionCorpus
-        val words = result.split(Regex("(?<=\\s)|(?=\\s)|(?<=[.,!?])|(?=[.,!?])"))
-        val sb = StringBuilder()
-        var typoFixed = false
-        for (w in words) {
-            val fix = TypoCorrectionCorpus.findCorrection(w)
-            if (fix != null && !fix.equals(w, ignoreCase = true)) {
-                sb.append(fix)
-                typoFixed = true
-            } else {
-                sb.append(w)
-            }
-        }
-        if (typoFixed) {
-            result = sb.toString()
-            changes.add("Corrected misspelled words and missing apostrophes")
-        }
-
-        // 5. Fix "a" vs "an" before vowel sounds
-        val anRegex = Regex("\\ba\\s+([aeiouAEIOU][a-z]+)")
-        if (anRegex.containsMatchIn(result)) {
-            result = anRegex.replace(result, "an $1")
-            changes.add("Adjusted 'a' to 'an' before vowel sound")
-        }
-
-        // 6. Fix duplicate consecutive words ("the the" -> "the")
-        val dupRegex = Regex("\\b([a-zA-Z]+)\\s+\\1\\b", RegexOption.IGNORE_CASE)
-        if (dupRegex.containsMatchIn(result)) {
-            result = dupRegex.replace(result, "$1")
-            changes.add("Removed duplicate consecutive word")
-        }
-
-        // 7. Punctuation spacing and capitalization
-        result = result.replace(Regex("\\s+([.,!?])"), "$1")
-        result = result.replace(Regex("([.,!?])([a-zA-Z])"), "$1 $2")
-
-        val sentenceRegex = Regex("(^|[.!?]\\s+)([a-z])")
-        result = sentenceRegex.replace(result) { match ->
-            val prefix = match.groupValues[1]
-            val letter = match.groupValues[2].uppercase()
-            changes.add("Capitalized sentence starter")
-            "$prefix$letter"
-        }
-
-        // 8. Ensure terminal punctuation if missing
-        val trimmed = result.trimEnd()
-        if (trimmed.isNotEmpty() && !trimmed.endsWith('.') && !trimmed.endsWith('!') && !trimmed.endsWith('?')) {
-            result = "$trimmed."
-            changes.add("Added terminal period")
-        }
-
-        return ProofreadResult(text, result, changes)
+        val r = GrammarChecker(speller).check(text)
+        return ProofreadResult(text, r.text, r.changes)
     }
 
     /**

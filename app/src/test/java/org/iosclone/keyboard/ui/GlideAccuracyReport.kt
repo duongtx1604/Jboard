@@ -102,7 +102,7 @@ class GlideAccuracyReport {
         }
         // With the previous word known (as when swiping mid-sentence).
         val prevOf = HashMap<String, MutableList<Pair<String, Long>>>()
-        File("src/main/assets/dictionaries/en_bigrams.txt").forEachLine { line ->
+        File("src/main/assets/dictionaries/en_ngrams.txt").forEachLine { line ->
             val prev = line.substringBefore('\t')
             for (it in line.substringAfter('\t').split(' ')) {
                 val k = it.lastIndexOf(':'); if (k > 0) prevOf.getOrPut(it.substring(0, k)) { ArrayList() } += prev to it.substring(k + 1).toLong()
