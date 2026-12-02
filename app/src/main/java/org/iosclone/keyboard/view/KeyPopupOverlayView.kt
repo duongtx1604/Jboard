@@ -84,5 +84,6 @@ class KeyPopupOverlayView(context: Context) : View(context) {
         magnifierPopup.draw(canvas, key, currentTheme, density, origin.width.toFloat())
 
         canvas.restore()
+        if (magnifierPopup.isAnimating()) postInvalidateOnAnimation()
     }
 }

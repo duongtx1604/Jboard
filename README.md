@@ -14,6 +14,13 @@ An Android keyboard that looks and behaves like the iOS 26 keyboard: Liquid Glas
 
 It's a one-person fan project. A lot of it works well, some of it is still rough. The [honest list of what's still weak](#whats-still-rough) is further down, so you know what you're getting.
 
+## What's new in 1.5.8
+
+- **Updates install in place from now on** (one last reinstall from 1.5.7; the app backs up your settings first), with a **small update card** that downloads and installs by itself.
+- **Clipboard fixed**: no more keyboard flashing away after holding a clip, huge copies paste whole, and the bar stops offering a paste you've already used.
+- **Calmer typing feel**: a smoother letter preview, softer keys and vibration, and a new **Classic Android (None)** animation.
+- **Autocorrect fixes vowel slips** ("hoopens" → happens) and **learns the fixes you make** yourself.
+
 ## What's new in 1.5.7
 
 - **Typing feels better**: fast taps type the key you hit, wider keys, the space bar wins over period/comma, editing a word shows its suggestions, typos aren't learned so easily, and vibration works on more phones.
@@ -22,15 +29,6 @@ It's a one-person fan project. A lot of it works well, some of it is still rough
 - **Comma key** next to the space bar, and German gets its own ü, ö and ä keys.
 - The keyboard starts in your phone's language (AZERTY on a French phone).
 - Wider, easier-to-drag floating keyboard; real full width on foldables and tablets; Space Below the Keys works on every phone.
-
-## What's new in 1.5.6
-
-- **The app in your language**: App Language at the top of Settings, in 21 languages. The keyboard switches with it, and Translate starts from it.
-- **Floating keyboard**, **Space Below the Keys**, and small keyboards that stay easy to hit.
-- **Remap any key**, add your own long-press characters, and a row of your own symbols.
-- **Any AI service** for Writing Tools: Gemini, OpenAI, Groq, OpenRouter, Mistral, or Ollama / LM Studio on your computer, with the model picked from a live list.
-- **Multilingual typing** that fixes typos in whichever of your languages you're writing.
-- **Reset Keyboard Dictionary**, and emoji on keys drawn in the iOS style.
 
 Full list in the [release notes](docs/RELEASE_NOTES.md).
 

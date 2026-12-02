@@ -464,3 +464,13 @@ Blue Accents
 Classic iOS blue for the action key, Translate, Writing Tools and the swipe trail, instead of graphite
 Original Key Size
 Keys as in 1.5.6: a little narrower and taller, with more space between them
+Classic Android (None)
+Installing update…
+{0} MB · New update
+New update
+Installing…
+One permission needed
+Couldn't update
+Allow iOS Keyboard to install updates, then come back. The update continues by itself.
+Update
+Allow

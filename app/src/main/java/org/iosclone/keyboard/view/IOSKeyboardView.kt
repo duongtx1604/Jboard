@@ -163,17 +163,22 @@ class IOSKeyboardView @JvmOverloads constructor(
     /** Keys still springing back / fading after release (fast typing has several). */
     private val released = java.util.IdentityHashMap<KeyDefinition, Long>()
 
-    /** The iOS letter preview; Bounce and Glow replace it (it would cover the key). */
+    /** The iOS letter preview; Bounce, Glow and Classic Android replace it (it would cover the key). */
     private fun letterPreviewOn() = preferences.keyPopupsEnabled && (previewMode || preferences.keyPressAnimation == "ios")
+
+    companion object {
+        /** How far a key dips with the Bounce animation (subtle: 7%). */
+        const val BOUNCE_DOWN = 0.93f
+    }
     private val glowPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
     private val glowRect = RectF()
 
     /** Tests: the scale a key is drawn at right now (Bounce animation). */
     fun keyScaleForTest(key: KeyDefinition): Float {
         if (preferences.keyPressAnimation != "bounce") return 1f
-        if (key === pressedKey) return 0.88f
+        if (key === pressedKey) return BOUNCE_DOWN
         val since = android.os.SystemClock.uptimeMillis() - (released[key] ?: return 1f)
-        return if (since < 320) (1f - 0.12f * kotlin.math.exp(-14f * since / 1000f) * kotlin.math.cos(32f * since / 1000f)) else 1f
+        return if (since < 320) (1f - (1f - BOUNCE_DOWN) * kotlin.math.exp(-16f * since / 1000f) * kotlin.math.cos(26f * since / 1000f)) else 1f
     }
     private var isGliding = false
     private var downX = 0f
@@ -321,6 +326,10 @@ class IOSKeyboardView @JvmOverloads constructor(
             if (anim == "ios" || key.keyType == KeyType.SPACE && isTrackpadMode) {
                 drawKey(canvas, l, key, pressed, radius, d); continue
             }
+            // Classic Android: letters don't react at all (shift, delete, space still shade).
+            if (anim == "classic") {
+                drawKey(canvas, l, key, pressed && key.keyType != KeyType.CHARACTER, radius, d); continue
+            }
             val sinceRelease = released[key]?.let { now - it } ?: Long.MAX_VALUE
             val b = key.bounds
             if (anim == "glow") {
@@ -328,7 +337,7 @@ class IOSKeyboardView @JvmOverloads constructor(
                 if (a > 0f) {
                     if (key !== cur) animating = true
                     glowPaint.color = currentTheme.gestureTrailColor
-                    glowPaint.alpha = (90 * a).toInt()
+                    glowPaint.alpha = (55 * a).toInt()
                     val g = 3.5f * d * a
                     glowRect.set(b.left - g, b.top - g, b.right + g, b.bottom + g)
                     canvas.drawRoundRect(glowRect, radius + g, radius + g, glowPaint)
@@ -336,11 +345,11 @@ class IOSKeyboardView @JvmOverloads constructor(
                 drawKey(canvas, l, key, pressed, radius, d)
             } else {
                 val scale = when {
-                    key === cur -> 0.88f
+                    key === cur -> BOUNCE_DOWN
                     sinceRelease < 320 -> {
                         animating = true
                         val t = sinceRelease / 1000f
-                        (1f - 0.12f * kotlin.math.exp(-14f * t) * kotlin.math.cos(32f * t))
+                        (1f - (1f - BOUNCE_DOWN) * kotlin.math.exp(-16f * t) * kotlin.math.cos(26f * t))
                     }
                     else -> 1f
                 }
@@ -372,6 +381,7 @@ class IOSKeyboardView @JvmOverloads constructor(
             val p = pressedKey
             if (p != null && letterPreviewOn() && !isGliding && !isTrackpadMode && accentItems == null) {
                 magnifierPopup.draw(canvas, p, currentTheme, d, width.toFloat())
+                if (magnifierPopup.isAnimating()) postInvalidateOnAnimation()
             }
         }
     }

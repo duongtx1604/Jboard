@@ -129,12 +129,15 @@ class PagesTest {
         AppearanceStore(ctx).save(AppearanceConfig(customEnabled = true, glassTint = 0xFFFF2D55.toInt(),
             perKey = mapOf("q" to KeyStyle(imagePath = img.absolutePath))))
         ClipboardDatabase(ctx).apply { setPinned(addClip("keep me"), true) }
+        // Fixes the keyboard learned from you ("nosjjssjtsj" → nothing) travel with the backup.
+        ctx.getSharedPreferences("ios_keyboard_learning", Context.MODE_PRIVATE).edit().putString("fixes", "{\"nosjjssjtsj\":\"nothing\"}").commit()
 
         val json = FullBackup.export(ctx).toString()
         assertTrue(!json.contains("AIzaSECRET"))
 
         // Simulate a fresh install
         ctx.getSharedPreferences("ios_keyboard_prefs", Context.MODE_PRIVATE).edit().clear().commit()
+        ctx.getSharedPreferences("ios_keyboard_learning", Context.MODE_PRIVATE).edit().clear().commit()
         img.delete()
         ClipboardDatabase(ctx).apply { getAllClips().forEach { deleteClip(it.id) } }
 
@@ -147,5 +150,6 @@ class PagesTest {
         val restoredImg = File(cfg.perKey["q"]!!.imagePath!!)
         assertTrue(restoredImg.exists() && restoredImg.readBytes().contentEquals(byteArrayOf(1, 2, 3)))
         assertTrue(ClipboardDatabase(ctx).getAllClips().any { it.text == "keep me" && it.isPinned })
+        assertEquals("{\"nosjjssjtsj\":\"nothing\"}", ctx.getSharedPreferences("ios_keyboard_learning", Context.MODE_PRIVATE).getString("fixes", null))
     }
 }

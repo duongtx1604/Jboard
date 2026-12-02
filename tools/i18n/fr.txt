@@ -464,3 +464,13 @@ Accents bleus
 Le bleu iOS classique pour la touche d'action, Traduire, Outils d'écriture et la trace de glissement, au lieu du graphite
 Taille de touches d'origine
 Touches comme dans la 1.5.6 : un peu plus étroites et hautes, avec plus d'espace entre elles
+Android classique (aucune)
+Installation de la mise à jour…
+{0} Mo · Nouvelle mise à jour
+Nouvelle mise à jour
+Installation…
+Une autorisation requise
+Échec de la mise à jour
+Autorisez iOS Keyboard à installer des mises à jour, puis revenez. La mise à jour continuera toute seule.
+Mettre à jour
+Autoriser

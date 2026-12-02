@@ -464,5 +464,15 @@
 "Blue Accents": "파란색 강조",
 "Classic iOS blue for the action key, Translate, Writing Tools and the swipe trail, instead of graphite": "동작 키, 번역, 글쓰기 도구, 밀기 자국에 흑연색 대신 클래식 iOS 파란색",
 "Original Key Size": "원래 키 크기",
-"Keys as in 1.5.6: a little narrower and taller, with more space between them": "1.5.6과 같은 키: 조금 더 좁고 높으며 키 사이 간격이 더 넓습니다"
+"Keys as in 1.5.6: a little narrower and taller, with more space between them": "1.5.6과 같은 키: 조금 더 좁고 높으며 키 사이 간격이 더 넓습니다",
+"Classic Android (None)": "클래식 Android (없음)",
+"Installing update…": "업데이트 설치 중…",
+"{0} MB · New update": "{0}MB · 새 업데이트",
+"New update": "새 업데이트",
+"Installing…": "설치 중…",
+"One permission needed": "권한 하나가 필요합니다",
+"Couldn't update": "업데이트하지 못했습니다",
+"Allow iOS Keyboard to install updates, then come back. The update continues by itself.": "iOS Keyboard가 업데이트를 설치하도록 허용한 다음 돌아오세요. 업데이트는 자동으로 계속됩니다.",
+"Update": "업데이트",
+"Allow": "허용"
 }

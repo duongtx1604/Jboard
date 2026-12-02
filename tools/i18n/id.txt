@@ -464,3 +464,13 @@ Aksen biru
 Biru iOS klasik untuk tombol aksi, Terjemahan, Alat Menulis, dan jejak geser, bukan grafit
 Ukuran tombol asli
 Tombol seperti di 1.5.6: sedikit lebih sempit dan tinggi, dengan jarak lebih lebar
+Android klasik (tidak ada)
+Memasang pembaruan…
+{0} MB · Pembaruan baru
+Pembaruan baru
+Memasang…
+Perlu satu izin
+Gagal memperbarui
+Izinkan iOS Keyboard memasang pembaruan, lalu kembali. Pembaruan akan berlanjut sendiri.
+Perbarui
+Izinkan

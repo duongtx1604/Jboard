@@ -27,7 +27,7 @@ import java.io.File
 object FullBackup {
     private const val TAG = "FullBackup"
     const val FILE_NAME = "iOSKeyboard-backup.json"
-    private val PREF_FILES = listOf("ios_keyboard_prefs", "ios_text_replacements")
+    private val PREF_FILES = listOf("ios_keyboard_prefs", "ios_text_replacements", "ios_keyboard_learning")
 
     fun export(context: Context): JSONObject {
         val root = JSONObject()

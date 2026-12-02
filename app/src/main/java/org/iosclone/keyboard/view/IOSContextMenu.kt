@@ -115,8 +115,13 @@ class IOSContextMenu(
             View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
         )
         val h = content.measuredHeight
-        popup = PopupWindow(content, w, h, true).apply {
+        // Never focusable: a focusable popup takes window focus from the app's text field, and
+        // Android then hides the keyboard (and the menu with it), over and over.
+        popup = PopupWindow(content, w, h, false).apply {
+            isFocusable = false
             isOutsideTouchable = true
+            inputMethodMode = PopupWindow.INPUT_METHOD_NOT_NEEDED
+            setOnDismissListener { open.remove(this@IOSContextMenu) }
             elevation = 18f * d
             isClippingEnabled = false
         }
@@ -128,7 +133,24 @@ class IOSContextMenu(
         val y = if (below) loc[1] + anchorTop.toInt() + margin else (loc[1] + anchorTop.toInt() - h - margin).coerceAtLeast(margin)
         try {
             popup?.showAtLocation(anchorView, Gravity.NO_GRAVITY, x, y)
+            open.add(this)
         } catch (_: Exception) {
         }
+    }
+
+    /** The popup itself, for tests. */
+    fun popupForTest(): PopupWindow? = popup
+
+    companion object {
+        private val open = java.util.Collections.newSetFromMap(java.util.WeakHashMap<IOSContextMenu, Boolean>())
+
+        /** Closes any open menu (the keyboard is hiding, or a page changed). */
+        fun dismissAll() {
+            for (m in open.toList()) try { m.popup?.dismiss() } catch (_: Exception) {}
+            open.clear()
+        }
+
+        fun anyOpenForTest(): Boolean = open.any { it.isShowing }
+        fun lastForTest(): IOSContextMenu? = open.lastOrNull()
     }
 }

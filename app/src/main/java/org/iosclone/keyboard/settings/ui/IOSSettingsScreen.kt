@@ -158,6 +158,9 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
     var customKeySet by remember { mutableStateOf(prefs.customAiKey.isNotBlank()) }
     var customSymbols by remember { mutableStateOf(prefs.customSymbols) }
     var blueAccents by remember { mutableStateOf(prefs.blueAccents) }
+    var updateState by remember { mutableStateOf<UpdateState?>(null) }
+    var retryUpdate by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var pendingApk by remember { mutableStateOf<java.io.File?>(null) }
     var originalKeySize by remember { mutableStateOf(prefs.originalKeySize) }
     var soundPackChoice by remember { mutableStateOf(prefs.soundPack) }
     var hapticPatternChoice by remember { mutableStateOf(prefs.hapticPattern) }
@@ -166,7 +169,7 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { previewFeedback.release() } }
     val soundPackNames = remember { linkedMapOf("ios" to "iOS", "soft" to "Soft", "typewriter" to "Typewriter", "mechanical" to "Mechanical", "bubble" to "Bubble") }
     val hapticPatternNames = remember { linkedMapOf("ios" to "iOS Tick", "crisp" to "Crisp", "soft" to "Soft", "strong" to "Strong", "double" to "Double Tap") }
-    val animationNames = remember { linkedMapOf("ios" to "iOS (Letter Preview)", "bounce" to "Bounce", "glow" to "Glow") }
+    val animationNames = remember { linkedMapOf("ios" to "iOS (Letter Preview)", "bounce" to "Bounce", "glow" to "Glow", "classic" to "Classic Android (None)") }
     var learnedCount by remember { mutableStateOf(org.iosclone.keyboard.dictionary.UserDictionaryDb.getInstance(context).learnedWordCount()) }
     var sheetSpec by remember { mutableStateOf<IOSActionSheetSpec?>(null) }
     var alertSpec by remember { mutableStateOf<IOSAlertSpec?>(null) }
@@ -1169,15 +1172,18 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
                             currentVersion = currentVersion,
                             onResult = { info ->
                                 isCheckingUpdate = false
+                                val version = info.latestVersion
                                 val downloadAction: (String) -> Unit = { url ->
                                     updateSubtitle = "Downloading update…"
                                     updateProgress = 0
+                                    updateState = UpdateState.Downloading(version, 0)
                                     AppUpdateChecker.downloadAndInstall(
                                         context = context,
                                         downloadUrl = url,
-                                        onProgress = { p -> updateProgress = p },
+                                        onProgress = { p -> updateProgress = p; updateState = UpdateState.Downloading(version, p) },
                                         onConflict = { apk ->
                                             updateProgress = -1
+                                            updateState = null
                                             updateSubtitle = "Reinstall required"
                                             alertSpec = IOSAlertSpec(
                                                 title = "Remove Old Version First",
@@ -1193,31 +1199,28 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
                                                 ).show()
                                             }
                                         },
+                                        onNeedsPermission = { apk ->
+                                            updateProgress = -1
+                                            pendingApk = apk
+                                            updateState = UpdateState.NeedsPermission(version)
+                                        },
+                                        onInstalling = {
+                                            updateProgress = -1
+                                            updateSubtitle = "Installing update…"
+                                            updateState = UpdateState.Installing(version)
+                                        },
                                         onError = { err ->
                                             updateProgress = -1
                                             updateSubtitle = "Download failed"
-                                            alertSpec = IOSAlertSpec(
-                                                title = "Update Download Failed",
-                                                message = "In-app download was interrupted: $err\n\nWould you like to open your browser to download the APK directly?",
-                                                confirmText = "Open Browser",
-                                                dismissText = "Cancel",
-                                                onConfirm = { AppUpdateChecker.openInBrowser(context, url) }
-                                            )
+                                            updateState = UpdateState.Failed(version, err)
                                         }
                                     )
                                 }
+                                retryUpdate = { info.apkDownloadUrl?.let(downloadAction) }
 
                                 if (info.hasUpdate && info.apkDownloadUrl != null) {
                                     updateSubtitle = "Update available: ${info.latestVersion}"
-                                    alertSpec = IOSAlertSpec(
-                                        title = "Software Update Available",
-                                        message = "Version ${info.latestVersion} is available.\n\n${latestNotes(info.releaseNotes)}",
-                                        confirmText = "Update Now",
-                                        dismissText = "Later",
-                                        neutralText = "Browser",
-                                        onConfirm = { downloadAction(info.apkDownloadUrl) },
-                                        onNeutral = { AppUpdateChecker.openInBrowser(context, info.apkDownloadUrl) }
-                                    )
+                                    updateState = UpdateState.Available(info.latestVersion, info.apkSizeBytes, updateHighlights(info.releaseNotes))
                                 } else if (info.apkDownloadUrl != null) {
                                     updateSubtitle = "iOS Keyboard is up to date (${info.latestVersion})"
                                     alertSpec = IOSAlertSpec(
@@ -1424,6 +1427,30 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
                     showLanguagePicker = false
                 }
             )
+        }
+        updateState?.let { st ->
+            UpdateSheet(
+                state = st,
+                onUpdate = { retryUpdate?.invoke() },
+                onLater = { updateState = null },
+                onOpenPermission = { AppUpdateChecker.openInstallPermissionSettings(context) }
+            )
+        }
+        // Back from "Install unknown apps" with it allowed: carry on installing by itself.
+        val lifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+        androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
+            val obs = androidx.lifecycle.LifecycleEventObserver { _, ev ->
+                val st = updateState
+                val apk = pendingApk
+                if (ev == androidx.lifecycle.Lifecycle.Event.ON_RESUME && st is UpdateState.NeedsPermission && apk != null &&
+                    !AppUpdateChecker.needsInstallPermission(context)) {
+                    pendingApk = null
+                    updateState = UpdateState.Installing(st.version)
+                    AppUpdateChecker.installDownloaded(context, apk) { err -> updateState = UpdateState.Failed(st.version, err) }
+                }
+            }
+            lifecycleOwner.lifecycle.addObserver(obs)
+            onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
         }
         sheetSpec?.let { spec ->
             IOSActionSheet(spec) { sheetSpec = null }

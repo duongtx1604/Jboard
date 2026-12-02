@@ -464,5 +464,15 @@
 "Blue Accents": "Blå aksenter",
 "Classic iOS blue for the action key, Translate, Writing Tools and the swipe trail, instead of graphite": "Klassisk iOS-blå for handlingstasten, Oversett, Skriveverktøy og sveipesporet i stedet for grafitt",
 "Original Key Size": "Opprinnelig taststørrelse",
-"Keys as in 1.5.6: a little narrower and taller, with more space between them": "Taster som i 1.5.6: litt smalere og høyere, med mer mellomrom"
+"Keys as in 1.5.6: a little narrower and taller, with more space between them": "Taster som i 1.5.6: litt smalere og høyere, med mer mellomrom",
+"Classic Android (None)": "Klassisk Android (ingen)",
+"Installing update…": "Installerer oppdatering…",
+"{0} MB · New update": "{0} MB · Ny oppdatering",
+"New update": "Ny oppdatering",
+"Installing…": "Installerer…",
+"One permission needed": "Én tillatelse trengs",
+"Couldn't update": "Kunne ikke oppdatere",
+"Allow iOS Keyboard to install updates, then come back. The update continues by itself.": "Tillat iOS Keyboard å installere oppdateringer, og kom så tilbake. Oppdateringen fortsetter av seg selv.",
+"Update": "Oppdater",
+"Allow": "Tillat"
 }

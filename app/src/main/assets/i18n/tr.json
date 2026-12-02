@@ -464,5 +464,15 @@
 "Blue Accents": "Mavi vurgular",
 "Classic iOS blue for the action key, Translate, Writing Tools and the swipe trail, instead of graphite": "Eylem tuşu, Çeviri, Yazma Araçları ve kaydırma izi için grafit yerine klasik iOS mavisi",
 "Original Key Size": "Orijinal tuş boyutu",
-"Keys as in 1.5.6: a little narrower and taller, with more space between them": "1.5.6'daki gibi tuşlar: biraz daha dar ve uzun, aralarında daha fazla boşluk"
+"Keys as in 1.5.6: a little narrower and taller, with more space between them": "1.5.6'daki gibi tuşlar: biraz daha dar ve uzun, aralarında daha fazla boşluk",
+"Classic Android (None)": "Klasik Android (yok)",
+"Installing update…": "Güncelleme yükleniyor…",
+"{0} MB · New update": "{0} MB · Yeni güncelleme",
+"New update": "Yeni güncelleme",
+"Installing…": "Yükleniyor…",
+"One permission needed": "Bir izin gerekli",
+"Couldn't update": "Güncellenemedi",
+"Allow iOS Keyboard to install updates, then come back. The update continues by itself.": "iOS Keyboard'un güncelleme yüklemesine izin verin, sonra geri dönün. Güncelleme kendiliğinden devam eder.",
+"Update": "Güncelle",
+"Allow": "İzin Ver"
 }

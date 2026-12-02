@@ -59,14 +59,28 @@ class ClipboardManagerHelper(private val context: Context) {
                     description?.hasMimeType(ClipDescription.MIMETYPE_TEXT_HTML) == true
                 ) {
                     val text = clipData.getItemAt(0)?.text?.toString()?.trim() ?: return
-                    if (text.isNotEmpty() && text.length <= 4000) {
+                    // Long copies too (keys, articles, code): up to 100k characters, well under
+                    // the 2 MB a database row can return.
+                    if (text.isNotEmpty() && text.length <= MAX_CLIP_CHARS) {
                         if (historyEnabled()) db.addClip(text)
-                        onNewClipAvailable?.invoke(text)
+                        // Offered in the bar only if it was copied just now (iOS), not an old
+                        // clip still sitting in the clipboard when the keyboard starts.
+                        val copiedAt = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O)
+                            description.timestamp.takeIf { it > 0 } else null
+                        val age = copiedAt?.let { android.os.SystemClock.elapsedRealtime() - it } ?: 0L
+                        if (age in 0..OFFER_FOR_MS) onNewClipAvailable?.invoke(text)
                     }
                 }
             }
         } catch (e: Exception) {
             Log.e("ClipboardManagerHelper", "Error checking primary clip", e)
         }
+    }
+
+    companion object {
+        /** Longest copy kept in the history and offered for pasting. */
+        const val MAX_CLIP_CHARS = 100_000
+        /** How long after copying the bar offers to paste it. */
+        const val OFFER_FOR_MS = 120_000L
     }
 }

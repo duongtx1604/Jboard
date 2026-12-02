@@ -1,3 +1,29 @@
+## What's new in 1.5.8
+
+### Updating
+- **One last reinstall, then updates install in place**: from 1.5.8 on, every release is signed with the same permanent key. Coming from 1.5.7 or older, Android needs the old copy removed once. The app walks you through it and backs up your settings, themes, shortcuts and learned words to Downloads first (restore them in Settings › Restore Backup).
+- **A much smaller update card**: instead of a big wall of release notes you get a small card with the version, the download size, a few highlights, and one Update button.
+- **It actually installs**: the card shows the download progress, then opens Android's installer. If Android first needs "Install unknown apps" allowed, the card says so, takes you there, and the update carries on by itself when you come back.
+
+### Clipboard
+- **Fixed: the keyboard flashing and vanishing** after holding a clip (Pin / Copy / Delete). That menu took focus away from the app's text box, so Android kept hiding and reopening the keyboard. Menus in the keyboard never take focus now, and they close when the keyboard does.
+- **Huge copies paste whole**: copying very long text (like a key or a long document, up to 100,000 characters) now pastes everything. Before, only the first 4,000 characters were kept.
+- **No repeat paste offer**: once you've pasted something, the bar stops offering it again (for example after switching to the numbers keys). A new copy is only offered for 2 minutes.
+- The paste offer also shows when the bar has next-word guesses, as long as you're not in the middle of a word.
+
+### Typing feel
+- **Calmer letter preview**: the iOS letter bubble has a smoother shape and a soft shadow, and fades in quickly instead of snapping. It's meant to be there without you noticing it.
+- **Softer keys**: the Bounce animation dips less, the Glow is fainter, and the default vibration is a light tick (a stronger click only at high strength). Soft vibration is gentler on phones that support it.
+- **Classic Android (None)**: a new Typing Animation where letter keys show nothing at all when you press them.
+
+### Autocorrect
+- **Vowel slips get fixed**: words with the wrong vowel, like "hoopens", now become "happens".
+- **It learns your fixes**: if autocorrect can't fix a word (like "nosjjssjtsj" for "nothing") and you fix it yourself, by tapping a suggestion or deleting and retyping, the keyboard remembers. Next time it fixes that typo for you. Undo still works. Reset Keyboard Dictionary forgets these too.
+- Honest note: a jumble like "nosjjssjtsj" is too far from "nothing" to guess the first time. It gets fixed from the second time on, once you've corrected it.
+
+### Predictions
+- We tested new settings for next-word predictions. They didn't beat the current ones on both of our test sets, so predictions are unchanged in this version. The gain this time is in autocorrect (above).
+
 ## What's new in 1.5.7
 
 ### Typing feels better

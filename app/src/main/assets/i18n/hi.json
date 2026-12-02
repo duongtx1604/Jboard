@@ -464,5 +464,15 @@
 "Blue Accents": "नीले रंग",
 "Classic iOS blue for the action key, Translate, Writing Tools and the swipe trail, instead of graphite": "एक्शन कुंजी, अनुवाद, लेखन टूल और स्वाइप निशान के लिए ग्रेफ़ाइट की जगह क्लासिक iOS नीला",
 "Original Key Size": "मूल कुंजी आकार",
-"Keys as in 1.5.6: a little narrower and taller, with more space between them": "1.5.6 जैसी कुंजियां: थोड़ी पतली और लंबी, बीच में ज़्यादा जगह"
+"Keys as in 1.5.6: a little narrower and taller, with more space between them": "1.5.6 जैसी कुंजियां: थोड़ी पतली और लंबी, बीच में ज़्यादा जगह",
+"Classic Android (None)": "क्लासिक Android (कुछ नहीं)",
+"Installing update…": "अपडेट इंस्टॉल हो रहा है…",
+"{0} MB · New update": "{0} MB · नया अपडेट",
+"New update": "नया अपडेट",
+"Installing…": "इंस्टॉल हो रहा है…",
+"One permission needed": "एक अनुमति चाहिए",
+"Couldn't update": "अपडेट नहीं हो सका",
+"Allow iOS Keyboard to install updates, then come back. The update continues by itself.": "iOS Keyboard को अपडेट इंस्टॉल करने की अनुमति दें, फिर वापस आएँ। अपडेट अपने आप जारी रहेगा।",
+"Update": "अपडेट करें",
+"Allow": "अनुमति दें"
 }

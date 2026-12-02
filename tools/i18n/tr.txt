@@ -464,3 +464,13 @@ Mavi vurgular
 Eylem tuşu, Çeviri, Yazma Araçları ve kaydırma izi için grafit yerine klasik iOS mavisi
 Orijinal tuş boyutu
 1.5.6'daki gibi tuşlar: biraz daha dar ve uzun, aralarında daha fazla boşluk
+Klasik Android (yok)
+Güncelleme yükleniyor…
+{0} MB · Yeni güncelleme
+Yeni güncelleme
+Yükleniyor…
+Bir izin gerekli
+Güncellenemedi
+iOS Keyboard'un güncelleme yüklemesine izin verin, sonra geri dönün. Güncelleme kendiliğinden devam eder.
+Güncelle
+İzin Ver

@@ -464,5 +464,15 @@
 "Blue Accents": "青のアクセント",
 "Classic iOS blue for the action key, Translate, Writing Tools and the swipe trail, instead of graphite": "アクションキー・翻訳・作文ツール・なぞりの軌跡を、グラファイトの代わりに定番の iOS ブルーに",
 "Original Key Size": "元のキーサイズ",
-"Keys as in 1.5.6: a little narrower and taller, with more space between them": "1.5.6 と同じキー：少し細く高めで、キーの間隔が広めです"
+"Keys as in 1.5.6: a little narrower and taller, with more space between them": "1.5.6 と同じキー：少し細く高めで、キーの間隔が広めです",
+"Classic Android (None)": "クラシック Android（なし）",
+"Installing update…": "アップデートをインストール中…",
+"{0} MB · New update": "{0} MB · 新しいアップデート",
+"New update": "新しいアップデート",
+"Installing…": "インストール中…",
+"One permission needed": "許可が1つ必要です",
+"Couldn't update": "アップデートできませんでした",
+"Allow iOS Keyboard to install updates, then come back. The update continues by itself.": "iOS Keyboard にアップデートのインストールを許可してから戻ってください。アップデートは自動で続きます。",
+"Update": "アップデート",
+"Allow": "許可"
 }

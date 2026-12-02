@@ -189,7 +189,12 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         clipboardHelper.startListening()
         clipboardHelper.onNewClipAvailable = { clip ->
             mainHandler.post {
-                if (preferences.clipboardAutoSuggest) suggestionStripView?.showQuickPaste(clip)
+                if (preferences.clipboardAutoSuggest && clip != pastedClip) {
+                    clipOfferedAt = android.os.SystemClock.uptimeMillis()
+                    suggestionStripView?.showQuickPaste(clip)
+                    mainHandler.removeCallbacks(expireQuickPaste)
+                    mainHandler.postDelayed(expireQuickPaste, org.iosclone.keyboard.clipboard.ClipboardManagerHelper.OFFER_FOR_MS)
+                }
             }
         }
 
@@ -512,7 +517,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             onCandidateSelected = { candidate -> commitCandidate(candidate) }
             onQuickPasteSelected = { pasteText ->
                 currentInputConnection?.commitText(pasteText, 1)
-                showQuickPaste(null)
+                clipPasted(pasteText)
             }
             onClipboardRequested = { showClipboardDrawer() }
             onStatusTapped = {
@@ -676,6 +681,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     }
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
+        editingFrom = null
         // App Language changed in Settings: rebuild the keyboard's text in the new language.
         org.iosclone.keyboard.i18n.I18n.init(this)
         if (org.iosclone.keyboard.i18n.I18n.current != builtLanguage && rootLayout != null) setInputView(onCreateInputView())
@@ -747,12 +753,57 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         // Cursor moved by the user while live dictation words are showing: they step aside.
         if (liveDictation.showingLive && (newSelStart != newSelEnd || newSelEnd != candidatesEnd)) liveDictation.userEdited()
         if (keyboardView?.isTrackpadMode == true) return
+        noticeAppPaste()
         if (newSelStart == newSelEnd && wordBuffer.isEmpty()) {
             checkCursorWordForSuggestions()
             refreshAutoCapitalization()
         } else {
         }
     }
+
+    // ---------------------------------------------------------------- learning from fixes
+
+    /** A typo the user backspaced into to fix by hand (set when the word is reopened). */
+    private var editingFrom: String? = null
+
+    /**
+     * The user fixed [editingFrom] themselves and ended up with [finalWord]: if the old
+     * one wasn't a word and the new one is (and they start alike), learn that fix.
+     */
+    private fun learnFromEdit(finalWord: String) {
+        val from = editingFrom ?: return
+        editingFrom = null
+        val to = finalWord.trim()
+        if (to.isEmpty() || from.equals(to, true) || to.any { !(it.isLetter() || it == '\'') }) return
+        if (from[0].lowercaseChar() != to[0].lowercaseChar()) return
+        if (dictionaryEngine.isKnownWord(from) || !dictionaryEngine.isKnownWord(to)) return
+        dictionaryEngine.learnFix(from, to)
+    }
+
+    // ---------------------------------------------------------------- paste offer
+
+    /** The last clip pasted (from the bar, the clipboard panel or the app's own Paste). */
+    private var pastedClip: String? = null
+    private var clipOfferedAt = 0L
+    private val expireQuickPaste = Runnable { suggestionStripView?.showQuickPaste(null) }
+
+    /** A clip was pasted: stop offering it (it isn't offered again after page switches). */
+    private fun clipPasted(text: String) {
+        pastedClip = text
+        mainHandler.removeCallbacks(expireQuickPaste)
+        suggestionStripView?.showQuickPaste(null)
+    }
+
+    /** The app pasted the offered clip itself (its own Paste menu): it shows up before the cursor. */
+    private fun noticeAppPaste() {
+        val offered = suggestionStripView?.quickPasteText ?: return
+        val probe = offered.takeLast(64)
+        val before = try { currentInputConnection?.getTextBeforeCursor(probe.length, 0)?.toString() } catch (_: Exception) { null } ?: return
+        if (before == probe) clipPasted(offered)
+    }
+
+    /** Tests: the clip the bar is offering. */
+    fun quickPasteForTest(): String? = suggestionStripView?.quickPasteText
 
     /** Word around the cursor whose fixes are showing in the prediction bar. */
     private var cursorWordFix: Pair<Int, Int>? = null // (chars before cursor, chars after)
@@ -1154,6 +1205,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             bindHelper(clipboardHelper)
             onClipSelected = { text ->
                 currentInputConnection?.commitText(text, 1)
+                clipPasted(text)
                 showMainKeyboard()
             }
             onCloseRequested = { showMainKeyboard() }
@@ -1363,7 +1415,8 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
                 if (wordBuffer.isNotEmpty()) {
                     val typed = wordBuffer.toString()
                     dictionaryEngine.onWordCommitted(typed, previousWords = previousWords)
-                }
+                    learnFromEdit(typed)
+                } else editingFrom = null
                 ic.commitText(" ", 1)
                 applyContextFix()
                 wordBuffer.clear()
@@ -1508,6 +1561,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             val word = now.takeLastWhile { it.isLetter() || it == '\'' }
             if (word.isNotEmpty() && word.length <= 32 && (after.isEmpty() || !after[0].isLetter()) && !composerLanguage()) {
                 currentWordTouches.clear()
+                if (editingFrom == null) editingFrom = word
                 wordBuffer.append(word)
                 updateSuggestions()
             } else {
@@ -1948,6 +2002,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         applyContextFix()
         dictionaryEngine.undoManager.recordReplacement(typed, replacement)
         dictionaryEngine.onWordCommitted(replacement, previousWords = previousWords)
+        learnFromEdit(replacement)
         wordBuffer.clear()
         currentWordTouches.clear()
         updateNextWordPredictions()
@@ -1986,6 +2041,10 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         }
         // Tapping exactly what you typed (the quoted word in the bar) means "it's a word".
         if (wordBuffer.isNotEmpty() && candidate == wordBuffer.toString()) dictionaryEngine.learnWordNow(candidate)
+        // Picking a fix for a non-word: remember it, so that typo is fixed by itself next time.
+        else if (wordBuffer.isNotEmpty() && !dictionaryEngine.isKnownWord(wordBuffer.toString()) && candidate.all { it.isLetter() || it == '\'' })
+            dictionaryEngine.learnFix(wordBuffer.toString(), candidate)
+        learnFromEdit(candidate)
         if (wordBuffer.isNotEmpty()) {
             ic.deleteSurroundingText(wordBuffer.length, 0)
         }
@@ -2415,6 +2474,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
 
     override fun onFinishInputView(finishingInput: Boolean) {
         super.onFinishInputView(finishingInput)
+        org.iosclone.keyboard.view.IOSContextMenu.dismissAll()
         // Battery: never keep the mic / dictation restart loop alive once hidden.
         if (voiceDictationEngine.isDictationActive) voiceDictationEngine.stopListening()
         if (!dictationAfterPermission) setDictationUi(false)
@@ -2433,6 +2493,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
 
     override fun onWindowHidden() {
         super.onWindowHidden()
+        org.iosclone.keyboard.view.IOSContextMenu.dismissAll()
         blurBackdrop.hide()
     }
 

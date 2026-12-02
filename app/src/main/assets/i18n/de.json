@@ -464,5 +464,15 @@
 "Blue Accents": "Blaue Akzente",
 "Classic iOS blue for the action key, Translate, Writing Tools and the swipe trail, instead of graphite": "Klassisches iOS-Blau für die Aktionstaste, Übersetzen, Schreibtools und die Wischspur statt Graphit",
 "Original Key Size": "Ursprüngliche Tastengröße",
-"Keys as in 1.5.6: a little narrower and taller, with more space between them": "Tasten wie in 1.5.6: etwas schmaler und höher, mit mehr Abstand dazwischen"
+"Keys as in 1.5.6: a little narrower and taller, with more space between them": "Tasten wie in 1.5.6: etwas schmaler und höher, mit mehr Abstand dazwischen",
+"Classic Android (None)": "Klassisches Android (keine)",
+"Installing update…": "Update wird installiert…",
+"{0} MB · New update": "{0} MB · Neues Update",
+"New update": "Neues Update",
+"Installing…": "Wird installiert…",
+"One permission needed": "Eine Berechtigung nötig",
+"Couldn't update": "Update fehlgeschlagen",
+"Allow iOS Keyboard to install updates, then come back. The update continues by itself.": "Erlaube iOS Keyboard, Updates zu installieren, und komm dann zurück. Das Update läuft von selbst weiter.",
+"Update": "Aktualisieren",
+"Allow": "Erlauben"
 }

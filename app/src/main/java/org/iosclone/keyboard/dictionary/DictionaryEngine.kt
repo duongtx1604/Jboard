@@ -313,6 +313,11 @@ class DictionaryEngine(private val context: Context) {
         }
 
         val lower = rawInput.lowercase()
+        // A fix the user taught us comes first.
+        if (autocorrectEnabled) personalFixes[lower]?.takeIf { !undoManager.isIgnored(rawInput) }?.let { fix ->
+            val cased = applyCasing(fix, rawInput)
+            return AutocorrectResult(cased, rawInput, "", false, rawInput, isAutocorrectCandidate = true)
+        }
         // Multilingual typing: a sentence in another of the user's languages is spelled in that language.
         val primary = data
         val otherLanguage = if (primary != null && autocorrectEnabled) sentenceLanguage(previousWords, primary) else null
@@ -642,6 +647,7 @@ class DictionaryEngine(private val context: Context) {
      */
     fun forgetEverythingLearned() {
         userDb.clearAll()
+        personalFixes.clear(); fixPrefs.edit().clear().apply()
         undoManager.clearAllIgnored()
         synchronized(personal) { personal.clear(); personalTotal.clear() }
         val lang = currentLanguage
@@ -661,6 +667,39 @@ class DictionaryEngine(private val context: Context) {
             for ((ctx, list) in userDb.getAllBigrams()) for ((w, f) in list) addPersonal(ctx, w, f)
         } catch (_: Exception) {}
     }
+
+    // ------------------------------------------------------------------ your own fixes
+
+    /**
+     * Fixes learned from the user: they typed X (not a word), then fixed it to Y themselves
+     * (picked Y in the bar, or backspaced and retyped it). Next time X becomes Y on its own,
+     * even when X is too far from Y for normal autocorrect ("nosjjssjtsj" → "nothing").
+     * Kept in its own file so saving one doesn't refresh the keyboard's settings.
+     */
+    private val fixPrefs = context.getSharedPreferences("ios_keyboard_learning", android.content.Context.MODE_PRIVATE)
+    private val personalFixes: MutableMap<String, String> = java.util.concurrent.ConcurrentHashMap<String, String>().also { m ->
+        try {
+            val o = org.json.JSONObject(fixPrefs.getString("fixes", "{}") ?: "{}")
+            for (k in o.keys()) m[k] = o.getString(k)
+        } catch (_: Exception) {}
+    }
+
+    private fun saveFixes() {
+        val o = org.json.JSONObject()
+        for ((k, v) in personalFixes.entries.take(2000)) o.put(k, v)
+        fixPrefs.edit().putString("fixes", o.toString()).apply()
+    }
+
+    /** The user fixed [typed] to [intended] by hand: remember it. */
+    fun learnFix(typed: String, intended: String) {
+        val t = typed.trim().lowercase(); val i = intended.trim()
+        if (t.length < 2 || i.isEmpty() || t == i.lowercase() || !t.all { it.isLetter() || it == '\'' } || !i.all { it.isLetter() || it == '\'' }) return
+        personalFixes[t] = i.lowercase()
+        saveFixes()
+    }
+
+    /** Tests / Settings: the fix learned for [typed], if any. */
+    fun learnedFixFor(typed: String): String? = personalFixes[typed.lowercase()]
 
     /** Close to a common real word (so more likely a misspelling than a new word). */
     private fun looksLikeTypo(w: String): Boolean {
@@ -692,6 +731,8 @@ class DictionaryEngine(private val context: Context) {
     fun learnWordNow(word: String) {
         val lower = word.trim().lowercase()
         if (lower.length < 2 || !lower.all { it.isLetter() || it == '\'' }) return
+        // The user kept this word on purpose: a fix they taught us for it no longer applies.
+        if (personalFixes.remove(lower) != null) saveFixes()
         synchronized(lock) { if (data?.lexicon?.contains(lower) != true) learnLocked(lower) }
         scope.launch(Dispatchers.IO) {
             // Stored with enough uses to count as learned after a restart too.

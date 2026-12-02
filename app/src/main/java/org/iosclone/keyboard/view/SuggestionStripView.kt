@@ -103,6 +103,9 @@ class SuggestionStripView @JvmOverloads constructor(
         invalidate()
     }
 
+    /** The clip the bar offers to paste right now, if any. */
+    val quickPasteText: String? get() = quickPaste
+
     fun showQuickPaste(text: String?) {
         quickPaste = text?.takeIf { it.isNotBlank() }
         invalidate()
@@ -146,7 +149,9 @@ class SuggestionStripView @JvmOverloads constructor(
         val slotW = (right - left) / 3f
         for (i in 0..2) slotRects[i].set(left + slotW * i, 0f, left + slotW * (i + 1), h)
         pasteRect.setEmpty()
-        quickPaste?.let { if (!hasSuggestions()) pasteRect.set(left + 4f * d, h * 0.18f, right - 4f * d, h * 0.82f) }
+        // A fresh copy is offered whenever no word is being typed (iOS): over next-word
+        // guesses too; typing a word brings its suggestions back.
+        quickPaste?.let { if (!hasSuggestions() || raw.isBlank()) pasteRect.set(left + 4f * d, h * 0.18f, right - 4f * d, h * 0.82f) }
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -190,7 +195,7 @@ class SuggestionStripView @JvmOverloads constructor(
             fillPaint.color = if (pressed == PASTE) theme.selectionFill else theme.suggestionAutocorrectBackground
             val r = pasteRect.height() / 2f
             canvas.drawRoundRect(pasteRect, r, r, fillPaint)
-            drawText(canvas, "Paste  “${qp.replace('\n', ' ')}”", pasteRect, theme.suggestionStripText, 15f)
+            drawText(canvas, "Paste  “${qp.take(160).replace('\n', ' ')}”", pasteRect, theme.suggestionStripText, 15f)
             return
         }
 
@@ -313,11 +318,18 @@ class SuggestionStripView @JvmOverloads constructor(
         // Like iOS: a long word first shrinks a little, then is cut with "…" so it never
         // runs over the dividers (measured by hand; TextUtils.ellipsize isn't reliable everywhere).
         val full = textPaint.textSize
-        while (textPaint.measureText(text) > avail && textPaint.textSize > full * 0.8f) textPaint.textSize -= 0.5f * d
-        val fitted = if (textPaint.measureText(text) <= avail) text else {
-            var t = text
-            if (ellipsizeStart) { while (t.length > 1 && textPaint.measureText("…$t") > avail) t = t.drop(1); "…$t" }
-            else { while (t.length > 1 && textPaint.measureText("$t…") > avail) t = t.dropLast(1); "$t…" }
+        // Long text (a pasted key, an article) is cut to what could ever fit first, then the
+        // longest part that fits is found by halving (never one character at a time).
+        val src = if (text.length > 160) (if (ellipsizeStart) text.takeLast(160) else text.take(160)) else text
+        while (textPaint.measureText(src) > avail && textPaint.textSize > full * 0.8f) textPaint.textSize -= 0.5f * d
+        val fitted = if (src.length == text.length && textPaint.measureText(text) <= avail) text else {
+            var lo = 0; var hi = src.length
+            while (lo < hi) {
+                val mid = (lo + hi + 1) / 2
+                val cand = if (ellipsizeStart) "…" + src.takeLast(mid) else src.take(mid) + "…"
+                if (textPaint.measureText(cand) <= avail) lo = mid else hi = mid - 1
+            }
+            if (ellipsizeStart) "…" + src.takeLast(lo) else src.take(lo) + "…"
         }
         val fm = textPaint.fontMetrics
         canvas.drawText(fitted, area.centerX(), area.centerY() - (fm.ascent + fm.descent) / 2f, textPaint)

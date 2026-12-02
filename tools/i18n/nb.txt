@@ -464,3 +464,13 @@ Blå aksenter
 Klassisk iOS-blå for handlingstasten, Oversett, Skriveverktøy og sveipesporet i stedet for grafitt
 Opprinnelig taststørrelse
 Taster som i 1.5.6: litt smalere og høyere, med mer mellomrom
+Klassisk Android (ingen)
+Installerer oppdatering…
+{0} MB · Ny oppdatering
+Ny oppdatering
+Installerer…
+Én tillatelse trengs
+Kunne ikke oppdatere
+Tillat iOS Keyboard å installere oppdateringer, og kom så tilbake. Oppdateringen fortsetter av seg selv.
+Oppdater
+Tillat

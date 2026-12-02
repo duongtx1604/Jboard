@@ -25,12 +25,21 @@ class KeyMagnifierPopup {
 
     private var activeKey: KeyDefinition? = null
     private var pressStartTime: Long = 0L
+    private val edgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
 
     fun onKeyDown(key: KeyDefinition) {
         activeKey = key
-        pressStartTime = System.currentTimeMillis()
+        pressStartTime = android.os.SystemClock.uptimeMillis()
     }
 
+    /** Still easing in (the host keeps redrawing until it's done). */
+    fun isAnimating(): Boolean = activeKey != null && android.os.SystemClock.uptimeMillis() - pressStartTime < APPEAR_MS
+
+    /**
+     * The iOS letter preview: a rounded bubble that flows into the key through smooth
+     * S-curves, a soft shadow, and a short ease-in (grow a little + fade) instead of a
+     * hard pop, so it's there without flashing at every keystroke.
+     */
     fun draw(
         canvas: Canvas,
         key: KeyDefinition,
@@ -39,96 +48,79 @@ class KeyMagnifierPopup {
         viewWidth: Float
     ) {
         if (key.isModifier() || key.label.length > 2) return
+        val d = density
+        val b = key.bounds
+        val bubbleW = b.width() * 1.42f
+        val bubbleH = b.height() * 1.18f
+        val r = minOf(11f * d, bubbleW * 0.22f)
+        val keyR = minOf(8f * d, b.width() * 0.22f)
+        val margin = 3f * d
 
-        val bounds = key.bounds
-        val bubbleWidth = bounds.width() * 1.38f
-        val bubbleHeight = bounds.height() * 1.32f
-        val cornerRadius = 10f * density
-        val keyCornerRadius = 8f * density
-        val minMargin = 4f * density
+        var left = b.centerX() - bubbleW / 2f
+        left = left.coerceIn(margin, maxOf(margin, viewWidth - margin - bubbleW))
+        val right = left + bubbleW
+        val top = b.top - bubbleH + 2f * d
+        // Where the bubble's straight sides end and the curves into the key begin.
+        val shoulder = b.top - bubbleH * 0.18f
+        val neck = b.top + b.height() * 0.24f
 
-        // Screen edge clamping: keeps popup within keyboard bounds without clipping
-        val idealCenterX = bounds.centerX()
-        var bubbleLeft = idealCenterX - (bubbleWidth / 2f)
-        var bubbleRight = bubbleLeft + bubbleWidth
+        // Ease-out over APPEAR_MS: from 92% size and 55% opacity to full.
+        val t = (if (activeKey === key) ((android.os.SystemClock.uptimeMillis() - pressStartTime).toFloat() / APPEAR_MS) else 1f).coerceIn(0f, 1f)
+        val e = 1f - (1f - t) * (1f - t) * (1f - t)
+        val scale = 0.92f + 0.08f * e
+        val alpha = 0.55f + 0.45f * e
 
-        if (bubbleLeft < minMargin) {
-            bubbleLeft = minMargin
-            bubbleRight = bubbleLeft + bubbleWidth
-        } else if (bubbleRight > viewWidth - minMargin) {
-            bubbleRight = viewWidth - minMargin
-            bubbleLeft = bubbleRight - bubbleWidth
-        }
-
-        val bubbleCenterX = (bubbleLeft + bubbleRight) / 2f
-        val bubbleTop = bounds.top - bubbleHeight + (4f * density)
-        val upperBubbleBottom = bounds.top - (2f * density)
-
-        // Snappy iOS key popup animation anchored at key bottom
-        val elapsed = if (activeKey == key) (System.currentTimeMillis() - pressStartTime).coerceIn(0L, 45L) else 45L
-        val scale = 0.94f + (0.06f * (elapsed / 45f))
-
-        canvas.save()
-        canvas.scale(scale, scale, bounds.centerX(), bounds.bottom)
-
-        // Build continuous, non-self-intersecting smooth balloon path
         bubblePath.reset()
-
-        // 1. Upper bubble top edge & corners
-        bubblePath.moveTo(bubbleLeft + cornerRadius, bubbleTop)
-        bubblePath.lineTo(bubbleRight - cornerRadius, bubbleTop)
-        bubblePath.quadTo(bubbleRight, bubbleTop, bubbleRight, bubbleTop + cornerRadius)
-
-        // 2. Right side of upper bubble down to neck
-        bubblePath.lineTo(bubbleRight, upperBubbleBottom)
-
-        // 3. Neck transition from upper bubble right to key right
-        val neckCtrlXRight = (bubbleRight + bounds.right) / 2f
-        val neckCtrlY = bounds.top + (2f * density)
-        bubblePath.quadTo(neckCtrlXRight, neckCtrlY, bounds.right, bounds.top + (6f * density))
-
-        // 4. Down right side of key to bottom-right corner
-        bubblePath.lineTo(bounds.right, bounds.bottom - keyCornerRadius)
-        bubblePath.quadTo(bounds.right, bounds.bottom, bounds.right - keyCornerRadius, bounds.bottom)
-
-        // 5. Bottom edge of key
-        bubblePath.lineTo(bounds.left + keyCornerRadius, bounds.bottom)
-        bubblePath.quadTo(bounds.left, bounds.bottom, bounds.left, bounds.bottom - keyCornerRadius)
-
-        // 6. Up left side of key to neck
-        bubblePath.lineTo(bounds.left, bounds.top + (6f * density))
-
-        // 7. Neck transition from key left to upper bubble left
-        val neckCtrlXLeft = (bubbleLeft + bounds.left) / 2f
-        bubblePath.quadTo(neckCtrlXLeft, neckCtrlY, bubbleLeft, upperBubbleBottom)
-
-        // 8. Up left side of upper bubble to top-left corner
-        bubblePath.lineTo(bubbleLeft, bubbleTop + cornerRadius)
-        bubblePath.quadTo(bubbleLeft, bubbleTop, bubbleLeft + cornerRadius, bubbleTop)
+        bubblePath.moveTo(left + r, top)
+        bubblePath.lineTo(right - r, top)
+        bubblePath.quadTo(right, top, right, top + r)
+        bubblePath.lineTo(right, shoulder)
+        // Right S-curve: leaves the bubble straight down, arrives at the key straight down.
+        bubblePath.cubicTo(right, shoulder + (neck - shoulder) * 0.55f, b.right, neck - (neck - shoulder) * 0.55f, b.right, neck)
+        bubblePath.lineTo(b.right, b.bottom - keyR)
+        bubblePath.quadTo(b.right, b.bottom, b.right - keyR, b.bottom)
+        bubblePath.lineTo(b.left + keyR, b.bottom)
+        bubblePath.quadTo(b.left, b.bottom, b.left, b.bottom - keyR)
+        bubblePath.lineTo(b.left, neck)
+        bubblePath.cubicTo(b.left, neck - (neck - shoulder) * 0.55f, left, shoulder + (neck - shoulder) * 0.55f, left, shoulder)
+        bubblePath.lineTo(left, top + r)
+        bubblePath.quadTo(left, top, left + r, top)
         bubblePath.close()
 
-        // Soft drop shadow for elevated iOS key popup
-        shadowPaint.color = if (theme.isDark) android.graphics.Color.argb(70, 0, 0, 0) else android.graphics.Color.argb(35, 0, 0, 0)
         canvas.save()
-        canvas.translate(0f, 3f * density)
-        canvas.drawPath(bubblePath, shadowPaint)
-        canvas.restore()
+        canvas.scale(scale, scale, b.centerX(), b.bottom)
 
-        // Solid bubble surface
+        // Soft, even shadow (no hard offset copy of the shape).
+        val shadowA = ((if (theme.isDark) 0.45f else 0.16f) * alpha * 255).toInt()
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+            shadowPaint.color = theme.popupBackground
+            shadowPaint.alpha = (255 * alpha).toInt()
+            shadowPaint.setShadowLayer(7f * d, 0f, 1.5f * d, android.graphics.Color.argb(shadowA, 0, 0, 0))
+            canvas.drawPath(bubblePath, shadowPaint)
+        }
         bubblePaint.color = theme.popupBackground
+        bubblePaint.alpha = (255 * alpha).toInt()
         canvas.drawPath(bubblePath, bubblePaint)
+        // Hairline edge so the bubble separates from the keys (mostly visible in dark mode).
+        edgePaint.strokeWidth = maxOf(1f, 0.6f * d)
+        edgePaint.color = if (theme.isDark) android.graphics.Color.argb((40 * alpha).toInt(), 255, 255, 255)
+            else android.graphics.Color.argb((22 * alpha).toInt(), 0, 0, 0)
+        canvas.drawPath(bubblePath, edgePaint)
 
-        // Large magnified character label
         textPaint.color = theme.textPrimary
-        textPaint.textSize = bounds.height() * 0.74f
+        textPaint.alpha = (255 * alpha).toInt()
+        textPaint.textSize = b.height() * 0.64f
         textPaint.typeface = if (org.iosclone.keyboard.emoji.EmojiTextView.isEmoji(key.label))
             org.iosclone.keyboard.emoji.EmojiTextView.loadedTypeface() ?: Typeface.DEFAULT
             else Typeface.create("sans-serif", Typeface.NORMAL)
-        val fontMetrics = textPaint.fontMetrics
-        val upperCenterY = (bubbleTop + upperBubbleBottom) / 2f
-        val textY = upperCenterY - (fontMetrics.ascent + fontMetrics.descent) / 2f
-        canvas.drawText(key.label, bubbleCenterX, textY, textPaint)
-
+        val fm = textPaint.fontMetrics
+        val cy = (top + shoulder) / 2f + 1f * d
+        canvas.drawText(key.label, (left + right) / 2f, cy - (fm.ascent + fm.descent) / 2f, textPaint)
         canvas.restore()
+    }
+
+    companion object {
+        /** How long the preview takes to appear (short: quick, but no flash). */
+        const val APPEAR_MS = 70L
     }
 }

@@ -464,3 +464,13 @@ Blauwe accenten
 Klassiek iOS-blauw voor de actietoets, Vertalen, Schrijfhulp en het veegspoor, in plaats van grafiet
 Oorspronkelijke toetsgrootte
 Toetsen zoals in 1.5.6: iets smaller en hoger, met meer ruimte ertussen
+Klassiek Android (geen)
+Update installeren…
+{0} MB · Nieuwe update
+Nieuwe update
+Installeren…
+Eén toestemming nodig
+Bijwerken mislukt
+Sta iOS Keyboard toe updates te installeren en kom dan terug. De update gaat vanzelf verder.
+Bijwerken
+Toestaan

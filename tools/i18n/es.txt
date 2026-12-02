@@ -464,3 +464,13 @@ Acentos azules
 El azul clásico de iOS para la tecla de acción, Traducir, Herramientas de escritura y el trazo, en lugar de grafito
 Tamaño de teclas original
 Teclas como en la 1.5.6: algo más estrechas y altas, con más espacio entre ellas
+Android clásico (ninguna)
+Instalando actualización…
+{0} MB · Nueva actualización
+Nueva actualización
+Instalando…
+Falta un permiso
+No se pudo actualizar
+Permite que iOS Keyboard instale actualizaciones y vuelve. La actualización seguirá sola.
+Actualizar
+Permitir

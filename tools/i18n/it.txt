@@ -464,3 +464,13 @@ Accenti blu
 Il blu classico di iOS per il tasto azione, Traduci, Strumenti di scrittura e la scia, invece del grafite
 Dimensione tasti originale
 Tasti come nella 1.5.6: un po' più stretti e alti, con più spazio tra loro
+Android classico (nessuna)
+Installazione aggiornamento…
+{0} MB · Nuovo aggiornamento
+Nuovo aggiornamento
+Installazione…
+Serve un permesso
+Aggiornamento non riuscito
+Consenti a iOS Keyboard di installare aggiornamenti, poi torna qui. L'aggiornamento continuerà da solo.
+Aggiorna
+Consenti

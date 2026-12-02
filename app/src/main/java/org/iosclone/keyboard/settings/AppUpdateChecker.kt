@@ -46,7 +46,9 @@ object AppUpdateChecker {
         val hasUpdate: Boolean,
         val latestVersion: String,
         val releaseNotes: String,
-        val apkDownloadUrl: String?
+        val apkDownloadUrl: String?,
+        /** Size of the APK for this phone, in bytes (0 = unknown). */
+        val apkSizeBytes: Long = 0
     )
 
     /** Installed versionName, e.g. "1.3.0" (debug builds report the same name). */
@@ -101,18 +103,21 @@ object AppUpdateChecker {
         val body = obj.optString("body", "").ifBlank { "Bug fixes and performance enhancements." }
 
         val list = ArrayList<Pair<String, String>>()
+        val sizes = HashMap<String, Long>()
         val assets = obj.optJSONArray("assets")
         if (assets != null) for (i in 0 until assets.length()) {
             val asset = assets.getJSONObject(i)
             val url = asset.optString("browser_download_url", "").ifBlank { null } ?: continue
             list += asset.optString("name", "") to url
+            sizes[url] = asset.optLong("size", 0L)
         }
         val picked = pickApk(list, android.os.Build.SUPPORTED_ABIS ?: emptyArray())
         return UpdateInfo(
             hasUpdate = compareVersions(cleanTag, currentVersion) > 0,
             latestVersion = if (tagName.isNotEmpty()) tagName else "v$cleanTag",
             releaseNotes = body,
-            apkDownloadUrl = picked
+            apkDownloadUrl = picked,
+            apkSizeBytes = picked?.let { sizes[it] } ?: 0L
         )
     }
 
@@ -266,7 +271,11 @@ object AppUpdateChecker {
         downloadUrl: String,
         onProgress: (Int) -> Unit,
         onError: (String) -> Unit,
-        onConflict: (File) -> Unit = { apk -> startConflictResolution(context, apk) }
+        onConflict: (File) -> Unit = { apk -> startConflictResolution(context, apk) },
+        /** "Install unknown apps" isn't allowed yet: the caller asks for it, then calls [installDownloaded]. */
+        onNeedsPermission: ((File) -> Unit)? = null,
+        /** The download is done and Android's installer is opening. */
+        onInstalling: () -> Unit = {}
     ) {
         val appContext = context.applicationContext
         CoroutineScope(Dispatchers.IO).launch {
@@ -280,16 +289,29 @@ object AppUpdateChecker {
                 }
                 if (needsInstallPermission(appContext)) {
                     withContext(Dispatchers.Main) {
-                        openInstallPermissionSettings(context)
-                        onError("Allow \"Install unknown apps\" for iOS Keyboard, then tap Update again.")
+                        if (onNeedsPermission != null) onNeedsPermission(apk)
+                        else {
+                            openInstallPermissionSettings(context)
+                            onError("Allow \"Install unknown apps\" for iOS Keyboard, then tap Update again.")
+                        }
                     }
                     return@launch
                 }
+                withContext(Dispatchers.Main) { onInstalling() }
                 installWithSession(appContext, apk, background = false)
             } catch (e: Exception) {
                 Log.e(TAG, "Update failed", e)
                 withContext(Dispatchers.Main) { onError(e.message ?: "Failed to download update") }
             }
+        }
+    }
+
+    /** Installs an already downloaded update (after the install permission was granted). */
+    fun installDownloaded(context: Context, apk: File, onError: (String) -> Unit) {
+        val appContext = context.applicationContext
+        CoroutineScope(Dispatchers.IO).launch {
+            try { installWithSession(appContext, apk, background = false) }
+            catch (e: Exception) { withContext(Dispatchers.Main) { onError(e.message ?: "Install failed") } }
         }
     }
 

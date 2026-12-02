@@ -464,5 +464,15 @@
 "Blue Accents": "Aksen biru",
 "Classic iOS blue for the action key, Translate, Writing Tools and the swipe trail, instead of graphite": "Biru iOS klasik untuk tombol aksi, Terjemahan, Alat Menulis, dan jejak geser, bukan grafit",
 "Original Key Size": "Ukuran tombol asli",
-"Keys as in 1.5.6: a little narrower and taller, with more space between them": "Tombol seperti di 1.5.6: sedikit lebih sempit dan tinggi, dengan jarak lebih lebar"
+"Keys as in 1.5.6: a little narrower and taller, with more space between them": "Tombol seperti di 1.5.6: sedikit lebih sempit dan tinggi, dengan jarak lebih lebar",
+"Classic Android (None)": "Android klasik (tidak ada)",
+"Installing update…": "Memasang pembaruan…",
+"{0} MB · New update": "{0} MB · Pembaruan baru",
+"New update": "Pembaruan baru",
+"Installing…": "Memasang…",
+"One permission needed": "Perlu satu izin",
+"Couldn't update": "Gagal memperbarui",
+"Allow iOS Keyboard to install updates, then come back. The update continues by itself.": "Izinkan iOS Keyboard memasang pembaruan, lalu kembali. Pembaruan akan berlanjut sendiri.",
+"Update": "Perbarui",
+"Allow": "Izinkan"
 }

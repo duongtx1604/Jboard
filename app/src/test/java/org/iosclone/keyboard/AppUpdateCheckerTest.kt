@@ -37,4 +37,16 @@ class AppUpdateCheckerTest {
         assertEquals("https://x/release.apk", info.apkDownloadUrl)
         assertEquals(false, AppUpdateChecker.parseRelease(json, "1.3.0").hasUpdate)
     }
+
+    @Test
+    fun testParseReleaseRecordsApkSize() {
+        val json = """
+            {"tag_name":"v1.5.8","body":"notes","assets":[
+              {"name":"iOSKeyboard-1.5.8.apk","browser_download_url":"https://x/release.apk","size":15234567}
+            ]}
+        """.trimIndent()
+        assertEquals(15234567L, AppUpdateChecker.parseRelease(json, "1.5.7").apkSizeBytes)
+        val noSize = json.replace(",\"size\":15234567", "")
+        assertEquals(0L, AppUpdateChecker.parseRelease(noSize, "1.5.7").apkSizeBytes)
+    }
 }

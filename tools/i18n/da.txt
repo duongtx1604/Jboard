@@ -464,3 +464,13 @@ Blå accenter
 Klassisk iOS-blå til handlingstasten, Oversæt, Skriveværktøjer og strygesporet i stedet for grafit
 Oprindelig tast-størrelse
 Taster som i 1.5.6: lidt smallere og højere, med mere afstand imellem
+Klassisk Android (ingen)
+Installerer opdatering…
+{0} MB · Ny opdatering
+Ny opdatering
+Installerer…
+Én tilladelse mangler
+Kunne ikke opdatere
+Tillad iOS Keyboard at installere opdateringer, og kom så tilbage. Opdateringen fortsætter af sig selv.
+Opdater
+Tillad

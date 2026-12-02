@@ -5,7 +5,7 @@ import re, glob, json, sys
 from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "app/src/main/java/org/iosclone/keyboard"
-WHOLE = [SRC / "settings/ui/IOSSettingsScreen.kt", SRC / "settings/ui/AppearanceSettings.kt", SRC / "settings/KeyCustomizationActivity.kt",
+WHOLE = [SRC / "settings/ui/IOSSettingsScreen.kt", SRC / "settings/ui/UpdateSheet.kt", SRC / "settings/ui/AppearanceSettings.kt", SRC / "settings/KeyCustomizationActivity.kt",
          SRC / "emoji/EmojiCategory.kt", SRC / "settings/ui/SettingsComponents.kt"]
 LIT = re.compile(r'"((?:[^"\\$]|\\.|\$\{[^}]*\}|\$[A-Za-z_][A-Za-z0-9_]*)*)"')
 CODEY = re.compile(r'^(https?:|www\.|[a-z_]+(\.[a-z_]+)+|#|ic_|sans-serif|fonts/|dictionaries/|[a-z]+_[a-z_]+$|[a-z]+$|%)')
@@ -18,7 +18,7 @@ def norm(s):
     return s.replace('\\n', '\n').replace('\\"', '"').replace("\\'", "'")
 
 keys = []
-SKIP = {"{0}_{1}.png", "package:{0}", "{0}dp", "Apache 2.0", "iOS Keyboard"}
+SKIP = {"{0}_{1}.png", "package:{0}", "{0}dp", "Apache 2.0", "iOS Keyboard", "iOS Keyboard {0}"}
 def add(s, force=False):
     s = norm(s)
     if force and s not in keys: keys.append(s); return
@@ -52,7 +52,8 @@ extra = ["Writing Tools", "Proofread", "Rewrite", "Friendly", "Professional", "C
          "Link", "Email", "Code", "Phone", "Number", "Text", "{0} min ago", "{0} h ago", "{0} d ago", "Yesterday",
          "OpenAI", "Groq", "OpenRouter", "Mistral", "Ollama (on your computer)", "LM Studio (on your computer)", "Other (OpenAI-compatible)",
          "Ollama", "LM Studio", "Other",
-         "The key was rejected (HTTP {0}). Check it and try again.", "The service didn't list any models.", "Set the server address first."]
+         "The key was rejected (HTTP {0}). Check it and try again.", "The service didn't list any models.", "Set the server address first.",
+         "Later", "Update", "Allow", "Try Again"]
 for e in extra: add(e, force=True)
 out = ROOT / "app/src/main/assets/i18n/keys.txt"
 out.parent.mkdir(parents=True, exist_ok=True)

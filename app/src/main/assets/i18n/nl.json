@@ -464,5 +464,15 @@
 "Blue Accents": "Blauwe accenten",
 "Classic iOS blue for the action key, Translate, Writing Tools and the swipe trail, instead of graphite": "Klassiek iOS-blauw voor de actietoets, Vertalen, Schrijfhulp en het veegspoor, in plaats van grafiet",
 "Original Key Size": "Oorspronkelijke toetsgrootte",
-"Keys as in 1.5.6: a little narrower and taller, with more space between them": "Toetsen zoals in 1.5.6: iets smaller en hoger, met meer ruimte ertussen"
+"Keys as in 1.5.6: a little narrower and taller, with more space between them": "Toetsen zoals in 1.5.6: iets smaller en hoger, met meer ruimte ertussen",
+"Classic Android (None)": "Klassiek Android (geen)",
+"Installing update…": "Update installeren…",
+"{0} MB · New update": "{0} MB · Nieuwe update",
+"New update": "Nieuwe update",
+"Installing…": "Installeren…",
+"One permission needed": "Eén toestemming nodig",
+"Couldn't update": "Bijwerken mislukt",
+"Allow iOS Keyboard to install updates, then come back. The update continues by itself.": "Sta iOS Keyboard toe updates te installeren en kom dan terug. De update gaat vanzelf verder.",
+"Update": "Bijwerken",
+"Allow": "Toestaan"
 }

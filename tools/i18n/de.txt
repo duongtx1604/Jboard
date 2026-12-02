@@ -464,3 +464,13 @@ Blaue Akzente
 Klassisches iOS-Blau für die Aktionstaste, Übersetzen, Schreibtools und die Wischspur statt Graphit
 Ursprüngliche Tastengröße
 Tasten wie in 1.5.6: etwas schmaler und höher, mit mehr Abstand dazwischen
+Klassisches Android (keine)
+Update wird installiert…
+{0} MB · Neues Update
+Neues Update
+Wird installiert…
+Eine Berechtigung nötig
+Update fehlgeschlagen
+Erlaube iOS Keyboard, Updates zu installieren, und komm dann zurück. Das Update läuft von selbst weiter.
+Aktualisieren
+Erlauben

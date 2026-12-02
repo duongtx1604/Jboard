@@ -104,6 +104,21 @@ class ProofShots {
         shot("56_german", harness { enabledLanguages = listOf(LanguageLayout.QWERTZ); activeLanguage = LanguageLayout.QWERTZ })
     }
 
+    @Test fun keyPressLook() {
+        assumeTrue(dir != null)
+        for (dark in listOf(false, true)) {
+            val h = harness { themeMode = if (dark) org.iosclone.keyboard.theme.ThemeMode.DARK else org.iosclone.keyboard.theme.ThemeMode.LIGHT }
+            for (label in listOf("g", "q")) {
+                val k = h.keyLabeled(label)
+                h.keyboard.dispatchTouchEvent(MotionEvent.obtain(0, 0, MotionEvent.ACTION_DOWN, k.bounds.centerX(), k.bounds.centerY(), 0))
+                h.idle(120)
+                shot("press_${label}_${if (dark) "dark" else "light"}", h)
+                h.keyboard.dispatchTouchEvent(MotionEvent.obtain(0, 200, MotionEvent.ACTION_UP, k.bounds.centerX(), k.bounds.centerY(), 0))
+                h.idle(300)
+            }
+        }
+    }
+
     @Test fun languages() {
         assumeTrue(dir != null)
         // Picking an App Language switches the keyboard too.

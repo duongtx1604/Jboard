@@ -183,6 +183,8 @@ class AudioHapticFeedback(private val context: Context) {
             try {
                 val scale = intensityPercent.coerceIn(1, 100) / 100f
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    // Soft: an even gentler pulse than iOS's tick where the motor can do it.
+                    if (hapticPattern == "soft" && vib.hasAmplitudeControl()) { vib.vibrate(oneShotFor(vib, type, scale)); return }
                     val id = effectFor(type, scale)
                     if (effectSupported(vib, id)) { vib.vibrate(VibrationEffect.createPredefined(id)); return }
                 }
@@ -213,8 +215,9 @@ class AudioHapticFeedback(private val context: Context) {
         "soft" -> VibrationEffect.EFFECT_TICK
         "strong" -> VibrationEffect.EFFECT_HEAVY_CLICK
         "double" -> VibrationEffect.EFFECT_DOUBLE_CLICK
-        // iOS: a crisp click; a lighter tick when Haptic Intensity is turned down.
-        else -> if (scale < 0.45f && type == SoundType.STANDARD) VibrationEffect.EFFECT_TICK else VibrationEffect.EFFECT_CLICK
+        // iOS: a light tick like the iPhone keyboard (a full click only above 80% intensity),
+        // so typing doesn't buzz at every key.
+        else -> if (scale < 0.8f) VibrationEffect.EFFECT_TICK else VibrationEffect.EFFECT_CLICK
     }
 
     /** "No" only when the phone says it can't; "unknown" phones still get the effect (they map it). */
@@ -230,7 +233,7 @@ class AudioHapticFeedback(private val context: Context) {
         val strongKey = type != SoundType.STANDARD
         return when (hapticPattern) {
             "crisp" -> VibrationEffect.createOneShot(8, amp(0.6f + 0.4f * scale))
-            "soft" -> VibrationEffect.createOneShot(if (strongKey) 16 else 14, amp(0.2f + 0.3f * scale))
+            "soft" -> VibrationEffect.createOneShot(if (strongKey) 12 else 10, amp(0.12f + 0.25f * scale))
             "strong" -> VibrationEffect.createOneShot(if (strongKey) 28 else 22, amp(0.8f + 0.2f * scale))
             "double" -> VibrationEffect.createWaveform(longArrayOf(0, 9, 50, 9), intArrayOf(0, amp(0.5f + 0.5f * scale), 0, amp(0.5f + 0.5f * scale)), -1)
             else -> VibrationEffect.createOneShot(if (strongKey) 14 else 12, amp(0.45f + 0.55f * scale))

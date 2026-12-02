@@ -464,5 +464,15 @@
 "Blue Accents": "Синие акценты",
 "Classic iOS blue for the action key, Translate, Writing Tools and the swipe trail, instead of graphite": "Классический синий iOS для клавиши действия, Перевода, инструментов письма и следа вместо графита",
 "Original Key Size": "Исходный размер клавиш",
-"Keys as in 1.5.6: a little narrower and taller, with more space between them": "Клавиши как в 1.5.6: чуть уже и выше, с бо́льшими промежутками"
+"Keys as in 1.5.6: a little narrower and taller, with more space between them": "Клавиши как в 1.5.6: чуть уже и выше, с бо́льшими промежутками",
+"Classic Android (None)": "Классический Android (нет)",
+"Installing update…": "Установка обновления…",
+"{0} MB · New update": "{0} МБ · Новое обновление",
+"New update": "Новое обновление",
+"Installing…": "Установка…",
+"One permission needed": "Нужно одно разрешение",
+"Couldn't update": "Не удалось обновить",
+"Allow iOS Keyboard to install updates, then come back. The update continues by itself.": "Разрешите iOS Keyboard устанавливать обновления и вернитесь. Обновление продолжится само.",
+"Update": "Обновить",
+"Allow": "Разрешить"
 }

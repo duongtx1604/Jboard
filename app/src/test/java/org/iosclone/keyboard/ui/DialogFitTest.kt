@@ -4,6 +4,9 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
@@ -91,5 +94,56 @@ class DialogFitTest {
         assertTrue("card width ${title.right - title.left}", title.right - title.left <= 270.dp)
         assertTrue("card height ${ok.bottom - title.top} vs ${root.bottom}", ok.bottom - title.top <= (root.bottom - root.top) * 0.8f)
         compose.onNodeWithText("OK").assertIsDisplayed()
+    }
+
+    @Test fun updateHighlightsAreShortTitlesFromTheNewestVersion() {
+        val body = "## What's new in 1.5.8\n\n- **Huge copies paste whole:** the clipboard keeps big texts.\n" +
+            "- **Classic Android** animation, where nothing pops up.\n- **A much smaller update card** that installs by itself, " +
+            "with a very long title that keeps going and going.\n- plain line\n\n## What's new in 1.5.7\n- **Old thing**"
+        val h = org.iosclone.keyboard.settings.ui.updateHighlights(body)
+        assertEquals("Huge copies paste whole", h[0])
+        assertEquals("Classic Android", h[1])
+        assertEquals(3, h.size)
+        assertFalse(h.any { "Old thing" in it || "**" in it })
+        assertTrue(h.all { it.length <= 60 })
+        assertEquals(listOf("one", "two"), org.iosclone.keyboard.settings.ui.updateHighlights("- one\n- `two`"))
+    }
+
+    /** The update card: small, one tap to update, progress while downloading, then the permission step. */
+    @Test fun updateCardIsSmallAndWalksThroughTheUpdate() {
+        var state by androidx.compose.runtime.mutableStateOf<org.iosclone.keyboard.settings.ui.UpdateState>(
+            org.iosclone.keyboard.settings.ui.UpdateState.Available("v1.5.8", 15_400_000, listOf("Huge copies paste whole", "Classic Android")))
+        var updates = 0; var laters = 0; var allows = 0
+        compose.setContent {
+            org.iosclone.keyboard.settings.ui.UpdateSheet(state, onUpdate = { updates++ }, onLater = { laters++ }, onOpenPermission = { allows++ })
+        }
+        val root = compose.onRoot().getBoundsInRoot()
+        val title = compose.onNodeWithText("iOS Keyboard 1.5.8").getBoundsInRoot()
+        val button = compose.onNodeWithText("Update").getBoundsInRoot()
+        assertTrue("card height ${button.bottom - title.top} vs ${root.bottom}", button.bottom - title.top <= (root.bottom - root.top) * 0.45f)
+        assertTrue(button.bottom <= root.bottom)
+        compose.onNodeWithText("15 MB · New update").assertIsDisplayed()
+        compose.onNodeWithText("Huge copies paste whole").assertIsDisplayed()
+        compose.onNodeWithText("Update").performClick()
+        assertEquals(1, updates)
+
+        state = org.iosclone.keyboard.settings.ui.UpdateState.Downloading("v1.5.8", 40)
+        compose.waitForIdle()
+        compose.onNodeWithText("Downloading… 40%").assertIsDisplayed()
+        assertEquals(0, compose.onAllNodesWithText("Later").fetchSemanticsNodes().size)
+
+        state = org.iosclone.keyboard.settings.ui.UpdateState.NeedsPermission("v1.5.8")
+        compose.waitForIdle()
+        compose.onNodeWithText("One permission needed").assertIsDisplayed()
+        compose.onNodeWithText("Allow").performClick()
+        assertEquals(1, allows)
+
+        state = org.iosclone.keyboard.settings.ui.UpdateState.Failed("v1.5.8", "No connection")
+        compose.waitForIdle()
+        compose.onNodeWithText("No connection").assertIsDisplayed()
+        compose.onNodeWithText("Try Again").performClick()
+        assertEquals(2, updates)
+        compose.onNodeWithText("Later").performClick()
+        assertEquals(1, laters)
     }
 }

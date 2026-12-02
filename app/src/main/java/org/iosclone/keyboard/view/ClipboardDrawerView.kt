@@ -35,6 +35,7 @@ enum class ClipKind(val icon: String, val tint: Int, val tint2: Int, val label: 
         private val phone = Regex("""^\+?[\d\s().\-]{7,}$""")
 
         fun of(text: String): ClipKind {
+            if (text.length > 2000) return TEXT // long copies are never a link / code / number
             val t = text.trim()
             return when {
                 url.matches(t) -> LINK
@@ -221,7 +222,8 @@ class ClipboardDrawerView @JvmOverloads constructor(
                 orientation = VERTICAL
                 setPadding(ui.dp(14f), 0, ui.dp(8f), 0)
             }
-            val oneLine = clip.text.trim().replace(Regex("\\s+"), " ")
+            // Only the start is shown (two lines), so a huge copy doesn't slow the list down.
+            val oneLine = clip.text.take(600).trim().replace(Regex("\\s+"), " ")
             if (kind == ClipKind.LINK) {
                 val (host, path) = ClipKind.splitLink(oneLine)
                 texts.addView(ui.text(host, 15.5f, bold = true).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
