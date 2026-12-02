@@ -462,3 +462,5 @@ Kommatangent (,) vid mellanslag
 Lägger en kommatangent till vänster om mellanslag
 Blå accenter
 Klassiskt iOS-blått för åtgärdstangenten, Översätt, Skrivverktyg och svepspåret i stället för grafit
+Ursprunglig tangentstorlek
+Tangenter som i 1.5.6: lite smalare och högre, med mer mellanrum

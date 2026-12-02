@@ -462,3 +462,5 @@ Klawisz przecinka (,) przy spacji
 Dodaje klawisz przecinka na lewo od spacji
 Niebieskie akcenty
 Klasyczny niebieski z iOS dla klawisza akcji, Tłumacza, Narzędzi pisania i śladu przesunięcia zamiast grafitu
+Pierwotny rozmiar klawiszy
+Klawisze jak w 1.5.6: trochę węższe i wyższe, z większymi odstępami

@@ -462,3 +462,5 @@ Tasto virgola (,) vicino alla barra spaziatrice
 Mette un tasto virgola a sinistra della barra spaziatrice
 Accenti blu
 Il blu classico di iOS per il tasto azione, Traduci, Strumenti di scrittura e la scia, invece del grafite
+Dimensione tasti originale
+Tasti come nella 1.5.6: un po' più stretti e alti, con più spazio tra loro

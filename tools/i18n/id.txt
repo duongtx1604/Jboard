@@ -462,3 +462,5 @@ Tombol koma (,) dekat spasi
 Menaruh tombol koma di kiri spasi
 Aksen biru
 Biru iOS klasik untuk tombol aksi, Terjemahan, Alat Menulis, dan jejak geser, bukan grafit
+Ukuran tombol asli
+Tombol seperti di 1.5.6: sedikit lebih sempit dan tinggi, dengan jarak lebih lebar

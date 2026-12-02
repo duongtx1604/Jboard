@@ -462,3 +462,5 @@ Kommatast (,) ved mellemrum
 Sætter en kommatast til venstre for mellemrum
 Blå accenter
 Klassisk iOS-blå til handlingstasten, Oversæt, Skriveværktøjer og strygesporet i stedet for grafit
+Oprindelig tast-størrelse
+Taster som i 1.5.6: lidt smallere og højere, med mere afstand imellem

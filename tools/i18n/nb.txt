@@ -462,3 +462,5 @@ Kommatast (,) ved mellomrom
 Legger en kommatast til venstre for mellomrom
 Blå aksenter
 Klassisk iOS-blå for handlingstasten, Oversett, Skriveverktøy og sveipesporet i stedet for grafitt
+Opprinnelig taststørrelse
+Taster som i 1.5.6: litt smalere og høyere, med mer mellomrom

@@ -462,3 +462,5 @@ Kommatoets (,) bij de spatiebalk
 Zet een kommatoets links van de spatiebalk
 Blauwe accenten
 Klassiek iOS-blauw voor de actietoets, Vertalen, Schrijfhulp en het veegspoor, in plaats van grafiet
+Oorspronkelijke toetsgrootte
+Toetsen zoals in 1.5.6: iets smaller en hoger, met meer ruimte ertussen

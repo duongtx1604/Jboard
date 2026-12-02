@@ -462,3 +462,5 @@ Tecla coma (,) junto a la barra espaciadora
 Pone una tecla de coma a la izquierda de la barra espaciadora
 Acentos azules
 El azul clásico de iOS para la tecla de acción, Traducir, Herramientas de escritura y el trazo, en lugar de grafito
+Tamaño de teclas original
+Teclas como en la 1.5.6: algo más estrechas y altas, con más espacio entre ellas

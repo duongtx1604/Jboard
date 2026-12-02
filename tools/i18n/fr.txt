@@ -462,3 +462,5 @@ Touche virgule (,) près de la barre d'espace
 Ajoute une touche virgule à gauche de la barre d'espace
 Accents bleus
 Le bleu iOS classique pour la touche d'action, Traduire, Outils d'écriture et la trace de glissement, au lieu du graphite
+Taille de touches d'origine
+Touches comme dans la 1.5.6 : un peu plus étroites et hautes, avec plus d'espace entre elles

@@ -462,3 +462,5 @@ Tecla vírgula (,) perto da barra de espaço
 Coloca uma tecla de vírgula à esquerda da barra de espaço
 Destaques azuis
 O azul clássico do iOS na tecla de ação, Traduzir, Ferramentas de Escrita e no rastro, em vez de grafite
+Tamanho original das teclas
+Teclas como na 1.5.6: um pouco mais estreitas e altas, com mais espaço entre elas
