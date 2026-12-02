@@ -23,9 +23,17 @@ import org.robolectric.annotation.Config
 
 /** Dialogs must fit on small screens: buttons visible and tappable, long text scrolls. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], qualifiers = "w360dp-h640dp-xxhdpi")
+// Android 15 sandbox: no other test class uses it, so state left by heavy Compose tests
+// (whole Settings screens in 20 languages) can't make these hang.
+@Config(sdk = [35], qualifiers = "w360dp-h640dp-xxhdpi")
 class DialogFitTest {
     @get:Rule val compose = createComposeRule()
+
+    /** Earlier test classes (whole Settings screens in 20 languages) can leave Compose state un-applied. */
+    @org.junit.Before fun cleanSlate() {
+        androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+    }
 
     @Test fun hugeUpdateDialogKeepsButtonsOnScreen() {
         var confirmed = false

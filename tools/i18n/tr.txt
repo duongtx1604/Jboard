@@ -1,0 +1,439 @@
+Geri yüklenemedi: {0}
+v{0} (güncel)
+Uygulama dili
+🌐  Uygulama dili
+Sistem dili
+English
+Görünüm
+Tema
+Tema seç
+Sistemle aynı
+iOS açık
+iOS koyu
+Karakter önizlemesi
+Parmağının üstünde büyütülmüş harfi gösterir
+Boyut ve konum
+Klavye yüksekliği
+Klavye genişliği
+Otomatik
+Yatay konum
+Sol
+Sağ
+Orta
+Alt boşluk
+Tek elle klavye
+Kapalı
+Bölünmüş klavye
+Katlanabilir telefonlarda ve tabletlerde tuşları başparmaklarına doğru böler. Klavyenin ⋯ menüsünde de var.
+Tuş sesleri ve titreşim
+Tuş sesleri
+Ses düzeyi
+Dokunsal geri bildirim
+Apple Taptic Engine gibi hafif tıklamalar
+Titreşim gücü
+Yazma ve otomatik düzeltme
+Otomatik düzeltme
+Yazım hatalarını çevrimdışı sözlükle düzeltir
+Otomatik büyük harf
+Her cümlenin ilk kelimesini büyük harfle başlatır
+Tahmin çubuğu
+3 sütunlu iOS öneri çubuğunu gösterir
+Kaydırarak yazma
+Bir kelime yazmak için harften harfe kaydır
+Çift boşlukla nokta
+Boşluk tuşu dokunmatik yüzey
+Boşluk tuşunu basılı tutup sürükleyerek imleci taşı
+Uygulamalarda yazım denetimi
+Diğer uygulamalarda kırmızı alt çizgi ve düzeltmeler: Android yazım denetleyicisi olarak iOS Keyboard'u seç
+İmleç için boşlukta kaydır
+Önce basılı tutmadan imleci taşımak için boşluk tuşu boyunca kaydır
+Kelime silmek için ⌫ üzerinde sola kaydır
+Tüm kelimeleri seçmek için ⌫ tuşundan sola sürükle, silmek için bırak
+Yazma Araçları düğmesi
+Tahmin çubuğunda Siri düğmesi (Düzelt, Yeniden yaz, Özetle)
+Gemini API anahtarı
+Ayarlandı
+Ayarlanmadı
+Yazma Araçlarını pil tüketmeden kullanmak için Google Gemini API anahtarını gir.
+Gemini API anahtarını yapıştır
+Kaydet
+Vazgeç
+Anahtar al
+API anahtarı kaydedildi
+Metin değiştirme
+Kısayol ekle…
+Yeni kısayol
+Şöyle yaz:  kısayol = ifade  (örn. gldm = Geliyorum!)
+gldm = Geliyorum!
+Kısayol kaydedildi
+Biçim: kısayol = ifade
+“{0}” silinsin mi?
+Sil
+Dikte
+Dikteyi aç
+Mikrofonu tuşların altında gösterir
+Motor
+Otomatik
+Çevrimdışı (Vosk)
+Google
+Dikte motoru
+Otomatik (indirildiyse çevrimdışı model, yoksa Google)
+Çevrimdışı (Vosk, gizli, internetsiz)
+Google konuşma hizmeti
+Yüksek doğruluk modeli
+40 MB yerine 128 MB; sayılar, isimler ve hızlı konuşmada daha iyi, daha çok bellek kullanır
+Çevrimdışı ses modeli
+İndiriliyor… %{0}
+{0} hazır · internetsiz çalışır
+{0} · {1} MB indirme (Vosk, açık kaynak)
+İndir
+Çevrimdışı dikte hazır
+İndirme başarısız — bağlantını kontrol et
+Dikte edilen her cümlenin ilk kelimesini büyük harfle başlatır
+Dikte komutları
+Noktalama: period, comma, exclamation point, question mark, dollar sign, open / close parenthesis, quote / end quote, colon, semicolon, hashtag.\n\nBiçimlendirme: cap, caps on / off, all caps, all caps on / off, no caps on / off, no space, no space on / off, new line, new paragraph.\n\nDüzenleme: delete word, select all, clear all.\n\nDurdurma: mikrofona dokun, “stop dictation” de veya 30 saniye sessiz kal. (Komutlar İngilizce söylenir.)
+Diller ve düzenler
+Klavyeler
+Dünya tuşu için birden fazla ekle
+Çok dilli yazma
+Klavyelerinin tüm dillerinde, değiştirmeden yaz
+Rakam satırı
+Harflerin üstünde 1–0 rakamlarıyla 5. bir satır gösterir
+Boşluğun yanında nokta (.) tuşu
+Boşluk tuşunun yanına bir nokta tuşu koyar
+Klavyenin altındaki tuşlar
+iOS'taki gibi dünya, emoji ve mikrofon tuşların altında. Kapalı: alt satıra geçerler ve alttaki boşluk kalkar
+Alttaki alanı kullan
+Hareket çubuğu alanını boş bırakmak yerine tuşlar ekranın alt kenarına kadar iner
+Hareketle gezinme gerekir: üç gezinme düğmesi varken o alan onlarındır
+Rakamlar için uzun bas
+1–0 için q–p tuşlarını basılı tut, tuşlarda küçük ipuçları olur
+Klavyede emoji tuşu
+Tuşların altında değil, alt satırda 123'ün yanında
+Mikrofon tuşu
+Dikte tuşunu tuşların altında gösterir
+Pano
+Pano geçmişi
+Son kopyalananları sabitleme ve silme seçenekleriyle saklar
+Pano düğmesi
+Geçmişini tahmin çubuğundan açar
+Son kopyalananı öner
+Pano geçmişini temizle
+Pano geçmişi temizlendi
+Çevir
+Klavyede çevir
+🌐 veya 😀 tuşunu basılı tut ve Çevir'i seç. Telefonunda çalışır: her dil bir kez iner (yaklaşık 30 MB), sonra çevrimdışı çalışır
+Şu dile çevir
+iOS 26.4 Emojileri (Nothing Phone)
+iOS 26.4 Emojileri ({0})
+🚀 {0} cihazında iOS emojilerini uygula
+AppleColorEmoji'yi zFont 3'ün tek dokunuşlu yükleyicisinde aç
+zFont 3'ü yükle ve yazı tipini tek dokunuşla uygula
+{0} cihazında tek dokunuşla iOS emojileri nasıl uygulanır
+{0} için root gerektirmeyen rehber
+{0} için iOS emoji rehberi
+Anladım
+zFont 3'ü yükle
+iOS 26.4 emoji yazı tipini dışa aktar
+AppleColorEmoji.ttf dosyasını doğrudan İndirilenler'e kaydeder
+Yazı tipi dışa aktarıldı
+AppleColorEmoji.ttf şuraya kaydedildi:\n\n{0}\n\n{1}
+Yazı tipi dışa aktarılamadı
+Nothing Phone'da iOS emojileri nasıl uygulanır
+Nothing OS ve tüm uygulamalar için root gerektirmeyen 3 adımlık rehber
+Nothing Phone için iOS emoji rehberi (root gerekmez)
+Notlar, Instagram ve tüm uygulamalarda gerçek iOS emojileri için:\n\n1. Yukarıdaki “iOS 26.4 emoji yazı tipini dışa aktar”a dokun.\n\n2. Google Play'den zFont 3 ve Shizuku'yu yükle.\n\n3. zFont 3'te “Load Custom Font”a dokun, İndirilenler klasöründen “iOS_26.4_AppleColorEmoji.ttf” dosyasını seç ve “Apply (Shizuku)”ya dokun.\n\nNothing OS'teki tüm uygulamalar (Notlar, Instagram, WhatsApp) artık Apple emojilerini gösterecek!
+Yazılım güncellemesi
+Güncelleme indiriliyor: %{0}…
+Denetleniyor…
+Denetle
+Yeni sürümler aranıyor…
+Güncelleme indiriliyor…
+Yeniden yükleme gerekli
+Önce eski sürümü kaldır
+Bu güncelleme yüklü sürümden farklı bir anahtarla imzalanmış ve Android asla onun üzerine yüklemez. Devam'a dokun, gerisini uygulama halleder:\n\n1. Tüm ayarların, temaların, tuş görsellerin, kısayolların ve öğrenilen kelimeler İndirilenler'e yedeklenir.\n2. Güncelleme İndirilenler'e kaydedilir.\n3. Android eski sürümü kaldırmak isteyip istemediğini sorar.\n\nSonra kaydedilen APK'yı aç ve yeni uygulamada Ayarlar › Yedeği geri yükle'ye dokun.
+Devam
+Yedek + güncelleme İndirilenler'e kaydedildi
+Yedek kaydedildi. Kaldırdıktan sonra APK'yı GitHub Releases'tan indir
+İndirme başarısız
+Güncelleme indirilemedi
+Uygulama içi indirme kesildi: {0}\n\nAPK'yı doğrudan indirmek için tarayıcıyı açmak ister misin?
+Tarayıcıyı aç
+Güncelleme var: {0}
+Yazılım güncellemesi var
+{0} sürümü yayımlandı.\n\n{1}
+Şimdi güncelle
+Sonra
+Tarayıcı
+iOS Keyboard güncel ({0})
+En son sürüm yüklü
+En son sürüme ({0}) sahipsin. Yeniden yüklemek veya en son derlemeden güncellemek ister misin?
+Yeniden yükle
+iOS Keyboard güncel (v{0})
+Denetim başarısız
+Güncellemeler denetlenemedi: {0}
+Otomatik güncellemeler
+Günde iki kez GitHub'da yeni sürüm arar ve yükler
+Yalnızca Wi-Fi ile indir
+Mobil veriden tasarruf eder (güncellemeler ~40 MB)
+Hakkında ve gizlilik
+Gizlilik
+Tuş kaydı yok, telemetri yok
+Gizlilik güvencesi
+Yazdıkların, öğrenilen kelimeler ve pano geçmişi telefonunda kalır. İstatistik yok, takip yok. İsteğe bağlı ağ özellikleri yalnızca Yazma Araçları (Gemini, kendi anahtarınla), çeviri dillerinin bir kerelik indirmeleri ve güncelleme denetimidir; hepsi kapatılabilir.
+Teşekkürler
+Coopsec161'in fork'undan düzeltmeler içerir
+qxmcu tarafından yapıldı.\n\nAlt boşluk düzeltmesi, Almanca klavye, otomatik büyük harf ve ayar pencereleri Coopsec161'in fork'undan gelir (github.com/Coopsec161/ios-keyboard-android). Teşekkürler!\n\nOtomatik düzeltme, Wolf Garbe'nin SymSpell'ini (MIT), Google Books Ngram (CC BY 3.0) ve SCOWL kelime sıklıklarıyla kullanır.
+Tamam
+Fork'u aç
+Yasal
+Apple Inc. ile bağlantısı yoktur
+Sorumluluk reddi
+Android için iOS Keyboard bağımsız ve resmi olmayan açık kaynaklı bir projedir. Apple Inc. tarafından yapılmamış, onaylanmamış veya desteklenmemiştir.\n\nApple, iOS, iPhone, Siri, Apple Intelligence ve Liquid Glass, Apple Inc.'in ticari markalarıdır ve yalnızca bu klavyenin izlediği tarzı anlatmak için kullanılır.\n\nKod, simgeler ve Yazma Araçlarının yuvarlak simgesi özgün çalışmadır, Apple varlıkları değildir. Yazma Araçları kendi Google Gemini anahtarını kullanır ve Apple Intelligence değildir.\n\nOlduğu gibi, garantisiz sunulur (Apache Lisansı 2.0).
+Tam metin
+Sürüm
+Açık kaynak lisansı
+Veriler ve kaldırma
+Her şeyi yedekle
+Ayarlar, temalar, tuş görselleri, kısayollar ve öğrenilen kelimeler → İndirilenler
+{0} konumuna kaydedildi
+Yedek kaydedilemedi
+Yedeği geri yükle…
+{0} dosyasını seç (örn. yeniden yükledikten sonra)
+Öğrenilen verileri yedekle
+Öğrenilen kelime dağarcığını ve alışkanlıkları Documents/iOSKeyboard'a kaydeder
+{0} öğrenilen öğe Documents/iOSKeyboard'a yedeklendi
+iOS Keyboard'u kaldır
+Uygulamayı otomatik veri yedeğiyle kaldırır
+iOS Keyboard kaldırılsın mı?
+Öğrenilen kelime dağarcığın, otomatik düzeltme alışkanlıkların ve özel sözlüklerin Documents/iOSKeyboard'a yedeklenir; yeniden yüklersen onları KAYBETMEZSİN.\n\nKaldırmaya devam edilsin mi?
+Yedekle ve kaldır
+Otomatik düzeltme verileri korundu. Kaldırma başlatılıyor...
+Kurulum
+Bitti
+iOS Keyboard'u aç
+Ayarları aç
+Klavyen olarak seç
+Seç
+Klavyeyi burada dene…
+Klavye stili
+Liquid Glass
+iOS 26'daki gibi şeffaf, bulanık cam
+Kapalı: düz klavye arka planı
+Cam şeffaflığı
+Cam rengi
+Renk yoğunluğu
+Klavyenin arkasını bulanıklaştır
+Camın arkasındaki uygulamayı bulanıklaştırır (Android 12+). Biraz pil tasarrufu için kapat.
+Android 12 veya üstü gerekir; cam bunun yerine buzlu kalır
+Özel görünüm
+Temalar, renkler ve tuşa özel stiller açık
+Kapalı: klavye tam olarak iOS gibi görünür
+Tuş rengi
+Tuş rengi yoğunluğu
+Arka plan rengi
+Arka plan rengi yoğunluğu
+Liquid Glass tuşları
+Her tuşta parlaklık ve ışıklı kenar
+Tuşları tek tek özelleştir
+Herhangi bir tuşa renk, harf rengi veya kendi PNG'n
+Klavyenin arkasında bulanıklık açık.
+Bulanıklığı kontrol etmek için klavyeyi aç. Başlayana kadar cam buzlu kalır.
+Android şu an bulanıklığı kapatmış, bu yüzden cam buzlu. Genelde sebebi Güç tasarrufu, Erişilebilirlik'teki “Şeffaflığı / bulanıklığı azalt” veya Geliştirici seçeneklerindeki “Pencere düzeyinde bulanıklaştırmaya izin ver”dir. Bazı telefonlar buna hiç izin vermez.
+Bulanıklık için Android 12 veya üstü gerekir. Cam buzlu kalır.
+Bulanıklık kapalı.
+Ayrıntılar: {0}
+Tuşları özelleştir
+Düzenlemek için bir tuşa dokun.
+“{0}” tuşu
+Renk
+Harf rengi
+Görsel seç…
+Görseli değiştir…
+Şeffaf PNG en iyi sonucu verir
+Görseli kaldır
+Renk veya görsel üzerinde parlaklık
+Harfi gizle
+Tüm tuşlar
+Bu stili tüm harflere uygula
+Bu tuşu sıfırla
+Tüm tuşları sıfırla
+Sık kullanılanlar
+Suratlar ve duygular
+İnsanlar ve vücut
+Hayvanlar ve doğa
+Yiyecek ve içecek
+Seyahat ve yerler
+Etkinlikler
+Nesneler
+Semboller
+Bayraklar
+Değişikliğini anlat
+Önce API anahtarını kopyala (“AIza” ile başlar).
+Önce metin yaz veya seç ya da yukarıda ne yazılacağını anlat.
+Cihazda temel mod · tam sonuçlar için bir Gemini anahtarı ekle
+Üzerinde çalışılıyor…
+Tamamlanamadı
+Yazma Araçlarını kur
+Google Gemini ile düzelt, yeniden yaz ve özetle. Ücretsiz bir API anahtarı al, kopyala, sonra Anahtarı yapıştır'a dokun.
+Bunun yerine cihazdaki temel araçları kullan
+Tekrar dene
+Kopyala
+Değiştir
+Kur
+Cihazda kullan
+Ücretsiz anahtar
+Anahtarı yapıştır
+Çevrimdışı ses modelini indir…
+Emoji çıkartması kopyalandı
+Klavye ayarları…
+Klavye geri bildirimi…
+Solak klavyesi
+Tam klavye
+Sağlak klavyesi
+İndiriliyor…
+Desteklenmiyor
+{0} indirilemedi. Bir kez internete bağlan ve tekrar dene.
+Çevrilemedi.
+Emoji
+Pano
+Tam
+Bölünmüş
+Dilleri değiştir
+Çeviriyi ekle
+{0} çevrimdışı kullanım için indiriliyor…
+Hedef dil: {0}
+Kaynak dil: {0}
+{0} yaz
+Çeviriyi kapat
+Geçmişi temizle
+Kapat
+Henüz bir şey kopyalanmadı
+Pano geçmişi kapalı
+Herhangi bir uygulamada metin kopyala, yapıştırmaya hazır şekilde burada olur.
+Klavye ayarları › Pano'dan aç.
+Sabitlemek için basılı tut
+Bağlantılar ve kodlar
+Az önce
+Sabitlemeyi kaldır
+Sabitle
+Sabitlenmeyenleri temizle
+Emoji ara
+ABC
+Sonraki klavye
+Dikte et
+🍎 Larp? (iOS çıkartması)
+🚀 iOS emojilerini uygula ({0})
+🍎 iOS çıkartması olarak ekle
+Yazma Araçları
+Düzelt
+Yeniden yaz
+Samimi
+Profesyonel
+Kısa
+Özet
+Ana noktalar
+Liste
+Tablo
+Değişikliğin
+Metin gelmedi — tekrar dene.
+Çevrimdışısın. İnternete bağlan veya cihazdaki araçları kullan.
+Gemini API anahtarın reddedildi. Klavye ayarları › Gemini API anahtarı'ndan kontrol et.
+Gemini şu an anahtarını sınırlıyor. Bir dakika sonra tekrar dene.
+Bir şeyler ters gitti.
+Suratlar ve insanlar
+boşluk
+enter
+ara
+git
+gönder
+sonraki
+bitti
+ekle
+katıl
+Sistem
+Açık
+Koyu
+Bağlantı
+E-posta
+Kod
+Telefon
+Sayı
+Metin
+{0} dk önce
+{0} sa önce
+{0} g önce
+Dün
+Tuşların altındaki boşluk
+Normal
+Yok
+Boşluk tuşunu alt kenara yaklaştırmak için azalt. Tuşların altındaki çubuğu tamamen kaldırmak için Diller ve düzenler'de Klavyenin altındaki tuşlar'ı kapat.
+Boşluk tuşunu aşağıya yaklaştırmak için azalt. Üç gezinme düğmesi kendi alanını korur; hareketle gezinmede tuşlar en alta kadar inebilir.
+Yüzen klavye
+Tutamağından istediğin yere sürüklediğin daha küçük bir klavye, iPad'deki gibi. Klavye menüsünde de var (🌐 veya 😀 tuşunu basılı tut). Yüzerken cam bulanık değil buzlu olur.
+Yüzen klavye genişliği
+Kaydırma izini göster
+Kaydırırken parmağının arkasında bir çizgi çizer
+Uzun basma gecikmesi
+{0} ms
+Yapay zekâ hizmeti
+Yazma Araçlarının kullandığı hizmet. Kendi hizmetin OpenAI uyumlu her sunucuyla, bilgisayarında çalışan bir modelle bile çalışır (LM Studio, Ollama).
+Kendi hizmetin
+Google Gemini
+Kendi hizmetin (OpenAI uyumlu)
+Sunucu adresi
+/v1'e kadar adres. OpenAI: https://api.openai.com/v1 · OpenRouter: https://openrouter.ai/api/v1 · Bilgisayarındaki Ollama: http://<bilgisayarın IP'si>:11434/v1
+Model
+O sunucudaki modelin adı, örn. gpt-4o-mini, llama3.2 veya qwen2.5:7b
+gpt-4o-mini
+API anahtarı
+İsteğe bağlı
+Yalnızca hizmet istiyorsa. Yerel sunucular genelde istemez.
+sk-…
+Uzun basma karakterleri
+Bu tuşu basılı tuttuğunda ek karakterler, örn. €£¥ veya sık kullandığın bir sembol
+Klavyeyi sabitle
+Klavyeyi taşı
+örn. https://api.openai.com/v1 veya http://192.168.1.20:11434/v1
+{0} adresine ulaşılamadı. Adresi ve sunucunun çalıştığını kontrol et.
+{0} adresine ulaşılamadı. Adresi ve bağlantını kontrol et.
+Sunucu adresini ve modeli Klavye ayarları › Yapay zekâ hizmeti'nden ayarla.
+Yapay zekâ hizmeti boş yanıt gönderdi.
+Yapay zekâ hizmeti {0} yanıtı verdi: {1}
+Bilgisayarının adresi, örn. {0}
+Bilgisayarının IP adresini yaz (örn. 192.168.1.20). Telefon ve bilgisayar aynı Wi-Fi'de olmalı, sunucu da ağdan gelen bağlantıları kabul etmeli.
+{0} hesabındaki anahtarı yapıştır. Anahtar al, anahtar oluşturacağın sayfayı açar.
+OpenAI
+Groq
+OpenRouter
+Mistral
+Ollama (bilgisayarında)
+LM Studio (bilgisayarında)
+Diğer (OpenAI uyumlu)
+Ollama
+LM Studio
+Diğer
+Önce API anahtarını kopyala (Gemini, OpenAI, Groq veya OpenRouter).
+Cihazda temel mod · tam sonuçlar için bir yapay zekâ hizmeti kur
+Yapay zekâ ile düzelt, yeniden yaz ve özetle. Ücretsiz bir Gemini anahtarı al, kopyala ve Anahtarı yapıştır'a dokun. OpenAI, Groq ve OpenRouter anahtarları da çalışır.
+Diğer hizmetler (Ollama, LM Studio, Mistral…)
+Sembollerin
+#+= sayfasında kendi sembollerinden oluşan ek bir sıra
+#+= sayfasında ayrı bir sırada en fazla 10 karakter veya emoji. Sırayı kaldırmak için boş bırak.
+Tuşları yeniden ata
+Herhangi bir harf tuşu başka bir şey yazsın: Tuşları özelleştir'i aç ve bir tuş seç
+Tuş şunu yazar
+Bu tuşun yerine yazacağı şey (harf, sembol veya emoji). Kendi harfi uzun basmaya taşınır. Korumak için boş bırak.
+Klavye sözlüğünü sıfırla
+Klavyenin öğrendiği tüm kelime ve ifadeleri ve geri aldığın düzeltmeleri siler ({0} kelime)
+Klavye sözlüğü sıfırlansın mı?
+Otomatik düzeltme ve öneriler uygulamayı kurduğun zamanki haline döner. İpucu: geri isteyebileceksen önce öğrenilen verileri yedekle.
+Sözlüğü sıfırla
+Öğrenilen kelimeler silindi
+Modeller yükleniyor…
+Model adı yaz…
+Gemini modeli
+Anahtarının şu anda kullanabildiği modellerden seç
+Anahtar reddedildi (HTTP {0}). Kontrol edip tekrar dene.
+Hizmet hiç model listelemedi.
+Önce sunucu adresini ayarla.

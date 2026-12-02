@@ -14,10 +14,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Text
+import org.iosclone.keyboard.settings.ui.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -63,6 +64,7 @@ class KeyCustomizationActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         store = AppearanceStore(this)
         prefs = KeyboardPreferences(this)
+        org.iosclone.keyboard.i18n.I18n.init(this)
         setContent { IOSSettingsTheme { Screen() } }
     }
 
@@ -87,6 +89,7 @@ class KeyCustomizationActivity : ComponentActivity() {
         val dark = isSystemInDarkTheme()
         var config by remember { mutableStateOf(store.load().let { if (!it.customEnabled) it.copy(customEnabled = true) else it }) }
         var selected by remember { mutableStateOf("a") }
+        var resetTick by remember { mutableStateOf(0) }
         val style = config.perKey[selected] ?: KeyStyle()
 
         fun save(c: AppearanceConfig) { config = c; store.save(c) }
@@ -156,8 +159,52 @@ class KeyCustomizationActivity : ComponentActivity() {
                     title = "Hide Label",
                     checked = style.hideLabel,
                     onCheckedChange = { update(style.copy(hideLabel = it)) },
-                    showDivider = false
+                    showDivider = selected.length == 1 && selected[0].isLetter()
                 )
+                // Remap: the key types (and shows) something else; its own letter moves to long-press.
+                if (selected.length == 1 && selected[0].isLetter()) {
+                    var to by remember(selected, resetTick) { mutableStateOf(prefs.keyRemap[selected].orEmpty()) }
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+                        Text("Key Types", fontSize = 16.sp, color = if (dark) IOSDarkText else IOSLightText)
+                        Text("What this key types instead (a letter, symbol or emoji). Its own letter moves to long-press. Leave empty to keep it.",
+                            fontSize = 13.sp, color = IOSLightTextSecondary, modifier = Modifier.padding(top = 2.dp, bottom = 8.dp))
+                        androidx.compose.foundation.text.BasicTextField(
+                            value = to,
+                            onValueChange = { v ->
+                                val t = org.iosclone.keyboard.layout.KeyboardLayoutFactory.symbolList(v).take(1).joinToString("")
+                                to = t
+                                prefs.keyRemap = prefs.keyRemap.toMutableMap().apply { if (t.isEmpty()) remove(selected) else put(selected, t) }
+                            },
+                            singleLine = true,
+                            textStyle = androidx.compose.ui.text.TextStyle(fontSize = 18.sp, color = if (dark) IOSDarkText else IOSLightText),
+                            modifier = Modifier.fillMaxWidth()
+                                .background(org.iosclone.keyboard.settings.ui.glassCapsule(dark), androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+                                .padding(horizontal = 12.dp, vertical = 10.dp)
+                        )
+                    }
+                }
+                // Your own long-press characters for this letter (shown after its accents).
+                if (selected.length == 1 && selected[0].isLetter()) {
+                    var extra by remember(selected, resetTick) { mutableStateOf(prefs.customLongPress[selected].orEmpty()) }
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+                        Text("Long-Press Characters", fontSize = 16.sp, color = if (dark) IOSDarkText else IOSLightText)
+                        Text("Extra characters when you hold this key, e.g. €£¥ or a symbol you use a lot",
+                            fontSize = 13.sp, color = IOSLightTextSecondary, modifier = Modifier.padding(top = 2.dp, bottom = 8.dp))
+                        androidx.compose.foundation.text.BasicTextField(
+                            value = extra,
+                            onValueChange = { v ->
+                                val trimmed = v.replace(" ", "").take(12)
+                                extra = trimmed
+                                prefs.customLongPress = prefs.customLongPress.toMutableMap().apply { put(selected, trimmed) }
+                            },
+                            singleLine = true,
+                            textStyle = androidx.compose.ui.text.TextStyle(fontSize = 18.sp, color = if (dark) IOSDarkText else IOSLightText),
+                            modifier = Modifier.fillMaxWidth()
+                                .background(org.iosclone.keyboard.settings.ui.glassCapsule(dark), androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+                                .padding(horizontal = 12.dp, vertical = 10.dp)
+                        )
+                    }
+                }
             }
 
             IOSSectionHeader(title = "All Keys")
@@ -174,7 +221,12 @@ class KeyCustomizationActivity : ComponentActivity() {
                 IOSSettingsActionRow(
                     title = "Reset This Key",
                     showChevron = false,
-                    onClick = { update(KeyStyle()) }
+                    onClick = {
+                        update(KeyStyle())
+                        prefs.keyRemap = prefs.keyRemap - selected
+                        prefs.customLongPress = prefs.customLongPress - selected
+                        resetTick++
+                    }
                 )
                 IOSSettingsActionRow(
                     title = "Reset All Keys",

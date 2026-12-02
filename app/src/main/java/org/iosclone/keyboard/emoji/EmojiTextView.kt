@@ -19,6 +19,17 @@ class EmojiTextView @JvmOverloads constructor(
         private var bundledEmojiTypeface: Typeface? = null
         private var typefaceLoaded = false
 
+        /** True when [s] is an emoji (drawn with the iOS emoji font rather than the text font). */
+        fun isEmoji(s: String): Boolean {
+            if (s.isEmpty()) return false
+            val cp = s.codePointAt(0)
+            return cp >= 0x1F000 || cp in 0x2600..0x27BF && s.length > 1 || cp in 0x2190..0x2BFF && s.contains('\uFE0F') ||
+                s.contains('\u200D') || s.contains('\u20E3')
+        }
+
+        /** The emoji font if something already loaded it (for drawing code without a Context). */
+        fun loadedTypeface(): Typeface? = if (typefaceLoaded) bundledEmojiTypeface else null
+
         fun getBundledTypeface(context: Context): Typeface? {
             if (!typefaceLoaded) {
                 try {

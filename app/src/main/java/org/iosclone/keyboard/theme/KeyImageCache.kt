@@ -10,7 +10,7 @@ import java.io.File
 /** Stable ids for per-key styles: letters by their lowercase char, other keys by role. */
 object KeyIds {
     fun idFor(key: KeyDefinition): String = when (key.keyType) {
-        KeyType.CHARACTER -> key.label.lowercase()
+        KeyType.CHARACTER -> key.remappedFrom ?: key.label.lowercase()
         KeyType.SPACE -> "space"
         KeyType.RETURN -> "return"
         KeyType.SHIFT -> "shift"

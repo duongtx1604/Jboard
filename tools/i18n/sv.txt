@@ -1,0 +1,439 @@
+Det gick inte att återställa: {0}
+v{0} (nuvarande)
+Appens språk
+🌐  Appens språk
+Systemspråk
+English
+Utseende
+Tema
+Välj tema
+Som systemet
+iOS ljust
+iOS mörkt
+Teckenförhandsvisning
+Visar den förstorade bokstaven ovanför fingret
+Storlek och placering
+Tangentbordets höjd
+Tangentbordets bredd
+Auto
+Placering i sidled
+Vänster
+Höger
+Mitten
+Avstånd nertill
+Enhandstangentbord
+Av
+Delat tangentbord
+På vikbara telefoner och surfplattor delas tangenterna mot tummarna. Finns även i tangentbordets ⋯-meny.
+Tangentljud och haptik
+Tangentljud
+Volym
+Haptisk återkoppling
+Små klick som Apples Taptic Engine
+Haptisk styrka
+Skrivning och autokorrigering
+Autokorrigering
+Rättar stavfel med en offlineordlista
+Automatisk versal
+Börjar varje mening med stor bokstav
+Förslagsfält
+Visar iOS förslagsfält med 3 kolumner
+Skriv genom att svepa
+Svep från bokstav till bokstav för att skriva ett ord
+Punkt med dubbelt mellanslag
+Mellanslag som styrplatta
+Håll ned mellanslaget och dra för att flytta markören
+Stavningskontroll i appar
+Röda understrykningar och rättningar i andra appar: välj iOS Keyboard som Androids stavningskontroll
+Svep på mellanslaget för att flytta markören
+Glid längs mellanslaget för att flytta markören utan att hålla först
+Svep åt vänster på ⌫ för att radera ord
+Dra åt vänster från ⌫ för att markera hela ord, släpp för att radera dem
+Knapp för Skrivverktyg
+Siri-knapp i förslagsfältet (Korrläs, Skriv om, Sammanfatta)
+API-nyckel för Gemini
+Inställd
+Inte inställd
+Ange din API-nyckel för Google Gemini för att använda Skrivverktyg utan att tömma batteriet.
+Klistra in API-nyckel för Gemini
+Spara
+Avbryt
+Hämta nyckel
+API-nyckeln sparades
+Textersättning
+Lägg till förkortning…
+Ny förkortning
+Skriv så här:  förkortning = fras  (t.ex. kss = Kommer snart!)
+kss = Kommer snart!
+Förkortningen sparades
+Format: förkortning = fras
+Radera ”{0}”?
+Radera
+Diktering
+Aktivera diktering
+Visar mikrofonen under tangenterna
+Motor
+Automatisk
+Offline (Vosk)
+Google
+Dikteringsmotor
+Automatisk (offlinemodell om den är hämtad, annars Google)
+Offline (Vosk, privat, utan internet)
+Googles taltjänst
+Högprecisionsmodell
+128 MB i stället för 40 MB; bättre på siffror, namn och snabbt tal, använder mer minne
+Offlinemodell för tal
+Hämtar… {0} %
+{0} klar · fungerar utan internet
+{0} · {1} MB att hämta (Vosk, öppen källkod)
+Hämta
+Offlinediktering är klar
+Hämtningen misslyckades — kontrollera anslutningen
+Börjar varje dikterad mening med stor bokstav
+Dikteringskommandon
+Skiljetecken: period, comma, exclamation point, question mark, dollar sign, open / close parenthesis, quote / end quote, colon, semicolon, hashtag.\n\nFormatering: cap, caps on / off, all caps, all caps on / off, no caps on / off, no space, no space on / off, new line, new paragraph.\n\nRedigering: delete word, select all, clear all.\n\nStopp: tryck på mikrofonen, säg ”stop dictation” eller var tyst i 30 sekunder. (Kommandona sägs på engelska.)
+Språk och layouter
+Tangentbord
+Lägg till fler än ett för att få jordglobstangenten
+Flerspråkigt skrivande
+Skriv på alla dina tangentbords språk utan att byta
+Sifferrad
+Visar en 5:e rad med siffrorna 1–0 ovanför bokstäverna
+Punkttangent (.) vid mellanslaget
+Lägger en punkttangent bredvid mellanslaget
+Tangenter under tangentbordet
+Jordglob, emoji och mikrofon under tangenterna som på iOS. Av: de flyttar till nedersta raden och utrymmet under försvinner
+Använd utrymmet under
+Tangenterna når ända ner till kanten i stället för att lämna gestfältets område tomt
+Kräver gestnavigering: med de tre navigeringsknapparna tillhör utrymmet dem
+Håll ned för siffror
+Håll ned q–p för 1–0, med små tips på tangenterna
+Emojitangent i tangentbordet
+Bredvid 123 på nedersta raden i stället för under tangenterna
+Mikrofontangent
+Visar dikteringstangenten under tangenterna
+Urklipp
+Urklippshistorik
+Sparar det du nyligen kopierat, med fäst och radera
+Urklippsknapp
+Öppnar historiken från förslagsfältet
+Föreslå senast kopierat
+Rensa urklippshistorik
+Urklippshistoriken rensades
+Översätt
+Översätt i tangentbordet
+Håll ned 🌐 eller 😀 och välj Översätt. Körs på telefonen: varje språk hämtas en gång (cirka 30 MB) och fungerar sedan offline
+Översätt till
+iOS 26.4-emoji (Nothing Phone)
+iOS 26.4-emoji ({0})
+🚀 Använd iOS-emoji på {0}
+Öppna AppleColorEmoji i zFont 3:s installerare med ett tryck
+Installera zFont 3 och använd typsnittet med ett tryck
+Så använder du iOS-emoji med ett tryck på {0}
+Guide utan root för {0}
+iOS-emojiguide för {0}
+Uppfattat
+Installera zFont 3
+Exportera emojitypsnittet från iOS 26.4
+Sparar AppleColorEmoji.ttf direkt i Hämtningar
+Typsnittet exporterades
+AppleColorEmoji.ttf sparades i:\n\n{0}\n\n{1}
+Det gick inte att exportera typsnittet
+Så använder du iOS-emoji på Nothing Phone
+Guide utan root i 3 steg för Nothing OS och alla appar
+iOS-emojiguide för Nothing Phone (utan root)
+Så får du äkta iOS-emoji i Anteckningar, Instagram och alla appar:\n\n1. Tryck på ”Exportera emojitypsnittet från iOS 26.4” ovan.\n\n2. Installera zFont 3 och Shizuku från Google Play.\n\n3. Tryck på ”Load Custom Font” i zFont 3, välj ”iOS_26.4_AppleColorEmoji.ttf” i mappen Hämtningar och tryck på ”Apply (Shizuku)”.\n\nAlla appar i Nothing OS (Anteckningar, Instagram, WhatsApp) visar sedan Apples emoji!
+Programuppdatering
+Hämtar uppdatering: {0} %…
+Söker…
+Sök
+Söker efter nya versioner…
+Hämtar uppdatering…
+Ominstallation krävs
+Ta bort den gamla versionen först
+Uppdateringen är signerad med en annan nyckel än den installerade versionen, och Android installerar aldrig över den. Tryck på Fortsätt så sköter appen resten:\n\n1. Alla inställningar, teman, tangentbilder, förkortningar och inlärda ord säkerhetskopieras till Hämtningar.\n2. Uppdateringen sparas i Hämtningar.\n3. Android frågar om den gamla versionen ska tas bort.\n\nÖppna sedan den sparade APK-filen och tryck på Inställningar › Återställ säkerhetskopia i den nya appen.
+Fortsätt
+Säkerhetskopia + uppdatering sparade i Hämtningar
+Säkerhetskopian sparades. Hämta APK-filen från GitHub Releases efter avinstallationen
+Hämtningen misslyckades
+Uppdateringen kunde inte hämtas
+Hämtningen i appen avbröts: {0}\n\nVill du öppna webbläsaren och hämta APK-filen direkt?
+Öppna webbläsaren
+Uppdatering finns: {0}
+Programuppdatering finns
+Version {0} finns.\n\n{1}
+Uppdatera nu
+Senare
+Webbläsare
+iOS Keyboard är uppdaterad ({0})
+Senaste versionen installerad
+Du har den senaste versionen ({0}). Vill du installera om den eller uppdatera från senaste bygget?
+Installera om
+iOS Keyboard är uppdaterad (v{0})
+Sökningen misslyckades
+Kunde inte söka efter uppdateringar: {0}
+Automatiska uppdateringar
+Söker efter nya versioner på GitHub två gånger om dagen och installerar dem
+Hämta bara via wifi
+Sparar mobildata (uppdateringar är ~40 MB)
+Om och integritet
+Integritet
+Ingen tangentloggning, ingen telemetri
+Integritetslöfte
+Det du skriver, inlärda ord och urklippshistorik stannar på telefonen. Ingen statistik, ingen spårning. De enda valfria nätverksfunktionerna är Skrivverktyg (Gemini, med din egen nyckel), engångshämtningar av översättningsspråk och uppdateringskontrollen — alla kan stängas av.
+Tack till
+Innehåller rättningar från Coopsec161:s fork
+Skapad av qxmcu.\n\nRättningen av glappet nertill, det tyska tangentbordet, automatisk versal och inställningsdialogerna kommer från Coopsec161:s fork (github.com/Coopsec161/ios-keyboard-android). Tack!\n\nAutokorrigeringen använder SymSpell av Wolf Garbe (MIT) med ordfrekvenser från Google Books Ngram (CC BY 3.0) och SCOWL.
+OK
+Öppna fork
+Juridiskt
+Inte knuten till Apple Inc.
+Ansvarsfriskrivning
+iOS Keyboard för Android är ett oberoende, inofficiellt projekt med öppen källkod. Det är inte gjort, godkänt eller sponsrat av Apple Inc.\n\nApple, iOS, iPhone, Siri, Apple Intelligence och Liquid Glass är varumärken som tillhör Apple Inc. och används bara för att beskriva stilen tangentbordet följer.\n\nKoden, ikonerna och den runda symbolen för Skrivverktyg är eget arbete, inte Apples material. Skrivverktyg använder din egen nyckel för Google Gemini och är inte Apple Intelligence.\n\nTillhandahålls i befintligt skick, utan garanti (Apache-licens 2.0).
+Hela texten
+Version
+Licens för öppen källkod
+Data och avinstallation
+Säkerhetskopiera allt
+Inställningar, teman, tangentbilder, förkortningar och inlärda ord → Hämtningar
+Sparad i {0}
+Säkerhetskopian kunde inte sparas
+Återställ säkerhetskopia…
+Välj {0} (t.ex. efter ominstallation)
+Säkerhetskopiera inlärda data
+Sparar inlärt ordförråd och vanor i Documents/iOSKeyboard
+{0} inlärda poster sparades i Documents/iOSKeyboard
+Avinstallera iOS Keyboard
+Avinstallerar appen med automatisk säkerhetskopia
+Avinstallera iOS Keyboard?
+Ditt inlärda ordförråd, dina autokorrigeringsvanor och egna ordlistor sparas i Documents/iOSKeyboard, så du förlorar dem INTE om du installerar om.\n\nFortsätta avinstallera?
+Säkerhetskopiera och avinstallera
+Autokorrigeringsdata sparades. Avinstallationen startar...
+Konfigurering
+Klar
+Aktivera iOS Keyboard
+Öppna Inställningar
+Välj det som tangentbord
+Välj
+Testa tangentbordet här…
+Tangentbordsstil
+Liquid Glass
+Genomskinligt, suddigt glas som i iOS 26
+Av: heltäckande bakgrund
+Glasets genomskinlighet
+Glasets färgton
+Färgtonens styrka
+Oskärpa bakom tangentbordet
+Gör appen bakom glaset suddig (Android 12+). Stäng av för att spara lite batteri.
+Kräver Android 12 eller senare; glaset blir frostat i stället
+Egen stil
+Teman, färgtoner och stilar per tangent är på
+Av: tangentbordet ser ut precis som iOS
+Tangentfärg
+Tangentfärgens styrka
+Bakgrundsfärg
+Bakgrundsfärgens styrka
+Liquid Glass-tangenter
+Glans och ljus kant på varje tangent
+Anpassa enskilda tangenter
+Färgton, teckenfärg eller egen PNG på valfri tangent
+Oskärpan är på bakom tangentbordet.
+Öppna tangentbordet för att kontrollera oskärpan. Tills den startar är glaset frostat.
+Android har stängt av oskärpan just nu, så glaset är frostat. Oftast beror det på Energisparläge, ”Minska genomskinlighet / oskärpa” under Tillgänglighet eller ”Tillåt oskärpa på fönsternivå” under Utvecklaralternativ. Vissa telefoner tillåter det inte alls.
+Oskärpa kräver Android 12 eller senare. Glaset förblir frostat.
+Oskärpan är av.
+Detaljer: {0}
+Anpassa tangenter
+Tryck på en tangent för att ändra den.
+Tangent ”{0}”
+Färgton
+Teckenfärg
+Välj bild…
+Byt bild…
+En PNG med genomskinlighet blir bäst
+Ta bort bild
+Glans över färgtonen eller bilden
+Dölj tecken
+Alla tangenter
+Använd stilen på alla bokstäver
+Återställ tangenten
+Återställ alla tangenter
+Används ofta
+Smileys och känslor
+Människor och kropp
+Djur och natur
+Mat och dryck
+Resor och platser
+Aktiviteter
+Föremål
+Symboler
+Flaggor
+Beskriv ändringen
+Kopiera din API-nyckel först (den börjar med ”AIza”).
+Skriv eller markera text först, eller beskriv ovan vad som ska skrivas.
+Grundläge på enheten · lägg till en Gemini-nyckel för fullständiga resultat
+Arbetar på det…
+Det gick inte att slutföra
+Konfigurera Skrivverktyg
+Korrläs, skriv om och sammanfatta med Google Gemini. Hämta en gratis API-nyckel, kopiera den och tryck sedan på Klistra in nyckel.
+Använd grundverktygen på enheten i stället
+Försök igen
+Kopiera
+Ersätt
+Konfigurera
+Använd på enheten
+Gratis nyckel
+Klistra in nyckel
+Hämta offlinemodellen för tal…
+Emojidekal kopierad
+Tangentbordsinställningar…
+Feedback om tangentbordet…
+Tangentbord för vänsterhänta
+Helt tangentbord
+Tangentbord för högerhänta
+Hämtar…
+Stöds inte
+Det gick inte att hämta {0}. Anslut till internet en gång och försök igen.
+Det gick inte att översätta.
+Emoji
+Urklipp
+Helt
+Delat
+Byt språk
+Infoga översättning
+Hämtar {0} för offlineanvändning…
+Översätt till: {0}
+Översätt från: {0}
+Skriv på {0}
+Stäng Översätt
+Rensa historik
+Stäng
+Inget kopierat än
+Urklippshistoriken är av
+Kopiera text i valfri app så ligger den här, redo att klistra in.
+Slå på den i Tangentbordsinställningar › Urklipp.
+Håll ned för att fästa
+Länkar och koder
+Nyss
+Lossa
+Fäst
+Rensa ej fästa
+Sök emoji
+ABC
+Nästa tangentbord
+Diktera
+🍎 Larp? (iOS-dekal)
+🚀 Använd iOS-emoji ({0})
+🍎 Infoga som iOS-dekal
+Skrivverktyg
+Korrläs
+Skriv om
+Vänlig
+Professionell
+Koncis
+Sammanfattning
+Huvudpunkter
+Lista
+Tabell
+Din ändring
+Ingen text kom tillbaka — försök igen.
+Du är offline. Anslut till internet eller använd verktygen på enheten.
+Din API-nyckel för Gemini nekades. Kontrollera den under Tangentbordsinställningar › API-nyckel för Gemini.
+Gemini begränsar din nyckel just nu. Försök igen om en minut.
+Något gick fel.
+Smileys och människor
+blanksteg
+retur
+sök
+gå
+skicka
+nästa
+klar
+infoga
+gå med
+System
+Ljust
+Mörkt
+Länk
+E-post
+Kod
+Telefon
+Nummer
+Text
+för {0} min sedan
+för {0} tim sedan
+för {0} d sedan
+I går
+Utrymme under tangenterna
+Normalt
+Inget
+Sänk för att flytta mellanslaget närmare nederkanten. För att ta bort fältet under tangenterna helt, stäng av Tangenter under tangentbordet under Språk och layouter.
+Sänk för att flytta mellanslaget längre ner. De tre navigeringsknapparna behåller sitt utrymme; med gestnavigering kan tangenterna gå ända ner.
+Flytande tangentbord
+Ett mindre tangentbord som du drar vart du vill i handtaget, som på iPad. Finns även i tangentbordsmenyn (håll ned 🌐 eller 😀). När det flyter är glaset frostat i stället för suddigt.
+Flytande tangentbordets bredd
+Visa svepspår
+Ritar en linje efter fingret när du sveper
+Fördröjning för långt tryck
+{0} ms
+AI-tjänst
+Det Skrivverktyg använder. Din egen fungerar med alla OpenAI-kompatibla servrar, även en modell på din dator (LM Studio, Ollama).
+Egen
+Google Gemini
+Egen (OpenAI-kompatibel)
+Serveradress
+Adressen fram till /v1. OpenAI: https://api.openai.com/v1 · OpenRouter: https://openrouter.ai/api/v1 · Ollama på din dator: http://<datorns IP>:11434/v1
+Modell
+Modellens namn på servern, t.ex. gpt-4o-mini, llama3.2 eller qwen2.5:7b
+gpt-4o-mini
+API-nyckel
+Valfri
+Bara om tjänsten kräver en. Lokala servrar brukar inte göra det.
+sk-…
+Tecken vid långt tryck
+Extra tecken när du håller ned tangenten, t.ex. €£¥ eller en symbol du använder ofta
+Docka tangentbordet
+Flytta tangentbordet
+t.ex. https://api.openai.com/v1 eller http://192.168.1.20:11434/v1
+Når inte {0}. Kontrollera adressen och att servern är igång.
+Når inte {0}. Kontrollera adressen och anslutningen.
+Ange serveradress och modell under Tangentbordsinställningar › AI-tjänst.
+AI-tjänsten skickade ett tomt svar.
+AI-tjänsten svarade {0}: {1}
+Datorns adress, t.ex. {0}
+Skriv datorns IP-adress (t.ex. 192.168.1.20). Telefonen och datorn måste vara på samma wifi och servern måste ta emot anslutningar från nätverket.
+Klistra in nyckeln från ditt {0}-konto. Hämta nyckel öppnar sidan där du skapar en.
+OpenAI
+Groq
+OpenRouter
+Mistral
+Ollama (på din dator)
+LM Studio (på din dator)
+Annan (OpenAI-kompatibel)
+Ollama
+LM Studio
+Annan
+Kopiera din API-nyckel först (Gemini, OpenAI, Groq eller OpenRouter).
+Enkelt läge på enheten · ställ in en AI-tjänst för fullständiga resultat
+Korrigera, skriv om och sammanfatta med AI. Hämta en gratis Gemini-nyckel, kopiera den och tryck på Klistra in nyckel. Nycklar från OpenAI, Groq och OpenRouter fungerar också.
+Fler tjänster (Ollama, LM Studio, Mistral…)
+Egna symboler
+En extra rad med dina egna symboler på #+=-sidan
+Upp till 10 tecken eller emoji som en egen rad på #+=-sidan. Lämna tomt för att ta bort raden.
+Ändra tangenter
+Låt vilken bokstavstangent som helst skriva något annat: öppna Anpassa tangenter och välj en tangent
+Tangenten skriver
+Vad tangenten skriver i stället (bokstav, symbol eller emoji). Dess egen bokstav flyttas till långt tryck. Lämna tomt för att behålla den.
+Återställ tangentbordsordlistan
+Raderar alla ord och fraser tangentbordet har lärt sig, och korrigeringar du ångrat ({0} ord)
+Återställa ordlistan?
+Autokorrigering och förslag blir som när du installerade appen. Tips: säkerhetskopiera inlärd data först om du kanske vill ha tillbaka den.
+Återställ
+Inlärda ord raderade
+Läser in modeller…
+Skriv ett modellnamn…
+Gemini-modell
+Välj bland modellerna din nyckel kan använda just nu
+Nyckeln avvisades (HTTP {0}). Kontrollera den och försök igen.
+Tjänsten listade inga modeller.
+Ange serveradressen först.

@@ -1,5 +1,7 @@
 package org.iosclone.keyboard.view
 
+import org.iosclone.keyboard.i18n.tr
+
 import android.content.Context
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
@@ -50,7 +52,7 @@ class GlassUi(private val context: Context, var theme: ThemeColors) {
     }
 
     fun text(value: String, sizeSp: Float, color: Int = theme.textPrimary, bold: Boolean = false) = TextView(context).apply {
-        text = value
+        text = tr(value)
         textSize = sizeSp
         typeface = if (bold) semibold else regular
         setTextColor(color)
@@ -83,7 +85,7 @@ class GlassUi(private val context: Context, var theme: ThemeColors) {
             setImageDrawable(icon(iconName)); setColorFilter(fg)
             layoutParams = LinearLayout.LayoutParams(dp(17f), dp(17f)).apply { marginEnd = dp(6f) }
         })
-        addView(text(label, 15f, fg, bold = true))
+        addView(text(label, 15f, fg, bold = true)) // (text() translates)
         isClickable = true
         setOnClickListener { onClick() }
     }

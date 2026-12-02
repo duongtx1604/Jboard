@@ -1,5 +1,7 @@
 package org.iosclone.keyboard.view
 
+import org.iosclone.keyboard.i18n.tr
+
 import android.app.Dialog
 import android.content.Context
 import android.graphics.Color
@@ -26,7 +28,7 @@ import org.iosclone.keyboard.emoji.ZFontAutomator
 import org.iosclone.keyboard.theme.ThemeColors
 
 /**
- * iOS 26 emoji keyboard: "Search Emoji" field on top, a horizontally scrolling grid
+ * iOS 26 emoji keyboard: tr("Search Emoji") field on top, a horizontally scrolling grid
  * of all emoji, the category bar (ABC · recents · smileys … flags · delete) and the
  * globe / mic bar. Search is typed on the regular keyboard (see the service), the
  * results show in a single row under the search field.
@@ -113,14 +115,14 @@ class EmojiPickerView @JvmOverloads constructor(
             if (id != 0) setImageResource(id)
         }
         searchText = TextView(context).apply {
-            text = "Search Emoji"
+            text = tr("Search Emoji")
             textSize = 17f
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.START
             layoutParams = LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
         }
         searchClose = TextView(context).apply {
-            text = "Cancel"
+            text = tr("Cancel")
             textSize = 16f
             visibility = View.GONE
             setPadding((12 * d).toInt(), (8 * d).toInt(), (4 * d).toInt(), (8 * d).toInt())
@@ -180,7 +182,7 @@ class EmojiPickerView @JvmOverloads constructor(
             setPadding((8 * d).toInt(), 0, (8 * d).toInt(), 0)
         }
         backToAlphaBtn = TextView(context).apply {
-            text = "ABC"
+            text = tr("ABC")
             textSize = 15f
             gravity = Gravity.CENTER
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
@@ -210,7 +212,7 @@ class EmojiPickerView @JvmOverloads constructor(
             scaleType = ImageView.ScaleType.FIT_CENTER
             val id = context.resources.getIdentifier("ic_backspace", "drawable", context.packageName)
             if (id != 0) setImageResource(id)
-            contentDescription = "Delete"
+            contentDescription = tr("Delete")
             setOnClickListener { onBackspaceClicked?.invoke() }
         }
         categoryBar.addView(backspaceBtn)
@@ -227,14 +229,14 @@ class EmojiPickerView @JvmOverloads constructor(
             layoutParams = LayoutParams((27 * d).toInt(), (27 * d).toInt())
             val id = context.resources.getIdentifier("ic_globe", "drawable", context.packageName)
             if (id != 0) setImageResource(id)
-            contentDescription = "Next keyboard"
+            contentDescription = tr("Next keyboard")
             setOnClickListener { onGlobeClicked?.invoke() ?: onBackToAlphaClicked?.invoke() }
         }
         micIconView = ImageView(context).apply {
             layoutParams = LayoutParams((26 * d).toInt(), (26 * d).toInt())
             val id = context.resources.getIdentifier("ic_dictation", "drawable", context.packageName)
             if (id != 0) setImageResource(id)
-            contentDescription = "Dictate"
+            contentDescription = tr("Dictate")
             setOnClickListener { onDictationClicked?.invoke() }
         }
         bottomBar.addView(globeIconView)
@@ -314,7 +316,7 @@ class EmojiPickerView @JvmOverloads constructor(
     }
 
     private fun setSectionTitle(cat: EmojiCategory) {
-        sectionTitle.text = (if (cat == EmojiCategory.SMILEYS || cat == EmojiCategory.PEOPLE) "Smileys & People" else cat.title).uppercase()
+        sectionTitle.text = tr(if (cat == EmojiCategory.SMILEYS || cat == EmojiCategory.PEOPLE) "Smileys & People" else cat.title).let { org.iosclone.keyboard.i18n.I18n.upper(it) }
     }
 
     /**
@@ -375,7 +377,7 @@ class EmojiPickerView @JvmOverloads constructor(
             searchText.text = searchQuery + "|"
             searchText.setTextColor(currentTheme.textPrimary)
         } else {
-            searchText.text = if (isSearching) "|" else "Search Emoji"
+            searchText.text = if (isSearching) "|" else tr("Search Emoji")
             searchText.setTextColor(if (isSearching) currentTheme.accentBlue else currentTheme.textSecondary)
         }
     }
@@ -521,7 +523,7 @@ class EmojiPickerView @JvmOverloads constructor(
             }
 
             val larpText = TextView(context).apply {
-                text = "🍎 Larp? (iOS Sticker)"
+                text = tr("🍎 Larp? (iOS Sticker)")
                 textSize = 14f
                 typeface = Typeface.DEFAULT_BOLD
                 setTextColor(currentTheme.returnKeyText)
@@ -552,7 +554,7 @@ class EmojiPickerView @JvmOverloads constructor(
             }
 
             val applyText = TextView(context).apply {
-                text = "🚀 Auto-Apply iOS Emojis ($shortBrand)"
+                text = tr("🚀 Auto-Apply iOS Emojis ($shortBrand)")
                 textSize = 14f
                 typeface = Typeface.DEFAULT_BOLD
                 setTextColor(currentTheme.returnKeyText)
@@ -561,7 +563,7 @@ class EmojiPickerView @JvmOverloads constructor(
             rootContainer.addView(applyBtn)
 
             val stickerBtn = TextView(context).apply {
-                text = "🍎 Insert as iOS Sticker"
+                text = tr("🍎 Insert as iOS Sticker")
                 textSize = 13f
                 setTextColor(currentTheme.accentBlue)
                 val pad = (6 * density).toInt()

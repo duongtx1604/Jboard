@@ -1,5 +1,7 @@
 package org.iosclone.keyboard.view
 
+import org.iosclone.keyboard.i18n.tr
+
 import android.content.Context
 import android.graphics.Color
 import android.text.TextUtils
@@ -112,8 +114,8 @@ class ClipboardDrawerView @JvmOverloads constructor(
     private fun buildHeader(hasClearable: Boolean) {
         header.removeAllViews()
         header.addView(ui.text("Clipboard", 21f, bold = true), LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
-        if (hasClearable) header.addView(ui.circleButton("ic_trash", "Clear history") { confirmClear() })
-        header.addView(ui.circleButton("ic_xmark", "Close") { onCloseRequested?.invoke() })
+        if (hasClearable) header.addView(ui.circleButton("ic_trash", tr("Clear history")) { confirmClear() })
+        header.addView(ui.circleButton("ic_xmark", tr("Close")) { onCloseRequested?.invoke() })
     }
 
     private fun confirmClear() {
@@ -136,18 +138,18 @@ class ClipboardDrawerView @JvmOverloads constructor(
             empty.addView(ClipboardEmptyArt(context, theme), LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
                 bottomMargin = ui.dp(6f)
             })
-            empty.addView(ui.text(if (historyEnabled) "Nothing Copied Yet" else "Clipboard History Is Off", 19f, bold = true).apply {
+            empty.addView(ui.text(if (historyEnabled) tr("Nothing Copied Yet") else tr("Clipboard History Is Off"), 19f, bold = true).apply {
                 gravity = Gravity.CENTER; letterSpacing = -0.01f
             }, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
             empty.addView(ui.text(
-                if (historyEnabled) "Copy text in any app and it’s here, ready to paste." else "Turn it on in Keyboard Settings › Clipboard.",
+                if (historyEnabled) tr("Copy text in any app and it’s here, ready to paste.") else tr("Turn it on in Keyboard Settings › Clipboard."),
                 14f, theme.textSecondary
             ).apply { gravity = Gravity.CENTER; setPadding(ui.dp(36f), ui.dp(5f), ui.dp(36f), 0) },
                 LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
             if (historyEnabled) {
                 val tips = LinearLayout(context).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER }
-                tips.addView(tip("ic_pin", "Hold to pin", ClipKind.CODE.tint))
-                tips.addView(tip("ic_link", "Links & codes", ClipKind.LINK.tint).apply {
+                tips.addView(tip("ic_pin", tr("Hold to pin"), ClipKind.CODE.tint))
+                tips.addView(tip("ic_link", tr("Links & codes"), ClipKind.LINK.tint).apply {
                     (layoutParams as LayoutParams).marginStart = ui.dp(8f)
                 })
                 empty.addView(tips, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { topMargin = ui.dp(16f) })
@@ -233,7 +235,7 @@ class ClipboardDrawerView @JvmOverloads constructor(
                     if (kind == ClipKind.CODE) { letterSpacing = 0.12f; typeface = android.graphics.Typeface.create(typeface, android.graphics.Typeface.BOLD) }
                 })
             }
-            texts.addView(ui.text("${kind.label} · ${ago(clip.timestamp)}", 12.5f, theme.textSecondary).apply {
+            texts.addView(ui.text("${tr(kind.label)} · ${tr(ago(clip.timestamp))}", 12.5f, theme.textSecondary).apply {
                 setPadding(0, ui.dp(4f), 0, 0)
             })
             addView(texts, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
@@ -249,7 +251,7 @@ class ClipboardDrawerView @JvmOverloads constructor(
 
     private fun ago(ts: Long): String {
         val now = System.currentTimeMillis()
-        return if (now - ts < 60_000L) "Just now"
+        return if (now - ts < 60_000L) tr("Just now")
         else DateUtils.getRelativeTimeSpanString(ts, now, DateUtils.MINUTE_IN_MILLIS, DateUtils.FORMAT_ABBREV_RELATIVE).toString()
     }
 
@@ -258,7 +260,7 @@ class ClipboardDrawerView @JvmOverloads constructor(
         val loc = IntArray(2); anchor.getLocationInWindow(loc)
         val mine = IntArray(2); getLocationInWindow(mine)
         IOSContextMenu(context, theme)
-            .item(if (clip.isPinned) "Unpin" else "Pin") { h.pinClip(clip.id, !clip.isPinned); refreshClips() }
+            .item(if (clip.isPinned) tr("Unpin") else tr("Pin")) { h.pinClip(clip.id, !clip.isPinned); refreshClips() }
             .item("Copy") { h.copyToClipboard(clip.text) }
             .item("Delete") { h.deleteClip(clip.id); refreshClips() }
             .show(this, (loc[0] - mine[0]).toFloat() + ui.dp(12f), (loc[1] - mine[1]).toFloat() + anchor.height / 2f, widthDp = 190)

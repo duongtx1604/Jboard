@@ -86,14 +86,34 @@ object KeyboardLayoutFactory {
         dictationInRow: Boolean = false,
         split: Boolean = false,
         globeInRow: Boolean = false,
-        numberHints: Boolean = false
+        numberHints: Boolean = false,
+        remap: Map<String, String> = emptyMap(),
+        customSymbols: String = ""
     ): KeyboardLayout {
         val bottom = BottomRowSpec(showPeriodKey, emojiInRow, dictationInRow, split, globeInRow)
-        val rows = when (mode) {
+        val upper = mode == KeyboardMode.UPPERCASE || mode == KeyboardMode.CAPS_LOCK
+        var rows = when (mode) {
             KeyboardMode.NUMERIC -> createNumericRows(bottom)
             KeyboardMode.SYMBOL -> createSymbolRows(bottom)
             KeyboardMode.LOWERCASE -> createAlphaRows(language, uppercase = false, showNumberRow = showNumberRow, bottom = bottom, numberHints = numberHints)
             KeyboardMode.UPPERCASE, KeyboardMode.CAPS_LOCK -> createAlphaRows(language, uppercase = true, showNumberRow = showNumberRow, bottom = bottom, numberHints = numberHints)
+        }
+        // The user's own symbols row on the #+= page.
+        val mine = symbolList(customSymbols)
+        if (mode == KeyboardMode.SYMBOL && mine.isNotEmpty())
+            rows = listOf(mine.map { KeyDefinition(code = it.codePointAt(0), label = it, keyType = KeyType.CHARACTER) }) + rows
+        // Remapped keys: type (and show) what the user chose; the original stays on long-press.
+        val map = remap.filterValues { it.isNotBlank() }
+        if (map.isNotEmpty()) rows = rows.map { row ->
+            row.map { k ->
+                val id = k.label.lowercase()
+                val to = if (k.keyType == KeyType.CHARACTER) map[id] else null
+                if (to == null) k else {
+                    val label = if (upper && to.length == 1 && to[0].isLetter()) language.upper(to[0]) else to
+                    k.copy(code = label.codePointAt(0), label = label, secondaryLabel = null, remappedFrom = id,
+                        accents = (listOf(label, k.label) + k.accents).distinct())
+                }
+            }
         }
 
         return KeyboardLayout(rows, mode, language).apply {
@@ -101,6 +121,21 @@ object KeyboardLayoutFactory {
             this.returnKeyLabel = returnKeyLabel
             this.split = split
         }
+    }
+
+    /** Characters (emoji included) of the user's symbols row, at most 10. */
+    fun symbolList(s: String): List<String> {
+        val out = ArrayList<String>()
+        val it = java.text.BreakIterator.getCharacterInstance()
+        it.setText(s)
+        var start = it.first()
+        var end = it.next()
+        while (end != java.text.BreakIterator.DONE && out.size < 10) {
+            val g = s.substring(start, end)
+            if (g.isNotBlank()) out += g
+            start = end; end = it.next()
+        }
+        return out
     }
 
     private data class BottomRowSpec(

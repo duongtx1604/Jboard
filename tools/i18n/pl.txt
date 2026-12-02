@@ -1,0 +1,439 @@
+Nie udało się przywrócić: {0}
+v{0} (bieżąca)
+Język aplikacji
+🌐  Język aplikacji
+Język systemu
+English
+Wygląd
+Motyw
+Wybierz motyw
+Jak w systemie
+iOS jasny
+iOS ciemny
+Podgląd znaków
+Pokazuje powiększoną literę nad palcem
+Rozmiar i położenie
+Wysokość klawiatury
+Szerokość klawiatury
+Auto
+Położenie w poziomie
+Lewo
+Prawo
+Środek
+Odstęp na dole
+Klawiatura jednoręczna
+Wył.
+Klawiatura dzielona
+Na składanych telefonach i tabletach dzieli klawisze w stronę kciuków. Także w menu ⋯ klawiatury.
+Dźwięki i wibracje klawiszy
+Dźwięki klawiszy
+Głośność
+Wibracje
+Delikatne kliknięcia jak Taptic Engine Apple
+Siła wibracji
+Pisanie i autokorekta
+Autokorekta
+Poprawia literówki za pomocą słownika offline
+Wielkie litery automatycznie
+Zaczyna każde zdanie wielką literą
+Pasek podpowiedzi
+Pokazuje 3-kolumnowy pasek podpowiedzi z iOS
+Pisanie przesunięciem
+Przesuwaj palec od litery do litery, by napisać słowo
+Kropka po dwóch spacjach
+Spacja jako gładzik
+Przytrzymaj spację i przeciągnij, by przesunąć kursor
+Sprawdzanie pisowni w aplikacjach
+Czerwone podkreślenia i poprawki w innych aplikacjach: wybierz iOS Keyboard jako sprawdzanie pisowni Androida
+Przesuń po spacji, by ruszyć kursorem
+Przesuń palcem po spacji, by przesunąć kursor bez wcześniejszego przytrzymania
+Przesuń w lewo na ⌫, by usuwać słowa
+Przeciągnij w lewo od ⌫, by zaznaczyć całe słowa, puść, by je usunąć
+Przycisk Narzędzia pisania
+Przycisk Siri na pasku podpowiedzi (Korekta, Przepisz, Podsumuj)
+Klucz API Gemini
+Ustawiony
+Nie ustawiono
+Wpisz swój klucz API Google Gemini, by korzystać z Narzędzi pisania bez zużycia baterii.
+Wklej klucz API Gemini
+Zapisz
+Anuluj
+Zdobądź klucz
+Zapisano klucz API
+Zastępowanie tekstu
+Dodaj skrót…
+Nowy skrót
+Wpisz tak:  skrót = fraza  (np. zch = Zaraz będę!)
+zch = Zaraz będę!
+Zapisano skrót
+Format: skrót = fraza
+Usunąć „{0}”?
+Usuń
+Dyktowanie
+Włącz dyktowanie
+Pokazuje mikrofon pod klawiszami
+Silnik
+Automatycznie
+Offline (Vosk)
+Google
+Silnik dyktowania
+Automatycznie (model offline, jeśli pobrany, inaczej Google)
+Offline (Vosk, prywatnie, bez internetu)
+Usługa mowy Google
+Model wysokiej dokładności
+128 MB zamiast 40 MB; lepszy przy liczbach, nazwach i szybkiej mowie, zużywa więcej pamięci
+Model głosu offline
+Pobieranie… {0}%
+{0} gotowy · działa bez internetu
+{0} · {1} MB do pobrania (Vosk, open source)
+Pobierz
+Dyktowanie offline jest gotowe
+Pobieranie nie powiodło się — sprawdź połączenie
+Zaczyna każde dyktowane zdanie wielką literą
+Polecenia dyktowania
+Interpunkcja: period, comma, exclamation point, question mark, dollar sign, open / close parenthesis, quote / end quote, colon, semicolon, hashtag.\n\nFormatowanie: cap, caps on / off, all caps, all caps on / off, no caps on / off, no space, no space on / off, new line, new paragraph.\n\nEdycja: delete word, select all, clear all.\n\nStop: dotknij mikrofonu, powiedz „stop dictation” albo milcz przez 30 sekund. (Polecenia wypowiada się po angielsku.)
+Języki i układy
+Klawiatury
+Dodaj więcej niż jedną, by mieć klawisz globusa
+Pisanie wielojęzyczne
+Pisz w każdym z języków swoich klawiatur bez przełączania
+Rząd cyfr
+Pokazuje 5. rząd z cyframi 1–0 nad literami
+Klawisz kropki (.) przy spacji
+Dodaje klawisz kropki obok spacji
+Klawisze pod klawiaturą
+Globus, emoji i mikrofon pod klawiszami jak w iOS. Wyłączone: trafiają do dolnego rzędu, a miejsce pod nim znika
+Użyj miejsca poniżej
+Klawisze sięgają dolnej krawędzi, zamiast zostawiać pusty obszar paska gestów
+Wymaga nawigacji gestami: przy trzech przyciskach nawigacji to miejsce należy do nich
+Przytrzymanie dla cyfr
+Przytrzymaj q–p, by wpisać 1–0, z małymi podpowiedziami na klawiszach
+Klawisz emoji w klawiaturze
+Obok 123 w dolnym rzędzie zamiast pod klawiszami
+Klawisz mikrofonu
+Pokazuje klawisz dyktowania pod klawiszami
+Schowek
+Historia schowka
+Zapisuje ostatnio skopiowane elementy, z przypinaniem i usuwaniem
+Przycisk schowka
+Otwiera historię z paska podpowiedzi
+Podpowiadaj ostatnio skopiowane
+Wyczyść historię schowka
+Wyczyszczono historię schowka
+Tłumacz
+Tłumaczenie w klawiaturze
+Przytrzymaj 🌐 lub 😀 i wybierz Tłumacz. Działa na telefonie: każdy język pobiera się raz (ok. 30 MB), potem działa offline
+Tłumacz na
+Emoji iOS 26.4 (Nothing Phone)
+Emoji iOS 26.4 ({0})
+🚀 Zastosuj emoji iOS na {0}
+Otwórz AppleColorEmoji w instalatorze zFont 3 jednym dotknięciem
+Zainstaluj zFont 3 i zastosuj czcionkę jednym dotknięciem
+Jak zastosować emoji iOS jednym dotknięciem na {0}
+Poradnik bez roota dla {0}
+Poradnik emoji iOS dla {0}
+Rozumiem
+Zainstaluj zFont 3
+Eksportuj czcionkę emoji iOS 26.4
+Zapisuje AppleColorEmoji.ttf prosto do Pobranych
+Wyeksportowano czcionkę
+AppleColorEmoji.ttf zapisano w:\n\n{0}\n\n{1}
+Nie udało się wyeksportować czcionki
+Jak zastosować emoji iOS na Nothing Phone
+3-krokowy poradnik bez roota dla Nothing OS i wszystkich aplikacji
+Poradnik emoji iOS dla Nothing Phone (bez roota)
+Aby mieć prawdziwe emoji iOS w Notatkach, Instagramie i wszystkich aplikacjach:\n\n1. Dotknij „Eksportuj czcionkę emoji iOS 26.4” powyżej.\n\n2. Zainstaluj zFont 3 i Shizuku z Google Play.\n\n3. W zFont 3 dotknij „Load Custom Font”, wybierz „iOS_26.4_AppleColorEmoji.ttf” z folderu Pobrane i dotknij „Apply (Shizuku)”.\n\nWszystkie aplikacje w Nothing OS (Notatki, Instagram, WhatsApp) pokażą emoji Apple!
+Aktualizacja oprogramowania
+Pobieranie aktualizacji: {0}%…
+Sprawdzanie…
+Sprawdź
+Szukanie nowych wersji…
+Pobieranie aktualizacji…
+Wymagana ponowna instalacja
+Najpierw usuń starą wersję
+Ta aktualizacja jest podpisana innym kluczem niż zainstalowana wersja, a Android nigdy nie instaluje na niej. Dotknij Dalej, a aplikacja zrobi resztę:\n\n1. Wszystkie ustawienia, motywy, obrazy klawiszy, skróty i nauczone słowa trafią do kopii w Pobranych.\n2. Aktualizacja zostanie zapisana w Pobranych.\n3. Android poprosi o usunięcie starej wersji.\n\nPotem otwórz zapisany plik APK i w nowej aplikacji dotknij Ustawienia › Przywróć kopię.
+Dalej
+Kopia + aktualizacja zapisane w Pobranych
+Kopia zapisana. Po odinstalowaniu pobierz APK z GitHub Releases
+Pobieranie nie powiodło się
+Nie udało się pobrać aktualizacji
+Pobieranie w aplikacji zostało przerwane: {0}\n\nOtworzyć przeglądarkę, by pobrać APK bezpośrednio?
+Otwórz przeglądarkę
+Dostępna aktualizacja: {0}
+Dostępna aktualizacja oprogramowania
+Wersja {0} jest dostępna.\n\n{1}
+Aktualizuj teraz
+Później
+Przeglądarka
+iOS Keyboard jest aktualna ({0})
+Zainstalowano najnowszą wersję
+Masz najnowszą wersję ({0}). Zainstalować ją ponownie albo zaktualizować z najnowszej kompilacji?
+Zainstaluj ponownie
+iOS Keyboard jest aktualna (v{0})
+Sprawdzanie nie powiodło się
+Nie można sprawdzić aktualizacji: {0}
+Automatyczne aktualizacje
+Dwa razy dziennie szuka nowych wersji na GitHubie i je instaluje
+Pobieraj tylko przez Wi-Fi
+Oszczędza dane komórkowe (aktualizacje mają ~40 MB)
+Informacje i prywatność
+Prywatność
+Bez rejestrowania naciśnięć i telemetrii
+Gwarancja prywatności
+To, co piszesz, nauczone słowa i historia schowka zostają na Twoim telefonie. Żadnych statystyk ani śledzenia. Jedyne opcjonalne funkcje sieciowe to Narzędzia pisania (Gemini, z Twoim kluczem), jednorazowe pobieranie języków do tłumaczenia i sprawdzanie aktualizacji — każdą można wyłączyć.
+Podziękowania
+Zawiera poprawki z forka Coopsec161
+Stworzone przez qxmcu.\n\nPoprawka dolnej przerwy, niemiecka klawiatura, automatyczne wielkie litery i okna ustawień pochodzą z forka Coopsec161 (github.com/Coopsec161/ios-keyboard-android). Dziękuję!\n\nAutokorekta używa SymSpell Wolfa Garbe (MIT) z częstościami słów z Google Books Ngram (CC BY 3.0) i SCOWL.
+OK
+Otwórz fork
+Informacje prawne
+Niepowiązane z Apple Inc.
+Zastrzeżenie
+iOS Keyboard na Androida to niezależny, nieoficjalny projekt open source. Nie jest tworzony, popierany ani sponsorowany przez Apple Inc.\n\nApple, iOS, iPhone, Siri, Apple Intelligence i Liquid Glass to znaki towarowe Apple Inc., używane tylko do opisania stylu, którym inspiruje się ta klawiatura.\n\nKod, ikony i okrągły symbol Narzędzi pisania to oryginalna praca, nie zasoby Apple. Narzędzia pisania używają Twojego klucza Google Gemini i nie są Apple Intelligence.\n\nUdostępniane w stanie, w jakim są, bez gwarancji (Licencja Apache 2.0).
+Pełny tekst
+Wersja
+Licencja open source
+Dane i odinstalowanie
+Kopia wszystkiego
+Ustawienia, motywy, obrazy klawiszy, skróty i nauczone słowa → Pobrane
+Zapisano w {0}
+Nie udało się zapisać kopii
+Przywróć kopię…
+Wybierz {0} (np. po ponownej instalacji)
+Kopia nauczonych danych
+Zapisuje nauczone słownictwo i nawyki w Documents/iOSKeyboard
+Zapisano {0} nauczonych elementów w Documents/iOSKeyboard
+Odinstaluj iOS Keyboard
+Odinstalowuje aplikację z automatyczną kopią danych
+Odinstalować iOS Keyboard?
+Twoje nauczone słownictwo, nawyki autokorekty i własne słowniki zostaną zapisane w Documents/iOSKeyboard, więc NIE stracisz ich po ponownej instalacji.\n\nKontynuować odinstalowanie?
+Kopia i odinstalowanie
+Dane autokorekty zachowane. Uruchamianie deinstalatora...
+Konfiguracja
+Gotowe
+Włącz iOS Keyboard
+Otwórz Ustawienia
+Wybierz ją jako klawiaturę
+Wybierz
+Wypróbuj klawiaturę tutaj…
+Styl klawiatury
+Liquid Glass
+Przezroczyste, rozmyte szkło jak w iOS 26
+Wyłączone: pełne tło klawiatury
+Przezroczystość szkła
+Odcień szkła
+Siła odcienia
+Rozmycie za klawiaturą
+Rozmywa aplikację za szkłem (Android 12+). Wyłącz, by oszczędzić trochę baterii.
+Wymaga Androida 12 lub nowszego; szkło zostaje matowe
+Własny wygląd
+Motywy, odcienie i style klawiszy są włączone
+Wyłączone: klawiatura wygląda dokładnie jak w iOS
+Odcień klawiszy
+Siła odcienia klawiszy
+Odcień tła
+Siła odcienia tła
+Klawisze Liquid Glass
+Połysk i jasna krawędź na każdym klawiszu
+Dostosuj pojedyncze klawisze
+Odcień, kolor znaku lub własny PNG na dowolnym klawiszu
+Rozmycie za klawiaturą jest włączone.
+Otwórz klawiaturę, by sprawdzić rozmycie. Dopóki nie ruszy, szkło jest matowe.
+Android ma teraz wyłączone rozmycie, więc szkło jest matowe. Zwykle to Oszczędzanie baterii, „Zmniejsz przezroczystość / rozmycie” w Ułatwieniach dostępu albo „Zezwalaj na rozmycie na poziomie okna” w Opcjach programisty. Niektóre telefony w ogóle na to nie pozwalają.
+Rozmycie wymaga Androida 12 lub nowszego. Szkło zostaje matowe.
+Rozmycie jest wyłączone.
+Szczegóły: {0}
+Dostosuj klawisze
+Dotknij klawisza, by go edytować.
+Klawisz „{0}”
+Odcień
+Kolor znaku
+Wybierz obraz…
+Zmień obraz…
+Najlepiej sprawdza się PNG z przezroczystością
+Usuń obraz
+Połysk na odcieniu lub obrazie
+Ukryj znak
+Wszystkie klawisze
+Zastosuj ten styl do wszystkich liter
+Resetuj ten klawisz
+Resetuj wszystkie klawisze
+Często używane
+Buźki i emocje
+Ludzie i ciało
+Zwierzęta i natura
+Jedzenie i picie
+Podróże i miejsca
+Aktywności
+Przedmioty
+Symbole
+Flagi
+Opisz zmianę
+Najpierw skopiuj klucz API (zaczyna się od „AIza”).
+Najpierw wpisz lub zaznacz tekst albo opisz powyżej, co napisać.
+Tryb podstawowy na urządzeniu · dodaj klucz Gemini, by mieć pełne wyniki
+Pracuję nad tym…
+Nie udało się dokończyć
+Skonfiguruj Narzędzia pisania
+Korekta, przepisywanie i podsumowania z Google Gemini. Zdobądź darmowy klucz API, skopiuj go i dotknij Wklej klucz.
+Użyj podstawowych narzędzi na urządzeniu
+Spróbuj ponownie
+Kopiuj
+Zastąp
+Skonfiguruj
+Użyj na urządzeniu
+Darmowy klucz
+Wklej klucz
+Pobierz model głosu offline…
+Skopiowano naklejkę emoji
+Ustawienia klawiatury…
+Opinia o klawiaturze…
+Klawiatura dla leworęcznych
+Pełna klawiatura
+Klawiatura dla praworęcznych
+Pobieranie…
+Nieobsługiwane
+Nie udało się pobrać: {0}. Połącz się raz z internetem i spróbuj ponownie.
+Nie udało się przetłumaczyć.
+Emoji
+Schowek
+Pełna
+Dzielona
+Zamień języki
+Wstaw tłumaczenie
+Pobieranie: {0} do użytku offline…
+Tłumacz na: {0}
+Tłumacz z: {0}
+Pisz: {0}
+Zamknij tłumacza
+Wyczyść historię
+Zamknij
+Jeszcze nic nie skopiowano
+Historia schowka jest wyłączona
+Skopiuj tekst w dowolnej aplikacji, a znajdzie się tutaj, gotowy do wklejenia.
+Włącz ją w Ustawieniach klawiatury › Schowek.
+Przytrzymaj, by przypiąć
+Linki i kody
+Przed chwilą
+Odepnij
+Przypnij
+Wyczyść nieprzypięte
+Szukaj emoji
+ABC
+Następna klawiatura
+Dyktuj
+🍎 Larp? (naklejka iOS)
+🚀 Zastosuj emoji iOS ({0})
+🍎 Wstaw jako naklejkę iOS
+Narzędzia pisania
+Korekta
+Przepisz
+Przyjazny
+Profesjonalny
+Zwięzły
+Podsumowanie
+Najważniejsze punkty
+Lista
+Tabela
+Twoja zmiana
+Nie wrócił żaden tekst — spróbuj ponownie.
+Jesteś offline. Połącz się z internetem albo użyj narzędzi na urządzeniu.
+Twój klucz API Gemini został odrzucony. Sprawdź go w Ustawieniach klawiatury › Klucz API Gemini.
+Gemini teraz ogranicza Twój klucz. Spróbuj ponownie za minutę.
+Coś poszło nie tak.
+Buźki i ludzie
+spacja
+enter
+szukaj
+idź
+wyślij
+dalej
+gotowe
+wstaw
+dołącz
+System
+Jasny
+Ciemny
+Link
+E-mail
+Kod
+Telefon
+Liczba
+Tekst
+{0} min temu
+{0} godz. temu
+{0} dni temu
+Wczoraj
+Miejsce pod klawiszami
+Normalne
+Brak
+Zmniejsz, by przybliżyć spację do dolnej krawędzi. Aby całkiem usunąć pasek pod klawiszami, wyłącz Klawisze pod klawiaturą w Językach i układach.
+Zmniejsz, by przybliżyć spację do dołu. Trzy przyciski nawigacji zachowują swoje miejsce; przy nawigacji gestami klawisze mogą zejść na sam dół.
+Pływająca klawiatura
+Mniejsza klawiatura, którą przeciągasz za uchwyt w dowolne miejsce, jak na iPadzie. Także w menu klawiatury (przytrzymaj 🌐 lub 😀). Gdy pływa, szkło jest matowe zamiast rozmyte.
+Szerokość pływającej klawiatury
+Pokazuj ślad przesunięcia
+Rysuje linię za palcem podczas przesuwania
+Czas przytrzymania
+{0} ms
+Usługa AI
+Z czego korzystają Narzędzia pisania. Własna działa z każdym serwerem zgodnym z OpenAI, także z modelem na Twoim komputerze (LM Studio, Ollama).
+Własna
+Google Gemini
+Własna (zgodna z OpenAI)
+Adres serwera
+Adres do /v1. OpenAI: https://api.openai.com/v1 · OpenRouter: https://openrouter.ai/api/v1 · Ollama na komputerze: http://<IP komputera>:11434/v1
+Model
+Nazwa modelu na tym serwerze, np. gpt-4o-mini, llama3.2 lub qwen2.5:7b
+gpt-4o-mini
+Klucz API
+Opcjonalny
+Tylko jeśli usługa go wymaga. Lokalne serwery zwykle nie.
+sk-…
+Znaki po przytrzymaniu
+Dodatkowe znaki po przytrzymaniu tego klawisza, np. €£¥ albo często używany symbol
+Zadokuj klawiaturę
+Przesuń klawiaturę
+np. https://api.openai.com/v1 lub http://192.168.1.20:11434/v1
+Nie można połączyć się z {0}. Sprawdź adres i czy serwer działa.
+Nie można połączyć się z {0}. Sprawdź adres i połączenie.
+Ustaw adres serwera i model w Ustawieniach klawiatury › Usługa AI.
+Usługa AI zwróciła pustą odpowiedź.
+Usługa AI odpowiedziała {0}: {1}
+Adres Twojego komputera, np. {0}
+Wpisz adres IP komputera (np. 192.168.1.20). Telefon i komputer muszą być w tej samej sieci Wi-Fi, a serwer musi przyjmować połączenia z sieci.
+Wklej klucz ze swojego konta {0}. Pobierz klucz otwiera stronę, na której go utworzysz.
+OpenAI
+Groq
+OpenRouter
+Mistral
+Ollama (na Twoim komputerze)
+LM Studio (na Twoim komputerze)
+Inna (zgodna z OpenAI)
+Ollama
+LM Studio
+Inna
+Najpierw skopiuj klucz API (Gemini, OpenAI, Groq lub OpenRouter).
+Podstawowy tryb na urządzeniu · skonfiguruj usługę AI, aby uzyskać pełne wyniki
+Poprawiaj, przeredagowuj i streszczaj z AI. Zdobądź darmowy klucz Gemini, skopiuj go i dotknij Wklej klucz. Klucze OpenAI, Groq i OpenRouter też działają.
+Więcej usług (Ollama, LM Studio, Mistral…)
+Twoje symbole
+Dodatkowy rząd Twoich symboli na stronie #+=
+Do 10 znaków lub emoji w osobnym rzędzie na stronie #+=. Zostaw puste, aby usunąć rząd.
+Zmiana klawiszy
+Niech dowolna litera wpisuje coś innego: otwórz Dostosuj klawisze i wybierz klawisz
+Klawisz wpisuje
+Co ten klawisz wpisuje zamiast tego (litera, symbol lub emoji). Jego litera trafia pod przytrzymanie. Zostaw puste, aby ją zachować.
+Resetuj słownik klawiatury
+Usuwa wszystkie słowa i frazy, których nauczyła się klawiatura, oraz cofnięte poprawki ({0} słów)
+Zresetować słownik?
+Autokorekta i podpowiedzi wrócą do stanu z instalacji. Wskazówka: najpierw zrób kopię nauczonych danych, jeśli możesz ich jeszcze chcieć.
+Resetuj
+Nauczone słowa usunięte
+Wczytywanie modeli…
+Wpisz nazwę modelu…
+Model Gemini
+Wybierz spośród modeli dostępnych teraz dla Twojego klucza
+Klucz został odrzucony (HTTP {0}). Sprawdź go i spróbuj ponownie.
+Usługa nie podała żadnych modeli.
+Najpierw ustaw adres serwera.

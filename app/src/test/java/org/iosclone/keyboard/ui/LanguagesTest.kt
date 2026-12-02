@@ -104,4 +104,28 @@ class LanguagesTest {
             assertTrue("$lang $word → $r", word in r)
         }
     }
+
+    @Test fun aSentenceInYourOtherLanguageIsSpelledInThatLanguage() {
+        val e = engine(LanguageLayout.QWERTY)
+        e.setSecondaryLanguages(listOf(LanguageLayout.SPANISH))
+        var t = System.currentTimeMillis() + 10_000
+        while (LanguageLayout.SPANISH !in e.secondaryLanguagesForTest() && System.currentTimeMillis() < t) Thread.sleep(50)
+        val spanish = listOf("hola", "como", "estás", "mi")
+        assertEquals(LanguageLayout.SPANISH, e.sentenceLanguageForTest(spanish))
+        t = System.currentTimeMillis() + 20_000
+        while (!e.sentenceDataReadyForTest(LanguageLayout.SPANISH) && System.currentTimeMillis() < t) Thread.sleep(50)
+        // Typos inside a Spanish sentence get Spanish fixes, no keyboard switch.
+        val cases = mapOf("amgo" to "amigo", "graicas" to "gracias", "manana" to "mañana", "tambien" to "también")
+        val wrong = cases.mapNotNull { (typo, want) ->
+            val r = e.getSuggestions(typo, spanish)
+            if (r.isAutocorrectCandidate && r.centerCandidate == want) null else "$typo→${r.centerCandidate} (auto=${r.isAutocorrectCandidate})"
+        }
+        assertTrue("$wrong", wrong.isEmpty())
+        // English sentences are still English: same typo engine, English answer.
+        assertEquals(null, e.sentenceLanguageForTest(listOf("how", "are", "you", "my")))
+        val en = e.getSuggestions("frend", listOf("see", "my"))
+        assertEquals("friend", en.centerCandidate)
+        // English words dropped into a Spanish sentence are left alone.
+        assertTrue(!e.getSuggestions("weekend", spanish).isAutocorrectCandidate)
+    }
 }

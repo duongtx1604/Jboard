@@ -253,7 +253,7 @@ class SuggestionStripView @JvmOverloads constructor(
                 rect.set(cell); rect.inset(2f * d, 0f)
                 canvas.drawRoundRect(rect, 10f * d, 10f * d, fillPaint)
             }
-            drawText(canvas, s, cell, theme.textPrimary, 21f)
+            drawText(canvas, s, cell, theme.textPrimary, 21f, emoji = org.iosclone.keyboard.emoji.EmojiTextView.isEmoji(s))
             x += cellW
         }
     }

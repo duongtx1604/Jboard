@@ -1,0 +1,439 @@
+Échec de la restauration : {0}
+v{0} (actuelle)
+Langue de l'app
+🌐  Langue de l'app
+Langue du système
+English
+Apparence
+Thème
+Choisir le thème
+Comme le système
+iOS clair
+iOS sombre
+Aperçu des caractères
+Affiche la lettre agrandie au-dessus de votre doigt
+Taille et position
+Hauteur du clavier
+Largeur du clavier
+Auto
+Position horizontale
+Gauche
+Droite
+Centre
+Décalage en bas
+Clavier à une main
+Non
+Clavier scindé
+Sur les pliables et les tablettes, sépare les touches vers vos pouces. Aussi dans le menu ⋯ du clavier.
+Sons et vibrations des touches
+Sons des touches
+Volume du son
+Retour haptique
+Petits clics comme le Taptic Engine d'Apple
+Intensité haptique
+Saisie et correction
+Correction automatique
+Corrige les fautes de frappe avec un dictionnaire hors ligne
+Majuscules automatiques
+Met une majuscule au premier mot de chaque phrase
+Barre de prédictions
+Affiche la barre de suggestions iOS à 3 colonnes
+Saisie par glissement
+Glissez d'une lettre à l'autre pour écrire un mot
+Point avec double espace
+Pavé tactile sur la barre d'espace
+Maintenez la barre d'espace et glissez pour déplacer le curseur
+Correcteur dans les apps
+Soulignés rouges et corrections dans les autres apps : choisissez iOS Keyboard comme correcteur d'Android
+Glisser sur l'espace pour déplacer le curseur
+Glissez le long de la barre d'espace pour déplacer le curseur sans maintenir d'abord
+Glisser à gauche sur ⌫ pour effacer des mots
+Glissez à gauche depuis ⌫ pour sélectionner des mots entiers, relâchez pour les effacer
+Bouton Outils d'écriture
+Bouton Siri dans la barre de prédictions (Relire, Réécrire, Résumer)
+Clé API Gemini
+Configurée
+Non définie
+Saisissez votre clé API Google Gemini pour faire fonctionner les Outils d'écriture sans vider la batterie.
+Coller la clé API Gemini
+Enregistrer
+Annuler
+Obtenir une clé
+Clé API enregistrée
+Remplacement de texte
+Ajouter un raccourci…
+Nouveau raccourci
+Écrivez-le ainsi :  raccourci = phrase  (ex. : bjr = Bonjour !)
+bjr = Bonjour !
+Raccourci enregistré
+Format : raccourci = phrase
+Supprimer « {0} » ?
+Supprimer
+Dictée
+Activer la dictée
+Affiche le micro sous les touches
+Moteur
+Automatique
+Hors ligne (Vosk)
+Google
+Moteur de dictée
+Automatique (modèle hors ligne s'il est téléchargé, sinon Google)
+Hors ligne (Vosk, privé, sans internet)
+Service vocal de Google
+Modèle haute précision
+128 Mo au lieu de 40 Mo ; meilleur pour les nombres, les noms et la parole rapide, utilise plus de mémoire
+Modèle vocal hors ligne
+Téléchargement… {0} %
+{0} prêt · fonctionne sans internet
+{0} · {1} Mo à télécharger (Vosk, open source)
+Télécharger
+La dictée hors ligne est prête
+Échec du téléchargement — vérifiez votre connexion
+Met une majuscule au premier mot de chaque phrase dictée
+Commandes de dictée
+Ponctuation : period, comma, exclamation point, question mark, dollar sign, open / close parenthesis, quote / end quote, colon, semicolon, hashtag.\n\nMise en forme : cap, caps on / off, all caps, all caps on / off, no caps on / off, no space, no space on / off, new line, new paragraph.\n\nModification : delete word, select all, clear all.\n\nArrêt : touchez le micro, dites « stop dictation » ou restez silencieux 30 secondes. (Les commandes se disent en anglais.)
+Langues et dispositions
+Claviers
+Ajoutez-en plusieurs pour avoir la touche globe
+Saisie multilingue
+Écrivez dans toutes les langues de vos claviers sans changer de clavier
+Rangée de chiffres
+Affiche une 5e rangée avec les chiffres 1 à 0 au-dessus des lettres
+Touche point (.) près de l'espace
+Place une touche point à côté de la barre d'espace
+Touches sous le clavier
+Globe, emoji et micro sous les touches comme sur iOS. Désactivé : ils passent dans la rangée du bas et l'espace en dessous disparaît
+Utiliser l'espace en dessous
+Les touches descendent jusqu'au bord de l'écran au lieu de laisser vide la zone de la barre de gestes
+Nécessite la navigation par gestes : avec les trois boutons de navigation, cet espace leur appartient
+Appui long pour les chiffres
+Maintenez q à p pour 1 à 0, avec de petits repères sur les touches
+Touche emoji dans le clavier
+À côté de 123 dans la rangée du bas au lieu de sous les touches
+Touche micro
+Affiche la touche de dictée sous les touches
+Presse-papiers
+Historique du presse-papiers
+Garde les éléments copiés récents, avec épinglage et suppression
+Bouton presse-papiers
+Ouvre votre historique depuis la barre de prédictions
+Proposer le dernier élément copié
+Effacer l'historique du presse-papiers
+Historique du presse-papiers effacé
+Traduire
+Traduire dans le clavier
+Maintenez 🌐 ou 😀 et choisissez Traduire. Fonctionne sur votre téléphone : chaque langue se télécharge une fois (environ 30 Mo), puis marche hors ligne
+Traduire vers
+Emojis iOS 26.4 (Nothing Phone)
+Emojis iOS 26.4 ({0})
+🚀 Appliquer les emojis iOS sur {0}
+Ouvrir AppleColorEmoji dans l'installateur zFont 3 en 1 geste
+Installer zFont 3 et appliquer la police en 1 geste
+Comment appliquer les emojis iOS en 1 geste sur {0}
+Guide sans root pour {0}
+Guide des emojis iOS pour {0}
+Compris
+Installer zFont 3
+Exporter la police d'emojis iOS 26.4
+Enregistre AppleColorEmoji.ttf directement dans Téléchargements
+Police exportée
+AppleColorEmoji.ttf a été enregistré dans :\n\n{0}\n\n{1}
+Échec de l'export de la police
+Appliquer les emojis iOS sur un Nothing Phone
+Guide sans root en 3 étapes pour Nothing OS et toutes les apps
+Guide des emojis iOS pour Nothing Phone (sans root)
+Pour avoir les vrais emojis iOS dans Notes, Instagram et toutes les apps :\n\n1. Touchez « Exporter la police d'emojis iOS 26.4 » ci-dessus.\n\n2. Installez zFont 3 et Shizuku depuis Google Play.\n\n3. Dans zFont 3, touchez « Load Custom Font », choisissez « iOS_26.4_AppleColorEmoji.ttf » dans vos Téléchargements, puis touchez « Apply (Shizuku) ».\n\nToutes les apps de Nothing OS (Notes, Instagram, WhatsApp) afficheront alors les emojis iOS d'Apple !
+Mise à jour logicielle
+Téléchargement de la mise à jour : {0} %…
+Vérification…
+Vérifier
+Recherche de nouvelles versions…
+Téléchargement de la mise à jour…
+Réinstallation nécessaire
+Supprimer d'abord l'ancienne version
+Cette mise à jour est signée avec une autre clé que la version installée, et Android refuse toujours d'installer par-dessus. Touchez Continuer et l'app s'occupe du reste :\n\n1. Tous vos réglages, thèmes, images de touches, raccourcis et mots appris sont sauvegardés dans Téléchargements.\n2. La mise à jour est enregistrée dans Téléchargements.\n3. Android propose de supprimer l'ancienne version.\n\nOuvrez ensuite l'APK enregistré et, dans la nouvelle app, touchez Réglages › Restaurer la sauvegarde.
+Continuer
+Sauvegarde + mise à jour enregistrées dans Téléchargements
+Sauvegarde enregistrée. Après la désinstallation, téléchargez l'APK depuis GitHub Releases
+Échec du téléchargement
+Échec du téléchargement de la mise à jour
+Le téléchargement dans l'app a été interrompu : {0}\n\nVoulez-vous ouvrir votre navigateur pour télécharger l'APK directement ?
+Ouvrir le navigateur
+Mise à jour disponible : {0}
+Mise à jour disponible
+La version {0} est disponible.\n\n{1}
+Mettre à jour
+Plus tard
+Navigateur
+iOS Keyboard est à jour ({0})
+Dernière version installée
+Vous avez la dernière version ({0}). Voulez-vous la réinstaller ou mettre à jour depuis la dernière version publiée ?
+Réinstaller
+iOS Keyboard est à jour (v{0})
+Échec de la vérification
+Impossible de vérifier les mises à jour : {0}
+Mises à jour automatiques
+Cherche de nouvelles versions sur GitHub deux fois par jour et les installe
+Télécharger en Wi-Fi uniquement
+Économise les données mobiles (les mises à jour font ~40 Mo)
+À propos et confidentialité
+Confidentialité
+Aucun enregistrement de frappe, aucune télémétrie
+Engagement de confidentialité
+Ce que vous tapez, les mots appris et l'historique du presse-papiers restent sur votre téléphone. Aucune statistique, aucun pistage. Les seules fonctions réseau facultatives sont les Outils d'écriture (Gemini, avec votre propre clé), les téléchargements uniques des langues de traduction et la recherche de mises à jour — chacune peut être désactivée.
+Remerciements
+Inclut des correctifs du fork de Coopsec161
+Créé par qxmcu.\n\nLe correctif de l'espace en bas, le clavier allemand, les majuscules automatiques et les boîtes de dialogue des réglages viennent du fork de Coopsec161 (github.com/Coopsec161/ios-keyboard-android). Merci !\n\nLa correction automatique utilise SymSpell de Wolf Garbe (MIT) avec des fréquences de mots de Google Books Ngram (CC BY 3.0) et SCOWL.
+OK
+Ouvrir le fork
+Mentions légales
+Non affilié à Apple Inc.
+Avertissement
+iOS Keyboard pour Android est un projet open source indépendant et non officiel. Il n'est ni conçu, ni approuvé, ni sponsorisé par Apple Inc.\n\nApple, iOS, iPhone, Siri, Apple Intelligence et Liquid Glass sont des marques d'Apple Inc., utilisées uniquement pour décrire le style dont s'inspire ce clavier.\n\nLe code, les icônes et le symbole rond des Outils d'écriture sont des créations originales, pas des éléments d'Apple. Les Outils d'écriture utilisent votre propre clé Google Gemini et ne sont pas Apple Intelligence.\n\nFourni tel quel, sans garantie (licence Apache 2.0).
+Texte complet
+Version
+Licence open source
+Données et désinstallation
+Tout sauvegarder
+Réglages, thèmes, images de touches, raccourcis et mots appris → Téléchargements
+Enregistré dans {0}
+Impossible d'enregistrer la sauvegarde
+Restaurer la sauvegarde…
+Choisissez {0} (par ex. après une réinstallation)
+Sauvegarder les données apprises
+Enregistre le vocabulaire et les habitudes appris dans Documents/iOSKeyboard
+{0} éléments appris sauvegardés dans Documents/iOSKeyboard
+Désinstaller iOS Keyboard
+Désinstalle l'app en sauvegardant vos données
+Désinstaller iOS Keyboard ?
+Votre vocabulaire appris, vos habitudes de correction et vos dictionnaires personnels seront sauvegardés dans Documents/iOSKeyboard, vous ne les perdrez PAS si vous réinstallez.\n\nContinuer la désinstallation ?
+Sauvegarder et désinstaller
+Données de correction conservées. Ouverture de la désinstallation...
+Configuration
+OK
+Activer iOS Keyboard
+Ouvrir les réglages
+Le choisir comme clavier
+Choisir
+Essayez le clavier ici…
+Style du clavier
+Liquid Glass
+Verre transparent et flouté comme iOS 26
+Désactivé : fond de clavier opaque
+Transparence du verre
+Teinte du verre
+Intensité de la teinte
+Flou derrière le clavier
+Floute l'app derrière le verre (Android 12+). Désactivez pour économiser un peu de batterie.
+Nécessite Android 12 ou plus ; le verre reste dépoli à la place
+Look personnalisé
+Thèmes, teintes et styles par touche activés
+Désactivé : le clavier ressemble exactement à iOS
+Teinte des touches
+Intensité de la teinte des touches
+Teinte du fond
+Intensité de la teinte du fond
+Touches Liquid Glass
+Reflet brillant et bord lumineux sur chaque touche
+Personnaliser chaque touche
+Teinte, couleur du texte ou votre propre PNG sur n'importe quelle touche
+Le flou est actif derrière le clavier.
+Ouvrez le clavier pour vérifier le flou. En attendant, le verre reste dépoli.
+Android a désactivé le flou pour le moment, le verre est donc dépoli. En général, c'est l'économiseur d'énergie, « Réduire la transparence / le flou » dans Accessibilité, ou « Autoriser le floutage au niveau des fenêtres » dans les Options pour les développeurs. Certains téléphones ne l'autorisent pas du tout.
+Le flou nécessite Android 12 ou plus. Le verre reste dépoli.
+Le flou est désactivé.
+Détails : {0}
+Personnaliser les touches
+Touchez une touche pour la modifier.
+Touche « {0} »
+Teinte
+Couleur du texte
+Choisir une image…
+Remplacer l'image…
+Un PNG avec transparence donne le meilleur résultat
+Supprimer l'image
+Reflet brillant sur la teinte ou l'image
+Masquer le texte
+Toutes les touches
+Appliquer ce style à toutes les lettres
+Réinitialiser cette touche
+Réinitialiser toutes les touches
+Fréquemment utilisés
+Smileys et émotions
+Personnes et corps
+Animaux et nature
+Nourriture et boissons
+Voyages et lieux
+Activités
+Objets
+Symboles
+Drapeaux
+Décrivez votre modification
+Copiez d'abord votre clé API (elle commence par « AIza »).
+Tapez ou sélectionnez d'abord du texte, ou décrivez ce qu'il faut écrire ci-dessus.
+Mode de base sur l'appareil · ajoutez une clé Gemini pour de meilleurs résultats
+En cours…
+Impossible de terminer
+Configurer les Outils d'écriture
+Relisez, réécrivez et résumez avec Google Gemini. Obtenez une clé API gratuite, copiez-la, puis touchez Coller la clé.
+Utiliser plutôt les outils de base sur l'appareil
+Réessayer
+Copier
+Remplacer
+Configurer
+Utiliser sur l'appareil
+Obtenir une clé gratuite
+Coller la clé
+Télécharger le modèle vocal hors ligne…
+Sticker emoji copié
+Réglages du clavier…
+Avis sur le clavier…
+Clavier pour gaucher
+Clavier complet
+Clavier pour droitier
+Téléchargement…
+Non pris en charge
+Impossible de télécharger {0}. Connectez-vous une fois à internet, puis réessayez.
+Impossible de traduire ce texte.
+Emoji
+Presse-papiers
+Complet
+Scindé
+Inverser les langues
+Insérer la traduction
+Téléchargement de {0} pour une utilisation hors ligne…
+Traduire vers : {0}
+Traduire depuis : {0}
+Écrivez en {0}
+Fermer la traduction
+Effacer l'historique
+Fermer
+Rien de copié pour l'instant
+L'historique du presse-papiers est désactivé
+Copiez du texte dans n'importe quelle app, il arrive ici, prêt à coller.
+Activez-le dans Réglages du clavier › Presse-papiers.
+Maintenir pour épingler
+Liens et codes
+À l'instant
+Désépingler
+Épingler
+Effacer les éléments non épinglés
+Rechercher un emoji
+ABC
+Clavier suivant
+Dicter
+🍎 Larp ? (sticker iOS)
+🚀 Appliquer les emojis iOS ({0})
+🍎 Insérer comme sticker iOS
+Outils d'écriture
+Relire
+Réécrire
+Amical
+Professionnel
+Concis
+Résumé
+Points clés
+Liste
+Tableau
+Votre modification
+Aucun texte reçu — réessayez.
+Vous êtes hors ligne. Connectez-vous à internet ou utilisez les outils sur l'appareil.
+Votre clé API Gemini a été refusée. Vérifiez-la dans Réglages du clavier › Clé API Gemini.
+Gemini limite votre clé pour le moment. Réessayez dans une minute.
+Une erreur s'est produite.
+Smileys et personnes
+espace
+retour
+rechercher
+aller
+envoyer
+suivant
+OK
+insérer
+rejoindre
+Système
+Clair
+Sombre
+Lien
+E-mail
+Code
+Téléphone
+Nombre
+Texte
+il y a {0} min
+il y a {0} h
+il y a {0} j
+Hier
+Espace sous les touches
+Normal
+Aucun
+Baissez-le pour rapprocher la barre d'espace du bord de l'écran. Pour supprimer complètement la barre sous les touches, désactivez Touches sous le clavier dans Langues et dispositions.
+Baissez-le pour rapprocher la barre d'espace du bas. Les trois boutons de navigation gardent leur espace ; avec la navigation par gestes, les touches peuvent descendre jusqu'en bas.
+Clavier flottant
+Un clavier plus petit que vous déplacez où vous voulez par sa poignée, comme sur iPad. Aussi dans le menu du clavier (maintenez 🌐 ou 😀). Le verre est dépoli au lieu d'être flouté pendant qu'il flotte.
+Largeur du clavier flottant
+Afficher la trace de glissement
+Dessine une ligne derrière votre doigt pendant le glissement
+Délai d'appui long
+{0} ms
+Service d'IA
+Ce qu'utilisent les Outils d'écriture. Le vôtre fonctionne avec tout serveur compatible OpenAI, y compris un modèle sur votre ordinateur (LM Studio, Ollama).
+Le vôtre
+Google Gemini
+Le vôtre (compatible OpenAI)
+Adresse du serveur
+L'adresse jusqu'à /v1. OpenAI : https://api.openai.com/v1 · OpenRouter : https://openrouter.ai/api/v1 · Ollama sur votre ordinateur : http://<IP de l'ordinateur>:11434/v1
+Modèle
+Le nom du modèle sur ce serveur, ex. gpt-4o-mini, llama3.2 ou qwen2.5:7b
+gpt-4o-mini
+Clé API
+Facultative
+Seulement si le service en demande une. Les serveurs locaux n'en ont généralement pas besoin.
+sk-…
+Caractères par appui long
+Caractères en plus quand vous maintenez cette touche, ex. €£¥ ou un symbole que vous utilisez souvent
+Ancrer le clavier
+Déplacer le clavier
+ex. https://api.openai.com/v1 ou http://192.168.1.20:11434/v1
+Impossible de joindre {0}. Vérifiez l'adresse et que le serveur tourne.
+Impossible de joindre {0}. Vérifiez l'adresse et votre connexion.
+Indiquez l'adresse du serveur et le modèle dans Réglages du clavier › Service d'IA.
+Le service d'IA a renvoyé une réponse vide.
+Le service d'IA a répondu {0} : {1}
+L'adresse de votre ordinateur, ex. {0}
+Tapez l'adresse IP de votre ordinateur (ex. 192.168.1.20). Le téléphone et l'ordinateur doivent être sur le même Wi-Fi, et le serveur doit accepter les connexions du réseau.
+Collez la clé de votre compte {0}. Obtenir une clé ouvre la page où la créer.
+OpenAI
+Groq
+OpenRouter
+Mistral
+Ollama (sur votre ordinateur)
+LM Studio (sur votre ordinateur)
+Autre (compatible OpenAI)
+Ollama
+LM Studio
+Autre
+Copiez d'abord votre clé API (Gemini, OpenAI, Groq ou OpenRouter).
+Mode de base sur l'appareil · configurez un service d'IA pour de meilleurs résultats
+Corrigez, reformulez et résumez avec l'IA. Obtenez une clé Gemini gratuite, copiez-la, puis touchez Coller la clé. Les clés OpenAI, Groq et OpenRouter marchent aussi.
+Autres services (Ollama, LM Studio, Mistral…)
+Vos symboles
+Une rangée de vos propres symboles sur la page #+=
+Jusqu'à 10 caractères ou emoji, affichés sur leur propre rangée de la page #+=. Laissez vide pour retirer la rangée.
+Réassigner les touches
+Faites taper autre chose à n'importe quelle lettre : ouvrez Personnaliser les touches et choisissez une touche
+La touche tape
+Ce que cette touche tape à la place (lettre, symbole ou emoji). Sa lettre passe à l'appui long. Laissez vide pour la garder.
+Réinitialiser le dictionnaire
+Supprime tous les mots et expressions appris par le clavier, et les corrections annulées ({0} mots)
+Réinitialiser le dictionnaire ?
+La correction et les suggestions redeviennent comme à l'installation. Astuce : sauvegardez d'abord les données apprises si vous voulez pouvoir les récupérer.
+Réinitialiser
+Mots appris supprimés
+Chargement des modèles…
+Saisir un nom de modèle…
+Modèle Gemini
+Choisissez parmi les modèles disponibles pour votre clé
+La clé a été refusée (HTTP {0}). Vérifiez-la et réessayez.
+Le service n'a listé aucun modèle.
+Indiquez d'abord l'adresse du serveur.

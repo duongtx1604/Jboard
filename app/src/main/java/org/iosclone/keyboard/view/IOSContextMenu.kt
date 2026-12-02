@@ -1,5 +1,7 @@
 package org.iosclone.keyboard.view
 
+import org.iosclone.keyboard.i18n.tr
+
 import android.content.Context
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -70,7 +72,7 @@ class IOSContextMenu(
     }
 
     private fun row(item: Item): View = TextView(context).apply {
-        text = item.title
+        text = tr(item.title)
         textSize = 17f
         typeface = Typeface.create("sans-serif", Typeface.NORMAL)
         setTextColor(theme.textPrimary)

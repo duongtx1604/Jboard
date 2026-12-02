@@ -36,7 +36,6 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
-import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -46,6 +45,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import org.iosclone.keyboard.i18n.tr
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -67,7 +67,7 @@ fun IOSSectionHeader(title: String) {
     val textColor = if (dark) IOSDarkTextSecondary else IOSLightTextSecondary
 
     Text(
-        text = title.uppercase(),
+        text = org.iosclone.keyboard.i18n.I18n.upper(tr(title)),
         fontSize = 13.sp,
         fontWeight = FontWeight.SemiBold,
         color = textColor,
@@ -113,11 +113,11 @@ fun IOSSettingsToggleRow(
                 .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(text = title, fontSize = 16.sp, color = primaryText)
+            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                Text(text = tr(title), fontSize = 16.sp, color = primaryText)
                 if (subtitle != null) {
                     Text(
-                        text = subtitle,
+                        text = tr(subtitle),
                         fontSize = 13.sp,
                         color = secondaryText,
                         modifier = Modifier.padding(top = 2.dp)
@@ -171,9 +171,9 @@ fun IOSSettingsSliderRow(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(text = title, fontSize = 16.sp, color = primaryText)
+                Text(text = tr(title), fontSize = 16.sp, color = primaryText)
                 Spacer(modifier = Modifier.weight(1f))
-                Text(text = valueDisplay, fontSize = 14.sp, color = secondaryText)
+                Text(text = tr(valueDisplay), fontSize = 14.sp, color = secondaryText)
             }
             IOSSlider(value = value, valueRange = valueRange, onValueChange = onValueChange, dark = dark,
                 modifier = Modifier.padding(top = 4.dp))
@@ -214,11 +214,11 @@ fun IOSSettingsActionRow(
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(text = title, fontSize = 16.sp, color = titleColor ?: primaryText)
+            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                Text(text = tr(title), fontSize = 16.sp, color = titleColor ?: primaryText)
                 if (subtitle != null) {
                     Text(
-                        text = subtitle,
+                        text = tr(subtitle),
                         fontSize = 13.sp,
                         color = secondaryText,
                         modifier = Modifier.padding(top = 2.dp)
@@ -227,10 +227,13 @@ fun IOSSettingsActionRow(
             }
             if (trailingText != null) {
                 Text(
-                    text = trailingText,
+                    text = tr(trailingText),
                     fontSize = 15.sp,
                     color = secondaryText,
-                    modifier = Modifier.padding(end = 4.dp)
+                    // Long values (model names) shorten with … instead of squeezing the title.
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(end = 4.dp).widthIn(max = 150.dp)
                 )
             }
             if (showChevron) {
@@ -343,7 +346,7 @@ fun IOSActionSheet(spec: IOSActionSheetSpec, onDismiss: () -> Unit) = CompactDia
                     .verticalScroll(rememberScrollState())
             ) {
                 Text(
-                    text = spec.title,
+                    text = tr(spec.title),
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = IOSDarkTextSecondary,
@@ -364,7 +367,7 @@ fun IOSActionSheet(spec: IOSActionSheetSpec, onDismiss: () -> Unit) = CompactDia
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = option,
+                            text = tr(option),
                             fontSize = 17.sp,
                             color = textColor,
                             modifier = Modifier.weight(1f)
@@ -391,7 +394,7 @@ fun IOSActionSheet(spec: IOSActionSheetSpec, onDismiss: () -> Unit) = CompactDia
                     .background(bg)
             ) {
                 Text(
-                    text = "Cancel",
+                    text = tr("Cancel"),
                     fontSize = 17.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = accent,
@@ -448,7 +451,7 @@ fun IOSAlertDialog(spec: IOSAlertSpec, onDismiss: () -> Unit) = CompactDialogTex
           ) {
             Spacer(modifier = Modifier.height(19.dp))
             Text(
-                text = spec.title,
+                text = tr(spec.title),
                 fontSize = 17.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = textColor,
@@ -460,7 +463,7 @@ fun IOSAlertDialog(spec: IOSAlertSpec, onDismiss: () -> Unit) = CompactDialogTex
             spec.message?.let { message ->
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = message,
+                    text = tr(message),
                     fontSize = 13.sp,
                     color = textColor,
                     textAlign = alertMessageAlign(message),
@@ -489,7 +492,7 @@ fun IOSAlertDialog(spec: IOSAlertSpec, onDismiss: () -> Unit) = CompactDialogTex
                         ) {
                             if (input.isEmpty()) {
                                 Text(
-                                    text = spec.inputHint ?: "",
+                                    text = tr(spec.inputHint ?: ""),
                                     fontSize = 13.sp,
                                     color = IOSDarkTextSecondary
                                 )
@@ -544,7 +547,7 @@ private fun RowScope.AlertButton(text: String, color: Color, bold: Boolean, onCl
         verticalArrangement = Arrangement.Center
     ) {
         Text(
-            text = text,
+            text = tr(text),
             fontSize = 17.sp,
             fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Normal,
             color = color,
@@ -582,7 +585,7 @@ fun GlassCapsuleButton(text: String, onClick: () -> Unit, modifier: Modifier = M
             .padding(horizontal = 14.dp, vertical = 7.dp),
         contentAlignment = Alignment.Center
     ) {
-        Text(text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = label, maxLines = 1)
+        Text(tr(text), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = label, maxLines = 1)
     }
 }
 

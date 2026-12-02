@@ -82,6 +82,130 @@ class GeminiWritingToolsClient(private val context: Context) {
         Result.failure(last ?: RuntimeException("Gemini request failed"))
     }
 
+    /**
+     * Your own AI service (Settings › AI Service): any OpenAI-compatible chat endpoint,
+     * e.g. https://api.openai.com/v1, OpenRouter, Groq, or a local LM Studio / Ollama
+     * server (http://192.168.1.20:11434/v1). The key is optional for local servers.
+     */
+    suspend fun executeCustom(
+        baseUrl: String,
+        apiKey: String,
+        model: String,
+        task: WritingToolsTask,
+        text: String,
+        instruction: String = ""
+    ): Result<String> = withContext(Dispatchers.IO) {
+        if (baseUrl.isBlank() || model.isBlank()) return@withContext Result.failure(MissingApiKeyException("Set the server address and model in Keyboard Settings › AI Service."))
+        try {
+            Result.success(cleanResponse(callOpenAiCompatible(baseUrl, apiKey, model, buildPrompt(task, text, instruction))))
+        } catch (e: java.net.ConnectException) {
+            Result.failure(NoInternetException("Couldn't reach $baseUrl. Check the address and that the server is running."))
+        } catch (e: java.net.UnknownHostException) {
+            Result.failure(NoInternetException("Couldn't reach $baseUrl. Check the address and your connection."))
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Models this key can use right now, straight from the provider (so retired ones never show):
+     * Gemini's ListModels, or GET /models on any OpenAI-compatible server (OpenAI, Groq,
+     * OpenRouter, Mistral, Ollama, LM Studio …). Best first.
+     */
+    suspend fun listModels(provider: String, apiKey: String, baseUrl: String = ""): Result<List<String>> = withContext(Dispatchers.IO) {
+        try {
+            val out = if (provider == "gemini") {
+                if (apiKey.isBlank()) return@withContext Result.failure(MissingApiKeyException())
+                val names = ArrayList<String>()
+                var page: String? = null
+                do {
+                    val q = "$baseUrl".ifBlank { Companion.baseUrl } + "/v1beta/models?pageSize=200&key=" +
+                        java.net.URLEncoder.encode(apiKey, "UTF-8") + (page?.let { "&pageToken=" + java.net.URLEncoder.encode(it, "UTF-8") } ?: "")
+                    val o = JSONObject(httpGet(q, null))
+                    val arr = o.optJSONArray("models") ?: JSONArray()
+                    for (i in 0 until arr.length()) {
+                        val m = arr.getJSONObject(i)
+                        val methods = m.optJSONArray("supportedGenerationMethods")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList()
+                        val name = m.optString("name").removePrefix("models/")
+                        // Text models only (no embeddings, image, audio-only or TTS models).
+                        if ("generateContent" in methods && name.startsWith("gemini") &&
+                            listOf("embedding", "image", "tts", "audio", "live", "vision").none { name.contains(it) }) names += name
+                    }
+                    page = o.optString("nextPageToken").takeIf { it.isNotBlank() }
+                } while (page != null)
+                names.distinct().sortedWith(compareBy<String>({ !it.contains("flash") }, { it.contains("preview") || it.contains("exp") }, { !it.endsWith("latest") }).thenByDescending { it })
+            } else {
+                if (baseUrl.isBlank()) return@withContext Result.failure(MissingApiKeyException("Set the server address first."))
+                val o = JSONObject(httpGet(baseUrl.trimEnd('/') + "/models", apiKey.takeIf { it.isNotBlank() }))
+                val arr = o.optJSONArray("data") ?: o.optJSONArray("models") ?: JSONArray()
+                val ids = (0 until arr.length()).mapNotNull { i ->
+                    val m = arr.optJSONObject(i) ?: return@mapNotNull null
+                    m.optString("id").ifBlank { m.optString("name") }.takeIf { it.isNotBlank() }
+                }
+                // Skip models that can't chat (embeddings, speech, images, moderation).
+                ids.filter { id -> listOf("embed", "whisper", "tts", "dall-e", "moderation", "transcribe", "image", "audio", "realtime", "guard")
+                    .none { id.contains(it, ignoreCase = true) } }
+                    .distinct()
+                    .sortedWith(compareBy<String> { !it.endsWith(":free") }.thenBy { it.lowercase() })
+            }
+            if (out.isEmpty()) Result.failure(Exception("The service didn't list any models."))
+            else Result.success(out)
+        } catch (e: java.net.UnknownHostException) {
+            Result.failure(NoInternetException())
+        } catch (e: java.io.IOException) {
+            Result.failure(NoInternetException("Couldn't reach {0}. Check the address and your connection.".replace("{0}", baseUrl.ifBlank { "Google" })))
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    private fun httpGet(url: String, bearer: String?): String {
+        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 12000
+            readTimeout = 20000
+            setRequestProperty("Accept", "application/json")
+            bearer?.let { setRequestProperty("Authorization", "Bearer $it") }
+        }
+        try {
+            val code = conn.responseCode
+            val body = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
+            if (code !in 200..299) {
+                if (code == 401 || code == 403) throw Exception("The key was rejected (HTTP $code). Check it and try again.")
+                throw Exception("The AI service answered {0}: {1}".replace("{0}", code.toString()).replace("{1}", body.take(160)))
+            }
+            return body
+        } finally { conn.disconnect() }
+    }
+
+    private fun callOpenAiCompatible(baseUrl: String, apiKey: String, model: String, prompt: String): String {
+        val conn = (URL(baseUrl.trimEnd('/') + "/chat/completions").openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            if (apiKey.isNotBlank()) setRequestProperty("Authorization", "Bearer $apiKey")
+            setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+            connectTimeout = 12000
+            readTimeout = 60000 // local models can be slow
+            doInput = true
+            doOutput = true
+        }
+        val body = JSONObject().apply {
+            put("model", model)
+            put("temperature", 0.3)
+            put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", prompt)))
+        }
+        OutputStreamWriter(conn.outputStream, "UTF-8").use { it.write(body.toString()); it.flush() }
+        val code = conn.responseCode
+        val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+        val response = stream?.let { BufferedReader(InputStreamReader(it, "UTF-8")).use { r -> r.readText() } }.orEmpty()
+        if (code !in 200..299) {
+            val msg = try { JSONObject(response).optJSONObject("error")?.optString("message") } catch (_: Exception) { null }
+            throw Exception("The AI service answered $code: ${msg?.takeIf { it.isNotBlank() } ?: response.take(160)}")
+        }
+        val content = JSONObject(response).optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")?.optString("content")
+        if (content.isNullOrBlank()) throw Exception("The AI service sent an empty answer.")
+        return content
+    }
+
     private fun callGeminiApi(apiKey: String, model: String, prompt: String): String {
         val endpoint = "$baseUrl/v1beta/models/$model:generateContent"
         val url = URL(endpoint)

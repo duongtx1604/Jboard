@@ -1,0 +1,439 @@
+Gendannelsen mislykkedes: {0}
+v{0} (nuværende)
+Appsprog
+🌐  Appsprog
+Systemsprog
+English
+Udseende
+Tema
+Vælg tema
+Som systemet
+iOS lyst
+iOS mørkt
+Tegnvisning
+Viser det forstørrede bogstav over din finger
+Størrelse og placering
+Tastaturhøjde
+Tastaturbredde
+Auto
+Vandret placering
+Venstre
+Højre
+Midte
+Afstand forneden
+Enhåndstastatur
+Fra
+Delt tastatur
+På foldbare telefoner og tablets deles tasterne ud mod tommelfingrene. Også i tastaturets ⋯-menu.
+Tastelyde og haptik
+Tastelyde
+Lydstyrke
+Haptisk feedback
+Små klik som Apples Taptic Engine
+Haptisk styrke
+Skrivning og autokorrektur
+Autokorrektur
+Retter tastefejl med en offlineordbog
+Automatisk stort bogstav
+Starter hver sætning med stort bogstav
+Forslagslinje
+Viser iOS' forslagslinje med 3 kolonner
+Skriv ved at stryge
+Stryg fra bogstav til bogstav for at skrive et ord
+Punktum med dobbelt mellemrum
+Mellemrumstast som pegefelt
+Hold mellemrumstasten nede og træk for at flytte markøren
+Stavekontrol i apps
+Røde understregninger og rettelser i andre apps: vælg iOS Keyboard som Androids stavekontrol
+Stryg på mellemrum for at flytte markøren
+Glid langs mellemrumstasten for at flytte markøren uden at holde først
+Stryg til venstre på ⌫ for at slette ord
+Træk til venstre fra ⌫ for at markere hele ord, slip for at slette dem
+Knap til Skriveværktøjer
+Siri-knap i forslagslinjen (Korrekturlæs, Omskriv, Opsummer)
+API-nøgle til Gemini
+Indstillet
+Ikke angivet
+Indtast din API-nøgle til Google Gemini for at bruge Skriveværktøjer uden at dræne batteriet.
+Indsæt API-nøgle til Gemini
+Gem
+Annuller
+Hent nøgle
+API-nøglen er gemt
+Teksterstatning
+Tilføj genvej…
+Ny genvej
+Skriv det sådan:  genvej = sætning  (f.eks. ksn = Kommer snart!)
+ksn = Kommer snart!
+Genvejen er gemt
+Format: genvej = sætning
+Slet "{0}"?
+Slet
+Diktering
+Slå diktering til
+Viser mikrofonen under tasterne
+Motor
+Automatisk
+Offline (Vosk)
+Google
+Dikteringsmotor
+Automatisk (offlinemodel hvis hentet, ellers Google)
+Offline (Vosk, privat, uden internet)
+Googles taletjeneste
+Højpræcisionsmodel
+128 MB i stedet for 40 MB; bedre til tal, navne og hurtig tale, bruger mere hukommelse
+Offline talemodel
+Henter… {0} %
+{0} klar · virker uden internet
+{0} · {1} MB at hente (Vosk, open source)
+Hent
+Offlinediktering er klar
+Hentningen mislykkedes — tjek forbindelsen
+Starter hver dikteret sætning med stort bogstav
+Dikteringskommandoer
+Tegnsætning: period, comma, exclamation point, question mark, dollar sign, open / close parenthesis, quote / end quote, colon, semicolon, hashtag.\n\nFormatering: cap, caps on / off, all caps, all caps on / off, no caps on / off, no space, no space on / off, new line, new paragraph.\n\nRedigering: delete word, select all, clear all.\n\nStop: tryk på mikrofonen, sig "stop dictation", eller vær stille i 30 sekunder. (Kommandoerne siges på engelsk.)
+Sprog og layouts
+Tastaturer
+Tilføj mere end ét for at få globustasten
+Flersproget skrivning
+Skriv på alle dine tastaturers sprog uden at skifte
+Talrække
+Viser en 5. række med tallene 1–0 over bogstaverne
+Punktumtast (.) ved mellemrum
+Sætter en punktumtast ved siden af mellemrumstasten
+Taster under tastaturet
+Globus, emoji og mikrofon under tasterne som på iOS. Fra: de flytter ned i nederste række, og pladsen under forsvinder
+Brug pladsen nedenunder
+Tasterne går helt ned til kanten i stedet for at lade bevægelsesfeltet stå tomt
+Kræver bevægelsesnavigation: med de tre navigationsknapper hører pladsen til dem
+Langt tryk for tal
+Hold q–p nede for 1–0, med små hint på tasterne
+Emojitast i tastaturet
+Ved siden af 123 i nederste række i stedet for under tasterne
+Mikrofontast
+Viser dikteringstasten under tasterne
+Udklipsholder
+Udklipshistorik
+Gemmer det, du har kopieret for nylig, med fastgør og slet
+Knap til udklipsholder
+Åbner historikken fra forslagslinjen
+Foreslå senest kopierede
+Ryd udklipshistorik
+Udklipshistorikken er ryddet
+Oversæt
+Oversæt i tastaturet
+Hold 🌐 eller 😀 nede, og vælg Oversæt. Kører på din telefon: hvert sprog hentes én gang (ca. 30 MB) og virker derefter offline
+Oversæt til
+iOS 26.4-emoji (Nothing Phone)
+iOS 26.4-emoji ({0})
+🚀 Brug iOS-emoji på {0}
+Åbn AppleColorEmoji i zFont 3's installation med ét tryk
+Installer zFont 3, og brug skrifttypen med ét tryk
+Sådan bruger du iOS-emoji med ét tryk på {0}
+Vejledning uden root til {0}
+iOS-emojivejledning til {0}
+Forstået
+Installer zFont 3
+Eksportér emojiskrifttypen fra iOS 26.4
+Gemmer AppleColorEmoji.ttf direkte i Overførsler
+Skrifttypen er eksporteret
+AppleColorEmoji.ttf er gemt i:\n\n{0}\n\n{1}
+Skrifttypen kunne ikke eksporteres
+Sådan bruger du iOS-emoji på Nothing Phone
+Vejledning uden root i 3 trin til Nothing OS og alle apps
+iOS-emojivejledning til Nothing Phone (uden root)
+Sådan får du ægte iOS-emoji i Noter, Instagram og alle apps:\n\n1. Tryk på "Eksportér emojiskrifttypen fra iOS 26.4" ovenfor.\n\n2. Installer zFont 3 og Shizuku fra Google Play.\n\n3. Tryk på "Load Custom Font" i zFont 3, vælg "iOS_26.4_AppleColorEmoji.ttf" i mappen Overførsler, og tryk på "Apply (Shizuku)".\n\nAlle apps i Nothing OS (Noter, Instagram, WhatsApp) viser derefter Apples emoji!
+Softwareopdatering
+Henter opdatering: {0} %…
+Søger…
+Søg
+Søger efter nye versioner…
+Henter opdatering…
+Skal geninstalleres
+Fjern den gamle version først
+Opdateringen er signeret med en anden nøgle end den installerede version, og Android installerer aldrig ovenpå. Tryk på Fortsæt, så klarer appen resten:\n\n1. Alle indstillinger, temaer, tastebilleder, genveje og lærte ord sikkerhedskopieres til Overførsler.\n2. Opdateringen gemmes i Overførsler.\n3. Android spørger, om den gamle version skal fjernes.\n\nÅbn derefter den gemte APK-fil, og tryk på Indstillinger › Gendan sikkerhedskopi i den nye app.
+Fortsæt
+Sikkerhedskopi + opdatering gemt i Overførsler
+Sikkerhedskopien er gemt. Hent APK-filen fra GitHub Releases efter afinstallationen
+Hentningen mislykkedes
+Opdateringen kunne ikke hentes
+Hentningen i appen blev afbrudt: {0}\n\nVil du åbne browseren og hente APK-filen direkte?
+Åbn browser
+Opdatering tilgængelig: {0}
+Softwareopdatering tilgængelig
+Version {0} er tilgængelig.\n\n{1}
+Opdater nu
+Senere
+Browser
+iOS Keyboard er opdateret ({0})
+Nyeste version er installeret
+Du har den nyeste version ({0}). Vil du geninstallere eller opdatere fra det nyeste build?
+Geninstaller
+iOS Keyboard er opdateret (v{0})
+Søgningen mislykkedes
+Kunne ikke søge efter opdateringer: {0}
+Automatiske opdateringer
+Søger efter nye versioner på GitHub to gange om dagen og installerer dem
+Hent kun via wi-fi
+Sparer mobildata (opdateringer fylder ~40 MB)
+Om og privatliv
+Privatliv
+Ingen tastelogning, ingen telemetri
+Privatlivsløfte
+Det, du skriver, lærte ord og udklipshistorikken bliver på din telefon. Ingen statistik, ingen sporing. De eneste valgfrie netværksfunktioner er Skriveværktøjer (Gemini, med din egen nøgle), engangshentning af oversættelsessprog og opdateringstjekket — de kan alle slås fra.
+Tak til
+Indeholder rettelser fra Coopsec161's fork
+Lavet af qxmcu.\n\nRettelsen af hullet forneden, det tyske tastatur, automatisk stort bogstav og indstillingsdialogerne kommer fra Coopsec161's fork (github.com/Coopsec161/ios-keyboard-android). Tak!\n\nAutokorrekturen bruger SymSpell af Wolf Garbe (MIT) med ordhyppigheder fra Google Books Ngram (CC BY 3.0) og SCOWL.
+OK
+Åbn fork
+Juridisk
+Ikke tilknyttet Apple Inc.
+Ansvarsfraskrivelse
+iOS Keyboard til Android er et uafhængigt, uofficielt open source-projekt. Det er ikke lavet, godkendt eller sponsoreret af Apple Inc.\n\nApple, iOS, iPhone, Siri, Apple Intelligence og Liquid Glass er varemærker tilhørende Apple Inc. og bruges kun til at beskrive den stil, tastaturet følger.\n\nKoden, ikonerne og det runde symbol for Skriveværktøjer er eget arbejde, ikke Apples materiale. Skriveværktøjer bruger din egen nøgle til Google Gemini og er ikke Apple Intelligence.\n\nLeveres, som det er, uden garanti (Apache-licens 2.0).
+Hele teksten
+Version
+Open source-licens
+Data og afinstallation
+Sikkerhedskopiér alt
+Indstillinger, temaer, tastebilleder, genveje og lærte ord → Overførsler
+Gemt i {0}
+Sikkerhedskopien kunne ikke gemmes
+Gendan sikkerhedskopi…
+Vælg {0} (f.eks. efter geninstallation)
+Sikkerhedskopiér lærte data
+Gemmer lært ordforråd og vaner i Documents/iOSKeyboard
+{0} lærte elementer gemt i Documents/iOSKeyboard
+Afinstaller iOS Keyboard
+Afinstallerer appen med automatisk sikkerhedskopi
+Afinstallere iOS Keyboard?
+Dit lærte ordforråd, dine autokorrekturvaner og egne ordbøger gemmes i Documents/iOSKeyboard, så du mister dem IKKE, hvis du geninstallerer.\n\nFortsæt afinstallationen?
+Sikkerhedskopiér og afinstaller
+Autokorrekturdata er bevaret. Starter afinstallationen...
+Opsætning
+Færdig
+Slå iOS Keyboard til
+Åbn Indstillinger
+Vælg det som tastatur
+Vælg
+Prøv tastaturet her…
+Tastaturstil
+Liquid Glass
+Gennemsigtigt, sløret glas som i iOS 26
+Fra: dækkende baggrund
+Glassets gennemsigtighed
+Glassets farvetone
+Farvetonens styrke
+Sløring bag tastaturet
+Slører appen bag glasset (Android 12+). Slå fra for at spare lidt batteri.
+Kræver Android 12 eller nyere; glasset bliver mat i stedet
+Eget udseende
+Temaer, farvetoner og stilarter pr. tast er slået til
+Fra: tastaturet ser præcis ud som iOS
+Tastefarve
+Tastefarvens styrke
+Baggrundsfarve
+Baggrundsfarvens styrke
+Liquid Glass-taster
+Glans og lys kant på hver tast
+Tilpas enkelte taster
+Farvetone, tegnfarve eller din egen PNG på en hvilken som helst tast
+Sløringen er slået til bag tastaturet.
+Åbn tastaturet for at tjekke sløringen. Indtil den starter, er glasset mat.
+Android har slået sløring fra lige nu, så glasset er mat. Som regel skyldes det Batterisparefunktion, "Reducer gennemsigtighed / sløring" under Hjælpefunktioner eller "Tillad sløring på vinduesniveau" under Indstillinger for udviklere. Nogle telefoner tillader det slet ikke.
+Sløring kræver Android 12 eller nyere. Glasset forbliver mat.
+Sløringen er slået fra.
+Detaljer: {0}
+Tilpas taster
+Tryk på en tast for at redigere den.
+Tast "{0}"
+Farvetone
+Tegnfarve
+Vælg billede…
+Udskift billede…
+En PNG med gennemsigtighed bliver bedst
+Fjern billede
+Glans over farvetonen eller billedet
+Skjul tegn
+Alle taster
+Brug stilen på alle bogstaver
+Nulstil denne tast
+Nulstil alle taster
+Ofte brugt
+Smileys og følelser
+Mennesker og krop
+Dyr og natur
+Mad og drikke
+Rejser og steder
+Aktiviteter
+Genstande
+Symboler
+Flag
+Beskriv ændringen
+Kopiér din API-nøgle først (den starter med "AIza").
+Skriv eller markér tekst først, eller beskriv ovenfor, hvad der skal skrives.
+Enkel tilstand på enheden · tilføj en Gemini-nøgle for fulde resultater
+Arbejder på det…
+Kunne ikke gøre det færdigt
+Konfigurer Skriveværktøjer
+Korrekturlæs, omskriv og opsummer med Google Gemini. Hent en gratis API-nøgle, kopiér den, og tryk på Indsæt nøgle.
+Brug hellere de enkle værktøjer på enheden
+Prøv igen
+Kopiér
+Erstat
+Konfigurer
+Brug på enheden
+Gratis nøgle
+Indsæt nøgle
+Hent den offline talemodel…
+Emojisticker kopieret
+Tastaturindstillinger…
+Feedback om tastaturet…
+Tastatur til venstrehåndede
+Fuldt tastatur
+Tastatur til højrehåndede
+Henter…
+Understøttes ikke
+{0} kunne ikke hentes. Opret forbindelse til internettet én gang, og prøv igen.
+Kunne ikke oversætte.
+Emoji
+Udklipsholder
+Fuldt
+Delt
+Byt sprog
+Indsæt oversættelse
+Henter {0} til brug offline…
+Oversæt til: {0}
+Oversæt fra: {0}
+Skriv på {0}
+Luk Oversæt
+Ryd historik
+Luk
+Intet kopieret endnu
+Udklipshistorikken er slået fra
+Kopiér tekst i en hvilken som helst app, så ligger den her, klar til at indsætte.
+Slå den til under Tastaturindstillinger › Udklipsholder.
+Hold for at fastgøre
+Links og koder
+Lige nu
+Frigør
+Fastgør
+Ryd ikke-fastgjorte
+Søg efter emoji
+ABC
+Næste tastatur
+Diktér
+🍎 Larp? (iOS-sticker)
+🚀 Brug iOS-emoji ({0})
+🍎 Indsæt som iOS-sticker
+Skriveværktøjer
+Korrekturlæs
+Omskriv
+Venlig
+Professionel
+Kortfattet
+Resumé
+Hovedpunkter
+Liste
+Tabel
+Din ændring
+Der kom ingen tekst tilbage — prøv igen.
+Du er offline. Opret forbindelse til internettet, eller brug værktøjerne på enheden.
+Din API-nøgle til Gemini blev afvist. Tjek den under Tastaturindstillinger › API-nøgle til Gemini.
+Gemini begrænser din nøgle lige nu. Prøv igen om et minut.
+Noget gik galt.
+Smileys og mennesker
+mellemrum
+retur
+søg
+gå
+send
+næste
+færdig
+indsæt
+deltag
+System
+Lyst
+Mørkt
+Link
+E-mail
+Kode
+Telefon
+Nummer
+Tekst
+for {0} min. siden
+for {0} t. siden
+for {0} d. siden
+I går
+Plads under tasterne
+Normal
+Ingen
+Sænk den for at flytte mellemrumstasten tættere på bundkanten. Vil du fjerne linjen under tasterne helt, så slå Taster under tastaturet fra under Sprog og layouts.
+Sænk den for at flytte mellemrumstasten længere ned. De tre navigationsknapper beholder deres plads; med bevægelsesnavigation kan tasterne gå helt ned.
+Svævende tastatur
+Et mindre tastatur, du trækker hvorhen du vil i håndtaget, som på iPad. Også i tastaturmenuen (hold 🌐 eller 😀 nede). Mens det svæver, er glasset mat i stedet for sløret.
+Bredde på svævende tastatur
+Vis strygespor
+Tegner en streg bag fingeren, når du stryger
+Forsinkelse ved langt tryk
+{0} ms
+AI-tjeneste
+Det, Skriveværktøjer bruger. Din egen virker med alle OpenAI-kompatible servere, også en model på din computer (LM Studio, Ollama).
+Egen
+Google Gemini
+Egen (OpenAI-kompatibel)
+Serveradresse
+Adressen frem til /v1. OpenAI: https://api.openai.com/v1 · OpenRouter: https://openrouter.ai/api/v1 · Ollama på din computer: http://<computerens IP>:11434/v1
+Model
+Modellens navn på serveren, f.eks. gpt-4o-mini, llama3.2 eller qwen2.5:7b
+gpt-4o-mini
+API-nøgle
+Valgfri
+Kun hvis tjenesten kræver en. Lokale servere gør det som regel ikke.
+sk-…
+Tegn ved langt tryk
+Ekstra tegn, når du holder tasten nede, f.eks. €£¥ eller et symbol, du bruger tit
+Fastgør tastaturet
+Flyt tastaturet
+f.eks. https://api.openai.com/v1 eller http://192.168.1.20:11434/v1
+Kan ikke nå {0}. Tjek adressen, og at serveren kører.
+Kan ikke nå {0}. Tjek adressen og din forbindelse.
+Angiv serveradresse og model under Tastaturindstillinger › AI-tjeneste.
+AI-tjenesten sendte et tomt svar.
+AI-tjenesten svarede {0}: {1}
+Din computers adresse, f.eks. {0}
+Skriv din computers IP-adresse (f.eks. 192.168.1.20). Telefonen og computeren skal være på samme wi-fi, og serveren skal tage imod forbindelser fra netværket.
+Indsæt nøglen fra din {0}-konto. Hent nøgle åbner siden, hvor du laver en.
+OpenAI
+Groq
+OpenRouter
+Mistral
+Ollama (på din computer)
+LM Studio (på din computer)
+Anden (OpenAI-kompatibel)
+Ollama
+LM Studio
+Anden
+Kopiér din API-nøgle først (Gemini, OpenAI, Groq eller OpenRouter).
+Simpel tilstand på enheden · konfigurer en AI-tjeneste for fulde resultater
+Ret, omskriv og opsummer med AI. Hent en gratis Gemini-nøgle, kopiér den, og tryk på Indsæt nøgle. Nøgler fra OpenAI, Groq og OpenRouter virker også.
+Flere tjenester (Ollama, LM Studio, Mistral…)
+Egne symboler
+En ekstra række med dine egne symboler på #+=-siden
+Op til 10 tegn eller emoji som deres egen række på #+=-siden. Lad stå tomt for at fjerne rækken.
+Omdan taster
+Få enhver bogstavtast til at skrive noget andet: åbn Tilpas taster og vælg en tast
+Tasten skriver
+Hvad tasten skriver i stedet (bogstav, symbol eller emoji). Dens eget bogstav flyttes til langt tryk. Lad stå tomt for at beholde det.
+Nulstil tastaturordbogen
+Sletter alle ord og vendinger, tastaturet har lært, og rettelser du har fortrudt ({0} ord)
+Nulstil ordbogen?
+Autokorrektur og forslag bliver som da du installerede appen. Tip: tag en sikkerhedskopi af lærte data først, hvis du måske vil have dem igen.
+Nulstil
+Lærte ord slettet
+Indlæser modeller…
+Skriv et modelnavn…
+Gemini-model
+Vælg blandt de modeller, din nøgle kan bruge lige nu
+Nøglen blev afvist (HTTP {0}). Tjek den, og prøv igen.
+Tjenesten viste ingen modeller.
+Angiv serveradressen først.

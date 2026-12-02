@@ -107,8 +107,8 @@ class WritingToolsPanelView @JvmOverloads constructor(
         instruction = ""
         isDescribing = false
         lastTool = null
-        offline = prefs.geminiApiKey.isBlank() && prefs.writingToolsSetupDeclined
-        if (prefs.geminiApiKey.isBlank() && !offline) showSetup() else showMenu()
+        offline = !prefs.aiConfigured && prefs.writingToolsSetupDeclined
+        if (!prefs.aiConfigured && !offline) showSetup() else showMenu()
     }
 
     fun close() {
@@ -158,7 +158,7 @@ class WritingToolsPanelView @JvmOverloads constructor(
             setImageDrawable(ui.icon("ic_wt_compose")); setColorFilter(theme.textSecondary)
             layoutParams = LayoutParams(ui.dp(18f), ui.dp(18f)).apply { marginEnd = ui.dp(9f) }
         })
-        val label = if (instruction.isEmpty()) "Describe your change" else instruction
+        val label = if (instruction.isEmpty()) org.iosclone.keyboard.i18n.tr("Describe your change") else instruction
         addView(ui.text(if (isDescribing) "$label|" else label, 16f,
             if (instruction.isEmpty()) theme.textSecondary else theme.textPrimary).apply {
             maxLines = 1; ellipsize = TextUtils.TruncateAt.START
@@ -228,7 +228,7 @@ class WritingToolsPanelView @JvmOverloads constructor(
             content.addView(group(listOf(Tool.SUMMARY, Tool.KEY_POINTS, Tool.LIST, Tool.TABLE)), groupLp())
         }
         if (offline) {
-            content.addView(ui.text("Basic on-device mode · add a Gemini key for full results", 12.5f, theme.textSecondary).apply {
+            content.addView(ui.text("Basic on-device mode · set up an AI service for full results", 12.5f, theme.textSecondary).apply {
                 gravity = Gravity.CENTER; setPadding(0, ui.dp(12f), 0, 0)
                 setOnClickListener { showSetup() }
             })
@@ -287,11 +287,12 @@ class WritingToolsPanelView @JvmOverloads constructor(
         val text = sourceText
         val instr = instruction
         job = scope.launch {
-            val result: Result<String> = if (offline || prefs.geminiApiKey.isBlank()) {
+            val result: Result<String> = if (offline || !prefs.aiConfigured) {
                 withContext(Dispatchers.Default) { runCatching { runLocal(tool, text, instr) } }
             } else {
                 val task = if (tool == Tool.CUSTOM && text.isBlank()) WritingToolsTask.COMPOSE else tool.task
-                client.executeTask(prefs.geminiApiKey, prefs.geminiModel, task, text, instr)
+                if (prefs.aiProvider == "custom") client.executeCustom(prefs.customAiBaseUrl, prefs.customAiKey, prefs.customAiModel, task, text, instr)
+                else client.executeTask(prefs.geminiApiKey, prefs.geminiModel, task, text, instr)
             }
             spin?.cancel()
             result.fold(
@@ -395,7 +396,7 @@ class WritingToolsPanelView @JvmOverloads constructor(
         }
         col.addView(SiriOrbView(context).apply { setTheme(theme.isDark) }, LayoutParams(ui.dp(48f), ui.dp(48f)))
         col.addView(ui.text("Set Up Writing Tools", 18f, bold = true).apply { gravity = Gravity.CENTER; setPadding(0, ui.dp(10f), 0, ui.dp(4f)) })
-        col.addView(ui.text("Proofread, rewrite and summarize with Google Gemini. Get a free API key, copy it, then tap Paste Key.",
+        col.addView(ui.text("Proofread, rewrite and summarize with AI. Get a free Gemini key, copy it, then tap Paste Key. Keys from OpenAI, Groq and OpenRouter work too.",
             14f, theme.textSecondary).apply { gravity = Gravity.CENTER })
         val status = ui.text("", 13f, theme.accentBlue).apply { setPadding(0, ui.dp(6f), 0, 0); gravity = Gravity.CENTER }
         col.addView(status)
@@ -409,15 +410,25 @@ class WritingToolsPanelView @JvmOverloads constructor(
         row.addView(ui.pill("Paste Key", filled = true) {
             val key = pastedKey()
             if (key == null) {
-                status.text = "Copy your API key first (it starts with “AIza”)."
+                status.text = org.iosclone.keyboard.i18n.tr("Copy your API key first (Gemini, OpenAI, Groq or OpenRouter).")
             } else {
-                prefs.geminiApiKey = key
+                useKey(key)
                 prefs.writingToolsSetupDeclined = false
                 offline = false
                 showMenu()
             }
         }, LayoutParams(LayoutParams.WRAP_CONTENT, ui.dp(40f)).apply { marginStart = ui.dp(8f) })
         col.addView(row)
+        col.addView(ui.text("More services (Ollama, LM Studio, Mistral…)", 14f, theme.accentBlue).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, ui.dp(14f), 0, 0)
+            setOnClickListener {
+                try {
+                    context.startActivity(Intent(context, org.iosclone.keyboard.settings.SettingsActivity::class.java)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                } catch (_: Exception) {}
+            }
+        })
         col.addView(ui.text("Use basic on-device tools instead", 14f, theme.accentBlue).apply {
             gravity = Gravity.CENTER
             setPadding(0, ui.dp(14f), 0, 0)
@@ -429,7 +440,38 @@ class WritingToolsPanelView @JvmOverloads constructor(
     private fun pastedKey(): String? {
         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return null
         val txt = cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString()?.trim() ?: return null
-        return txt.takeIf { it.length in 30..64 && it.startsWith("AIza") && it.none { c -> c.isWhitespace() } }
+        return txt.takeIf { keyService(it) != null }
+    }
+
+    /** Sets Writing Tools up for whichever service the pasted key belongs to. */
+    private fun useKey(key: String) {
+        val service = keyService(key) ?: return
+        if (service == "gemini") {
+            prefs.geminiApiKey = key
+            prefs.aiProvider = "gemini"
+        } else {
+            val p = AiPresets.byId(service)
+            prefs.customAiBaseUrl = p.baseUrl
+            prefs.customAiModel = p.model
+            prefs.customAiKey = key
+            prefs.aiPreset = p.id
+            prefs.aiProvider = "custom"
+        }
+    }
+
+    companion object {
+        /** Which service a pasted API key is for, from its well-known prefix. */
+        fun keyService(key: String): String? {
+            if (key.length !in 30..200 || key.any { it.isWhitespace() }) return null
+            return when {
+                key.startsWith("AIza") && key.length <= 64 -> "gemini"
+                key.startsWith("sk-ant-") -> null
+                key.startsWith("sk-or-") -> "openrouter"
+                key.startsWith("gsk_") -> "groq"
+                key.startsWith("sk-") -> "openai"
+                else -> null
+            }
+        }
     }
 
     private fun copy(text: String) {

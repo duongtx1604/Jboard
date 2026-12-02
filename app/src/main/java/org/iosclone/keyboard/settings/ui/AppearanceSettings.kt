@@ -1,5 +1,6 @@
 package org.iosclone.keyboard.settings.ui
 
+import androidx.lifecycle.repeatOnLifecycle
 import android.content.Intent
 import android.widget.FrameLayout
 import androidx.compose.foundation.background
@@ -22,7 +23,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -347,11 +347,15 @@ private fun BlurStatusLine() {
     val context = LocalContext.current
     var status by remember { mutableStateOf(blurStatusNow(context)) }
     var detail by remember { mutableStateOf("") }
-    androidx.compose.runtime.LaunchedEffect(Unit) {
-        while (true) {
-            status = blurStatusNow(context)
-            detail = org.iosclone.keyboard.service.IOSInputMethodService.running?.get()?.blurDebug ?: ""
-            kotlinx.coroutines.delay(1000)
+    // Only while the screen is showing (no polling in the background).
+    val lifecycle = androidx.compose.ui.platform.LocalLifecycleOwner.current.lifecycle
+    androidx.compose.runtime.LaunchedEffect(lifecycle) {
+        lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
+            while (true) {
+                status = blurStatusNow(context)
+                detail = org.iosclone.keyboard.service.IOSInputMethodService.running?.get()?.blurDebug ?: ""
+                kotlinx.coroutines.delay(1000)
+            }
         }
     }
     val (dot, text) = when (status) {
@@ -360,9 +364,7 @@ private fun BlurStatusLine() {
         org.iosclone.keyboard.service.IOSInputMethodService.BlurStatus.WAITING ->
             Color(0xFFFF9F0A) to "Open the keyboard to check blur. Until it starts, the glass stays frosted."
         org.iosclone.keyboard.service.IOSInputMethodService.BlurStatus.OFF_BY_ANDROID ->
-            Color(0xFFFF453A) to "Android has blur turned off right now, so the glass is frosted instead. Usually it's Power Saving, " +
-                "Reduce Transparency / Reduce Blur in Accessibility, or \"Allow window-level blurs\" in Developer options. " +
-                "Some phones don't allow it at all."
+            Color(0xFFFF453A) to "Android has blur turned off right now, so the glass is frosted instead. Usually it's Power Saving, Reduce Transparency / Reduce Blur in Accessibility, or \"Allow window-level blurs\" in Developer options. Some phones don't allow it at all."
         org.iosclone.keyboard.service.IOSInputMethodService.BlurStatus.UNSUPPORTED ->
             Color(0xFF8E8E93) to "Blur needs Android 12 or newer. The glass stays frosted."
         org.iosclone.keyboard.service.IOSInputMethodService.BlurStatus.OFF_IN_SETTINGS ->

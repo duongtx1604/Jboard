@@ -1,5 +1,6 @@
 package org.iosclone.keyboard.settings.ui
 
+import androidx.lifecycle.repeatOnLifecycle
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -23,7 +24,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -48,9 +48,32 @@ import org.iosclone.keyboard.settings.AppUpdateChecker
 import org.iosclone.keyboard.settings.KeyboardPreferences
 import org.iosclone.keyboard.theme.ThemeMode
 
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * Settings, in the app language chosen at the top (App Language). Changing it re-draws
+ * every screen right away, right-to-left for Arabic.
+ */
 @Composable
 fun IOSSettingsScreen(prefs: KeyboardPreferences, onAutoUpdateChanged: (Boolean) -> Unit = {}) {
+    val context = LocalContext.current
+    var lang by remember { mutableStateOf(org.iosclone.keyboard.i18n.I18n.current) }
+    androidx.compose.runtime.CompositionLocalProvider(
+        androidx.compose.ui.platform.LocalLayoutDirection provides
+            if (lang == "ar") androidx.compose.ui.unit.LayoutDirection.Rtl else androidx.compose.ui.unit.LayoutDirection.Ltr
+    ) {
+        androidx.compose.runtime.key(lang) {
+            IOSSettingsScreenContent(prefs, onAutoUpdateChanged) { choice ->
+                prefs.appLanguage = choice
+                org.iosclone.keyboard.i18n.I18n.load(context, org.iosclone.keyboard.i18n.I18n.resolve(choice))
+                prefs.followAppLanguage(org.iosclone.keyboard.i18n.I18n.current)
+                lang = org.iosclone.keyboard.i18n.I18n.current
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateChanged: (Boolean) -> Unit, onLanguage: (String) -> Unit) {
     val context = LocalContext.current
     val dark = isSystemInDarkTheme()
     val scrollState = rememberScrollState()
@@ -112,6 +135,11 @@ fun IOSSettingsScreen(prefs: KeyboardPreferences, onAutoUpdateChanged: (Boolean)
     var swipeDelete by remember { mutableStateOf(prefs.swipeToDeleteWords) }
     var spaceSwipe by remember { mutableStateOf(prefs.spaceSwipeCursor) }
     var longPressNumbers by remember { mutableStateOf(prefs.longPressNumbers) }
+    var spaceBelow by remember { mutableStateOf(prefs.spaceBelowPercent) }
+    var floating by remember { mutableStateOf(prefs.floatingKeyboard) }
+    var floatingWidth by remember { mutableStateOf(prefs.floatingWidthPercent) }
+    var glideTrail by remember { mutableStateOf(prefs.showGlideTrail) }
+    var longPressDelay by remember { mutableStateOf(prefs.longPressDelayMs) }
     var emojiKeyInRow by remember { mutableStateOf(prefs.emojiKeyInRow) }
     var bottomSpacing by remember { mutableIntStateOf(prefs.bottomSpacingDp) }
 
@@ -122,6 +150,44 @@ fun IOSSettingsScreen(prefs: KeyboardPreferences, onAutoUpdateChanged: (Boolean)
     var autoUpdateWifiOnly by remember { mutableStateOf(prefs.autoUpdateWifiOnly) }
     var updateProgress by remember { mutableIntStateOf(-1) }
     var geminiApiKey by remember { mutableStateOf(prefs.geminiApiKey) }
+    var aiProvider by remember { mutableStateOf(prefs.aiProvider) }
+    var customUrl by remember { mutableStateOf(prefs.customAiBaseUrl) }
+    var customModel by remember { mutableStateOf(prefs.customAiModel) }
+    var customKeySet by remember { mutableStateOf(prefs.customAiKey.isNotBlank()) }
+    var customSymbols by remember { mutableStateOf(prefs.customSymbols) }
+    var learnedCount by remember { mutableStateOf(org.iosclone.keyboard.dictionary.UserDictionaryDb.getInstance(context).learnedWordCount()) }
+    var sheetSpec by remember { mutableStateOf<IOSActionSheetSpec?>(null) }
+    var alertSpec by remember { mutableStateOf<IOSAlertSpec?>(null) }
+    var geminiModelName by remember { mutableStateOf(prefs.geminiModel) }
+    val modelScope = androidx.compose.runtime.rememberCoroutineScope()
+    var loadingModels by remember { mutableStateOf<String?>(null) }
+    /** Loads the models this key can use and shows them; typing a name stays possible. */
+    fun pickModel(provider: String, key: String, url: String, current: String, onPick: (String) -> Unit) {
+        fun typeIt(reason: String?) {
+            alertSpec = IOSAlertSpec(
+                title = "Model",
+                message = listOfNotNull(reason?.let { org.iosclone.keyboard.i18n.tr(it) }, org.iosclone.keyboard.i18n.tr("The model's name on that server, e.g. gpt-4o-mini, llama3.2 or qwen2.5:7b")).joinToString("\n\n"),
+                inputInitial = current, inputHint = "gpt-4o-mini",
+                confirmText = "Save", dismissText = "Cancel",
+                onConfirm = { v -> if (v.isNotBlank()) onPick(v.trim()) }
+            )
+        }
+        if (loadingModels != null) return
+        loadingModels = provider
+        modelScope.launch {
+            val r = org.iosclone.keyboard.writingtools.GeminiWritingToolsClient(context).listModels(provider, key, url)
+            loadingModels = null
+            r.onSuccess { models ->
+                val list = models.take(300)
+                sheetSpec = IOSActionSheetSpec(
+                    title = "Model",
+                    options = list + "Type a model name…",
+                    selectedIndex = list.indexOf(current)
+                ) { which -> if (which < list.size) onPick(list[which]) else typeIt(null) }
+            }.onFailure { e -> typeIt(e.message ?: "Something went wrong.") }
+        }
+    }
+    var aiPreset by remember { mutableStateOf(org.iosclone.keyboard.writingtools.AiPresets.byId(prefs.aiPreset)) }
 
     var clipboardHistory by remember { mutableStateOf(prefs.clipboardHistoryEnabled) }
     var clipboardAutoSuggest by remember { mutableStateOf(prefs.clipboardAutoSuggest) }
@@ -130,8 +196,6 @@ fun IOSSettingsScreen(prefs: KeyboardPreferences, onAutoUpdateChanged: (Boolean)
     var targetLanguage by remember { mutableStateOf(prefs.translationTargetLang) }
 
     // iOS-style action sheets & alerts (replace the old system AlertDialogs)
-    var sheetSpec by remember { mutableStateOf<IOSActionSheetSpec?>(null) }
-    var alertSpec by remember { mutableStateOf<IOSAlertSpec?>(null) }
 
     Box(Modifier.fillMaxSize()) {
         GlassBackdrop(dark)
@@ -160,6 +224,25 @@ fun IOSSettingsScreen(prefs: KeyboardPreferences, onAutoUpdateChanged: (Boolean)
                 .padding(paddingValues)
                 .verticalScroll(scrollState)
         ) {
+            // App Language: first thing in Settings, so anyone can find it without reading English.
+            IOSSectionHeader(title = "App Language")
+            IOSGroupedCard {
+                val langs = org.iosclone.keyboard.i18n.I18n.LANGUAGES
+                val choice = prefs.appLanguage
+                IOSSettingsActionRow(
+                    title = "🌐  App Language",
+                    trailingText = if (choice == "system") "System Language" else langs.firstOrNull { it.first == choice }?.second ?: "English",
+                    onClick = {
+                        sheetSpec = IOSActionSheetSpec(
+                            title = "App Language",
+                            options = listOf("System Language") + langs.map { it.second },
+                            selectedIndex = if (choice == "system") 0 else langs.indexOfFirst { it.first == choice } + 1
+                        ) { which -> onLanguage(if (which == 0) "system" else langs[which - 1].first) }
+                    },
+                    showDivider = false
+                )
+            }
+
             KeyboardStatusCard()
             Spacer(modifier = Modifier.height(4.dp))
 
@@ -207,7 +290,7 @@ fun IOSSettingsScreen(prefs: KeyboardPreferences, onAutoUpdateChanged: (Boolean)
             }
 
             IOSSectionHeader(title = "Size & Position")
-            KeyboardPreview(prefs, appearance, sizeKey = listOf(keyHeight, widthPercent, horizontalBias, bottomSpacing, oneHanded, dictationEnabled))
+            KeyboardPreview(prefs, appearance, sizeKey = listOf(keyHeight, widthPercent, horizontalBias, bottomSpacing, spaceBelow, oneHanded, dictationEnabled))
             Spacer(modifier = Modifier.height(10.dp))
             IOSGroupedCard {
                 IOSSettingsSliderRow(
@@ -257,6 +340,24 @@ fun IOSSettingsScreen(prefs: KeyboardPreferences, onAutoUpdateChanged: (Boolean)
                     },
                     valueDisplay = "${bottomSpacing}dp"
                 )
+                // The empty chin under the space-bar row (Reddit: "can't remove the space below").
+                IOSSettingsSliderRow(
+                    title = "Space Below the Keys",
+                    value = spaceBelow.toFloat(),
+                    valueRange = 0f..100f,
+                    onValueChange = {
+                        spaceBelow = it.toInt()
+                        prefs.spaceBelowPercent = it.toInt()
+                    },
+                    valueDisplay = if (spaceBelow >= 100) "Normal" else if (spaceBelow <= 0) "None" else "$spaceBelow%"
+                )
+                Text(
+                    if (org.iosclone.keyboard.service.IOSInputMethodService.usesGestureNavigation(context))
+                        "Lower it to bring the space bar closer to the bottom edge. To remove the bar under the keys completely, turn off Keys Below the Keyboard in Languages & Layouts."
+                    else "Lower it to bring the space bar closer to the bottom. The three navigation buttons keep their own space; with gesture navigation the keys can go all the way down.",
+                    fontSize = 13.sp, color = if (dark) IOSDarkTextSecondary else IOSLightTextSecondary,
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp)
+                )
                 IOSSettingsActionRow(
                     title = "One-Handed Keyboard",
                     trailingText = when (oneHanded) {
@@ -283,7 +384,21 @@ fun IOSSettingsScreen(prefs: KeyboardPreferences, onAutoUpdateChanged: (Boolean)
                     onCheckedChange = {
                         splitKeyboard = it
                         prefs.splitKeyboard = it
-                    },
+                    }
+                )
+                IOSSettingsToggleRow(
+                    title = "Floating Keyboard",
+                    subtitle = "A smaller keyboard you can drag anywhere by its handle, like on iPad. Also in the keyboard menu (hold 🌐 or 😀). The glass is frosted instead of blurred while it floats.",
+                    checked = floating,
+                    onCheckedChange = { floating = it; prefs.floatingKeyboard = it },
+                    showDivider = floating
+                )
+                if (floating) IOSSettingsSliderRow(
+                    title = "Floating Width",
+                    value = floatingWidth.toFloat(),
+                    valueRange = 55f..100f,
+                    onValueChange = { floatingWidth = it.toInt(); prefs.floatingWidthPercent = it.toInt() },
+                    valueDisplay = "$floatingWidth%",
                     showDivider = false
                 )
             }
@@ -374,6 +489,43 @@ fun IOSSettingsScreen(prefs: KeyboardPreferences, onAutoUpdateChanged: (Boolean)
                         prefs.gestureTypingEnabled = it
                     }
                 )
+                if (gestureTyping) IOSSettingsToggleRow(
+                    title = "Show Swipe Trail",
+                    subtitle = "Draw a line behind your finger while you glide",
+                    checked = glideTrail,
+                    onCheckedChange = { glideTrail = it; prefs.showGlideTrail = it }
+                )
+                IOSSettingsSliderRow(
+                    title = "Long-Press Delay",
+                    value = longPressDelay.toFloat(),
+                    valueRange = 200f..900f,
+                    onValueChange = { longPressDelay = (it / 25f).toInt() * 25; prefs.longPressDelayMs = longPressDelay },
+                    valueDisplay = "$longPressDelay ms"
+                )
+                IOSSettingsActionRow(
+                    title = "Your Symbols",
+                    subtitle = customSymbols.ifBlank { "An extra row of your own symbols on the #+= page" },
+                    onClick = {
+                        alertSpec = IOSAlertSpec(
+                            title = "Your Symbols",
+                            message = "Up to 10 characters or emoji, shown as their own row on the #+= page. Leave empty to remove the row.",
+                            inputInitial = customSymbols, inputHint = "→✓°©§¶∞≈",
+                            confirmText = "Save", dismissText = "Cancel",
+                            onConfirm = { v ->
+                                prefs.customSymbols = org.iosclone.keyboard.layout.KeyboardLayoutFactory.symbolList(v).joinToString("")
+                                customSymbols = prefs.customSymbols
+                            }
+                        )
+                    }
+                )
+                IOSSettingsActionRow(
+                    title = "Remap Keys",
+                    subtitle = "Make any letter key type something else: open Customize Keys and pick a key",
+                    trailingText = prefs.keyRemap.size.takeIf { it > 0 }?.toString(),
+                    onClick = {
+                        context.startActivity(Intent(context, org.iosclone.keyboard.settings.KeyCustomizationActivity::class.java))
+                    }
+                )
                 IOSSettingsToggleRow(
                     title = "Double-Tap Space for Period",
                     checked = doubleSpacePeriod,
@@ -427,6 +579,104 @@ fun IOSSettingsScreen(prefs: KeyboardPreferences, onAutoUpdateChanged: (Boolean)
                     }
                 )
                 IOSSettingsActionRow(
+                    title = "AI Service",
+                    subtitle = "What Writing Tools uses. Your own works with any OpenAI-compatible server, including a model running on your computer (LM Studio, Ollama).",
+                    trailingText = if (aiProvider == "custom") aiPreset.label.substringBefore(" (") else "Google Gemini",
+                    onClick = {
+                        val presets = org.iosclone.keyboard.writingtools.AiPresets.all
+                        sheetSpec = IOSActionSheetSpec(
+                            title = "AI Service",
+                            options = listOf("Google Gemini") + presets.map { it.label },
+                            selectedIndex = if (aiProvider == "custom") 1 + presets.indexOf(aiPreset) else 0
+                        ) { which ->
+                            if (which == 0) {
+                                aiProvider = "gemini"
+                            } else {
+                                val p = presets[which - 1]
+                                if (p != aiPreset) {
+                                    // Fill in the service's address and model; a local server keeps
+                                    // the computer address already typed if it's on the same port.
+                                    val keepUrl = p.localPort != null && customUrl.contains(":${p.localPort}")
+                                    if (!keepUrl) prefs.customAiBaseUrl = p.baseUrl
+                                    if (p.model.isNotBlank() || p.id == "other" || p.id == "lmstudio") prefs.customAiModel = p.model
+                                    // A key belongs to one service: don't send it to another.
+                                    prefs.customAiKey = ""
+                                    prefs.aiPreset = p.id
+                                }
+                                aiPreset = p
+                                customUrl = prefs.customAiBaseUrl; customModel = prefs.customAiModel
+                                customKeySet = prefs.customAiKey.isNotBlank()
+                                aiProvider = "custom"
+                            }
+                            prefs.aiProvider = aiProvider
+                            prefs.writingToolsSetupDeclined = false
+                        }
+                    }
+                )
+                if (aiProvider == "custom") {
+                    val local = aiPreset.localPort != null
+                    IOSSettingsActionRow(
+                        title = "Server Address",
+                        subtitle = customUrl.ifBlank {
+                            if (local) "Your computer's address, e.g. {0}".replace("{0}", "http://192.168.1.20:${aiPreset.localPort}/v1")
+                            else "e.g. https://api.openai.com/v1 or http://192.168.1.20:11434/v1"
+                        },
+                        onClick = {
+                            alertSpec = IOSAlertSpec(
+                                title = "Server Address",
+                                message = if (local) "Type your computer's IP address (e.g. 192.168.1.20). The phone and the computer need to be on the same Wi-Fi, and the server has to accept connections from the network."
+                                    else "The address up to /v1. OpenAI: https://api.openai.com/v1 · OpenRouter: https://openrouter.ai/api/v1 · Ollama on your computer: http://<computer's IP>:11434/v1",
+                                inputInitial = customUrl, inputHint = if (local) "192.168.1.20" else "https://…/v1",
+                                confirmText = "Save", dismissText = "Cancel",
+                                onConfirm = { v ->
+                                    prefs.customAiBaseUrl = org.iosclone.keyboard.writingtools.AiPresets.normalizeUrl(v, aiPreset)
+                                    customUrl = prefs.customAiBaseUrl
+                                }
+                            )
+                        }
+                    )
+                    IOSSettingsActionRow(
+                        title = "Model",
+                        trailingText = if (loadingModels == "custom") "Loading models…" else customModel.ifBlank { "Not Set" },
+                        onClick = {
+                            pickModel("custom", prefs.customAiKey, prefs.customAiBaseUrl, customModel) { v ->
+                                prefs.customAiModel = v; customModel = prefs.customAiModel
+                            }
+                        }
+                    )
+                    if (!local) IOSSettingsActionRow(
+                        title = "API Key",
+                        trailingText = if (customKeySet) "Configured" else if (aiPreset.keyPage != null) "Not Set" else "Optional",
+                        onClick = {
+                            val page = aiPreset.keyPage
+                            alertSpec = IOSAlertSpec(
+                                title = "API Key",
+                                message = if (page != null) "Paste the key from your {0} account. Get Key opens the page where you make one.".replace("{0}", aiPreset.label)
+                                    else "Only if the service needs one. Local servers usually don't.",
+                                inputInitial = prefs.customAiKey, inputHint = "sk-…", inputPassword = true,
+                                confirmText = "Save", dismissText = "Cancel",
+                                neutralText = if (page != null) "Get Key" else null,
+                                onConfirm = { v -> prefs.customAiKey = v; customKeySet = prefs.customAiKey.isNotBlank() },
+                                onNeutral = {
+                                    if (page != null) try {
+                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(page)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                                    } catch (_: Exception) {}
+                                }
+                            )
+                        }
+                    )
+                }
+                if (aiProvider != "custom" && geminiApiKey.isNotBlank()) IOSSettingsActionRow(
+                    title = "Gemini Model",
+                    subtitle = "Pick from the models your key can use right now",
+                    trailingText = if (loadingModels == "gemini") "Loading models…" else geminiModelName,
+                    onClick = {
+                        pickModel("gemini", prefs.geminiApiKey, "", geminiModelName) { v ->
+                            prefs.geminiModel = v; geminiModelName = prefs.geminiModel
+                        }
+                    }
+                )
+                if (aiProvider != "custom") IOSSettingsActionRow(
                     title = "Gemini API Key",
                     trailingText = if (geminiApiKey.isNotBlank()) "Configured" else "Not Set",
                     onClick = {
@@ -443,7 +693,7 @@ fun IOSSettingsScreen(prefs: KeyboardPreferences, onAutoUpdateChanged: (Boolean)
                                 prefs.geminiApiKey = key.trim()
                                 geminiApiKey = key.trim()
                                 prefs.writingToolsSetupDeclined = false
-                                Toast.makeText(context, "API Key saved", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, org.iosclone.keyboard.i18n.tr("API Key saved"), Toast.LENGTH_SHORT).show()
                             },
                             onNeutral = {
                                 try {
@@ -477,9 +727,9 @@ fun IOSSettingsScreen(prefs: KeyboardPreferences, onAutoUpdateChanged: (Boolean)
                                         val parts = raw.split("=", limit = 2).map { it.trim() }
                                         if (parts.size == 2 && parts[0].isNotEmpty() && parts[1].isNotEmpty()) {
                                             replacements.addOrUpdateShortcut(parts[0], parts[1])
-                                            Toast.makeText(context, "Shortcut saved", Toast.LENGTH_SHORT).show()
+                                            Toast.makeText(context, org.iosclone.keyboard.i18n.tr("Shortcut saved"), Toast.LENGTH_SHORT).show()
                                         } else {
-                                            Toast.makeText(context, "Use: shortcut = phrase", Toast.LENGTH_SHORT).show()
+                                            Toast.makeText(context, org.iosclone.keyboard.i18n.tr("Use: shortcut = phrase"), Toast.LENGTH_SHORT).show()
                                         }
                                     }
                                 )
@@ -550,8 +800,8 @@ fun IOSSettingsScreen(prefs: KeyboardPreferences, onAutoUpdateChanged: (Boolean)
                         title = "Offline Voice Model",
                         subtitle = when {
                             voiceModelProgress in 0..99 -> "Downloading… $voiceModelProgress%"
-                            voiceModelReady -> "${prefs.activeLanguage.displayName} ready · works without internet"
-                            else -> "${prefs.activeLanguage.displayName} · ${modelInfo.sizeMb} MB download (Vosk, open source)"
+                            voiceModelReady -> "${prefs.activeLanguage.localName} ready · works without internet"
+                            else -> "${prefs.activeLanguage.localName} · ${modelInfo.sizeMb} MB download (Vosk, open source)"
                         },
                         trailingText = if (voiceModelReady) "Delete" else if (voiceModelProgress >= 0) null else "Download",
                         showChevron = false,
@@ -592,10 +842,7 @@ fun IOSSettingsScreen(prefs: KeyboardPreferences, onAutoUpdateChanged: (Boolean)
                     onClick = {
                         alertSpec = IOSAlertSpec(
                             title = "Dictation Commands",
-                            message = "Punctuation: period, comma, exclamation point, question mark, dollar sign, open / close parenthesis, quote / end quote, colon, semicolon, hashtag.\n\n" +
-                                "Formatting: cap, caps on / off, all caps, all caps on / off, no caps on / off, no space, no space on / off, new line, new paragraph.\n\n" +
-                                "Editing: delete word, select all, clear all.\n\n" +
-                                "Stop: tap the mic, say “stop dictation”, or stay silent for 30 seconds."
+                            message = "Punctuation: period, comma, exclamation point, question mark, dollar sign, open / close parenthesis, quote / end quote, colon, semicolon, hashtag.\n\nFormatting: cap, caps on / off, all caps, all caps on / off, no caps on / off, no space, no space on / off, new line, new paragraph.\n\nEditing: delete word, select all, clear all.\n\nStop: tap the mic, say “stop dictation”, or stay silent for 30 seconds."
                         )
                     }
                 )
@@ -705,7 +952,7 @@ fun IOSSettingsScreen(prefs: KeyboardPreferences, onAutoUpdateChanged: (Boolean)
                     showChevron = false,
                     onClick = {
                         ClipboardDatabase(context).clearAll()
-                        Toast.makeText(context, "Clipboard history cleared", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, org.iosclone.keyboard.i18n.tr("Clipboard history cleared"), Toast.LENGTH_SHORT).show()
                     },
                     showDivider = false
                 )
@@ -785,7 +1032,7 @@ fun IOSSettingsScreen(prefs: KeyboardPreferences, onAutoUpdateChanged: (Boolean)
                                 message = "AppleColorEmoji.ttf was saved to:\n\n$path\n\n${if (isNothing) "You can now apply it using zFont 3 with Shizuku (no root needed on Nothing OS) or Magisk." else "You can now apply it via zFont 3 in 1 tap."}"
                             )
                         } else {
-                            Toast.makeText(context, "Failed to export font", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, org.iosclone.keyboard.i18n.tr("Failed to export font"), Toast.LENGTH_SHORT).show()
                         }
                     },
                     showDivider = isNothing
@@ -798,11 +1045,7 @@ fun IOSSettingsScreen(prefs: KeyboardPreferences, onAutoUpdateChanged: (Boolean)
                         onClick = {
                             alertSpec = IOSAlertSpec(
                                 title = "Nothing Phone iOS Emoji Guide (No Root)",
-                                message = "To get authentic iOS emojis inside Notes, Instagram, and all apps system-wide:\n\n" +
-                                    "1. Tap 'Export iOS 26.4 Emoji Font' above.\n\n" +
-                                    "2. Install zFont 3 and Shizuku from Google Play.\n\n" +
-                                    "3. In zFont 3, tap 'Load Custom Font', pick 'iOS_26.4_AppleColorEmoji.ttf' from your Downloads folder, and tap 'Apply (Shizuku)'.\n\n" +
-                                    "All apps across Nothing OS (Notes, Instagram, WhatsApp) will now render Apple iOS emojis natively!",
+                                message = "To get authentic iOS emojis inside Notes, Instagram, and all apps system-wide:\n\n1. Tap 'Export iOS 26.4 Emoji Font' above.\n\n2. Install zFont 3 and Shizuku from Google Play.\n\n3. In zFont 3, tap 'Load Custom Font', pick 'iOS_26.4_AppleColorEmoji.ttf' from your Downloads folder, and tap 'Apply (Shizuku)'.\n\nAll apps across Nothing OS (Notes, Instagram, WhatsApp) will now render Apple iOS emojis natively!",
                                 confirmText = "Got It"
                             )
                         },
@@ -842,12 +1085,7 @@ fun IOSSettingsScreen(prefs: KeyboardPreferences, onAutoUpdateChanged: (Boolean)
                                             updateSubtitle = "Reinstall required"
                                             alertSpec = IOSAlertSpec(
                                                 title = "Remove Old Version First",
-                                                message = "This update is signed with a different key than the installed copy, and Android " +
-                                                    "never installs over that. Tap Continue and the app does the rest:\n\n" +
-                                                    "1. All your settings, themes, key images, shortcuts and learned words are backed up to Downloads.\n" +
-                                                    "2. The update is saved to Downloads.\n" +
-                                                    "3. Android asks to remove the old copy.\n\n" +
-                                                    "Then open the saved APK, and in the new app tap Settings › Restore Backup.",
+                                                message = "This update is signed with a different key than the installed copy, and Android never installs over that. Tap Continue and the app does the rest:\n\n1. All your settings, themes, key images, shortcuts and learned words are backed up to Downloads.\n2. The update is saved to Downloads.\n3. Android asks to remove the old copy.\n\nThen open the saved APK, and in the new app tap Settings › Restore Backup.",
                                                 confirmText = "Continue",
                                                 dismissText = "Cancel"
                                             ) {
@@ -897,13 +1135,13 @@ fun IOSSettingsScreen(prefs: KeyboardPreferences, onAutoUpdateChanged: (Boolean)
                                     )
                                 } else {
                                     updateSubtitle = "iOS Keyboard is up to date (v$currentVersion)"
-                                    Toast.makeText(context, "iOS Keyboard is up to date (v$currentVersion)", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, org.iosclone.keyboard.i18n.tr("iOS Keyboard is up to date (v$currentVersion)"), Toast.LENGTH_SHORT).show()
                                 }
                             },
                             onError = { err ->
                                 isCheckingUpdate = false
                                 updateSubtitle = "Check failed"
-                                Toast.makeText(context, "Unable to check updates: $err", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, org.iosclone.keyboard.i18n.tr("Unable to check updates: $err"), Toast.LENGTH_SHORT).show()
                             }
                         )
                     }
@@ -970,10 +1208,7 @@ fun IOSSettingsScreen(prefs: KeyboardPreferences, onAutoUpdateChanged: (Boolean)
                     onClick = {
                         alertSpec = IOSAlertSpec(
                             title = "Disclaimer",
-                            message = "iOS Keyboard for Android is an independent, unofficial open-source project. It is not made, endorsed or sponsored by Apple Inc.\n\n" +
-                                "Apple, iOS, iPhone, Siri, Apple Intelligence and Liquid Glass are trademarks of Apple Inc. and are used only to describe the style this keyboard follows.\n\n" +
-                                "The code, icons and the round Writing Tools symbol are original work, not Apple assets. Writing Tools uses your own Google Gemini key and is not Apple Intelligence.\n\n" +
-                                "Provided as is, without warranty (Apache License 2.0).",
+                            message = "iOS Keyboard for Android is an independent, unofficial open-source project. It is not made, endorsed or sponsored by Apple Inc.\n\nApple, iOS, iPhone, Siri, Apple Intelligence and Liquid Glass are trademarks of Apple Inc. and are used only to describe the style this keyboard follows.\n\nThe code, icons and the round Writing Tools symbol are original work, not Apple assets. Writing Tools uses your own Google Gemini key and is not Apple Intelligence.\n\nProvided as is, without warranty (Apache License 2.0).",
                             confirmText = "OK",
                             neutralText = "Full Text",
                             onNeutral = {
@@ -1023,7 +1258,27 @@ fun IOSSettingsScreen(prefs: KeyboardPreferences, onAutoUpdateChanged: (Boolean)
                             context,
                             org.iosclone.keyboard.dictionary.UserDictionaryDb.getInstance(context)
                         )
-                        Toast.makeText(context, "Backed up $count learned items to Documents/iOSKeyboard", Toast.LENGTH_LONG).show()
+                        Toast.makeText(context, org.iosclone.keyboard.i18n.tr("Backed up $count learned items to Documents/iOSKeyboard"), Toast.LENGTH_LONG).show()
+                    }
+                )
+                IOSSettingsActionRow(
+                    title = "Reset Keyboard Dictionary",
+                    subtitle = "Deletes every word and phrase the keyboard has learned, and corrections you undid ({0} words)"
+                        .replace("{0}", learnedCount.toString()),
+                    titleColor = Color(0xFFFF3B30),
+                    onClick = {
+                        alertSpec = IOSAlertSpec(
+                            title = "Reset Keyboard Dictionary?",
+                            message = "Autocorrect and predictions go back to how they were when you installed the app. Tip: Backup Learned Data first if you might want them back.",
+                            confirmText = "Reset Dictionary",
+                            dismissText = "Cancel",
+                            destructive = true,
+                            onConfirm = {
+                                org.iosclone.keyboard.dictionary.DictionaryEngine.shared(context).forgetEverythingLearned()
+                                learnedCount = 0
+                                Toast.makeText(context, org.iosclone.keyboard.i18n.tr("Learned words deleted"), Toast.LENGTH_SHORT).show()
+                            }
+                        )
                     }
                 )
                 IOSSettingsActionRow(
@@ -1044,7 +1299,7 @@ fun IOSSettingsScreen(prefs: KeyboardPreferences, onAutoUpdateChanged: (Boolean)
                                     context,
                                     org.iosclone.keyboard.dictionary.UserDictionaryDb.getInstance(context)
                                 )
-                                Toast.makeText(context, "Autocorrect data preserved. Launching uninstaller...", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, org.iosclone.keyboard.i18n.tr("Autocorrect data preserved. Launching uninstaller..."), Toast.LENGTH_SHORT).show()
                                 val uninstallIntent = Intent(Intent.ACTION_DELETE).apply {
                                     data = android.net.Uri.parse("package:${context.packageName}")
                                     flags = Intent.FLAG_ACTIVITY_NEW_TASK
@@ -1063,7 +1318,7 @@ fun IOSSettingsScreen(prefs: KeyboardPreferences, onAutoUpdateChanged: (Boolean)
         if (showLanguagePicker) {
             IOSMultiSelectSheet(
                 title = "Keyboards",
-                options = LanguageLayout.entries.map { it.displayName },
+                options = LanguageLayout.entries.map { it.localName },
                 selected = enabledLanguages.map { LanguageLayout.entries.indexOf(it) }.toSet(),
                 onDone = { picked ->
                     val list = picked.sorted().map { LanguageLayout.entries[it] }.ifEmpty { listOf(LanguageLayout.QWERTY) }
@@ -1115,10 +1370,14 @@ private fun KeyboardStatusCard() {
     val context = LocalContext.current
     val dark = isSystemInDarkTheme()
     var state by remember { mutableStateOf(keyboardState(context)) }
-    androidx.compose.runtime.LaunchedEffect(Unit) {
-        while (true) {
-            state = keyboardState(context)
-            kotlinx.coroutines.delay(1000)
+    // Only while the screen is showing (no polling in the background).
+    val lifecycle = androidx.compose.ui.platform.LocalLifecycleOwner.current.lifecycle
+    androidx.compose.runtime.LaunchedEffect(lifecycle) {
+        lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
+            while (true) {
+                state = keyboardState(context)
+                kotlinx.coroutines.delay(1000)
+            }
         }
     }
     val (enabled, selected) = state

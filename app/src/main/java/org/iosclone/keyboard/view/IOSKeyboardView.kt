@@ -1,5 +1,7 @@
 package org.iosclone.keyboard.view
 
+import org.iosclone.keyboard.i18n.tr
+
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
@@ -234,11 +236,12 @@ class IOSKeyboardView @JvmOverloads constructor(
         resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE &&
             resources.configuration.screenHeightDp < 500
 
+    /** Gap between rows: shrinks with Keyboard Height so a lower keyboard keeps its keys tall. */
     private fun rowGapDp(): Float = when {
         isShortLandscape() -> 7f
         isWide() -> 9f
         else -> 11f
-    }
+    } * preferences.keyboardHeightFactor.coerceIn(0.55f, 1f)
 
     /** iOS key height for this device class, in dp. */
     private fun targetRowHeightDp(): Float {
@@ -300,7 +303,7 @@ class IOSKeyboardView @JvmOverloads constructor(
         }
 
         if (isGliding && preferences.gestureTypingEnabled) {
-            gestureTrailRenderer.draw(canvas, currentTheme.gestureTrailColor, 8f * d)
+            if (preferences.showGlideTrail) gestureTrailRenderer.draw(canvas, currentTheme.gestureTrailColor, 8f * d)
         }
 
         // Without an overlay (settings preview) the magnifier is drawn here.
@@ -389,7 +392,7 @@ class IOSKeyboardView @JvmOverloads constructor(
                 if (retLabel == "return" || l.returnKeyLabel == "↵") {
                     drawIcon(canvas, "ic_return", b.centerX(), b.centerY(), iconSize, fg)
                 } else {
-                    drawLabel(canvas, l.returnKeyLabel, b, fg, (l.rowHeight * 0.37f).coerceAtMost(17f * d))
+                    drawLabel(canvas, tr(l.returnKeyLabel), b, fg, (l.rowHeight * 0.37f).coerceAtMost(17f * d))
                 }
             }
             KeyType.SPACE -> {
@@ -460,7 +463,9 @@ class IOSKeyboardView @JvmOverloads constructor(
     private fun drawLabel(canvas: Canvas, text: String, b: RectF, color: Int, size: Float, lift: Float = 0f) {
         textPaint.color = color
         textPaint.textSize = size
-        textPaint.typeface = regularTypeface
+        // Emoji on a key (remapped key, Your Symbols row) use the iOS emoji font like the picker.
+        textPaint.typeface = if (org.iosclone.keyboard.emoji.EmojiTextView.isEmoji(text))
+            org.iosclone.keyboard.emoji.EmojiTextView.getBundledTypeface(context) ?: regularTypeface else regularTypeface
         val fm = textPaint.fontMetrics
         canvas.drawText(text, b.centerX(), b.centerY() - (fm.ascent + fm.descent) / 2f - lift, textPaint)
     }
@@ -500,8 +505,21 @@ class IOSKeyboardView @JvmOverloads constructor(
 
     // ---------------------------------------------------------------- touch
 
+    /**
+     * The key's long-press choices plus the user's own (Customize Keys › Long-Press
+     * Characters), e.g. "€£¥" on e: built-in accents first, then theirs.
+     */
+    private fun withCustomAccents(key: KeyDefinition): KeyDefinition {
+        if (key.keyType != KeyType.CHARACTER) return key
+        val extra = preferences.customLongPress[org.iosclone.keyboard.theme.KeyIds.idFor(key)].orEmpty()
+        if (extra.isEmpty()) return key
+        val mine = extra.codePoints().toArray().map { String(Character.toChars(it)) }.filter { it.isNotBlank() }
+        val base = key.accents.ifEmpty { listOf(key.label) }
+        return key.copy(accents = (base + mine.filter { it !in base }))
+    }
+
     private fun onLongPress() {
-        val key = pressedKey ?: return
+        val key = pressedKey?.let { withCustomAccents(it) } ?: return
         val l = layout ?: return
         when {
             key.keyType == KeyType.SPACE && preferences.spacebarTrackpadEnabled -> {
@@ -572,7 +590,9 @@ class IOSKeyboardView @JvmOverloads constructor(
             } else {
                 popupOverlay?.hideMagnifier()
             }
-            val delay = if (key.keyType == KeyType.SPACE) 400L else 450L
+            // Settings › Typing › Long-Press Delay (the space bar's trackpad is a touch quicker).
+            val hold = preferences.longPressDelayMs.toLong()
+            val delay = if (key.keyType == KeyType.SPACE) (hold - 50L).coerceAtLeast(200L) else hold
             mainHandler.postDelayed(longPressRunnable, delay)
         }
     }
@@ -756,7 +776,7 @@ class IOSKeyboardView @JvmOverloads constructor(
                         popupOverlay?.hideMagnifier()
                     }
                     // Holding the key slid onto still opens its accents / number (Character Preview or not).
-                    if (key != null && key.keyType == KeyType.CHARACTER) mainHandler.postDelayed(longPressRunnable, 450L)
+                    if (key != null && key.keyType == KeyType.CHARACTER) mainHandler.postDelayed(longPressRunnable, preferences.longPressDelayMs.toLong())
                     invalidate()
                 }
                 return true

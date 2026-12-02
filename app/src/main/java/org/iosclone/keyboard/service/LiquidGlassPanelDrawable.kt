@@ -23,6 +23,9 @@ class LiquidGlassPanelDrawable(private val density: Float) : Drawable() {
     var highlightColor: Int = 0xB3FFFFFF.toInt()
         set(v) { field = v; rebuild(bounds); invalidateSelf() }
     var cornerRadius: Float = 26f * density
+    /** Floating keyboard: round the bottom corners too (docked, the bottom sits on the screen edge). */
+    var roundAllCorners: Boolean = false
+        set(v) { if (field != v) { field = v; rebuild(bounds); invalidateSelf() } }
 
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val sheen = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -38,12 +41,13 @@ class LiquidGlassPanelDrawable(private val density: Float) : Drawable() {
     private fun rebuild(b: Rect) {
         if (b.isEmpty) return
         val r = cornerRadius
-        val radii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
+        val bottom = if (roundAllCorners) r else 0f
+        val radii = floatArrayOf(r, r, r, r, bottom, bottom, bottom, bottom)
         path.reset()
         path.addRoundRect(RectF(b), radii, Path.Direction.CW)
         rimPath.reset()
         val inset = 0.5f * density
-        rimPath.addRoundRect(RectF(b.left + inset, b.top + inset, b.right - inset, b.bottom + r), radii, Path.Direction.CW)
+        rimPath.addRoundRect(RectF(b.left + inset, b.top + inset, b.right - inset, if (roundAllCorners) b.bottom - inset else b.bottom + r), radii, Path.Direction.CW)
         sheen.shader = LinearGradient(0f, b.top.toFloat(), 0f, b.top + 56f * density,
             intArrayOf(highlightColor and 0x40FFFFFF, 0x00FFFFFF), null, Shader.TileMode.CLAMP)
         rim.shader = LinearGradient(0f, b.top.toFloat(), 0f, b.top + 40f * density,
@@ -68,6 +72,6 @@ class LiquidGlassPanelDrawable(private val density: Float) : Drawable() {
 
     override fun getOutline(outline: android.graphics.Outline) {
         val b = bounds
-        outline.setRoundRect(b.left, b.top, b.right, b.bottom + cornerRadius.toInt(), cornerRadius)
+        outline.setRoundRect(b.left, b.top, b.right, if (roundAllCorners) b.bottom else b.bottom + cornerRadius.toInt(), cornerRadius)
     }
 }

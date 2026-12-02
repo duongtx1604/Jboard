@@ -1,0 +1,439 @@
+Herstellen mislukt: {0}
+v{0} (huidig)
+App-taal
+🌐  App-taal
+Systeemtaal
+English
+Weergave
+Thema
+Kies thema
+Zoals systeem
+iOS licht
+iOS donker
+Tekenvoorbeeld
+Toont de vergrote letter boven je vinger
+Grootte en positie
+Toetsenbordhoogte
+Toetsenbordbreedte
+Auto
+Horizontale positie
+Links
+Rechts
+Midden
+Ruimte onderaan
+Eenhandig toetsenbord
+Uit
+Gesplitst toetsenbord
+Op vouwbare telefoons en tablets splitst het de toetsen naar je duimen. Ook in het ⋯-menu van het toetsenbord.
+Toetsgeluiden en trillen
+Toetsgeluiden
+Volume
+Haptische feedback
+Lichte tikjes zoals de Taptic Engine van Apple
+Trilsterkte
+Typen en autocorrectie
+Autocorrectie
+Verbetert typfouten met een offline woordenboek
+Automatische hoofdletters
+Zet een hoofdletter aan het begin van elke zin
+Suggestiebalk
+Toont de iOS-suggestiebalk met 3 kolommen
+Typen door te vegen
+Veeg van letter naar letter om een woord te typen
+Punt met dubbele spatie
+Spatiebalk als trackpad
+Houd de spatiebalk vast en sleep om de cursor te verplaatsen
+Spellingcontrole in apps
+Rode onderstrepingen en verbeteringen in andere apps: kies iOS Keyboard als spellingcontrole van Android
+Veeg over de spatiebalk voor de cursor
+Glijd over de spatiebalk om de cursor te verplaatsen zonder eerst vast te houden
+Veeg naar links op ⌫ om woorden te wissen
+Sleep vanaf ⌫ naar links om hele woorden te selecteren, laat los om ze te wissen
+Knop Schrijfhulp
+Siri-knop in de suggestiebalk (Proeflezen, Herschrijven, Samenvatten)
+Gemini-API-sleutel
+Ingesteld
+Niet ingesteld
+Voer je Google Gemini-API-sleutel in om Schrijfhulp te gebruiken zonder batterijverbruik.
+Gemini-API-sleutel plakken
+Bewaar
+Annuleer
+Sleutel ophalen
+API-sleutel bewaard
+Tekstvervanging
+Afkorting toevoegen…
+Nieuwe afkorting
+Typ het zo:  afkorting = zin  (bijv. zsm = Zo snel mogelijk!)
+zsm = Zo snel mogelijk!
+Afkorting bewaard
+Gebruik: afkorting = zin
+'{0}' verwijderen?
+Verwijder
+Dicteren
+Dicteren aan
+Toont de microfoon onder de toetsen
+Engine
+Automatisch
+Offline (Vosk)
+Google
+Dicteer-engine
+Automatisch (offline model als het gedownload is, anders Google)
+Offline (Vosk, privé, zonder internet)
+Spraakdienst van Google
+Zeer nauwkeurig model
+128 MB in plaats van 40 MB; beter met getallen, namen en snel praten, gebruikt meer geheugen
+Offline spraakmodel
+Downloaden… {0}%
+{0} klaar · werkt zonder internet
+{0} · {1} MB downloaden (Vosk, open source)
+Download
+Offline dicteren is klaar
+Download mislukt — controleer je verbinding
+Zet een hoofdletter aan het begin van elke gedicteerde zin
+Dicteeropdrachten
+Leestekens: period, comma, exclamation point, question mark, dollar sign, open / close parenthesis, quote / end quote, colon, semicolon, hashtag.\n\nOpmaak: cap, caps on / off, all caps, all caps on / off, no caps on / off, no space, no space on / off, new line, new paragraph.\n\nBewerken: delete word, select all, clear all.\n\nStoppen: tik op de microfoon, zeg 'stop dictation' of zwijg 30 seconden. (De opdrachten spreek je in het Engels uit.)
+Talen en indelingen
+Toetsenborden
+Voeg er meer dan één toe voor de wereldbolknop
+Meertalig typen
+Typ in alle talen van je toetsenborden zonder te wisselen
+Cijferrij
+Toont een 5e rij met de cijfers 1–0 boven de letters
+Punttoets (.) bij de spatie
+Zet een punttoets naast de spatiebalk
+Toetsen onder het toetsenbord
+Wereldbol, emoji en microfoon onder de toetsen zoals op iOS. Uit: ze gaan naar de onderste rij en de ruimte eronder verdwijnt
+Gebruik de ruimte eronder
+De toetsen lopen door tot de onderrand in plaats van het gebaarbalkgebied leeg te laten
+Vereist gebarennavigatie: met de drie navigatieknoppen is die ruimte van hen
+Lang drukken voor cijfers
+Houd q–p ingedrukt voor 1–0, met kleine hints op de toetsen
+Emojitoets in toetsenbord
+Naast 123 in de onderste rij in plaats van onder de toetsen
+Microfoontoets
+Toont de dicteertoets onder de toetsen
+Klembord
+Klembordgeschiedenis
+Bewaart recent gekopieerde items, met vastzetten en verwijderen
+Klembordknop
+Opent je geschiedenis vanuit de suggestiebalk
+Laatst gekopieerde voorstellen
+Klembordgeschiedenis wissen
+Klembordgeschiedenis gewist
+Vertalen
+Vertalen in toetsenbord
+Houd 🌐 of 😀 vast en kies Vertalen. Draait op je telefoon: elke taal wordt één keer gedownload (ongeveer 30 MB) en werkt daarna offline
+Vertalen naar
+iOS 26.4-emoji (Nothing Phone)
+iOS 26.4-emoji ({0})
+🚀 iOS-emoji toepassen op {0}
+AppleColorEmoji openen in het 1-tik-installatieprogramma van zFont 3
+zFont 3 installeren en lettertype met 1 tik toepassen
+Zo pas je iOS-emoji met 1 tik toe op {0}
+Handleiding zonder root voor {0}
+iOS-emojihandleiding voor {0}
+Begrepen
+zFont 3 installeren
+iOS 26.4-emojilettertype exporteren
+Bewaart AppleColorEmoji.ttf direct in Downloads
+Lettertype geëxporteerd
+AppleColorEmoji.ttf is bewaard in:\n\n{0}\n\n{1}
+Lettertype exporteren mislukt
+iOS-emoji toepassen op een Nothing Phone
+Handleiding zonder root in 3 stappen voor Nothing OS en alle apps
+iOS-emojihandleiding voor Nothing Phone (zonder root)
+Zo krijg je echte iOS-emoji in Notities, Instagram en alle apps:\n\n1. Tik hierboven op 'iOS 26.4-emojilettertype exporteren'.\n\n2. Installeer zFont 3 en Shizuku via Google Play.\n\n3. Tik in zFont 3 op 'Load Custom Font', kies 'iOS_26.4_AppleColorEmoji.ttf' uit je map Downloads en tik op 'Apply (Shizuku)'.\n\nAlle apps in Nothing OS (Notities, Instagram, WhatsApp) tonen dan de emoji van Apple!
+Software-update
+Update downloaden: {0}%…
+Controleren…
+Controleer
+Zoeken naar nieuwe versies…
+Update downloaden…
+Opnieuw installeren nodig
+Verwijder eerst de oude versie
+Deze update is ondertekend met een andere sleutel dan de geïnstalleerde versie, en Android installeert daar nooit overheen. Tik op Ga door en de app doet de rest:\n\n1. Al je instellingen, thema's, toetsafbeeldingen, afkortingen en geleerde woorden worden in Downloads bewaard.\n2. De update wordt in Downloads bewaard.\n3. Android vraagt om de oude versie te verwijderen.\n\nOpen daarna de bewaarde APK en tik in de nieuwe app op Instellingen › Back-up terugzetten.
+Ga door
+Back-up + update bewaard in Downloads
+Back-up bewaard. Download na het verwijderen de APK van GitHub Releases
+Download mislukt
+Update downloaden mislukt
+De download in de app is onderbroken: {0}\n\nWil je de browser openen om de APK direct te downloaden?
+Open browser
+Update beschikbaar: {0}
+Software-update beschikbaar
+Versie {0} is beschikbaar.\n\n{1}
+Nu bijwerken
+Later
+Browser
+iOS Keyboard is up-to-date ({0})
+Nieuwste versie geïnstalleerd
+Je hebt de nieuwste versie ({0}). Wil je opnieuw installeren of bijwerken vanaf de nieuwste build?
+Opnieuw installeren
+iOS Keyboard is up-to-date (v{0})
+Controle mislukt
+Kan niet op updates controleren: {0}
+Automatische updates
+Zoekt twee keer per dag op GitHub naar nieuwe versies en installeert ze
+Alleen via wifi downloaden
+Bespaart mobiele data (updates zijn ~40 MB)
+Over en privacy
+Privacy
+Geen keylogging, geen telemetrie
+Privacybelofte
+Wat je typt, geleerde woorden en de klembordgeschiedenis blijven op je telefoon. Geen statistieken, geen tracking. De enige optionele netwerkfuncties zijn Schrijfhulp (Gemini, met je eigen sleutel), de eenmalige downloads van vertaaltalen en de updatecontrole — elk is uit te zetten.
+Met dank aan
+Bevat oplossingen uit de fork van Coopsec161
+Gemaakt door qxmcu.\n\nDe oplossing voor de ruimte onderaan, het Duitse toetsenbord, automatische hoofdletters en de instellingsvensters komen uit de fork van Coopsec161 (github.com/Coopsec161/ios-keyboard-android). Bedankt!\n\nAutocorrectie gebruikt SymSpell van Wolf Garbe (MIT) met woordfrequenties uit Google Books Ngram (CC BY 3.0) en SCOWL.
+OK
+Open fork
+Juridisch
+Niet verbonden aan Apple Inc.
+Disclaimer
+iOS Keyboard voor Android is een onafhankelijk, onofficieel opensourceproject. Het is niet gemaakt, goedgekeurd of gesponsord door Apple Inc.\n\nApple, iOS, iPhone, Siri, Apple Intelligence en Liquid Glass zijn handelsmerken van Apple Inc. en worden alleen gebruikt om de stijl te beschrijven die dit toetsenbord volgt.\n\nDe code, de iconen en het ronde symbool van Schrijfhulp zijn eigen werk, geen materiaal van Apple. Schrijfhulp gebruikt je eigen Google Gemini-sleutel en is geen Apple Intelligence.\n\nGeleverd zoals het is, zonder garantie (Apache-licentie 2.0).
+Volledige tekst
+Versie
+Opensourcelicentie
+Gegevens en verwijderen
+Alles back-uppen
+Instellingen, thema's, toetsafbeeldingen, afkortingen en geleerde woorden → Downloads
+Bewaard in {0}
+Kan de back-up niet bewaren
+Back-up terugzetten…
+Kies {0} (bijv. na opnieuw installeren)
+Geleerde gegevens back-uppen
+Bewaart geleerde woorden en gewoonten in Documents/iOSKeyboard
+{0} geleerde items bewaard in Documents/iOSKeyboard
+iOS Keyboard verwijderen
+Verwijdert de app met automatische back-up van je gegevens
+iOS Keyboard verwijderen?
+Je geleerde woordenschat, autocorrectiegewoonten en eigen woordenboeken worden bewaard in Documents/iOSKeyboard, dus je raakt ze NIET kwijt als je opnieuw installeert.\n\nDoorgaan met verwijderen?
+Back-up en verwijderen
+Autocorrectiegegevens bewaard. Verwijderen wordt gestart...
+Instellen
+Klaar
+iOS Keyboard aanzetten
+Open Instellingen
+Kies het als je toetsenbord
+Kies
+Probeer het toetsenbord hier…
+Toetsenbordstijl
+Liquid Glass
+Doorzichtig, wazig glas zoals iOS 26
+Uit: dichte achtergrond
+Glastransparantie
+Glastint
+Tintsterkte
+Vervaging achter het toetsenbord
+Maakt de app achter het glas wazig (Android 12+). Zet uit om wat batterij te sparen.
+Vereist Android 12 of nieuwer; het glas blijft dan mat
+Eigen look
+Thema's, tinten en stijlen per toets staan aan
+Uit: het toetsenbord ziet er precies uit als iOS
+Toetstint
+Sterkte van de toetstint
+Achtergrondtint
+Sterkte van de achtergrondtint
+Liquid Glass-toetsen
+Glans en lichte rand op elke toets
+Losse toetsen aanpassen
+Tint, letterkleur of je eigen PNG op elke toets
+De vervaging staat aan achter het toetsenbord.
+Open het toetsenbord om de vervaging te controleren. Tot die start, blijft het glas mat.
+Android heeft de vervaging nu uitgezet, dus het glas is mat. Meestal komt dat door Batterijbesparing, 'Transparantie / vervaging verminderen' in Toegankelijkheid of 'Vervaging op vensterniveau toestaan' in Ontwikkelaarsopties. Sommige telefoons staan het helemaal niet toe.
+Vervaging vereist Android 12 of nieuwer. Het glas blijft mat.
+Vervaging staat uit.
+Details: {0}
+Toetsen aanpassen
+Tik op een toets om hem te bewerken.
+Toets '{0}'
+Tint
+Letterkleur
+Kies afbeelding…
+Vervang afbeelding…
+Een PNG met transparantie werkt het best
+Afbeelding verwijderen
+Glans over de tint of afbeelding
+Letter verbergen
+Alle toetsen
+Deze stijl op alle letters toepassen
+Deze toets herstellen
+Alle toetsen herstellen
+Veelgebruikt
+Smileys en emoties
+Mensen en lichaam
+Dieren en natuur
+Eten en drinken
+Reizen en plaatsen
+Activiteiten
+Voorwerpen
+Symbolen
+Vlaggen
+Beschrijf je wijziging
+Kopieer eerst je API-sleutel (die begint met 'AIza').
+Typ of selecteer eerst tekst, of beschrijf hierboven wat er geschreven moet worden.
+Basismodus op het apparaat · voeg een Gemini-sleutel toe voor volledige resultaten
+Bezig…
+Dat lukte niet
+Schrijfhulp instellen
+Proeflezen, herschrijven en samenvatten met Google Gemini. Haal een gratis API-sleutel op, kopieer hem en tik op Sleutel plakken.
+Gebruik liever de basistools op het apparaat
+Probeer opnieuw
+Kopieer
+Vervang
+Stel in
+Op apparaat gebruiken
+Gratis sleutel
+Sleutel plakken
+Offline spraakmodel downloaden…
+Emojisticker gekopieerd
+Toetsenbordinstellingen…
+Feedback over toetsenbord…
+Linkshandig toetsenbord
+Volledig toetsenbord
+Rechtshandig toetsenbord
+Downloaden…
+Niet ondersteund
+Kan {0} niet downloaden. Maak één keer verbinding met internet en probeer het opnieuw.
+Kan dit niet vertalen.
+Emoji
+Klembord
+Volledig
+Gesplitst
+Talen omwisselen
+Vertaling invoegen
+{0} downloaden voor offline gebruik…
+Vertalen naar: {0}
+Vertalen uit: {0}
+Typ in het {0}
+Vertalen sluiten
+Geschiedenis wissen
+Sluit
+Nog niets gekopieerd
+Klembordgeschiedenis staat uit
+Kopieer tekst in een willekeurige app en hij staat hier klaar om te plakken.
+Zet het aan in Toetsenbordinstellingen › Klembord.
+Vasthouden om vast te zetten
+Links en codes
+Zojuist
+Losmaken
+Vastzetten
+Niet-vastgezette wissen
+Zoek emoji
+ABC
+Volgend toetsenbord
+Dicteer
+🍎 Larp? (iOS-sticker)
+🚀 iOS-emoji toepassen ({0})
+🍎 Invoegen als iOS-sticker
+Schrijfhulp
+Proeflezen
+Herschrijven
+Vriendelijk
+Zakelijk
+Beknopt
+Samenvatting
+Hoofdpunten
+Lijst
+Tabel
+Jouw wijziging
+Er kwam geen tekst terug — probeer het opnieuw.
+Je bent offline. Maak verbinding met internet of gebruik de tools op het apparaat.
+Je Gemini-API-sleutel is geweigerd. Controleer hem in Toetsenbordinstellingen › Gemini-API-sleutel.
+Gemini beperkt je sleutel nu even. Probeer het over een minuut opnieuw.
+Er ging iets mis.
+Smileys en mensen
+spatie
+return
+zoek
+ga
+stuur
+volgende
+klaar
+voeg in
+doe mee
+Systeem
+Licht
+Donker
+Link
+E-mail
+Code
+Telefoon
+Getal
+Tekst
+{0} min geleden
+{0} u geleden
+{0} d geleden
+Gisteren
+Ruimte onder de toetsen
+Normaal
+Geen
+Verlaag dit om de spatiebalk dichter bij de onderrand te brengen. Om de balk onder de toetsen helemaal te verwijderen, zet je Toetsen onder het toetsenbord uit in Talen en indelingen.
+Verlaag dit om de spatiebalk dichter naar onderen te brengen. De drie navigatieknoppen houden hun eigen ruimte; met gebarennavigatie kunnen de toetsen helemaal naar beneden.
+Zwevend toetsenbord
+Een kleiner toetsenbord dat je aan de greep overal heen sleept, zoals op de iPad. Ook in het toetsenbordmenu (houd 🌐 of 😀 vast). Zolang het zweeft, is het glas mat in plaats van wazig.
+Breedte zwevend toetsenbord
+Veegspoor tonen
+Tekent een lijn achter je vinger als je veegt
+Vertraging lang drukken
+{0} ms
+AI-dienst
+Wat Schrijfhulp gebruikt. Je eigen dienst werkt met elke OpenAI-compatibele server, ook een model op je computer (LM Studio, Ollama).
+Eigen
+Google Gemini
+Eigen (OpenAI-compatibel)
+Serveradres
+Het adres tot /v1. OpenAI: https://api.openai.com/v1 · OpenRouter: https://openrouter.ai/api/v1 · Ollama op je computer: http://<IP van computer>:11434/v1
+Model
+De naam van het model op die server, bijv. gpt-4o-mini, llama3.2 of qwen2.5:7b
+gpt-4o-mini
+API-sleutel
+Optioneel
+Alleen als de dienst er een nodig heeft. Lokale servers meestal niet.
+sk-…
+Tekens bij lang drukken
+Extra tekens als je deze toets vasthoudt, bijv. €£¥ of een symbool dat je vaak gebruikt
+Toetsenbord vastzetten
+Toetsenbord verplaatsen
+bijv. https://api.openai.com/v1 of http://192.168.1.20:11434/v1
+Kan {0} niet bereiken. Controleer het adres en of de server draait.
+Kan {0} niet bereiken. Controleer het adres en je verbinding.
+Stel serveradres en model in bij Toetsenbordinstellingen › AI-dienst.
+De AI-dienst stuurde een leeg antwoord.
+De AI-dienst antwoordde {0}: {1}
+Het adres van je computer, bijv. {0}
+Typ het IP-adres van je computer (bijv. 192.168.1.20). Telefoon en computer moeten op hetzelfde wifi zitten en de server moet verbindingen van het netwerk accepteren.
+Plak de sleutel van je {0}-account. Sleutel ophalen opent de pagina waar je er een maakt.
+OpenAI
+Groq
+OpenRouter
+Mistral
+Ollama (op je computer)
+LM Studio (op je computer)
+Anders (OpenAI-compatibel)
+Ollama
+LM Studio
+Anders
+Kopieer eerst je API-sleutel (Gemini, OpenAI, Groq of OpenRouter).
+Eenvoudige modus op het apparaat · stel een AI-dienst in voor volledige resultaten
+Verbeter, herschrijf en vat samen met AI. Haal een gratis Gemini-sleutel, kopieer hem en tik op Sleutel plakken. Sleutels van OpenAI, Groq en OpenRouter werken ook.
+Meer diensten (Ollama, LM Studio, Mistral…)
+Eigen symbolen
+Een extra rij met je eigen symbolen op de #+=-pagina
+Tot 10 tekens of emoji, als eigen rij op de #+=-pagina. Laat leeg om de rij te verwijderen.
+Toetsen omwisselen
+Laat elke lettertoets iets anders typen: open Toetsen aanpassen en kies een toets
+Toets typt
+Wat deze toets in plaats daarvan typt (letter, symbool of emoji). De eigen letter gaat naar lang drukken. Laat leeg om hem te houden.
+Toetsenbordwoordenboek herstellen
+Wist alle woorden en zinnen die het toetsenbord heeft geleerd en correcties die je ongedaan maakte ({0} woorden)
+Woordenboek herstellen?
+Autocorrectie en suggesties worden weer zoals bij de installatie. Tip: maak eerst een back-up van de geleerde gegevens als je ze misschien terug wilt.
+Herstellen
+Geleerde woorden gewist
+Modellen laden…
+Modelnaam typen…
+Gemini-model
+Kies uit de modellen die je sleutel nu kan gebruiken
+De sleutel is geweigerd (HTTP {0}). Controleer hem en probeer opnieuw.
+De dienst gaf geen modellen.
+Stel eerst het serveradres in.

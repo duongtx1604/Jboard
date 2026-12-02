@@ -156,6 +156,50 @@ class DictionaryEngine(private val context: Context) {
 
     private fun knownInOtherLanguage(w: String): Boolean = secondary.values.any { it.contains(w) }
 
+    /**
+     * Full spelling data for another keyboard's language, built the first time a sentence
+     * is clearly in that language (so typos in it get fixed in that language too).
+     */
+    private val sentenceData = java.util.concurrent.ConcurrentHashMap<LanguageLayout, LangData>()
+    private val sentenceLoading = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<LanguageLayout, Boolean>())
+
+    /**
+     * Which of the user's other languages the sentence is in: at least two of the last few
+     * words belong only to that language, and more of them than to the keyboard's own.
+     */
+    private fun sentenceLanguage(previousWords: List<String>, primary: LangData): LanguageLayout? {
+        if (secondary.isEmpty()) return null
+        val recent = previousWords.takeLast(5).map { it.trim().lowercase() }.filter { it.length >= 2 && it.all { c -> c.isLetter() || c == '\'' } }
+        if (recent.size < 2) return null
+        fun inPrimary(w: String) = primary.lexicon.rankOf(w).let { it >= 0 && primary.cleanCount[it] > 0 } || synchronized(lock) { learned.containsKey(w) }
+        var primaryOnly = 0
+        val counts = HashMap<LanguageLayout, Int>()
+        for (w in recent) {
+            val langs = secondary.entries.filter { it.value.contains(w) }.map { it.key }
+            val p = inPrimary(w)
+            if (p && langs.isEmpty()) primaryOnly++
+            else if (!p && langs.size == 1) counts.merge(langs[0], 1, Int::plus)
+        }
+        val (lang, n) = counts.maxByOrNull { it.value }?.toPair() ?: return null
+        if (n < 2 || n <= primaryOnly) return null
+        if (!sentenceData.containsKey(lang) && sentenceLoading.add(lang)) scope.launch {
+            try {
+                val file = fileFor(lang) ?: return@launch
+                val lex = context.assets.open("dictionaries/$file").use { SymSpellLexicon.load(it, maxWords = 100_000, indexedWords = 30_000) }
+                // Only the newest one is kept (memory).
+                sentenceData.keys.filter { it != lang }.forEach { sentenceData.remove(it) }
+                sentenceData[lang] = LangData(lex, NextWordModel.EMPTY, Trie(), null, emptyMap())
+            } catch (e: Exception) {
+                android.util.Log.w("DictionaryEngine", "No sentence dictionary for $lang", e)
+            } finally { sentenceLoading.remove(lang) }
+        }
+        return lang
+    }
+
+    /** Tests: wait for / read the language detected for a sentence. */
+    fun sentenceLanguageForTest(previousWords: List<String>): LanguageLayout? = data?.let { sentenceLanguage(previousWords, it) }
+    fun sentenceDataReadyForTest(lang: LanguageLayout) = sentenceData.containsKey(lang)
+
     private fun load(language: LanguageLayout) {
         try {
             val user = HashMap<String, Long>()
@@ -264,7 +308,11 @@ class DictionaryEngine(private val context: Context) {
         }
 
         val lower = rawInput.lowercase()
-        val english = currentLanguage == LanguageLayout.QWERTY
+        // Multilingual typing: a sentence in another of the user's languages is spelled in that language.
+        val primary = data
+        val otherLanguage = if (primary != null && autocorrectEnabled) sentenceLanguage(previousWords, primary) else null
+        val otherData = otherLanguage?.let { sentenceData[it] }
+        val english = currentLanguage == LanguageLayout.QWERTY && otherData == null
         val ignored = undoManager.isIgnored(rawInput)
 
         // Deterministic English fixes: contractions ("dont" → "don't"), "i" → "I", common typos ("teh").
@@ -287,12 +335,13 @@ class DictionaryEngine(private val context: Context) {
             }
         }
 
-        val d = data ?: return AutocorrectResult(rawInput, "", "", true, rawInput)
+        val d = otherData ?: primary ?: return AutocorrectResult(rawInput, "", "", true, rawInput)
         val lex = d.lexicon
         val rank = lex.rankOf(lower)
         val learnedCount = synchronized(lock) { learned[lower] }
         // "Known" = a real word (or one the user has typed). Junk-only entries are not.
-        val known = (rank >= 0 && d.cleanCount[rank] > 0) || learnedCount != null || knownInOtherLanguage(lower)
+        val knownInPrimary = otherData != null && primary != null && primary.lexicon.rankOf(lower).let { it >= 0 && primary.cleanCount[it] > 0 }
+        val known = (rank >= 0 && d.cleanCount[rank] > 0) || learnedCount != null || knownInOtherLanguage(lower) || knownInPrimary
         val tu = autocorrectTuning
 
         // Candidates: completions of what is typed + corrections within two edits.
@@ -570,6 +619,23 @@ class DictionaryEngine(private val context: Context) {
         }
         m[w] = (m[w] ?: 0) + n
         personalTotal[ctx] = (personalTotal[ctx] ?: 0) + n
+    }
+
+    /**
+     * Reset Keyboard Dictionary (iOS): forgets every learned word, phrase and undone
+     * correction, on disk and in memory, then reloads the built-in dictionary.
+     */
+    fun forgetEverythingLearned() {
+        userDb.clearAll()
+        undoManager.clearAllIgnored()
+        synchronized(personal) { personal.clear(); personalTotal.clear() }
+        val lang = currentLanguage
+        synchronized(lock) {
+            learned.clear(); pending.clear()
+            data = null; dataLanguage = null
+            loading.remove(lang)
+        }
+        setLanguage(lang)
     }
 
     /** Tests: forget the user's phrases (memory only). */

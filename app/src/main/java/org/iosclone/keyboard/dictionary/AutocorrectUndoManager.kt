@@ -93,4 +93,10 @@ class AutocorrectUndoManager(private val userDb: UserDictionaryDb? = null) {
     fun reset() {
         lastReplacement = null
     }
+
+    /** Forget every "don't correct this" word (memory; the database is cleared by the caller). */
+    fun clearAllIgnored() {
+        synchronized(ignoredWords) { ignoredWords.clear() }
+        lastReplacement = null
+    }
 }

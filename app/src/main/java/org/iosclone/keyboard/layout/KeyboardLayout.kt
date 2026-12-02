@@ -97,9 +97,13 @@ class KeyboardLayout(
         val widthDp = viewWidth / density
         val wide = widthDp >= 600f
 
+        // Gaps follow the width the keys actually get (Keyboard Width / one-handed), so a
+        // narrowed keyboard keeps its keys as wide as possible instead of keeping phone gaps.
+        val keyAreaDp = widthDp * (if (autoNarrow && wide) 1f else widthFraction.coerceIn(0.4f, 1f))
         val gap = when {
-            widthDp < 340f -> 4.5f
-            widthDp < 600f -> 6f
+            keyAreaDp < 220f -> 3f
+            keyAreaDp < 340f -> 4.5f
+            keyAreaDp < 600f -> 6f
             else -> 8f
         } * density
         val sideMargin = (if (wide) 6f else 3.5f) * density
@@ -369,6 +373,19 @@ class KeyboardLayout(
                 if (key.touchBounds.contains(x, y)) return key
             }
         }
-        return null
+        // Outside every key (the keyboard's outer edges, beside the shorter rows): the
+        // nearest key within about half a key, so a small keyboard still catches the tap.
+        var best: KeyDefinition? = null
+        var bestD = Float.MAX_VALUE
+        for (row in rows) for (key in row) {
+            val b = key.bounds
+            if (b.isEmpty) continue
+            val dx = maxOf(b.left - x, 0f, x - b.right)
+            val dy = maxOf(b.top - y, 0f, y - b.bottom)
+            val d = dx * dx + dy * dy
+            if (d < bestD) { bestD = d; best = key }
+        }
+        val reach = (rowHeight * 0.6f).coerceAtLeast(12f)
+        return best?.takeIf { bestD <= reach * reach }
     }
 }

@@ -242,4 +242,56 @@ class RealTapTypingTest {
         h2.gesture(hk, path)
         assertTrue(h2.text, h2.text.trim().equals("hello", true))
     }
+
+    /** Reddit: the empty chin under the space bar can be shrunk away (Space Below the Keys). */
+    @Test fun spaceBelowTheKeysShrinksTheChin() {
+        org.iosclone.keyboard.service.IOSInputMethodService.gestureNavigationForTest = true
+        try {
+            val normal = TypingHarness { keysBelowKeyboard = false; spaceBelowPercent = 100 }
+            normal.settle()
+            val hNormal = normal.keyboard.measuredHeight
+            assertEquals(14f, normal.keyboard.layout!!.barHeightDp, 0.01f)
+            assertEquals(1f, normal.service.gestureAreaKept(), 0.001f)
+
+            val none = TypingHarness { keysBelowKeyboard = false; spaceBelowPercent = 0 }
+            none.settle()
+            assertEquals(0f, none.keyboard.layout!!.barHeightDp, 0.01f)
+            assertEquals(0f, none.service.gestureAreaKept(), 0.001f)
+            assertTrue("keyboard got shorter: $hNormal -> ${none.keyboard.measuredHeight}", none.keyboard.measuredHeight < hNormal)
+            // The space bar still works right at the bottom.
+            none.tapType("hi ")
+            assertEquals("Hi ", none.text)
+
+            // Three navigation buttons: their space is never taken.
+            org.iosclone.keyboard.service.IOSInputMethodService.gestureNavigationForTest = false
+            assertEquals(1f, none.service.gestureAreaKept(), 0.001f)
+        } finally {
+            org.iosclone.keyboard.service.IOSInputMethodService.gestureNavigationForTest = null
+        }
+    }
+
+    /** A shrunk keyboard (lower height, narrower width) keeps keys you can actually hit. */
+    @Test fun smallKeyboardStaysEasyToHit() {
+        val big = TypingHarness(); big.settle()
+        val small = TypingHarness { keyboardHeightFactor = 0.7f; keyboardWidthPercent = 60 }
+        small.settle()
+        val bq = big.keyLabeled("q").bounds; val sq = small.keyLabeled("q").bounds
+        // Keys keep most of their row: the gaps shrink with the keyboard instead of staying full size.
+        val bigRowShare = bq.height() / (big.keyLabeled("a").bounds.top - bq.top)
+        val smallRowShare = sq.height() / (small.keyLabeled("a").bounds.top - sq.top)
+        assertTrue("row share $smallRowShare vs $bigRowShare", smallRowShare >= bigRowShare - 0.02f)
+        val bigColShare = bq.width() / (big.keyLabeled("w").bounds.left - bq.left)
+        val smallColShare = sq.width() / (small.keyLabeled("w").bounds.left - sq.left)
+        assertTrue("column share $smallColShare vs $bigColShare", smallColShare >= bigColShare - 0.02f)
+        // A tap just outside the left edge of q (or below the a row's side margin) still types.
+        val l = small.keyboard.layout!!
+        assertEquals("q", l.findKeyAt(sq.left - 6f, sq.centerY())?.label?.lowercase())
+        val a = small.keyLabeled("a").bounds
+        assertEquals("a", l.findKeyAt(a.left - 8f, a.centerY())?.label?.lowercase())
+        // …but not from far away.
+        assertEquals(null, l.findKeyAt(sq.left - l.rowHeight * 2f, sq.centerY() - l.rowHeight * 3f))
+        small.forceCase = true
+        small.tapType("hi")
+        assertEquals("hi", small.text.lowercase())
+    }
 }

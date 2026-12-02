@@ -25,8 +25,22 @@ object TranslateLanguages {
         "ur", "zh", "ja", "ko", "th", "vi", "id", "ms", "tl", "el", "cs", "ro", "hu", "he", "fa", "sw"
     )
 
-    fun name(code: String): String = Locale.forLanguageTag(code).let { it.getDisplayLanguage(Locale.ENGLISH) }
-        .ifBlank { code.uppercase() }
+    /** The language's name in the app language ("Spanish", "espagnol", "スペイン語"…). */
+    fun name(code: String): String {
+        val app = org.iosclone.keyboard.i18n.I18n.current.let { if (it == "nb") "no" else it }
+        val shown = Locale.forLanguageTag(code).getDisplayLanguage(Locale.forLanguageTag(app))
+        return shown.replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.forLanguageTag(app)) else it.toString() }
+            .ifBlank { code.uppercase() }
+    }
+
+    /**
+     * Where Translate starts: the app language when it's one Translate has, otherwise
+     * (app in English) the language the keyboard is typing in.
+     */
+    fun startLanguage(appLanguage: String, keyboardLocale: String): String {
+        val app = fromLocale(appLanguage)
+        return if (app != "en" && app in codes) app else fromLocale(keyboardLocale).takeIf { it in codes } ?: "en"
+    }
 
     /** The keyboard's locale ("pt_BR", "nb_NO") → a Translate code ("pt", "no"). */
     fun fromLocale(locale: String): String = when (val c = locale.substringBefore('_').substringBefore('-').lowercase()) {

@@ -121,7 +121,9 @@ class KeyMagnifierPopup {
         // Large magnified character label
         textPaint.color = theme.textPrimary
         textPaint.textSize = bounds.height() * 0.74f
-        textPaint.typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+        textPaint.typeface = if (org.iosclone.keyboard.emoji.EmojiTextView.isEmoji(key.label))
+            org.iosclone.keyboard.emoji.EmojiTextView.loadedTypeface() ?: Typeface.DEFAULT
+            else Typeface.create("sans-serif", Typeface.NORMAL)
         val fontMetrics = textPaint.fontMetrics
         val upperCenterY = (bubbleTop + upperBubbleBottom) / 2f
         val textY = upperCenterY - (fontMetrics.ascent + fontMetrics.descent) / 2f

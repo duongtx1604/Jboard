@@ -14,41 +14,36 @@ An Android keyboard that looks and behaves like the iOS 26 keyboard: Liquid Glas
 
 It's a one-person fan project. A lot of it works well, some of it is still rough. The [honest list of what's still weak](#whats-still-rough) is further down, so you know what you're getting.
 
-## What's new in 1.5.5
+## What's new in 1.5.6
 
-This is the biggest update so far. The short version:
-
-- **A new look for the app**: graphite and Liquid Glass instead of iOS blue. Frosted cards, glass buttons, iOS-style sliders. The keyboard's action key, Translate and Writing Tools follow it.
-- **Blur, fixed and explained.** 1.5.4 could switch blur off for good on a lot of phones, so Glass on and off looked the same. That's fixed, and the glass never turns into plain see-through any more when the phone isn't blurring. Settings now shows whether blur is actually working on your phone, and why not if it isn't.
-- **Every emoji.** All 3,781 emoji in Unicode 16.0, every flag included, with all the skin tones (and mixed tones for couples) on long-press. Before, the keyboard only listed about 300, with a handful of flags.
-- **Frequently Used emoji** now actually show up, and the emoji page opens on them like on iOS.
-- **Autocorrect and predictions, a big step up** (still not iOS level, see below). Corrections before punctuation ("helo," → "Hello,"), from context ("your welcome" → "you're welcome", "could of" → "could have"), names and brands get their capitals (iPhone, TikTok, New York). Typos aren't learned as words any more.
-- **Korean, Japanese and Chinese input.** Korean builds syllables as you type, Japanese Romaji turns into kana with kanji suggestions, Chinese Pinyin offers characters.
-- **Language keyboards fixed.** Arabic, Thai, Hindi, Korean, Russian and Ukrainian were missing letters. A test now checks every keyboard has its full alphabet. Arabic's bottom letter row has bigger keys.
-- **Translate while you type**, on the phone (Google ML Kit, offline after a one-time download per language).
-- **Live dictation**: words show up while you speak, and you can keep typing. "Delete word" works mid-sentence now.
-- **More ways to set it up**: globe and mic in the bottom row, swipe left on delete to remove whole words, swipe the space bar to move the cursor, long-press for numbers, emoji key next to 123.
-- **Spell check in other apps** (red underlines), using the keyboard's dictionary.
-- **Glide typing doesn't fire by accident** when you type fast with two thumbs.
-- **Half the download size**: about 47 MB instead of 95 MB, with one APK per phone type.
-
-The full list is in [the release notes](docs/RELEASE_NOTES.md).
-
-| Light | Dark | Accents | Emoji |
+| App in your language | Keyboard follows it | Floating keyboard | Remapped keys |
 | --- | --- | --- | --- |
-| ![](docs/screenshots/01_keyboard_light.png) | ![](docs/screenshots/04_keyboard_dark.png) | ![](docs/screenshots/03_accents.png) | ![](docs/screenshots/32_emoji_frequently_used.png) |
+| ![](docs/screenshots/40_app_language.png) | ![](docs/screenshots/41_follows_language.png) | ![](docs/screenshots/42_floating.png) | ![](docs/screenshots/43_remapped_keys.png) |
 
-| Writing Tools | Clipboard | Keyboard menu | Your own keys |
-| --- | --- | --- | --- |
-| ![](docs/screenshots/21_writing_tools.png) | ![](docs/screenshots/08_clipboard.png) | ![](docs/screenshots/09_globe_menu.png) | ![](docs/screenshots/12_custom_keys.png) |
+| Your own symbols row | No space below the keys | Your own AI service |
+| --- | --- | --- |
+| ![](docs/screenshots/44_your_symbols.png) | ![](docs/screenshots/45_space_below_none.png) | ![](docs/screenshots/46_ai_service.png) |
 
-| Translate | Live dictation | More languages | Emoji key in the keyboard |
-| --- | --- | --- | --- |
-| ![](docs/screenshots/28_translate.png) | ![](docs/screenshots/29_live_dictation.png) | ![](docs/screenshots/30_turkish.png) | ![](docs/screenshots/31_emoji_in_row.png) |
+- **App Language** at the top of Settings, in 20 languages (Arabic right-to-left). The keyboard switches to that language too, and you can still change keyboards separately.
+- **Translate** starts from your app language.
+- **Space Below the Keys**: shrink the empty gap under the space bar, down to nothing.
+- **Floating keyboard**: a smaller keyboard you drag anywhere, like on iPad.
+- **Remap Keys**, **Long-Press Characters**, **Your Symbols** row, **Long-Press Delay**, and the swipe trail can be switched off.
+- **AI Service**: Gemini, OpenAI, Groq, OpenRouter, Mistral, Ollama or LM Studio on your computer, or any OpenAI-compatible server. Pick the model from a list of the ones your key can actually use.
+- **Multilingual typing** now fixes typos in whichever of your languages the sentence is in.
+- **Reset Keyboard Dictionary** wipes everything the keyboard learned.
 
-Split keyboard on a foldable:
+The full list is in the [release notes](docs/RELEASE_NOTES.md).
 
-![](docs/screenshots/16_foldable_split.png)
+### Things people asked for that were already there
+
+A review of 1.5.5 listed some of these as missing. They aren't:
+
+- **One-handed and split**: hold 🌐 or 😀 for the one-handed modes; on a foldable or tablet, tap **⋯** under the keys › **Split**.
+- **Swipe from delete to remove whole words**: Settings › Typing & Autocorrect › Swipe Left on ⌫ to Delete Words.
+- **Typing in two languages without switching**: add both keyboards (Settings › Languages & Layouts › Keyboards); Multilingual Typing is on by default.
+- **Non-Latin layouts**: Russian, Ukrainian, Arabic, Hindi, Thai, Korean, Japanese and Chinese keyboards.
+- **Dictation engine**: Settings › Dictation › Engine: Automatic / Offline (Vosk) / Google.
 
 ## Install
 
@@ -79,7 +74,9 @@ Settings › Software Update checks GitHub and installs new versions. If a relea
 | Skin tones | Hold an emoji. Tap a tone to type it |
 | Send an emoji as an iOS sticker | Hold an emoji › **Insert as iOS Sticker** (to send a skin tone as a sticker, hold that tone first, then tap the button) |
 | Translate | Hold the globe or emoji key › **Translate**, type, tap the arrow to insert (on-device, turn on in Settings › Translate) |
-| Writing Tools | Tap the Siri button: Proofread, Rewrite, Friendly / Professional / Concise, Summary, Key Points, List, Table, or describe your own change. Uses your free Gemini key, or basic on-device tools without one |
+| Writing Tools | Tap the Siri button: Proofread, Rewrite, Friendly / Professional / Concise, Summary, Key Points, List, Table, or describe your own change. Uses the AI service you pick (a free Gemini key, OpenAI, Groq, OpenRouter, Mistral, or Ollama / LM Studio on your computer), or basic on-device tools without one |
+| Float the keyboard | Hold 🌐 or 😀 › **Floating Keyboard**, then drag the handle. Same menu › **Dock Keyboard** to put it back |
+| Change the app's language | Settings › **App Language** (the very first row) |
 
 ### Dictation
 
@@ -110,9 +107,10 @@ Everything below is optional — out of the box the keyboard looks like stock iO
 - **Liquid Glass** — transparency, tint colour and strength, and blur behind the keyboard (Android 12+, when your phone allows it). Switch it off for a solid keyboard.
 - **Themes** — Ocean, Sunset, Forest, Lavender, Rose, Mint, Graphite, Midnight, or pick your own key and background tints.
 - **Customize Individual Keys** — tap any key on the live preview and give it a tint, a label colour or a picture (PNG works best). Each one can get the glass sheen.
-- **Size & Position** — height, width, left/centre/right position, bottom offset, one-handed side, split on wide screens.
+- **Size & Position** — height, width, left/centre/right position, bottom offset, Space Below the Keys, floating keyboard and its width, one-handed side, split on wide screens.
+- **Remap Keys** — make any letter key type a different letter, symbol or emoji (its own letter moves to long-press), add your own long-press characters to a key, and add a row of your own symbols to the #+= page.
 - **Keys Below the Keyboard** — switch off to put 🌐 and 🎤 in the bottom row next to 123, like iOS without the bar underneath.
-- **Typing** — auto-correction, auto-capitalization, predictions, glide typing, double-space period, number row, text replacements.
+- **Typing** — auto-correction, auto-capitalization, predictions, glide typing (trail on or off), long-press delay, double-space period, number row, text replacements, and Reset Keyboard Dictionary to forget everything it learned.
 
 ## Predictions and autocorrect
 
@@ -124,7 +122,7 @@ Everything here runs on your phone. Nothing you type is sent anywhere.
 
 **Glide typing** matches the shape of your swipe against about 90,000 words, and words you use often become swipeable too.
 
-**Languages**: English has the most work in it (165,000 words). French and Spanish have 100,000 each, and German, Russian, Italian, Portuguese, Dutch, Polish, Swedish, Norwegian, Danish, Turkish, Indonesian and Ukrainian have their own word lists. If you add more than one keyboard, you can mix languages in one message without switching.
+**Languages**: English has the most work in it (165,000 words). French and Spanish have 100,000 each, and German, Russian, Italian, Portuguese, Dutch, Polish, Swedish, Norwegian, Danish, Turkish, Indonesian and Ukrainian have their own word lists. If you add more than one keyboard, you can mix languages in one message without switching, and once a sentence is clearly in one of your other languages, typos in it are fixed in that language.
 
 The same dictionary can underline typos in other apps if you pick *iOS Keyboard* as Android's spell checker. Where the word lists come from is in [Credits](#credits) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
@@ -140,7 +138,11 @@ Things I know about and haven't fixed yet. If you hit something that isn't here,
 - **Chinese is basic too.** Pinyin without tones, matched against a word list. Common words work, sentence-level guessing like on iOS doesn't, and rarer words may be missing.
 - **Blur depends on your phone.** Android only lets apps blur what's behind them on Android 12+, and only when the phone allows it. Power Saving, "Reduce transparency/blur" in Accessibility, or the phone maker can switch it off. When that happens the glass stays frosted instead. Settings › Appearance tells you which it is.
 - **Spell check in other apps** has to be switched on by you (Android Settings › Spell checker › iOS Keyboard), and covers English, Spanish, French, German, Italian, Portuguese and Dutch.
-- **Writing Tools** without a Gemini key only does simple on-device fixes. The good stuff needs a (free) key.
+- **Writing Tools** without an AI service only does simple on-device fixes. The good stuff needs a key (Gemini's is free) or your own server.
+- **App translations** are mine, not a native speaker's, so some may read a bit stiff. Corrections are very welcome.
+- **No custom layouts yet.** You can remap single keys, add long-press characters and a row of symbols, but not design a whole keyboard or symbol page from scratch.
+- **The floating keyboard has no blur.** Android blurs a full-width window, not a small floating one, so it's frosted glass instead.
+- **Multilingual typing** needs a few words before it knows the sentence's language, and Arabic, Hindi, Thai, Korean, Japanese and Chinese can't be mixed into a Latin sentence (they have their own keyboards).
 - **Dictation accuracy** depends on the offline voice model. The small models get names and fast speech wrong more often. The high-accuracy English model is better but bigger.
 - **Updating from older versions** can ask you to reinstall if the release was signed differently. The updater backs everything up first (see [Updating](#updating)).
 - A few people have reported **lag or heat** on some phones. I couldn't reproduce it yet. If it happens to you, tell me the phone, the app, and whether turning off Blur helps.

@@ -1,0 +1,439 @@
+Restore failed: {0}
+v{0} (Current)
+App Language
+🌐  App Language
+System Language
+English
+Appearance
+Theme
+Select Theme
+Match System
+iOS Light
+iOS Dark
+Character Preview
+Show the enlarged letter above your finger
+Size & Position
+Keyboard Height
+Keyboard Width
+Auto
+Horizontal Position
+Left
+Right
+Center
+Bottom Offset
+One-Handed Keyboard
+Off
+Split Keyboard
+On foldables and tablets, splits the keys toward your thumbs. Also in the keyboard's ⋯ menu.
+Key Sounds & Haptics
+Keystroke Sounds
+Sound Volume
+Haptic Feedback
+Apple Taptic Engine micro-click replication
+Haptic Intensity
+Typing & Autocorrect
+Auto-Correction
+Automatically corrects typos using offline dictionary
+Auto-Capitalization
+Capitalize the first word of each sentence
+Predictive Text Bar
+Show 3-column iOS suggestion strip
+Glide / Gesture Typing
+Continuous swipe gestures across letters
+Double-Tap Space for Period
+Spacebar Cursor Trackpad
+Hold spacebar and drag to smoothly move cursor
+Spell Check in Apps
+Red underlines and fixes in other apps: choose iOS Keyboard as Android's spell checker
+Swipe Space Bar to Move Cursor
+Slide along the space bar to move the cursor without holding first
+Swipe Left on ⌫ to Delete Words
+Drag left from delete to select whole words, let go to delete them
+Writing Tools Button
+Siri button in the prediction bar (Proofread, Rewrite, Summarize)
+Gemini API Key
+Configured
+Not Set
+Enter your Google Gemini API key to power Apple Intelligence Writing Tools with zero battery drain.
+Paste Gemini API Key
+Save
+Cancel
+Get Key
+API Key saved
+Text Replacement
+Add Shortcut…
+New Shortcut
+Type it as  shortcut = phrase  (e.g. omw = On my way!)
+omw = On my way!
+Shortcut saved
+Use: shortcut = phrase
+Delete “{0}”?
+Delete
+Dictation
+Enable Dictation
+Shows the mic under the keys
+Engine
+Automatic
+Offline (Vosk)
+Google
+Dictation Engine
+Automatic (offline model if downloaded, else Google)
+Offline (Vosk, private, no internet)
+Google speech service
+High-Accuracy Model
+128 MB instead of 40 MB; better with numbers, names and fast speech, uses more memory
+Offline Voice Model
+Downloading… {0}%
+{0} ready · works without internet
+{0} · {1} MB download (Vosk, open source)
+Download
+Offline dictation is ready
+Download failed — check your connection
+Capitalize the first word of each dictated sentence
+Dictation Commands
+Punctuation: period, comma, exclamation point, question mark, dollar sign, open / close parenthesis, quote / end quote, colon, semicolon, hashtag.\n\nFormatting: cap, caps on / off, all caps, all caps on / off, no caps on / off, no space, no space on / off, new line, new paragraph.\n\nEditing: delete word, select all, clear all.\n\nStop: tap the mic, say “stop dictation”, or stay silent for 30 seconds.
+Languages & Layouts
+Keyboards
+Add more than one to get the globe key
+Multilingual Typing
+Type in any of your keyboards' languages without switching
+Dedicated Number Row
+Display 5th row with numbers 1-0 above QWERTY
+Period Key (.) Near Spacebar
+Place full-stop key next to spacebar
+Keys Below the Keyboard
+Globe, emoji and mic under the keys like iOS. Off: they move into the bottom row and the space below goes away
+Use the Space Below
+The keys reach down to the bottom edge instead of leaving the gesture bar area empty
+Needs gesture navigation: with the three navigation buttons, that space belongs to them
+Long-Press for Numbers
+Hold q–p for 1–0, with small hints on the keys
+Emoji Key in Keyboard
+Next to 123 in the bottom row instead of below the keys
+Microphone Key
+Show the dictation key below the keys
+Clipboard Manager
+Clipboard History
+Save recent clips with pin and delete options
+Clipboard Button
+Opens your history from the prediction bar
+Suggest Recent Clipboard in Strip
+Clear Clipboard History
+Clipboard history cleared
+Translate
+Translate in Keyboard
+Hold 🌐 or 😀 and choose Translate. Runs on your phone: each language downloads once (about 30 MB), then works offline
+Translate To
+iOS 26.4 Emojis (Nothing Phone)
+iOS 26.4 Emojis ({0})
+🚀 Auto-Apply iOS Emojis on {0}
+Open AppleColorEmoji in zFont 3 1-tap installer
+Install zFont 3 & auto-apply font in 1 tap
+How 1-Tap iOS Emoji Apply Works on {0}
+Rootless system guide for {0}
+{0} iOS Emoji Guide
+Got It
+Install zFont 3
+Export iOS 26.4 Emoji Font
+Saves AppleColorEmoji.ttf directly to Downloads
+Font Exported Successfully
+AppleColorEmoji.ttf was saved to:\n\n{0}\n\n{1}
+Failed to export font
+How to Apply iOS Emojis on Nothing Phone
+3-step rootless guide for Nothing OS & all apps
+Nothing Phone iOS Emoji Guide (No Root)
+To get authentic iOS emojis inside Notes, Instagram, and all apps system-wide:\n\n1. Tap 'Export iOS 26.4 Emoji Font' above.\n\n2. Install zFont 3 and Shizuku from Google Play.\n\n3. In zFont 3, tap 'Load Custom Font', pick 'iOS_26.4_AppleColorEmoji.ttf' from your Downloads folder, and tap 'Apply (Shizuku)'.\n\nAll apps across Nothing OS (Notes, Instagram, WhatsApp) will now render Apple iOS emojis natively!
+Software Update
+Downloading update: {0}%…
+Checking…
+Check
+Checking for releases…
+Downloading update…
+Reinstall required
+Remove Old Version First
+This update is signed with a different key than the installed copy, and Android never installs over that. Tap Continue and the app does the rest:\n\n1. All your settings, themes, key images, shortcuts and learned words are backed up to Downloads.\n2. The update is saved to Downloads.\n3. Android asks to remove the old copy.\n\nThen open the saved APK, and in the new app tap Settings › Restore Backup.
+Continue
+Backup + update saved to Downloads
+Backup saved. After uninstalling, download the APK from GitHub Releases
+Download failed
+Update Download Failed
+In-app download was interrupted: {0}\n\nWould you like to open your browser to download the APK directly?
+Open Browser
+Update available: {0}
+Software Update Available
+Version {0} is available.\n\n{1}
+Update Now
+Later
+Browser
+iOS Keyboard is up to date ({0})
+Latest Version Installed
+You have the latest version ({0}). Would you like to reinstall or update from the latest build?
+Reinstall
+iOS Keyboard is up to date (v{0})
+Check failed
+Unable to check updates: {0}
+Automatic Updates
+Check GitHub for new releases twice a day and install them
+Download on Wi-Fi Only
+Saves mobile data (updates are ~40 MB)
+About & Privacy
+Privacy
+No keylogging, no telemetry
+Privacy Guarantee
+Typing, learned words and clipboard history stay on your phone. No analytics, no tracking. The only optional network features are Writing Tools (Gemini, with your own key), the one-time Translate language downloads and update checks — each can be turned off.
+Credits
+Includes fixes from Coopsec161's fork
+Built by qxmcu.\n\nThe bottom-gap fix, German keyboard, auto-capitalization and settings dialog work come from Coopsec161's fork (github.com/Coopsec161/ios-keyboard-android). Thank you!\n\nAutocorrect uses SymSpell by Wolf Garbe (MIT) with word frequencies from Google Books Ngram (CC BY 3.0) and SCOWL.
+OK
+Open Fork
+Legal
+Not affiliated with Apple Inc.
+Disclaimer
+iOS Keyboard for Android is an independent, unofficial open-source project. It is not made, endorsed or sponsored by Apple Inc.\n\nApple, iOS, iPhone, Siri, Apple Intelligence and Liquid Glass are trademarks of Apple Inc. and are used only to describe the style this keyboard follows.\n\nThe code, icons and the round Writing Tools symbol are original work, not Apple assets. Writing Tools uses your own Google Gemini key and is not Apple Intelligence.\n\nProvided as is, without warranty (Apache License 2.0).
+Full Text
+Version
+Open Source License
+Data Management & Uninstall
+Back Up Everything
+Settings, themes, key images, shortcuts and learned words → Downloads
+Saved to {0}
+Couldn't save the backup
+Restore Backup…
+Pick {0} (e.g. after reinstalling)
+Backup Learned Data
+Saves learned vocabulary and habits to Documents/iOSKeyboard
+Backed up {0} learned items to Documents/iOSKeyboard
+Uninstall iOS Keyboard
+Safely uninstalls app with automatic data backup
+Uninstall iOS Keyboard?
+Your learned vocabulary, autocorrect habits, and custom dictionaries will be safely backed up to Documents/iOSKeyboard so you will NOT lose them if you reinstall.\n\nProceed to uninstall?
+Backup & Uninstall
+Autocorrect data preserved. Launching uninstaller...
+Setup
+Done
+Turn on iOS Keyboard
+Open Settings
+Choose it as your keyboard
+Choose
+Try the keyboard here…
+Keyboard Style
+Liquid Glass
+See-through, blurred glass like iOS 26
+Off: solid keyboard background
+Glass Transparency
+Glass Tint
+Tint Strength
+Blur Behind Keyboard
+Frosts the app behind the glass (Android 12+). Turn off to save a little battery.
+Needs Android 12 or newer; the glass stays frosted instead
+Custom Look
+Themes, tints and per-key styles are on
+Off: the keyboard looks exactly like iOS
+Key Tint
+Key Tint Strength
+Background Tint
+Background Tint Strength
+Liquid Glass Keys
+Glossy sheen and light rim on every key
+Customize Individual Keys
+Tint, label colour or your own PNG on any key
+Blur is on behind the keyboard.
+Open the keyboard to check blur. Until it starts, the glass stays frosted.
+Android has blur turned off right now, so the glass is frosted instead. Usually it's Power Saving, Reduce Transparency / Reduce Blur in Accessibility, or "Allow window-level blurs" in Developer options. Some phones don't allow it at all.
+Blur needs Android 12 or newer. The glass stays frosted.
+Blur is off.
+Details: {0}
+Customize Keys
+Tap a key to edit it.
+Key “{0}”
+Tint
+Label Colour
+Choose Image…
+Replace Image…
+PNG with transparency works best
+Remove Image
+Glossy sheen over the tint or image
+Hide Label
+All Keys
+Apply This Style to All Letters
+Reset This Key
+Reset All Keys
+Frequently Used
+Smileys & Emotion
+People & Body
+Animals & Nature
+Food & Drink
+Travel & Places
+Activities
+Objects
+Symbols
+Flags
+Describe your change
+Copy your API key first (it starts with “AIza”).
+Type or select some text first, or describe what to write above.
+Basic on-device mode · add a Gemini key for full results
+Working on it…
+Couldn’t finish that
+Set Up Writing Tools
+Proofread, rewrite and summarize with Google Gemini. Get a free API key, copy it, then tap Paste Key.
+Use basic on-device tools instead
+Try Again
+Copy
+Replace
+Set Up
+Use On-Device
+Get Free Key
+Paste Key
+Download the offline voice model…
+Emoji sticker copied
+Keyboard Settings…
+Keyboard Feedback…
+Left-handed keyboard
+Full keyboard
+Right-handed keyboard
+Downloading…
+Not supported
+Couldn't download {0}. Connect to the internet once, then try again.
+Couldn't translate this.
+Emoji
+Clipboard
+Full
+Split
+Swap languages
+Insert translation
+Downloading {0} for offline use…
+Translate to {0}
+Translate from {0}
+Type in {0}
+Close Translate
+Clear history
+Close
+Nothing Copied Yet
+Clipboard History Is Off
+Copy text in any app and it’s here, ready to paste.
+Turn it on in Keyboard Settings › Clipboard.
+Hold to pin
+Links & codes
+Just now
+Unpin
+Pin
+Clear Unpinned Clips
+Search Emoji
+ABC
+Next keyboard
+Dictate
+🍎 Larp? (iOS Sticker)
+🚀 Auto-Apply iOS Emojis ({0})
+🍎 Insert as iOS Sticker
+Writing Tools
+Proofread
+Rewrite
+Friendly
+Professional
+Concise
+Summary
+Key Points
+List
+Table
+Your Change
+No text came back — try again.
+You’re offline. Connect to the internet, or use the on-device tools.
+Your Gemini API key was rejected. Check it in Keyboard Settings › Gemini API Key.
+Gemini is rate-limiting your key right now. Try again in a minute.
+Something went wrong.
+Smileys & People
+space
+return
+search
+go
+send
+next
+done
+insert
+join
+System
+Light
+Dark
+Link
+Email
+Code
+Phone
+Number
+Text
+{0} min ago
+{0} h ago
+{0} d ago
+Yesterday
+Space Below the Keys
+Normal
+None
+Lower it to bring the space bar closer to the bottom edge. To remove the bar under the keys completely, turn off Keys Below the Keyboard in Languages & Layouts.
+Lower it to bring the space bar closer to the bottom. The three navigation buttons keep their own space; with gesture navigation the keys can go all the way down.
+Floating Keyboard
+A smaller keyboard you can drag anywhere by its handle, like on iPad. Also in the keyboard menu (hold 🌐 or 😀). The glass is frosted instead of blurred while it floats.
+Floating Width
+Show Swipe Trail
+Draw a line behind your finger while you glide
+Long-Press Delay
+{0} ms
+AI Service
+What Writing Tools uses. Your own works with any OpenAI-compatible server, including a model running on your computer (LM Studio, Ollama).
+Your Own
+Google Gemini
+Your Own (OpenAI-compatible)
+Server Address
+The address up to /v1. OpenAI: https://api.openai.com/v1 · OpenRouter: https://openrouter.ai/api/v1 · Ollama on your computer: http://<computer's IP>:11434/v1
+Model
+The model's name on that server, e.g. gpt-4o-mini, llama3.2 or qwen2.5:7b
+gpt-4o-mini
+API Key
+Optional
+Only if the service needs one. Local servers usually don't.
+sk-…
+Long-Press Characters
+Extra characters when you hold this key, e.g. €£¥ or a symbol you use a lot
+Dock Keyboard
+Move keyboard
+e.g. https://api.openai.com/v1 or http://192.168.1.20:11434/v1
+Couldn't reach {0}. Check the address and that the server is running.
+Couldn't reach {0}. Check the address and your connection.
+Set the server address and model in Keyboard Settings › AI Service.
+The AI service sent an empty answer.
+The AI service answered {0}: {1}
+Your computer's address, e.g. {0}
+Type your computer's IP address (e.g. 192.168.1.20). The phone and the computer need to be on the same Wi-Fi, and the server has to accept connections from the network.
+Paste the key from your {0} account. Get Key opens the page where you make one.
+OpenAI
+Groq
+OpenRouter
+Mistral
+Ollama (on your computer)
+LM Studio (on your computer)
+Other (OpenAI-compatible)
+Ollama
+LM Studio
+Other
+Copy your API key first (Gemini, OpenAI, Groq or OpenRouter).
+Basic on-device mode · set up an AI service for full results
+Proofread, rewrite and summarize with AI. Get a free Gemini key, copy it, then tap Paste Key. Keys from OpenAI, Groq and OpenRouter work too.
+More services (Ollama, LM Studio, Mistral…)
+Your Symbols
+An extra row of your own symbols on the #+= page
+Up to 10 characters or emoji, shown as their own row on the #+= page. Leave empty to remove the row.
+Remap Keys
+Make any letter key type something else: open Customize Keys and pick a key
+Key Types
+What this key types instead (a letter, symbol or emoji). Its own letter moves to long-press. Leave empty to keep it.
+Reset Keyboard Dictionary
+Deletes every word and phrase the keyboard has learned, and corrections you undid ({0} words)
+Reset Keyboard Dictionary?
+Autocorrect and predictions go back to how they were when you installed the app. Tip: Backup Learned Data first if you might want them back.
+Reset Dictionary
+Learned words deleted
+Loading models…
+Type a model name…
+Gemini Model
+Pick from the models your key can use right now
+The key was rejected (HTTP {0}). Check it and try again.
+The service didn't list any models.
+Set the server address first.

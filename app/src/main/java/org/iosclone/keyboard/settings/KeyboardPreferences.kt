@@ -129,6 +129,72 @@ class KeyboardPreferences(context: Context) {
         get() = prefs.getBoolean("keys_below_keyboard", true)
         set(value) = prefs.edit().putBoolean("keys_below_keyboard", value).apply()
 
+    /** Floating keyboard: a smaller keyboard you can drag anywhere on the screen. */
+    var floatingKeyboard: Boolean
+        get() = prefs.getBoolean("floating_keyboard", false)
+        set(value) = prefs.edit().putBoolean("floating_keyboard", value).apply()
+
+    /** Floating keyboard width, % of the screen width. */
+    var floatingWidthPercent: Int
+        get() = prefs.getInt("floating_width_percent", 82)
+        set(value) = prefs.edit().putInt("floating_width_percent", value.coerceIn(55, 100)).apply()
+
+    /** Where the floating keyboard sits: 0 = left edge … 1 = right edge. */
+    var floatingX: Float
+        get() = prefs.getFloat("floating_x", 0.5f)
+        set(value) = prefs.edit().putFloat("floating_x", value.coerceIn(0f, 1f)).apply()
+
+    /** Floating keyboard's distance from the bottom of the screen, in dp. */
+    var floatingBottomDp: Int
+        get() = prefs.getInt("floating_bottom_dp", 96)
+        set(value) = prefs.edit().putInt("floating_bottom_dp", value.coerceAtLeast(0)).apply()
+
+    /** How long to hold a key before its accents / numbers / trackpad appear, in ms. */
+    var longPressDelayMs: Int
+        get() = prefs.getInt("long_press_delay_ms", 450)
+        set(value) = prefs.edit().putInt("long_press_delay_ms", value.coerceIn(200, 900)).apply()
+
+    /** Draw the trail behind your finger while glide typing. */
+    var showGlideTrail: Boolean
+        get() = prefs.getBoolean("show_glide_trail", true)
+        set(value) = prefs.edit().putBoolean("show_glide_trail", value).apply()
+
+    /** Customize Keys › Long-Press Characters: key id ("e") → extra characters ("€£"). */
+    var customLongPress: Map<String, String>
+        get() = try {
+            val o = org.json.JSONObject(prefs.getString("custom_long_press", "{}") ?: "{}")
+            o.keys().asSequence().associateWith { o.getString(it) }
+        } catch (_: Exception) { emptyMap() }
+        set(value) = prefs.edit().putString("custom_long_press",
+            org.json.JSONObject(value.filterValues { it.isNotEmpty() }).toString()).apply()
+
+    /** App Language: "system" (the phone's language when the app has it) or a code like "fr". */
+    var appLanguage: String
+        get() = prefs.getString("app_language", "system") ?: "system"
+        set(value) = prefs.edit().putString("app_language", value).apply()
+
+    /**
+     * Picking an App Language also switches the keyboard to that language (added to the
+     * front of the Keyboards list, the others kept). Changing keyboards afterwards stays
+     * independent of the app language.
+     */
+    fun followAppLanguage(code: String) {
+        val layout = LanguageLayout.fromLocale(code)
+        enabledLanguages = listOf(layout) + enabledLanguages.filter { it != layout }
+        activeLanguage = layout
+    }
+
+    /**
+     * Space Below the Keys (Size & Position): how much of the empty chin under the space-bar
+     * row to keep, 100 = normal, 0 = the keys sit right at the bottom edge. It shrinks the
+     * empty strip under the keys and, with gesture navigation, the gesture-bar area too.
+     * (1.5.6 test builds had an on/off "Use the Space Below": on means 0 here.)
+     */
+    var spaceBelowPercent: Int
+        get() = if (prefs.contains("space_below_percent")) prefs.getInt("space_below_percent", 100)
+            else if (prefs.getBoolean("use_space_below", false)) 0 else 100
+        set(value) = prefs.edit().putInt("space_below_percent", value.coerceIn(0, 100)).apply()
+
     /** Drag left from ⌫ to select whole words, release to delete them. */
     var swipeToDeleteWords: Boolean
         get() = prefs.getBoolean("swipe_delete_words", true)
@@ -161,6 +227,46 @@ class KeyboardPreferences(context: Context) {
     var geminiApiKey: String
         get() = prefs.getString("gemini_api_key", "") ?: ""
         set(value) = prefs.edit().putString("gemini_api_key", value.trim()).apply()
+
+    /** Writing Tools service: "gemini" (Google Gemini) or "custom" (any OpenAI-compatible server). */
+    var aiProvider: String
+        get() = prefs.getString("ai_provider", "gemini") ?: "gemini"
+        set(value) = prefs.edit().putString("ai_provider", value).apply()
+
+    /** Your own AI service: base URL up to /v1 (OpenAI, OpenRouter, Groq, LM Studio, Ollama…). */
+    var customAiBaseUrl: String
+        get() = prefs.getString("custom_ai_base_url", "") ?: ""
+        set(value) = prefs.edit().putString("custom_ai_base_url", value.trim().trimEnd('/')).apply()
+
+    var customAiModel: String
+        get() = prefs.getString("custom_ai_model", "") ?: ""
+        set(value) = prefs.edit().putString("custom_ai_model", value.trim()).apply()
+
+    /** Optional (local servers usually need none). */
+    var customAiKey: String
+        get() = prefs.getString("custom_ai_key", "") ?: ""
+        set(value) = prefs.edit().putString("custom_ai_key", value.trim()).apply()
+
+    /** Writing Tools has a service it can use. */
+    /** Keys remapped to type something else: key id ("q") → what it types ("@"). */
+    var keyRemap: Map<String, String>
+        get() = try {
+            val o = org.json.JSONObject(prefs.getString("key_remap", "{}") ?: "{}")
+            o.keys().asSequence().associateWith { o.getString(it) }.filterValues { it.isNotBlank() }
+        } catch (_: Exception) { emptyMap() }
+        set(value) = prefs.edit().putString("key_remap", org.json.JSONObject(value.filterValues { it.isNotBlank() }).toString()).apply()
+
+    /** Your own row of symbols at the top of the #+= page (up to 10). */
+    var customSymbols: String
+        get() = prefs.getString("custom_symbols", "") ?: ""
+        set(value) = prefs.edit().putString("custom_symbols", value.replace(" ", "")).apply()
+
+    /** Which ready-made service "Your Own" was set up from (AiPresets id). */
+    var aiPreset: String
+        get() = prefs.getString("ai_preset", "other") ?: "other"
+        set(value) = prefs.edit().putString("ai_preset", value).apply()
+
+    val aiConfigured: Boolean get() = if (aiProvider == "custom") customAiBaseUrl.isNotBlank() && customAiModel.isNotBlank() else geminiApiKey.isNotBlank()
 
     var geminiModel: String
         get() = prefs.getString("gemini_model", null)?.takeIf { it.isNotBlank() && it !in RETIRED_MODELS }

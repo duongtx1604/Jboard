@@ -289,4 +289,23 @@ class UserDictionaryDb(private val appContext: Context) :
         }
         return set
     }
+
+    /** Forgets everything learned: words, phrases and corrections the user undid. */
+    @Synchronized
+    fun clearAll() {
+        try {
+            val db = writableDatabase
+            db.delete(TABLE_WORDS, null, null)
+            db.delete(TABLE_BIGRAMS, null, null)
+            db.delete(TABLE_IGNORED, null, null)
+        } catch (e: Exception) {
+            Log.e(TAG, "clearAll error: ${e.message}")
+        }
+    }
+
+    /** How many words the user has taught the keyboard (all languages). */
+    @Synchronized
+    fun learnedWordCount(): Int = try {
+        android.database.DatabaseUtils.queryNumEntries(readableDatabase, TABLE_WORDS).toInt()
+    } catch (_: Exception) { 0 }
 }

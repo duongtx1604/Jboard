@@ -1,5 +1,7 @@
 package org.iosclone.keyboard.view
 
+import org.iosclone.keyboard.i18n.tr
+
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Color
@@ -74,7 +76,7 @@ class TranslatePanelView(context: Context, private var theme: ThemeColors) : Lin
         header.addView(TextView(context).apply {
             text = "⇄"; textSize = 16f; gravity = Gravity.CENTER
             layoutParams = LayoutParams(ui.dp(34f), ui.dp(30f))
-            contentDescription = "Swap languages"
+            contentDescription = tr("Swap languages")
             setOnClickListener { onSwap?.invoke() }
             tag = "swap"
         })
@@ -102,7 +104,7 @@ class TranslatePanelView(context: Context, private var theme: ThemeColors) : Lin
         insertBtn.apply {
             scaleType = ImageView.ScaleType.CENTER_INSIDE
             val p = ui.dp(8f); setPadding(p, p, p, p)
-            contentDescription = "Insert translation"
+            contentDescription = tr("Insert translation")
             layoutParams = LayoutParams(ui.dp(34f), ui.dp(34f)).apply { marginStart = ui.dp(10f) }
             setOnClickListener { if (translation.isNotBlank()) onInsert?.invoke(translation) }
         }
@@ -138,7 +140,7 @@ class TranslatePanelView(context: Context, private var theme: ThemeColors) : Lin
 
     fun showTranslation(text: String) { translation = text; state = State.READY; render() }
 
-    fun showDownloading(languageName: String) { state = State.DOWNLOADING; status = "Downloading $languageName for offline use…"; render() }
+    fun showDownloading(languageName: String) { state = State.DOWNLOADING; status = tr("Downloading $languageName for offline use…"); render() }
 
     fun showError(message: String) { state = State.ERROR; status = message; render() }
 
@@ -168,14 +170,14 @@ class TranslatePanelView(context: Context, private var theme: ThemeColors) : Lin
         })
         pill.layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, ui.dp(30f))
         pill.isClickable = true
-        pill.contentDescription = if (target) "Translate to $label" else "Translate from $label"
+        pill.contentDescription = if (target) tr("Translate to $label") else tr("Translate from $label")
         pill.setOnClickListener { onPickLanguage?.invoke(target, pill) }
     }
 
     private fun render() {
         val caret = theme.accentBlue
         sourceTv.text = if (source.isEmpty()) {
-            SpannableStringBuilder("▏Type in ${TranslateLanguages.name(from)}").apply {
+            SpannableStringBuilder("▏" + tr("Type in ${TranslateLanguages.name(from)}")).apply {
                 setSpan(ForegroundColorSpan(caret), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 setSpan(ForegroundColorSpan(theme.textSecondary), 1, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             }
@@ -201,7 +203,7 @@ class TranslatePanelView(context: Context, private var theme: ThemeColors) : Lin
 
     /** Close button lives at the end of the header (added after construction so the header can stretch). */
     fun addCloseButton() {
-        header.addView(ui.circleButton("ic_xmark", "Close Translate") { onClose?.invoke() }.apply {
+        header.addView(ui.circleButton("ic_xmark", tr("Close Translate")) { onClose?.invoke() }.apply {
             layoutParams = LayoutParams(ui.dp(30f), ui.dp(30f))
         })
     }

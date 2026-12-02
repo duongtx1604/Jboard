@@ -1,0 +1,439 @@
+Ripristino non riuscito: {0}
+v{0} (attuale)
+Lingua dell'app
+🌐  Lingua dell'app
+Lingua di sistema
+English
+Aspetto
+Tema
+Scegli tema
+Come il sistema
+iOS chiaro
+iOS scuro
+Anteprima caratteri
+Mostra la lettera ingrandita sopra il dito
+Dimensioni e posizione
+Altezza tastiera
+Larghezza tastiera
+Auto
+Posizione orizzontale
+Sinistra
+Destra
+Centro
+Margine inferiore
+Tastiera a una mano
+No
+Tastiera divisa
+Su pieghevoli e tablet divide i tasti verso i pollici. Anche nel menu ⋯ della tastiera.
+Suoni e vibrazione dei tasti
+Suoni dei tasti
+Volume
+Feedback aptico
+Piccoli clic come il Taptic Engine di Apple
+Intensità aptica
+Scrittura e correzione
+Correzione automatica
+Corregge gli errori di battitura con un dizionario offline
+Maiuscole automatiche
+Mette la maiuscola alla prima parola di ogni frase
+Barra dei suggerimenti
+Mostra la barra dei suggerimenti iOS a 3 colonne
+Scrittura scorrendo
+Scorri da una lettera all'altra per scrivere una parola
+Punto con doppio spazio
+Trackpad sulla barra spaziatrice
+Tieni premuta la barra spaziatrice e trascina per spostare il cursore
+Controllo ortografico nelle app
+Sottolineature rosse e correzioni nelle altre app: scegli iOS Keyboard come correttore di Android
+Scorri sullo spazio per spostare il cursore
+Scorri lungo la barra spaziatrice per spostare il cursore senza tenere premuto prima
+Scorri a sinistra su ⌫ per cancellare parole
+Trascina a sinistra da ⌫ per selezionare parole intere, rilascia per cancellarle
+Pulsante Strumenti di scrittura
+Pulsante Siri nella barra dei suggerimenti (Rileggi, Riscrivi, Riassumi)
+Chiave API Gemini
+Configurata
+Non impostata
+Inserisci la tua chiave API di Google Gemini per usare gli Strumenti di scrittura senza consumare batteria.
+Incolla la chiave API Gemini
+Salva
+Annulla
+Ottieni chiave
+Chiave API salvata
+Sostituzione testo
+Aggiungi abbreviazione…
+Nuova abbreviazione
+Scrivila così:  abbreviazione = frase  (es. arr = Arrivo subito!)
+arr = Arrivo subito!
+Abbreviazione salvata
+Formato: abbreviazione = frase
+Eliminare «{0}»?
+Elimina
+Dettatura
+Attiva dettatura
+Mostra il microfono sotto i tasti
+Motore
+Automatico
+Offline (Vosk)
+Google
+Motore di dettatura
+Automatico (modello offline se scaricato, altrimenti Google)
+Offline (Vosk, privato, senza internet)
+Servizio vocale di Google
+Modello ad alta precisione
+128 MB invece di 40 MB; migliore con numeri, nomi e parlato veloce, usa più memoria
+Modello vocale offline
+Download… {0}%
+{0} pronto · funziona senza internet
+{0} · download di {1} MB (Vosk, open source)
+Scarica
+La dettatura offline è pronta
+Download non riuscito — controlla la connessione
+Mette la maiuscola alla prima parola di ogni frase dettata
+Comandi di dettatura
+Punteggiatura: period, comma, exclamation point, question mark, dollar sign, open / close parenthesis, quote / end quote, colon, semicolon, hashtag.\n\nFormattazione: cap, caps on / off, all caps, all caps on / off, no caps on / off, no space, no space on / off, new line, new paragraph.\n\nModifica: delete word, select all, clear all.\n\nStop: tocca il microfono, di' «stop dictation» o resta in silenzio per 30 secondi. (I comandi si dicono in inglese.)
+Lingue e layout
+Tastiere
+Aggiungine più di una per avere il tasto globo
+Scrittura multilingue
+Scrivi in tutte le lingue delle tue tastiere senza cambiare
+Riga dei numeri
+Mostra una 5ª riga con i numeri da 1 a 0 sopra le lettere
+Tasto punto (.) vicino allo spazio
+Mette un tasto punto accanto alla barra spaziatrice
+Tasti sotto la tastiera
+Globo, emoji e microfono sotto i tasti come su iOS. Disattivato: passano nella riga in basso e lo spazio sotto sparisce
+Usa lo spazio sotto
+I tasti arrivano fino al bordo inferiore invece di lasciare vuota l'area della barra dei gesti
+Serve la navigazione a gesti: con i tre pulsanti di navigazione quello spazio è loro
+Pressione lunga per i numeri
+Tieni premuti q–p per 1–0, con piccoli suggerimenti sui tasti
+Tasto emoji nella tastiera
+Accanto a 123 nella riga in basso invece che sotto i tasti
+Tasto microfono
+Mostra il tasto di dettatura sotto i tasti
+Appunti
+Cronologia appunti
+Salva gli elementi copiati di recente, con fissa ed elimina
+Pulsante appunti
+Apre la cronologia dalla barra dei suggerimenti
+Suggerisci l'ultimo elemento copiato
+Cancella cronologia appunti
+Cronologia appunti cancellata
+Traduci
+Traduci nella tastiera
+Tieni premuto 🌐 o 😀 e scegli Traduci. Funziona sul telefono: ogni lingua si scarica una volta (circa 30 MB), poi funziona offline
+Traduci in
+Emoji iOS 26.4 (Nothing Phone)
+Emoji iOS 26.4 ({0})
+🚀 Applica le emoji iOS su {0}
+Apri AppleColorEmoji nell'installer con un tocco di zFont 3
+Installa zFont 3 e applica il font con un tocco
+Come applicare le emoji iOS con un tocco su {0}
+Guida senza root per {0}
+Guida emoji iOS per {0}
+Ho capito
+Installa zFont 3
+Esporta il font emoji di iOS 26.4
+Salva AppleColorEmoji.ttf direttamente in Download
+Font esportato
+AppleColorEmoji.ttf è stato salvato in:\n\n{0}\n\n{1}
+Esportazione del font non riuscita
+Come applicare le emoji iOS su Nothing Phone
+Guida senza root in 3 passi per Nothing OS e tutte le app
+Guida emoji iOS per Nothing Phone (senza root)
+Per avere le vere emoji iOS in Note, Instagram e in tutte le app:\n\n1. Tocca «Esporta il font emoji di iOS 26.4» qui sopra.\n\n2. Installa zFont 3 e Shizuku da Google Play.\n\n3. In zFont 3, tocca «Load Custom Font», scegli «iOS_26.4_AppleColorEmoji.ttf» dalla cartella Download e tocca «Apply (Shizuku)».\n\nTutte le app di Nothing OS (Note, Instagram, WhatsApp) mostreranno le emoji di Apple!
+Aggiornamento software
+Download dell'aggiornamento: {0}%…
+Controllo…
+Controlla
+Ricerca di nuove versioni…
+Download dell'aggiornamento…
+Serve reinstallare
+Prima rimuovi la versione precedente
+Questo aggiornamento è firmato con una chiave diversa dalla versione installata, e Android non installa mai sopra. Tocca Continua e l'app fa il resto:\n\n1. Tutte le impostazioni, i temi, le immagini dei tasti, le abbreviazioni e le parole imparate vengono salvati in Download.\n2. L'aggiornamento viene salvato in Download.\n3. Android chiede di rimuovere la versione precedente.\n\nPoi apri l'APK salvato e, nella nuova app, tocca Impostazioni › Ripristina backup.
+Continua
+Backup + aggiornamento salvati in Download
+Backup salvato. Dopo la disinstallazione, scarica l'APK da GitHub Releases
+Download non riuscito
+Download dell'aggiornamento non riuscito
+Il download nell'app si è interrotto: {0}\n\nVuoi aprire il browser per scaricare l'APK direttamente?
+Apri browser
+Aggiornamento disponibile: {0}
+Aggiornamento software disponibile
+La versione {0} è disponibile.\n\n{1}
+Aggiorna ora
+Più tardi
+Browser
+iOS Keyboard è aggiornata ({0})
+Ultima versione installata
+Hai l'ultima versione ({0}). Vuoi reinstallarla o aggiornare dall'ultima build?
+Reinstalla
+iOS Keyboard è aggiornata (v{0})
+Controllo non riuscito
+Impossibile cercare aggiornamenti: {0}
+Aggiornamenti automatici
+Cerca nuove versioni su GitHub due volte al giorno e le installa
+Scarica solo con Wi-Fi
+Risparmia dati mobili (gli aggiornamenti pesano ~40 MB)
+Info e privacy
+Privacy
+Nessun keylogging, nessuna telemetria
+Garanzia di privacy
+Ciò che scrivi, le parole imparate e la cronologia degli appunti restano sul telefono. Nessuna statistica, nessun tracciamento. Le uniche funzioni di rete facoltative sono gli Strumenti di scrittura (Gemini, con la tua chiave), i download una tantum delle lingue di traduzione e il controllo degli aggiornamenti; ognuna si può disattivare.
+Riconoscimenti
+Include correzioni dal fork di Coopsec161
+Creata da qxmcu.\n\nLa correzione dello spazio in basso, la tastiera tedesca, le maiuscole automatiche e le finestre delle impostazioni vengono dal fork di Coopsec161 (github.com/Coopsec161/ios-keyboard-android). Grazie!\n\nLa correzione automatica usa SymSpell di Wolf Garbe (MIT) con frequenze delle parole da Google Books Ngram (CC BY 3.0) e SCOWL.
+OK
+Apri fork
+Note legali
+Non affiliata ad Apple Inc.
+Avvertenza
+iOS Keyboard per Android è un progetto open source indipendente e non ufficiale. Non è realizzato, approvato né sponsorizzato da Apple Inc.\n\nApple, iOS, iPhone, Siri, Apple Intelligence e Liquid Glass sono marchi di Apple Inc. e sono usati solo per descrivere lo stile a cui si ispira questa tastiera.\n\nIl codice, le icone e il simbolo rotondo degli Strumenti di scrittura sono opere originali, non risorse Apple. Gli Strumenti di scrittura usano la tua chiave Google Gemini e non sono Apple Intelligence.\n\nFornita così com'è, senza garanzia (Licenza Apache 2.0).
+Testo completo
+Versione
+Licenza open source
+Dati e disinstallazione
+Backup di tutto
+Impostazioni, temi, immagini dei tasti, abbreviazioni e parole imparate → Download
+Salvato in {0}
+Impossibile salvare il backup
+Ripristina backup…
+Scegli {0} (ad es. dopo una reinstallazione)
+Backup dei dati appresi
+Salva vocabolario e abitudini apprese in Documents/iOSKeyboard
+{0} elementi appresi salvati in Documents/iOSKeyboard
+Disinstalla iOS Keyboard
+Disinstalla l'app con backup automatico dei dati
+Disinstallare iOS Keyboard?
+Il vocabolario appreso, le abitudini di correzione e i dizionari personali verranno salvati in Documents/iOSKeyboard, così NON li perderai se reinstalli.\n\nProcedere con la disinstallazione?
+Backup e disinstalla
+Dati di correzione salvati. Avvio della disinstallazione...
+Configurazione
+Fine
+Attiva iOS Keyboard
+Apri Impostazioni
+Sceglila come tastiera
+Scegli
+Prova la tastiera qui…
+Stile della tastiera
+Liquid Glass
+Vetro trasparente e sfocato come iOS 26
+Disattivato: sfondo della tastiera opaco
+Trasparenza del vetro
+Tinta del vetro
+Intensità della tinta
+Sfocatura dietro la tastiera
+Sfoca l'app dietro il vetro (Android 12+). Disattivala per risparmiare un po' di batteria.
+Richiede Android 12 o successivo; il vetro resta smerigliato
+Aspetto personalizzato
+Temi, tinte e stili per tasto attivi
+Disattivato: la tastiera è identica a iOS
+Tinta dei tasti
+Intensità della tinta dei tasti
+Tinta dello sfondo
+Intensità della tinta dello sfondo
+Tasti Liquid Glass
+Riflesso lucido e bordo luminoso su ogni tasto
+Personalizza i singoli tasti
+Tinta, colore della lettera o un tuo PNG su qualsiasi tasto
+La sfocatura è attiva dietro la tastiera.
+Apri la tastiera per controllare la sfocatura. Finché non parte, il vetro resta smerigliato.
+Android ha disattivato la sfocatura in questo momento, quindi il vetro è smerigliato. Di solito è il Risparmio energetico, «Riduci trasparenza / sfocatura» in Accessibilità o «Consenti sfocature a livello di finestra» nelle Opzioni sviluppatore. Alcuni telefoni non la permettono affatto.
+La sfocatura richiede Android 12 o successivo. Il vetro resta smerigliato.
+La sfocatura è disattivata.
+Dettagli: {0}
+Personalizza tasti
+Tocca un tasto per modificarlo.
+Tasto «{0}»
+Tinta
+Colore della lettera
+Scegli immagine…
+Sostituisci immagine…
+Un PNG con trasparenza rende al meglio
+Rimuovi immagine
+Riflesso lucido su tinta o immagine
+Nascondi lettera
+Tutti i tasti
+Applica questo stile a tutte le lettere
+Ripristina questo tasto
+Ripristina tutti i tasti
+Usate di frequente
+Faccine ed emozioni
+Persone e corpo
+Animali e natura
+Cibo e bevande
+Viaggi e luoghi
+Attività
+Oggetti
+Simboli
+Bandiere
+Descrivi la modifica
+Copia prima la tua chiave API (inizia con «AIza»).
+Scrivi o seleziona prima del testo, oppure descrivi sopra cosa scrivere.
+Modalità base sul dispositivo · aggiungi una chiave Gemini per risultati completi
+Sto lavorando…
+Non è stato possibile finire
+Configura Strumenti di scrittura
+Rileggi, riscrivi e riassumi con Google Gemini. Ottieni una chiave API gratuita, copiala e tocca Incolla chiave.
+Usa invece gli strumenti di base sul dispositivo
+Riprova
+Copia
+Sostituisci
+Configura
+Usa sul dispositivo
+Chiave gratuita
+Incolla chiave
+Scarica il modello vocale offline…
+Sticker emoji copiato
+Impostazioni tastiera…
+Feedback sulla tastiera…
+Tastiera per mancini
+Tastiera completa
+Tastiera per destrimani
+Download…
+Non supportato
+Impossibile scaricare {0}. Connettiti a internet una volta e riprova.
+Impossibile tradurre.
+Emoji
+Appunti
+Completa
+Divisa
+Scambia lingue
+Inserisci traduzione
+Download di {0} per l'uso offline…
+Traduci in: {0}
+Traduci da: {0}
+Scrivi in {0}
+Chiudi Traduci
+Cancella cronologia
+Chiudi
+Ancora nulla di copiato
+La cronologia appunti è disattivata
+Copia del testo in qualsiasi app e lo trovi qui, pronto da incollare.
+Attivala in Impostazioni tastiera › Appunti.
+Tieni premuto per fissare
+Link e codici
+Adesso
+Sblocca
+Fissa
+Cancella quelli non fissati
+Cerca emoji
+ABC
+Tastiera successiva
+Detta
+🍎 Larp? (sticker iOS)
+🚀 Applica emoji iOS ({0})
+🍎 Inserisci come sticker iOS
+Strumenti di scrittura
+Rileggi
+Riscrivi
+Amichevole
+Professionale
+Conciso
+Riassunto
+Punti chiave
+Elenco
+Tabella
+La tua modifica
+Nessun testo ricevuto — riprova.
+Sei offline. Connettiti a internet o usa gli strumenti sul dispositivo.
+La tua chiave API Gemini è stata rifiutata. Controllala in Impostazioni tastiera › Chiave API Gemini.
+Gemini sta limitando la tua chiave in questo momento. Riprova tra un minuto.
+Qualcosa è andato storto.
+Faccine e persone
+spazio
+invio
+cerca
+vai
+invia
+avanti
+fine
+inserisci
+unisciti
+Sistema
+Chiaro
+Scuro
+Link
+Email
+Codice
+Telefono
+Numero
+Testo
+{0} min fa
+{0} h fa
+{0} g fa
+Ieri
+Spazio sotto i tasti
+Normale
+Nessuno
+Abbassalo per avvicinare la barra spaziatrice al bordo inferiore. Per togliere del tutto la barra sotto i tasti, disattiva Tasti sotto la tastiera in Lingue e layout.
+Abbassalo per avvicinare la barra spaziatrice al fondo. I tre pulsanti di navigazione mantengono il loro spazio; con la navigazione a gesti i tasti possono scendere fino in fondo.
+Tastiera mobile
+Una tastiera più piccola che sposti ovunque con la maniglia, come su iPad. Anche nel menu della tastiera (tieni premuto 🌐 o 😀). Mentre è mobile il vetro è smerigliato invece che sfocato.
+Larghezza della tastiera mobile
+Mostra la scia
+Disegna una linea dietro il dito mentre scorri
+Ritardo pressione lunga
+{0} ms
+Servizio di IA
+Quello che usano gli Strumenti di scrittura. Il tuo funziona con qualsiasi server compatibile con OpenAI, anche un modello sul tuo computer (LM Studio, Ollama).
+Il tuo
+Google Gemini
+Il tuo (compatibile OpenAI)
+Indirizzo del server
+L'indirizzo fino a /v1. OpenAI: https://api.openai.com/v1 · OpenRouter: https://openrouter.ai/api/v1 · Ollama sul computer: http://<IP del computer>:11434/v1
+Modello
+Il nome del modello su quel server, es. gpt-4o-mini, llama3.2 o qwen2.5:7b
+gpt-4o-mini
+Chiave API
+Facoltativa
+Solo se il servizio la richiede. I server locali di solito no.
+sk-…
+Caratteri con pressione lunga
+Caratteri in più quando tieni premuto questo tasto, es. €£¥ o un simbolo che usi spesso
+Aggancia la tastiera
+Sposta la tastiera
+es. https://api.openai.com/v1 o http://192.168.1.20:11434/v1
+Impossibile raggiungere {0}. Controlla l'indirizzo e che il server sia acceso.
+Impossibile raggiungere {0}. Controlla l'indirizzo e la connessione.
+Imposta indirizzo del server e modello in Impostazioni tastiera › Servizio di IA.
+Il servizio di IA ha inviato una risposta vuota.
+Il servizio di IA ha risposto {0}: {1}
+L'indirizzo del tuo computer, es. {0}
+Scrivi l'indirizzo IP del computer (es. 192.168.1.20). Telefono e computer devono essere sulla stessa Wi-Fi e il server deve accettare connessioni dalla rete.
+Incolla la chiave del tuo account {0}. Ottieni chiave apre la pagina dove crearne una.
+OpenAI
+Groq
+OpenRouter
+Mistral
+Ollama (sul tuo computer)
+LM Studio (sul tuo computer)
+Altro (compatibile OpenAI)
+Ollama
+LM Studio
+Altro
+Prima copia la chiave API (Gemini, OpenAI, Groq o OpenRouter).
+Modalità base sul dispositivo · configura un servizio di IA per risultati migliori
+Correggi, riscrivi e riassumi con l'IA. Ottieni una chiave Gemini gratuita, copiala e tocca Incolla chiave. Vanno bene anche le chiavi OpenAI, Groq e OpenRouter.
+Altri servizi (Ollama, LM Studio, Mistral…)
+I tuoi simboli
+Una riga in più con i tuoi simboli nella pagina #+=
+Fino a 10 caratteri o emoji, in una riga a parte nella pagina #+=. Lascia vuoto per togliere la riga.
+Rimappa i tasti
+Fai scrivere altro a qualsiasi lettera: apri Personalizza tasti e scegli un tasto
+Il tasto scrive
+Cosa scrive questo tasto al suo posto (lettera, simbolo o emoji). La sua lettera passa alla pressione lunga. Lascia vuoto per tenerla.
+Ripristina dizionario tastiera
+Elimina tutte le parole e frasi imparate dalla tastiera e le correzioni che hai annullato ({0} parole)
+Ripristinare il dizionario?
+Correzione e suggerimenti tornano come all'installazione. Consiglio: fai prima un backup dei dati appresi se potresti volerli riavere.
+Ripristina
+Parole apprese eliminate
+Caricamento modelli…
+Scrivi il nome del modello…
+Modello Gemini
+Scegli tra i modelli che la tua chiave può usare ora
+La chiave è stata rifiutata (HTTP {0}). Controllala e riprova.
+Il servizio non ha elencato alcun modello.
+Imposta prima l'indirizzo del server.

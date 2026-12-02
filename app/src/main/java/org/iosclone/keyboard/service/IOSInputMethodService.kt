@@ -1,5 +1,8 @@
 package org.iosclone.keyboard.service
 
+import kotlin.math.roundToInt
+import org.iosclone.keyboard.i18n.tr
+
 import android.content.Context
 import android.content.Intent
 import kotlinx.coroutines.launch
@@ -123,6 +126,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             expandSoftInputWindow(rootFrame)
             applyCurrentTheme()
             updateKeyboardLayout()
+            rootFrame?.post { updateBottomGap() }
             // Prediction / autocorrect toggles show straight away in the bar.
             if (!preferences.predictiveTextEnabled) suggestionStripView?.clearSuggestions()
             else if (wordBuffer.isEmpty()) updateNextWordPredictions() else updateSuggestions()
@@ -144,6 +148,13 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     private fun applyNonVisualSettings() {
         // Keep the language inside the user's keyboard list.
         val langs = preferences.enabledLanguages
+        // Settings switched the keyboard language (App Language follows through to here).
+        val active = preferences.activeLanguage
+        if (active != currentLanguage && active in langs) {
+            if (isComposing()) resetComposition(commit = true)
+            currentLanguage = active
+            dictionaryEngine.setLanguage(currentLanguage)
+        }
         if (currentLanguage !in langs) {
             currentLanguage = langs.first()
             dictionaryEngine.setLanguage(currentLanguage)
@@ -409,7 +420,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     private fun useWindowBlur(): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || !::themeResolver.isInitialized) return false
         val cfg = appearance()
-        if (!cfg.glassBackground || !cfg.glassBlur) return false
+        if (!cfg.glassBackground || !cfg.glassBlur || isFloating()) return false
         return blurWanted() && !windowTooTall
     }
 
@@ -443,7 +454,14 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         WindowInsetsControllerCompat(win, win.decorView).isAppearanceLightNavigationBars = !currentTheme.isDark
     }
 
+    /** App language the keyboard's own text (panels, menus) was built in. */
+    private var builtLanguage = ""
+
     override fun onCreateInputView(): View {
+        org.iosclone.keyboard.i18n.I18n.init(this)
+        builtLanguage = org.iosclone.keyboard.i18n.I18n.current
+        // Panels are built lazily inside the old view tree: start them afresh.
+        emojiPickerView = null; clipboardDrawerView = null; writingToolsView = null; translatePanel = null
         configureWindowTranslucency(window?.window)
         currentTheme = themeResolver.resolveTheme(preferences.themeMode)
         val density = resources.displayMetrics.density
@@ -475,6 +493,15 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         }
         frame.addView(keyPopupOverlayView)
 
+        // 0. Grab handle (floating keyboard only): drag it to move the keyboard anywhere.
+        floatHandle = FloatHandleView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, (20 * density).toInt())
+            visibility = View.GONE
+            onMoved = { dx, dy -> moveFloatingKeyboard(dx, dy) }
+            onReleased = { saveFloatingPosition() }
+        }
+        rootLayout?.addView(floatHandle)
+
         // 1. Prediction bar
         suggestionStripView = SuggestionStripView(this).apply {
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, (46 * density).toInt())
@@ -485,7 +512,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             }
             onClipboardRequested = { showClipboardDrawer() }
             onStatusTapped = {
-                // "Download the offline voice model…" and similar hints open Settings.
+                // tr("Download the offline voice model…") and similar hints open Settings.
                 if (!voiceDictationEngine.isDictationActive) openSettings()
             }
             onWritingToolsRequested = { openWritingTools() }
@@ -605,6 +632,16 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         val content = rootLayout ?: return
         if (!content.isAttachedToWindow || content.height == 0) return
         content.getLocationInWindow(locationBuf)
+        if (isFloating()) {
+            // Floating: the app keeps its full height and stays usable around the keyboard;
+            // only the keyboard itself catches touches.
+            val full = window?.window?.decorView?.height ?: return
+            outInsets.contentTopInsets = full
+            outInsets.visibleTopInsets = full
+            outInsets.touchableInsets = InputMethodService.Insets.TOUCHABLE_INSETS_REGION
+            outInsets.touchableRegion.set(locationBuf[0], locationBuf[1], locationBuf[0] + content.width, locationBuf[1] + content.height)
+            return
+        }
         val visibleTop = locationBuf[1].coerceAtLeast(0)
         val visibleBottom = visibleTop + content.height
         outInsets.contentTopInsets = visibleTop
@@ -623,6 +660,9 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     }
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
+        // App Language changed in Settings: rebuild the keyboard's text in the new language.
+        org.iosclone.keyboard.i18n.I18n.init(this)
+        if (org.iosclone.keyboard.i18n.I18n.current != builtLanguage && rootLayout != null) setInputView(onCreateInputView())
         super.onStartInputView(info, restarting)
         appearanceCache = null
         rootFrame?.post { updateBottomGap() }
@@ -777,6 +817,11 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             return
         }
 
+        if (isFloating()) {
+            if (root.paddingBottom != 0) root.setPadding(root.paddingLeft, root.paddingTop, root.paddingRight, 0)
+            if (bottomGapDrawable.fillTop != Int.MAX_VALUE) { bottomGapDrawable.fillTop = Int.MAX_VALUE; bottomGapDrawable.invalidateSelf() }
+            return
+        }
         frame.getLocationOnScreen(screenBuf)
         val contentScreenBottom = screenBuf[1] + frame.height
         decor.getLocationOnScreen(screenBuf)
@@ -788,8 +833,10 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         val navInset = ViewCompat.getRootWindowInsets(decor)
             ?.getInsets(WindowInsetsCompat.Type.navigationBars())?.bottom ?: 0
 
-        // 1. Pad only the part of our view that really sits under the system nav area.
-        val overlap = (contentScreenBottom - (screenBottom - navInset)).coerceIn(0, navInset)
+        // 1. Pad only the part of our view that really sits under the system nav area —
+        //    unless the user asked the keys to use that space (gesture navigation only).
+        val navOverlap = (contentScreenBottom - (screenBottom - navInset)).coerceIn(0, navInset)
+        val overlap = (navOverlap * gestureAreaKept()).roundToInt()
         if (root.paddingBottom != overlap) {
             root.setPadding(root.paddingLeft, root.paddingTop, root.paddingRight, overlap)
         }
@@ -820,6 +867,71 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             lastLoggedContentBottom = contentScreenBottom
         }
     }
+
+    /**
+     * Share of the gesture-bar area kept empty under the keys (Space Below the Keys). With
+     * the three navigation buttons that space belongs to the buttons, so it's always kept.
+     */
+    // ---------------------------------------------------------------- floating keyboard
+
+    private var floatHandle: FloatHandleView? = null
+
+    /** Floating keyboard (Settings › Size & Position, or the keyboard menu); phones only. */
+    fun isFloating(): Boolean = preferences.floatingKeyboard && !isWideScreen()
+
+    /** Size, position and look for docked or floating mode. */
+    private fun applyFloating() {
+        val root = rootLayout ?: return
+        val lp = root.layoutParams as? FrameLayout.LayoutParams ?: return
+        val floating = isFloating()
+        val d = resources.displayMetrics.density
+        if (floating) {
+            val sw = resources.displayMetrics.widthPixels
+            val w = (sw * preferences.floatingWidthPercent / 100f).toInt()
+            lp.width = w
+            lp.gravity = Gravity.BOTTOM or Gravity.START
+            lp.leftMargin = ((sw - w) * preferences.floatingX).toInt()
+            val maxBottom = (resources.displayMetrics.heightPixels * 0.6f).toInt()
+            lp.bottomMargin = (preferences.floatingBottomDp * d).toInt().coerceIn(0, maxBottom)
+        } else {
+            lp.width = FrameLayout.LayoutParams.MATCH_PARENT
+            lp.gravity = Gravity.BOTTOM
+            lp.leftMargin = 0; lp.bottomMargin = 0
+        }
+        root.layoutParams = lp
+        floatHandle?.visibility = if (floating) View.VISIBLE else View.GONE
+        floatHandle?.dark = currentTheme.isDark
+        panelDrawable?.roundAllCorners = floating
+        rootFrame?.post { updateBottomGap() }
+    }
+
+    private fun moveFloatingKeyboard(dx: Float, dy: Float) {
+        val root = rootLayout ?: return
+        val lp = root.layoutParams as? FrameLayout.LayoutParams ?: return
+        val sw = resources.displayMetrics.widthPixels
+        val maxBottom = (resources.displayMetrics.heightPixels * 0.6f).toInt()
+        lp.leftMargin = (lp.leftMargin + dx.toInt()).coerceIn(0, (sw - root.width).coerceAtLeast(0))
+        lp.bottomMargin = (lp.bottomMargin - dy.toInt()).coerceIn(0, maxBottom)
+        root.layoutParams = lp
+    }
+
+    private fun saveFloatingPosition() {
+        val root = rootLayout ?: return
+        val lp = root.layoutParams as? FrameLayout.LayoutParams ?: return
+        val free = resources.displayMetrics.widthPixels - root.width
+        preferences.floatingX = if (free > 0) lp.leftMargin.toFloat() / free else 0.5f
+        preferences.floatingBottomDp = (lp.bottomMargin / resources.displayMetrics.density).toInt()
+    }
+
+    /** Tests: where the keyboard panel is, in window pixels (left, top, width, height). */
+    fun keyboardRectForTest(): IntArray {
+        val r = rootLayout ?: return intArrayOf()
+        val loc = IntArray(2); r.getLocationInWindow(loc)
+        return intArrayOf(loc[0], loc[1], r.width, r.height)
+    }
+
+    fun gestureAreaKept(): Float =
+        if (usesGestureNavigation(this)) preferences.spaceBelowPercent / 100f else 1f
 
     /** Physical height, in pixels, of the display this IME is currently shown on. */
     @Suppress("DEPRECATION")
@@ -901,7 +1013,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         val layout = KeyboardLayoutFactory.createLayout(
             language = currentLanguage,
             mode = currentMode,
-            oneHandedMode = if (wide) OneHandedMode.NORMAL else oneHandedMode,
+            oneHandedMode = if (wide || isFloating()) OneHandedMode.NORMAL else oneHandedMode,
             returnKeyLabel = when {
                 emojiSearchActive -> "search"
                 translateActive -> "insert"
@@ -914,7 +1026,9 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             dictationInRow = (shortLand || !preferences.keysBelowKeyboard) && preferences.dictationEnabled && preferences.showMicKey,
             globeInRow = multi && !preferences.keysBelowKeyboard && !shortLand,
             numberHints = preferences.longPressNumbers,
-            split = split
+            split = split,
+            remap = preferences.keyRemap,
+            customSymbols = preferences.customSymbols
         ).apply {
             barHeightDp = if (shortLand) 0f else 46f
             barLeftKey = when {
@@ -926,13 +1040,14 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             barShowsMic = preferences.dictationEnabled && preferences.showMicKey && preferences.keysBelowKeyboard
             barShowsLayoutMenu = wide
             // Nothing left in the bar under the keys (emoji key moved in, mic hidden): collapse it.
-            if (!shortLand && barLeftKey == null && !barShowsMic && !wide) barHeightDp = 14f
+            if (!shortLand && barLeftKey == null && !barShowsMic && !wide) barHeightDp = 14f * preferences.spaceBelowPercent / 100f
             autoNarrow = wide
             widthFraction = preferences.keyboardWidthPercent / 100f
             horizontalBias = preferences.keyboardHorizontalBias / 100f
             spaceTag = if (multi) languageTag(currentLanguage) else null
         }
         keyboardView?.layout = layout
+        applyFloating()
     }
 
     // ---------------------------------------------------------------- panels
@@ -967,7 +1082,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
                     this@IOSInputMethodService, currentInputConnection, currentInputEditorInfo, emoji
                 )
                 if (!handled && org.iosclone.keyboard.emoji.EmojiStickerHelper.copyStickerToClipboard(this@IOSInputMethodService, emoji)) {
-                    android.widget.Toast.makeText(this@IOSInputMethodService, "Emoji sticker copied", android.widget.Toast.LENGTH_SHORT).show()
+                    android.widget.Toast.makeText(this@IOSInputMethodService, tr("Emoji sticker copied"), android.widget.Toast.LENGTH_SHORT).show()
                 }
             }
             onBackspaceClicked = { onDelete() }
@@ -1469,25 +1584,32 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         val kv = keyboardView ?: return
         openMenu?.dismiss()
         val menu = IOSContextMenu(this, currentTheme)
-            .item("Keyboard Settings…") { openSettings() }
+            .item(tr("Keyboard Settings…")) { openSettings() }
         for (lang in preferences.enabledLanguages) {
-            menu.item(lang.displayName, selected = lang == currentLanguage) { onLanguageSelected(lang) }
+            menu.item(lang.localName, selected = lang == currentLanguage) { onLanguageSelected(lang) }
         }
         menu.item("Emoji") { showEmojiPicker() }
         if (preferences.translationEnabled) menu.item("Translate") { startTranslate() }
         if (preferences.dictationEnabled && !preferences.showMicKey) menu.item("Dictation") { startDictation() }
         menu.item("Clipboard") { showClipboardDrawer() }
-        menu.item("Keyboard Feedback…") {
+        if (!isWideScreen()) menu.item(if (preferences.floatingKeyboard) "Dock Keyboard" else "Floating Keyboard") {
+            preferences.floatingKeyboard = !preferences.floatingKeyboard
+            configureWindowTranslucency(window?.window)
+            expandSoftInputWindow(rootFrame)
+            updateKeyboardLayout()
+            applyCurrentTheme()
+        }
+        menu.item(tr("Keyboard Feedback…")) {
             openUrl("https://github.com/qxmcu/ios-keyboard-android/issues")
         }
         if (!isWideScreen()) {
-            menu.iconItem("ic_kb_left", oneHandedMode == OneHandedMode.LEFT_DOCKED, "Left-handed keyboard") {
+            menu.iconItem("ic_kb_left", oneHandedMode == OneHandedMode.LEFT_DOCKED, tr("Left-handed keyboard")) {
                 onOneHandedModeChange(OneHandedMode.LEFT_DOCKED)
             }
-            menu.iconItem("ic_kb_full", oneHandedMode == OneHandedMode.NORMAL, "Full keyboard") {
+            menu.iconItem("ic_kb_full", oneHandedMode == OneHandedMode.NORMAL, tr("Full keyboard")) {
                 onOneHandedModeChange(OneHandedMode.NORMAL)
             }
-            menu.iconItem("ic_kb_right", oneHandedMode == OneHandedMode.RIGHT_DOCKED, "Right-handed keyboard") {
+            menu.iconItem("ic_kb_right", oneHandedMode == OneHandedMode.RIGHT_DOCKED, tr("Right-handed keyboard")) {
                 onOneHandedModeChange(OneHandedMode.RIGHT_DOCKED)
             }
         }
@@ -1874,6 +1996,16 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     }
 
     companion object {
+        /** Gesture navigation (swipe bar) rather than the three navigation buttons. */
+        @JvmStatic var gestureNavigationForTest: Boolean? = null
+
+        fun usesGestureNavigation(context: Context): Boolean {
+            gestureNavigationForTest?.let { return it }
+            return try {
+                android.provider.Settings.Secure.getInt(context.contentResolver, "navigation_mode", -1) == 2
+            } catch (_: Exception) { false }
+        }
+
         /** The keyboard while it runs (Settings shows its blur status). */
         @Volatile var running: java.lang.ref.WeakReference<IOSInputMethodService>? = null
             private set
@@ -2065,7 +2197,10 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         translateActive = true
         panel.clear()
         panel.applyTheme(currentTheme)
-        val from = org.iosclone.keyboard.translate.TranslateLanguages.fromLocale(currentLanguage.localeCode)
+        // Start from the app language (App Language in Settings), whichever it is; with
+        // the app in English, from the language the keyboard is typing in.
+        val from = org.iosclone.keyboard.translate.TranslateLanguages.startLanguage(
+            org.iosclone.keyboard.i18n.I18n.current, currentLanguage.localeCode)
         var to = preferences.translationTargetLang
         if (to == from) to = if (from == "en") "es" else "en"
         setTranslateLanguages(from, to)
@@ -2090,7 +2225,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         val name = org.iosclone.keyboard.translate.TranslateLanguages.name(if (from == "en") to else from)
         translateJob?.cancel()
         translateJob = translateScope.launch {
-            // Only show "Downloading…" if the packs aren't on the phone yet (takes a moment).
+            // Only show tr("Downloading…") if the packs aren't on the phone yet (takes a moment).
             val hint = launch { kotlinx.coroutines.delay(350); translatePanel?.showDownloading(name) }
             try {
                 translator.prepare(from, to)
@@ -2101,7 +2236,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             } catch (e: kotlinx.coroutines.CancellationException) { throw e
             } catch (e: Exception) {
                 hint.cancel()
-                translatePanel?.showError(if (e is IllegalArgumentException) e.message ?: "Not supported" else "Couldn't download $name. Connect to the internet once, then try again.")
+                translatePanel?.showError(if (e is IllegalArgumentException) e.message ?: tr("Not supported") else tr("Couldn't download $name. Connect to the internet once, then try again."))
             }
         }
     }
@@ -2118,7 +2253,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
                 val out = translator.translate(text.trim(), translateFrom, translateTo)
                 translatePanel?.showTranslation(out)
             } catch (e: kotlinx.coroutines.CancellationException) { throw e
-            } catch (_: Exception) { translatePanel?.showError("Couldn't translate this.") }
+            } catch (_: Exception) { translatePanel?.showError(tr("Couldn't translate this.")) }
         }
     }
 

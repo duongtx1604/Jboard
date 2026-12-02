@@ -1,0 +1,439 @@
+Wiederherstellen fehlgeschlagen: {0}
+v{0} (aktuell)
+App-Sprache
+🌐  App-Sprache
+Systemsprache
+English
+Darstellung
+Design
+Design wählen
+Wie System
+iOS hell
+iOS dunkel
+Zeichenvorschau
+Zeigt den vergrößerten Buchstaben über deinem Finger
+Größe und Position
+Tastaturhöhe
+Tastaturbreite
+Auto
+Horizontale Position
+Links
+Rechts
+Mitte
+Abstand unten
+Einhandtastatur
+Aus
+Geteilte Tastatur
+Auf Foldables und Tablets teilt sie die Tasten zu deinen Daumen hin. Auch im ⋯-Menü der Tastatur.
+Tastentöne und Haptik
+Tastentöne
+Lautstärke
+Haptisches Feedback
+Feine Klicks wie die Taptic Engine von Apple
+Haptikstärke
+Tippen und Autokorrektur
+Autokorrektur
+Korrigiert Tippfehler mit einem Offline-Wörterbuch
+Automatische Großschreibung
+Schreibt das erste Wort jedes Satzes groß
+Vorschlagsleiste
+Zeigt die dreispaltige iOS-Vorschlagsleiste
+Wischen zum Schreiben
+Wische von Buchstabe zu Buchstabe, um ein Wort zu schreiben
+Punkt durch doppeltes Leerzeichen
+Leertaste als Trackpad
+Leertaste halten und ziehen, um den Cursor zu bewegen
+Rechtschreibprüfung in Apps
+Rote Unterstreichungen und Korrekturen in anderen Apps: wähle iOS Keyboard als Android-Rechtschreibprüfung
+Über die Leertaste wischen für den Cursor
+Über die Leertaste gleiten, um den Cursor ohne vorheriges Halten zu bewegen
+Auf ⌫ nach links wischen, um Wörter zu löschen
+Von ⌫ nach links ziehen, um ganze Wörter zu markieren, loslassen zum Löschen
+Schreibtools-Taste
+Siri-Taste in der Vorschlagsleiste (Korrekturlesen, Umschreiben, Zusammenfassen)
+Gemini-API-Schlüssel
+Eingerichtet
+Nicht festgelegt
+Gib deinen Google-Gemini-API-Schlüssel ein, um die Schreibtools ohne Akkuverbrauch zu nutzen.
+Gemini-API-Schlüssel einfügen
+Sichern
+Abbrechen
+Schlüssel holen
+API-Schlüssel gesichert
+Textersetzung
+Kürzel hinzufügen…
+Neues Kürzel
+So eingeben:  Kürzel = Satz  (z. B. bgw = Bin gleich wieder da!)
+bgw = Bin gleich wieder da!
+Kürzel gesichert
+Format: Kürzel = Satz
+„{0}“ löschen?
+Löschen
+Diktat
+Diktat aktivieren
+Zeigt das Mikrofon unter den Tasten
+Engine
+Automatisch
+Offline (Vosk)
+Google
+Diktier-Engine
+Automatisch (Offline-Modell, falls geladen, sonst Google)
+Offline (Vosk, privat, ohne Internet)
+Google-Spracherkennung
+Hochpräzises Modell
+128 MB statt 40 MB; besser bei Zahlen, Namen und schnellem Sprechen, braucht mehr Speicher
+Offline-Sprachmodell
+Lädt… {0} %
+{0} bereit · funktioniert ohne Internet
+{0} · {1} MB Download (Vosk, Open Source)
+Laden
+Offline-Diktat ist bereit
+Download fehlgeschlagen – prüfe deine Verbindung
+Schreibt das erste Wort jedes diktierten Satzes groß
+Diktierbefehle
+Satzzeichen: period, comma, exclamation point, question mark, dollar sign, open / close parenthesis, quote / end quote, colon, semicolon, hashtag.\n\nFormatierung: cap, caps on / off, all caps, all caps on / off, no caps on / off, no space, no space on / off, new line, new paragraph.\n\nBearbeiten: delete word, select all, clear all.\n\nStopp: Mikrofon tippen, „stop dictation“ sagen oder 30 Sekunden still sein. (Die Befehle werden auf Englisch gesprochen.)
+Sprachen und Layouts
+Tastaturen
+Füge mehr als eine hinzu, um die Globustaste zu bekommen
+Mehrsprachiges Tippen
+In allen Sprachen deiner Tastaturen tippen, ohne zu wechseln
+Zahlenreihe
+Zeigt eine 5. Reihe mit den Zahlen 1–0 über den Buchstaben
+Punkttaste (.) neben der Leertaste
+Setzt eine Punkttaste neben die Leertaste
+Tasten unter der Tastatur
+Globus, Emoji und Mikrofon unter den Tasten wie bei iOS. Aus: Sie wandern in die unterste Reihe und der Platz darunter verschwindet
+Platz darunter nutzen
+Die Tasten reichen bis zum unteren Rand, statt den Bereich der Gestenleiste frei zu lassen
+Erfordert Gestennavigation: Mit den drei Navigationstasten gehört dieser Platz ihnen
+Lange drücken für Zahlen
+q bis p halten für 1 bis 0, mit kleinen Hinweisen auf den Tasten
+Emoji-Taste in der Tastatur
+Neben 123 in der untersten Reihe statt unter den Tasten
+Mikrofontaste
+Zeigt die Diktiertaste unter den Tasten
+Zwischenablage
+Verlauf der Zwischenablage
+Speichert zuletzt Kopiertes, mit Anheften und Löschen
+Zwischenablage-Taste
+Öffnet deinen Verlauf aus der Vorschlagsleiste
+Zuletzt Kopiertes vorschlagen
+Verlauf der Zwischenablage löschen
+Verlauf der Zwischenablage gelöscht
+Übersetzen
+In der Tastatur übersetzen
+Halte 🌐 oder 😀 und wähle Übersetzen. Läuft auf deinem Handy: Jede Sprache wird einmal geladen (etwa 30 MB) und funktioniert dann offline
+Übersetzen in
+iOS 26.4 Emojis (Nothing Phone)
+iOS 26.4 Emojis ({0})
+🚀 iOS-Emojis auf {0} anwenden
+AppleColorEmoji im 1-Tipp-Installer von zFont 3 öffnen
+zFont 3 installieren und Schrift mit 1 Tipp anwenden
+So wendest du iOS-Emojis mit 1 Tipp auf {0} an
+Anleitung ohne Root für {0}
+iOS-Emoji-Anleitung für {0}
+Verstanden
+zFont 3 installieren
+iOS 26.4 Emoji-Schrift exportieren
+Speichert AppleColorEmoji.ttf direkt in Downloads
+Schrift exportiert
+AppleColorEmoji.ttf wurde gespeichert unter:\n\n{0}\n\n{1}
+Export der Schrift fehlgeschlagen
+iOS-Emojis auf dem Nothing Phone anwenden
+3-Schritte-Anleitung ohne Root für Nothing OS und alle Apps
+iOS-Emoji-Anleitung für Nothing Phone (ohne Root)
+So bekommst du echte iOS-Emojis in Notizen, Instagram und allen Apps:\n\n1. Tippe oben auf „iOS 26.4 Emoji-Schrift exportieren“.\n\n2. Installiere zFont 3 und Shizuku aus Google Play.\n\n3. Tippe in zFont 3 auf „Load Custom Font“, wähle „iOS_26.4_AppleColorEmoji.ttf“ aus deinem Download-Ordner und tippe auf „Apply (Shizuku)“.\n\nDann zeigen alle Apps in Nothing OS (Notizen, Instagram, WhatsApp) die Apple-Emojis an!
+Softwareupdate
+Update wird geladen: {0} %…
+Wird geprüft…
+Prüfen
+Suche nach neuen Versionen…
+Update wird geladen…
+Neuinstallation nötig
+Zuerst alte Version entfernen
+Dieses Update ist mit einem anderen Schlüssel signiert als die installierte Version, und Android installiert nie darüber. Tippe auf Weiter und die App erledigt den Rest:\n\n1. Alle Einstellungen, Designs, Tastenbilder, Kürzel und gelernten Wörter werden in Downloads gesichert.\n2. Das Update wird in Downloads gespeichert.\n3. Android fragt, ob die alte Version entfernt werden soll.\n\nÖffne dann die gespeicherte APK und tippe in der neuen App auf Einstellungen › Backup wiederherstellen.
+Weiter
+Backup + Update in Downloads gespeichert
+Backup gespeichert. Lade nach dem Deinstallieren die APK von GitHub Releases
+Download fehlgeschlagen
+Update-Download fehlgeschlagen
+Der Download in der App wurde unterbrochen: {0}\n\nMöchtest du den Browser öffnen, um die APK direkt zu laden?
+Browser öffnen
+Update verfügbar: {0}
+Softwareupdate verfügbar
+Version {0} ist verfügbar.\n\n{1}
+Jetzt aktualisieren
+Später
+Browser
+iOS Keyboard ist aktuell ({0})
+Neueste Version installiert
+Du hast die neueste Version ({0}). Möchtest du sie neu installieren oder vom neuesten Build aktualisieren?
+Neu installieren
+iOS Keyboard ist aktuell (v{0})
+Prüfung fehlgeschlagen
+Updates konnten nicht geprüft werden: {0}
+Automatische Updates
+Sucht zweimal täglich auf GitHub nach neuen Versionen und installiert sie
+Nur über WLAN laden
+Spart mobile Daten (Updates sind ~40 MB groß)
+Info und Datenschutz
+Datenschutz
+Kein Keylogging, keine Telemetrie
+Datenschutz-Versprechen
+Was du tippst, gelernte Wörter und der Verlauf der Zwischenablage bleiben auf deinem Handy. Keine Statistiken, kein Tracking. Die einzigen optionalen Netzwerkfunktionen sind die Schreibtools (Gemini, mit deinem eigenen Schlüssel), die einmaligen Downloads der Übersetzungssprachen und die Updateprüfung – alle lassen sich abschalten.
+Danksagung
+Enthält Fixes aus dem Fork von Coopsec161
+Erstellt von qxmcu.\n\nDer Fix für die Lücke unten, die deutsche Tastatur, die automatische Großschreibung und die Einstellungsdialoge stammen aus dem Fork von Coopsec161 (github.com/Coopsec161/ios-keyboard-android). Danke!\n\nDie Autokorrektur nutzt SymSpell von Wolf Garbe (MIT) mit Worthäufigkeiten aus Google Books Ngram (CC BY 3.0) und SCOWL.
+OK
+Fork öffnen
+Rechtliches
+Nicht mit Apple Inc. verbunden
+Haftungsausschluss
+iOS Keyboard für Android ist ein unabhängiges, inoffizielles Open-Source-Projekt. Es wird nicht von Apple Inc. hergestellt, unterstützt oder gesponsert.\n\nApple, iOS, iPhone, Siri, Apple Intelligence und Liquid Glass sind Marken von Apple Inc. und werden nur verwendet, um den Stil zu beschreiben, dem diese Tastatur folgt.\n\nCode, Symbole und das runde Schreibtools-Zeichen sind eigene Arbeiten, keine Apple-Inhalte. Die Schreibtools nutzen deinen eigenen Google-Gemini-Schlüssel und sind nicht Apple Intelligence.\n\nBereitgestellt ohne Gewähr (Apache-Lizenz 2.0).
+Vollständiger Text
+Version
+Open-Source-Lizenz
+Daten und Deinstallation
+Alles sichern
+Einstellungen, Designs, Tastenbilder, Kürzel und gelernte Wörter → Downloads
+Gespeichert unter {0}
+Backup konnte nicht gespeichert werden
+Backup wiederherstellen…
+Wähle {0} (z. B. nach einer Neuinstallation)
+Gelernte Daten sichern
+Speichert gelernten Wortschatz und Gewohnheiten in Documents/iOSKeyboard
+{0} gelernte Einträge in Documents/iOSKeyboard gesichert
+iOS Keyboard deinstallieren
+Deinstalliert die App mit automatischem Datenbackup
+iOS Keyboard deinstallieren?
+Dein gelernter Wortschatz, deine Autokorrektur-Gewohnheiten und eigenen Wörterbücher werden in Documents/iOSKeyboard gesichert, sodass du sie bei einer Neuinstallation NICHT verlierst.\n\nMit dem Deinstallieren fortfahren?
+Sichern und deinstallieren
+Autokorrektur-Daten gesichert. Deinstallation wird gestartet...
+Einrichtung
+Fertig
+iOS Keyboard aktivieren
+Einstellungen öffnen
+Als Tastatur auswählen
+Wählen
+Probiere die Tastatur hier aus…
+Tastaturstil
+Liquid Glass
+Durchsichtiges, verschwommenes Glas wie bei iOS 26
+Aus: deckender Tastaturhintergrund
+Glastransparenz
+Glastönung
+Tönungsstärke
+Unschärfe hinter der Tastatur
+Macht die App hinter dem Glas unscharf (Android 12+). Ausschalten spart etwas Akku.
+Erfordert Android 12 oder neuer; das Glas bleibt stattdessen milchig
+Eigener Look
+Designs, Tönungen und Stile pro Taste sind an
+Aus: Die Tastatur sieht genau wie bei iOS aus
+Tastentönung
+Stärke der Tastentönung
+Hintergrundtönung
+Stärke der Hintergrundtönung
+Liquid-Glass-Tasten
+Glanz und heller Rand auf jeder Taste
+Einzelne Tasten anpassen
+Tönung, Schriftfarbe oder dein eigenes PNG auf jeder Taste
+Die Unschärfe ist hinter der Tastatur aktiv.
+Öffne die Tastatur, um die Unschärfe zu prüfen. Bis dahin bleibt das Glas milchig.
+Android hat die Unschärfe gerade ausgeschaltet, daher ist das Glas milchig. Meist liegt es am Energiesparmodus, an „Transparenz / Unschärfe reduzieren“ in der Bedienungshilfe oder an „Unschärfe auf Fensterebene zulassen“ in den Entwickleroptionen. Manche Handys erlauben es gar nicht.
+Unschärfe erfordert Android 12 oder neuer. Das Glas bleibt milchig.
+Unschärfe ist aus.
+Details: {0}
+Tasten anpassen
+Tippe auf eine Taste, um sie zu bearbeiten.
+Taste „{0}“
+Tönung
+Schriftfarbe
+Bild wählen…
+Bild ersetzen…
+Ein PNG mit Transparenz sieht am besten aus
+Bild entfernen
+Glanz über Tönung oder Bild
+Beschriftung ausblenden
+Alle Tasten
+Diesen Stil auf alle Buchstaben anwenden
+Diese Taste zurücksetzen
+Alle Tasten zurücksetzen
+Häufig benutzt
+Smileys und Emotionen
+Menschen und Körper
+Tiere und Natur
+Essen und Trinken
+Reisen und Orte
+Aktivitäten
+Objekte
+Symbole
+Flaggen
+Beschreibe deine Änderung
+Kopiere zuerst deinen API-Schlüssel (er beginnt mit „AIza“).
+Tippe oder markiere zuerst Text oder beschreibe oben, was geschrieben werden soll.
+Einfacher Modus auf dem Gerät · füge einen Gemini-Schlüssel für volle Ergebnisse hinzu
+Wird bearbeitet…
+Das hat nicht geklappt
+Schreibtools einrichten
+Korrekturlesen, umschreiben und zusammenfassen mit Google Gemini. Hol dir einen kostenlosen API-Schlüssel, kopiere ihn und tippe dann auf Schlüssel einfügen.
+Lieber die einfachen Tools auf dem Gerät nutzen
+Erneut versuchen
+Kopieren
+Ersetzen
+Einrichten
+Auf dem Gerät nutzen
+Gratis-Schlüssel holen
+Schlüssel einfügen
+Offline-Sprachmodell laden…
+Emoji-Sticker kopiert
+Tastatureinstellungen…
+Feedback zur Tastatur…
+Tastatur für Linkshänder
+Volle Tastatur
+Tastatur für Rechtshänder
+Wird geladen…
+Nicht unterstützt
+{0} konnte nicht geladen werden. Verbinde dich einmal mit dem Internet und versuche es erneut.
+Konnte nicht übersetzt werden.
+Emoji
+Zwischenablage
+Voll
+Geteilt
+Sprachen tauschen
+Übersetzung einfügen
+{0} wird für die Offline-Nutzung geladen…
+Übersetzen in: {0}
+Übersetzen aus: {0}
+Auf {0} schreiben
+Übersetzen schließen
+Verlauf löschen
+Schließen
+Noch nichts kopiert
+Verlauf der Zwischenablage ist aus
+Kopiere Text in einer beliebigen App, dann liegt er hier zum Einfügen bereit.
+Schalte ihn unter Tastatureinstellungen › Zwischenablage ein.
+Halten zum Anheften
+Links und Codes
+Gerade eben
+Lösen
+Anheften
+Nicht angeheftete löschen
+Emoji suchen
+ABC
+Nächste Tastatur
+Diktieren
+🍎 Larp? (iOS-Sticker)
+🚀 iOS-Emojis anwenden ({0})
+🍎 Als iOS-Sticker einfügen
+Schreibtools
+Korrekturlesen
+Umschreiben
+Freundlich
+Professionell
+Prägnant
+Zusammenfassung
+Kernpunkte
+Liste
+Tabelle
+Deine Änderung
+Kein Text zurückgekommen – versuche es erneut.
+Du bist offline. Verbinde dich mit dem Internet oder nutze die Tools auf dem Gerät.
+Dein Gemini-API-Schlüssel wurde abgelehnt. Prüfe ihn unter Tastatureinstellungen › Gemini-API-Schlüssel.
+Gemini bremst deinen Schlüssel gerade. Versuche es in einer Minute erneut.
+Etwas ist schiefgelaufen.
+Smileys und Menschen
+Leerzeichen
+Return
+Suchen
+Öffnen
+Senden
+Weiter
+Fertig
+Einfügen
+Beitreten
+System
+Hell
+Dunkel
+Link
+E-Mail
+Code
+Telefon
+Zahl
+Text
+vor {0} Min.
+vor {0} Std.
+vor {0} T.
+Gestern
+Platz unter den Tasten
+Normal
+Keiner
+Verringere ihn, um die Leertaste näher an den unteren Rand zu bringen. Um die Leiste unter den Tasten ganz zu entfernen, schalte „Tasten unter der Tastatur“ in Sprachen und Layouts aus.
+Verringere ihn, um die Leertaste näher nach unten zu bringen. Die drei Navigationstasten behalten ihren Platz; mit Gestennavigation können die Tasten ganz nach unten.
+Schwebende Tastatur
+Eine kleinere Tastatur, die du am Griff überallhin ziehen kannst, wie auf dem iPad. Auch im Tastaturmenü (🌐 oder 😀 halten). Solange sie schwebt, ist das Glas milchig statt unscharf.
+Breite der schwebenden Tastatur
+Wischspur zeigen
+Zeichnet beim Wischen eine Linie hinter deinem Finger
+Verzögerung für langes Drücken
+{0} ms
+KI-Dienst
+Was die Schreibtools nutzen. Dein eigener funktioniert mit jedem OpenAI-kompatiblen Server, auch mit einem Modell auf deinem Computer (LM Studio, Ollama).
+Eigener
+Google Gemini
+Eigener (OpenAI-kompatibel)
+Serveradresse
+Die Adresse bis /v1. OpenAI: https://api.openai.com/v1 · OpenRouter: https://openrouter.ai/api/v1 · Ollama auf deinem Computer: http://<IP des Computers>:11434/v1
+Modell
+Der Name des Modells auf diesem Server, z. B. gpt-4o-mini, llama3.2 oder qwen2.5:7b
+gpt-4o-mini
+API-Schlüssel
+Optional
+Nur wenn der Dienst einen braucht. Lokale Server brauchen meist keinen.
+sk-…
+Zeichen bei langem Drücken
+Zusätzliche Zeichen, wenn du diese Taste hältst, z. B. €£¥ oder ein Symbol, das du oft brauchst
+Tastatur andocken
+Tastatur verschieben
+z. B. https://api.openai.com/v1 oder http://192.168.1.20:11434/v1
+{0} nicht erreichbar. Prüfe die Adresse und ob der Server läuft.
+{0} nicht erreichbar. Prüfe die Adresse und deine Verbindung.
+Gib Serveradresse und Modell unter Tastatureinstellungen › KI-Dienst an.
+Der KI-Dienst hat eine leere Antwort geschickt.
+Der KI-Dienst antwortete {0}: {1}
+Die Adresse deines Computers, z. B. {0}
+Gib die IP-Adresse deines Computers ein (z. B. 192.168.1.20). Handy und Computer müssen im selben WLAN sein, und der Server muss Verbindungen aus dem Netzwerk annehmen.
+Füge den Schlüssel aus deinem {0}-Konto ein. Schlüssel holen öffnet die Seite, auf der du einen erstellst.
+OpenAI
+Groq
+OpenRouter
+Mistral
+Ollama (auf deinem Computer)
+LM Studio (auf deinem Computer)
+Anderer (OpenAI-kompatibel)
+Ollama
+LM Studio
+Anderer
+Kopiere zuerst deinen API-Schlüssel (Gemini, OpenAI, Groq oder OpenRouter).
+Einfacher Modus auf dem Gerät · richte einen KI-Dienst für bessere Ergebnisse ein
+Korrigieren, umschreiben und zusammenfassen mit KI. Hol dir einen kostenlosen Gemini-Schlüssel, kopiere ihn und tippe auf Schlüssel einfügen. Schlüssel von OpenAI, Groq und OpenRouter gehen auch.
+Weitere Dienste (Ollama, LM Studio, Mistral…)
+Eigene Symbole
+Eine zusätzliche Reihe eigener Symbole auf der #+=-Seite
+Bis zu 10 Zeichen oder Emoji als eigene Reihe auf der #+=-Seite. Leer lassen, um die Reihe zu entfernen.
+Tasten neu belegen
+Lass jede Buchstabentaste etwas anderes tippen: Öffne Tasten anpassen und wähle eine Taste
+Taste tippt
+Was diese Taste stattdessen tippt (Buchstabe, Symbol oder Emoji). Ihr eigener Buchstabe wandert aufs lange Drücken. Leer lassen, um sie zu behalten.
+Tastaturwörterbuch zurücksetzen
+Löscht alle Wörter und Wendungen, die die Tastatur gelernt hat, und rückgängig gemachte Korrekturen ({0} Wörter)
+Tastaturwörterbuch zurücksetzen?
+Autokorrektur und Vorschläge sind dann wieder wie nach der Installation. Tipp: Sichere vorher die gelernten Daten, falls du sie zurückhaben willst.
+Zurücksetzen
+Gelernte Wörter gelöscht
+Modelle werden geladen…
+Modellnamen eingeben…
+Gemini-Modell
+Wähle aus den Modellen, die dein Schlüssel gerade nutzen kann
+Der Schlüssel wurde abgelehnt (HTTP {0}). Prüfe ihn und versuch es nochmal.
+Der Dienst hat keine Modelle aufgelistet.
+Gib zuerst die Serveradresse ein.

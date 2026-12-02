@@ -1,0 +1,439 @@
+Gagal memulihkan: {0}
+v{0} (saat ini)
+Bahasa aplikasi
+🌐  Bahasa aplikasi
+Bahasa sistem
+English
+Tampilan
+Tema
+Pilih tema
+Ikuti sistem
+iOS terang
+iOS gelap
+Pratinjau karakter
+Menampilkan huruf yang diperbesar di atas jarimu
+Ukuran dan posisi
+Tinggi keyboard
+Lebar keyboard
+Otomatis
+Posisi horizontal
+Kiri
+Kanan
+Tengah
+Jarak bawah
+Keyboard satu tangan
+Mati
+Keyboard terpisah
+Di ponsel lipat dan tablet, membagi tombol ke arah ibu jari. Juga ada di menu ⋯ keyboard.
+Suara dan getaran tombol
+Suara tombol
+Volume suara
+Getaran sentuh
+Klik halus seperti Taptic Engine Apple
+Kekuatan getaran
+Mengetik dan koreksi otomatis
+Koreksi otomatis
+Memperbaiki salah ketik dengan kamus offline
+Huruf besar otomatis
+Memulai setiap kalimat dengan huruf besar
+Bilah prediksi
+Menampilkan bilah saran iOS 3 kolom
+Mengetik dengan geser
+Geser dari huruf ke huruf untuk menulis kata
+Titik dengan spasi ganda
+Spasi sebagai trackpad
+Tahan spasi lalu seret untuk memindahkan kursor
+Cek ejaan di aplikasi
+Garis bawah merah dan perbaikan di aplikasi lain: pilih iOS Keyboard sebagai pemeriksa ejaan Android
+Geser spasi untuk memindahkan kursor
+Geser sepanjang spasi untuk memindahkan kursor tanpa menahan dulu
+Geser ke kiri di ⌫ untuk menghapus kata
+Seret ke kiri dari ⌫ untuk memilih kata utuh, lepaskan untuk menghapusnya
+Tombol Alat Menulis
+Tombol Siri di bilah prediksi (Periksa, Tulis ulang, Ringkas)
+Kunci API Gemini
+Sudah diatur
+Belum diatur
+Masukkan kunci API Google Gemini untuk memakai Alat Menulis tanpa menguras baterai.
+Tempel kunci API Gemini
+Simpan
+Batal
+Dapatkan kunci
+Kunci API disimpan
+Penggantian teks
+Tambah pintasan…
+Pintasan baru
+Ketik begini:  pintasan = frasa  (mis. otw = Lagi di jalan!)
+otw = Lagi di jalan!
+Pintasan disimpan
+Format: pintasan = frasa
+Hapus “{0}”?
+Hapus
+Dikte
+Aktifkan dikte
+Menampilkan mikrofon di bawah tombol
+Mesin
+Otomatis
+Offline (Vosk)
+Google
+Mesin dikte
+Otomatis (model offline jika sudah diunduh, selain itu Google)
+Offline (Vosk, pribadi, tanpa internet)
+Layanan suara Google
+Model akurasi tinggi
+128 MB, bukan 40 MB; lebih baik untuk angka, nama, dan bicara cepat, memakai lebih banyak memori
+Model suara offline
+Mengunduh… {0}%
+{0} siap · berfungsi tanpa internet
+{0} · unduhan {1} MB (Vosk, sumber terbuka)
+Unduh
+Dikte offline sudah siap
+Unduhan gagal — periksa koneksimu
+Memulai setiap kalimat yang didiktekan dengan huruf besar
+Perintah dikte
+Tanda baca: period, comma, exclamation point, question mark, dollar sign, open / close parenthesis, quote / end quote, colon, semicolon, hashtag.\n\nFormat: cap, caps on / off, all caps, all caps on / off, no caps on / off, no space, no space on / off, new line, new paragraph.\n\nEdit: delete word, select all, clear all.\n\nBerhenti: ketuk mikrofon, ucapkan “stop dictation”, atau diam selama 30 detik. (Perintah diucapkan dalam bahasa Inggris.)
+Bahasa dan tata letak
+Keyboard
+Tambahkan lebih dari satu untuk mendapat tombol globe
+Mengetik multibahasa
+Ketik dalam bahasa keyboard mana pun tanpa berganti
+Baris angka
+Menampilkan baris ke-5 berisi angka 1–0 di atas huruf
+Tombol titik (.) di dekat spasi
+Menaruh tombol titik di samping spasi
+Tombol di bawah keyboard
+Globe, emoji, dan mikrofon di bawah tombol seperti iOS. Mati: pindah ke baris bawah dan ruang di bawahnya hilang
+Pakai ruang di bawah
+Tombol turun sampai tepi bawah alih-alih membiarkan area bilah gestur kosong
+Perlu navigasi gestur: dengan tiga tombol navigasi, ruang itu milik tombol tersebut
+Tekan lama untuk angka
+Tahan q–p untuk 1–0, dengan petunjuk kecil di tombol
+Tombol emoji di keyboard
+Di samping 123 pada baris bawah, bukan di bawah tombol
+Tombol mikrofon
+Menampilkan tombol dikte di bawah tombol
+Papan klip
+Riwayat papan klip
+Menyimpan yang baru disalin, dengan sematkan dan hapus
+Tombol papan klip
+Membuka riwayat dari bilah prediksi
+Sarankan salinan terakhir
+Hapus riwayat papan klip
+Riwayat papan klip dihapus
+Terjemahkan
+Terjemahkan di keyboard
+Tahan 🌐 atau 😀 lalu pilih Terjemahkan. Berjalan di ponselmu: tiap bahasa diunduh sekali (sekitar 30 MB), lalu berfungsi offline
+Terjemahkan ke
+Emoji iOS 26.4 (Nothing Phone)
+Emoji iOS 26.4 ({0})
+🚀 Terapkan emoji iOS di {0}
+Buka AppleColorEmoji di penginstal sekali ketuk zFont 3
+Instal zFont 3 dan terapkan font dengan sekali ketuk
+Cara menerapkan emoji iOS dengan sekali ketuk di {0}
+Panduan tanpa root untuk {0}
+Panduan emoji iOS untuk {0}
+Mengerti
+Instal zFont 3
+Ekspor font emoji iOS 26.4
+Menyimpan AppleColorEmoji.ttf langsung ke Download
+Font berhasil diekspor
+AppleColorEmoji.ttf disimpan di:\n\n{0}\n\n{1}
+Gagal mengekspor font
+Cara menerapkan emoji iOS di Nothing Phone
+Panduan tanpa root 3 langkah untuk Nothing OS dan semua aplikasi
+Panduan emoji iOS untuk Nothing Phone (tanpa root)
+Agar emoji iOS asli muncul di Catatan, Instagram, dan semua aplikasi:\n\n1. Ketuk “Ekspor font emoji iOS 26.4” di atas.\n\n2. Instal zFont 3 dan Shizuku dari Google Play.\n\n3. Di zFont 3, ketuk “Load Custom Font”, pilih “iOS_26.4_AppleColorEmoji.ttf” dari folder Download, lalu ketuk “Apply (Shizuku)”.\n\nSemua aplikasi di Nothing OS (Catatan, Instagram, WhatsApp) akan menampilkan emoji Apple!
+Pembaruan perangkat lunak
+Mengunduh pembaruan: {0}%…
+Memeriksa…
+Periksa
+Mencari versi baru…
+Mengunduh pembaruan…
+Perlu instal ulang
+Hapus versi lama dulu
+Pembaruan ini ditandatangani dengan kunci yang berbeda dari versi terpasang, dan Android tidak pernah memasang di atasnya. Ketuk Lanjutkan dan aplikasi mengurus sisanya:\n\n1. Semua pengaturan, tema, gambar tombol, pintasan, dan kata yang dipelajari dicadangkan ke Download.\n2. Pembaruan disimpan ke Download.\n3. Android meminta untuk menghapus versi lama.\n\nLalu buka APK yang disimpan, dan di aplikasi baru ketuk Pengaturan › Pulihkan cadangan.
+Lanjutkan
+Cadangan + pembaruan disimpan di Download
+Cadangan disimpan. Setelah mencopot, unduh APK dari GitHub Releases
+Unduhan gagal
+Gagal mengunduh pembaruan
+Unduhan di aplikasi terputus: {0}\n\nBuka browser untuk mengunduh APK langsung?
+Buka browser
+Ada pembaruan: {0}
+Ada pembaruan perangkat lunak
+Versi {0} sudah tersedia.\n\n{1}
+Perbarui sekarang
+Nanti
+Browser
+iOS Keyboard sudah terbaru ({0})
+Versi terbaru terpasang
+Kamu memakai versi terbaru ({0}). Mau instal ulang atau perbarui dari build terbaru?
+Instal ulang
+iOS Keyboard sudah terbaru (v{0})
+Gagal memeriksa
+Tidak bisa memeriksa pembaruan: {0}
+Pembaruan otomatis
+Mencari versi baru di GitHub dua kali sehari dan memasangnya
+Unduh hanya lewat Wi-Fi
+Menghemat data seluler (pembaruan sekitar ~40 MB)
+Tentang dan privasi
+Privasi
+Tanpa keylogging, tanpa telemetri
+Jaminan privasi
+Ketikanmu, kata yang dipelajari, dan riwayat papan klip tetap di ponselmu. Tanpa statistik, tanpa pelacakan. Fitur jaringan opsional hanya Alat Menulis (Gemini, dengan kuncimu sendiri), unduhan sekali untuk bahasa terjemahan, dan pemeriksaan pembaruan — semuanya bisa dimatikan.
+Kredit
+Termasuk perbaikan dari fork Coopsec161
+Dibuat oleh qxmcu.\n\nPerbaikan celah bawah, keyboard Jerman, huruf besar otomatis, dan dialog pengaturan berasal dari fork Coopsec161 (github.com/Coopsec161/ios-keyboard-android). Terima kasih!\n\nKoreksi otomatis memakai SymSpell karya Wolf Garbe (MIT) dengan frekuensi kata dari Google Books Ngram (CC BY 3.0) dan SCOWL.
+OK
+Buka fork
+Hukum
+Tidak berafiliasi dengan Apple Inc.
+Penafian
+iOS Keyboard untuk Android adalah proyek sumber terbuka yang independen dan tidak resmi. Tidak dibuat, didukung, atau disponsori oleh Apple Inc.\n\nApple, iOS, iPhone, Siri, Apple Intelligence, dan Liquid Glass adalah merek dagang Apple Inc. dan hanya dipakai untuk menggambarkan gaya yang diikuti keyboard ini.\n\nKode, ikon, dan simbol bulat Alat Menulis adalah karya asli, bukan aset Apple. Alat Menulis memakai kunci Google Gemini milikmu dan bukan Apple Intelligence.\n\nDisediakan apa adanya, tanpa jaminan (Lisensi Apache 2.0).
+Teks lengkap
+Versi
+Lisensi sumber terbuka
+Data dan pencopotan
+Cadangkan semuanya
+Pengaturan, tema, gambar tombol, pintasan, dan kata yang dipelajari → Download
+Disimpan di {0}
+Tidak bisa menyimpan cadangan
+Pulihkan cadangan…
+Pilih {0} (mis. setelah instal ulang)
+Cadangkan data yang dipelajari
+Menyimpan kosakata dan kebiasaan yang dipelajari ke Documents/iOSKeyboard
+{0} item yang dipelajari dicadangkan ke Documents/iOSKeyboard
+Copot iOS Keyboard
+Mencopot aplikasi dengan pencadangan data otomatis
+Copot iOS Keyboard?
+Kosakata yang dipelajari, kebiasaan koreksi otomatis, dan kamus pribadimu akan dicadangkan ke Documents/iOSKeyboard, jadi TIDAK akan hilang jika kamu instal ulang.\n\nLanjutkan mencopot?
+Cadangkan dan copot
+Data koreksi otomatis disimpan. Membuka pencopot...
+Penyiapan
+Selesai
+Aktifkan iOS Keyboard
+Buka Pengaturan
+Pilih sebagai keyboard
+Pilih
+Coba keyboard di sini…
+Gaya keyboard
+Liquid Glass
+Kaca tembus pandang dan buram seperti iOS 26
+Mati: latar keyboard pekat
+Transparansi kaca
+Warna kaca
+Kekuatan warna
+Buram di belakang keyboard
+Memburamkan aplikasi di belakang kaca (Android 12+). Matikan untuk sedikit menghemat baterai.
+Perlu Android 12 atau lebih baru; kaca tetap buram doff
+Tampilan kustom
+Tema, warna, dan gaya per tombol aktif
+Mati: keyboard tampak persis seperti iOS
+Warna tombol
+Kekuatan warna tombol
+Warna latar
+Kekuatan warna latar
+Tombol Liquid Glass
+Kilap dan tepi terang di setiap tombol
+Kustomisasi tombol satu per satu
+Warna, warna huruf, atau PNG milikmu di tombol mana pun
+Efek buram aktif di belakang keyboard.
+Buka keyboard untuk memeriksa efek buram. Sampai aktif, kaca tetap doff.
+Android sedang mematikan efek buram, jadi kacanya doff. Biasanya karena Penghemat daya, “Kurangi transparansi / buram” di Aksesibilitas, atau “Izinkan buram tingkat jendela” di Opsi developer. Beberapa ponsel sama sekali tidak mengizinkannya.
+Efek buram perlu Android 12 atau lebih baru. Kaca tetap doff.
+Efek buram mati.
+Detail: {0}
+Kustomisasi tombol
+Ketuk tombol untuk mengeditnya.
+Tombol “{0}”
+Warna
+Warna huruf
+Pilih gambar…
+Ganti gambar…
+PNG transparan memberi hasil terbaik
+Hapus gambar
+Kilap di atas warna atau gambar
+Sembunyikan huruf
+Semua tombol
+Terapkan gaya ini ke semua huruf
+Atur ulang tombol ini
+Atur ulang semua tombol
+Sering dipakai
+Smiley dan emosi
+Orang dan tubuh
+Hewan dan alam
+Makanan dan minuman
+Perjalanan dan tempat
+Aktivitas
+Benda
+Simbol
+Bendera
+Jelaskan perubahanmu
+Salin kunci API-mu dulu (diawali “AIza”).
+Ketik atau pilih teks dulu, atau jelaskan di atas apa yang mau ditulis.
+Mode dasar di perangkat · tambahkan kunci Gemini untuk hasil lengkap
+Sedang dikerjakan…
+Tidak bisa menyelesaikannya
+Siapkan Alat Menulis
+Periksa, tulis ulang, dan ringkas dengan Google Gemini. Dapatkan kunci API gratis, salin, lalu ketuk Tempel kunci.
+Pakai alat dasar di perangkat saja
+Coba lagi
+Salin
+Ganti
+Siapkan
+Pakai di perangkat
+Kunci gratis
+Tempel kunci
+Unduh model suara offline…
+Stiker emoji disalin
+Pengaturan keyboard…
+Masukan keyboard…
+Keyboard tangan kiri
+Keyboard penuh
+Keyboard tangan kanan
+Mengunduh…
+Tidak didukung
+Tidak bisa mengunduh {0}. Sambungkan ke internet sekali, lalu coba lagi.
+Tidak bisa menerjemahkan ini.
+Emoji
+Papan klip
+Penuh
+Terpisah
+Tukar bahasa
+Sisipkan terjemahan
+Mengunduh {0} untuk dipakai offline…
+Terjemahkan ke: {0}
+Terjemahkan dari: {0}
+Ketik dalam bahasa {0}
+Tutup Terjemahkan
+Hapus riwayat
+Tutup
+Belum ada yang disalin
+Riwayat papan klip mati
+Salin teks di aplikasi mana pun dan teks itu ada di sini, siap ditempel.
+Aktifkan di Pengaturan keyboard › Papan klip.
+Tahan untuk menyematkan
+Tautan dan kode
+Baru saja
+Lepas sematan
+Sematkan
+Hapus yang tidak disematkan
+Cari emoji
+ABC
+Keyboard berikutnya
+Diktekan
+🍎 Larp? (stiker iOS)
+🚀 Terapkan emoji iOS ({0})
+🍎 Sisipkan sebagai stiker iOS
+Alat Menulis
+Periksa
+Tulis ulang
+Ramah
+Profesional
+Ringkas
+Ringkasan
+Poin penting
+Daftar
+Tabel
+Perubahanmu
+Tidak ada teks yang kembali — coba lagi.
+Kamu sedang offline. Sambungkan ke internet atau pakai alat di perangkat.
+Kunci API Gemini-mu ditolak. Periksa di Pengaturan keyboard › Kunci API Gemini.
+Gemini sedang membatasi kuncimu. Coba lagi dalam satu menit.
+Terjadi kesalahan.
+Smiley dan orang
+spasi
+enter
+cari
+buka
+kirim
+lanjut
+selesai
+sisipkan
+gabung
+Sistem
+Terang
+Gelap
+Tautan
+Email
+Kode
+Telepon
+Angka
+Teks
+{0} mnt lalu
+{0} jam lalu
+{0} hr lalu
+Kemarin
+Ruang di bawah tombol
+Normal
+Tidak ada
+Kurangi agar spasi lebih dekat ke tepi bawah. Untuk menghapus bilah di bawah tombol sepenuhnya, matikan Tombol di bawah keyboard di Bahasa dan tata letak.
+Kurangi agar spasi lebih dekat ke bawah. Tiga tombol navigasi tetap punya ruangnya sendiri; dengan navigasi gestur, tombol bisa turun sampai bawah.
+Keyboard mengambang
+Keyboard lebih kecil yang bisa kamu seret ke mana saja lewat pegangannya, seperti di iPad. Juga ada di menu keyboard (tahan 🌐 atau 😀). Selama mengambang, kacanya doff, bukan buram.
+Lebar keyboard mengambang
+Tampilkan jejak geser
+Menggambar garis di belakang jarimu saat menggeser
+Jeda tekan lama
+{0} md
+Layanan AI
+Yang dipakai Alat Menulis. Layananmu sendiri bisa memakai server mana pun yang kompatibel dengan OpenAI, termasuk model di komputermu (LM Studio, Ollama).
+Milikmu
+Google Gemini
+Milikmu (kompatibel OpenAI)
+Alamat server
+Alamat sampai /v1. OpenAI: https://api.openai.com/v1 · OpenRouter: https://openrouter.ai/api/v1 · Ollama di komputermu: http://<IP komputer>:11434/v1
+Model
+Nama model di server itu, mis. gpt-4o-mini, llama3.2, atau qwen2.5:7b
+gpt-4o-mini
+Kunci API
+Opsional
+Hanya jika layanannya membutuhkan. Server lokal biasanya tidak.
+sk-…
+Karakter tekan lama
+Karakter tambahan saat kamu menahan tombol ini, mis. €£¥ atau simbol yang sering kamu pakai
+Tempelkan keyboard
+Pindahkan keyboard
+mis. https://api.openai.com/v1 atau http://192.168.1.20:11434/v1
+Tidak bisa menjangkau {0}. Periksa alamatnya dan pastikan servernya menyala.
+Tidak bisa menjangkau {0}. Periksa alamat dan koneksimu.
+Atur alamat server dan model di Pengaturan keyboard › Layanan AI.
+Layanan AI mengirim jawaban kosong.
+Layanan AI menjawab {0}: {1}
+Alamat komputermu, mis. {0}
+Ketik alamat IP komputermu (mis. 192.168.1.20). Ponsel dan komputer harus di Wi-Fi yang sama, dan server harus menerima koneksi dari jaringan.
+Tempel kunci dari akun {0}-mu. Dapatkan Kunci membuka halaman untuk membuatnya.
+OpenAI
+Groq
+OpenRouter
+Mistral
+Ollama (di komputermu)
+LM Studio (di komputermu)
+Lainnya (kompatibel OpenAI)
+Ollama
+LM Studio
+Lainnya
+Salin dulu kunci API-mu (Gemini, OpenAI, Groq, atau OpenRouter).
+Mode dasar di perangkat · atur layanan AI untuk hasil lengkap
+Koreksi, tulis ulang, dan ringkas dengan AI. Dapatkan kunci Gemini gratis, salin, lalu ketuk Tempel Kunci. Kunci OpenAI, Groq, dan OpenRouter juga bisa.
+Layanan lain (Ollama, LM Studio, Mistral…)
+Simbolmu
+Baris tambahan berisi simbolmu sendiri di halaman #+=
+Hingga 10 karakter atau emoji, di baris sendiri pada halaman #+=. Kosongkan untuk menghapus baris.
+Ubah fungsi tombol
+Buat tombol huruf mana pun mengetik hal lain: buka Sesuaikan Tombol lalu pilih tombol
+Tombol mengetik
+Yang diketik tombol ini sebagai gantinya (huruf, simbol, atau emoji). Hurufnya pindah ke tekan lama. Kosongkan untuk mempertahankannya.
+Atur ulang kamus keyboard
+Menghapus semua kata dan frasa yang dipelajari keyboard, serta koreksi yang kamu batalkan ({0} kata)
+Atur ulang kamus?
+Koreksi otomatis dan saran kembali seperti saat aplikasi dipasang. Tips: cadangkan data yang dipelajari dulu jika mungkin ingin memulihkannya.
+Atur ulang
+Kata yang dipelajari dihapus
+Memuat model…
+Ketik nama model…
+Model Gemini
+Pilih dari model yang bisa dipakai kuncimu sekarang
+Kunci ditolak (HTTP {0}). Periksa lalu coba lagi.
+Layanan tidak menampilkan model apa pun.
+Atur alamat server dulu.

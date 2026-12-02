@@ -1,3 +1,42 @@
+## What's new in 1.5.6
+
+### The app in your language
+- **App Language**, right at the top of Settings: English, Français, Español, Deutsch, Italiano, Português, Nederlands, Polski, Svenska, Norsk, Dansk, Türkçe, Bahasa Indonesia, Русский, Українська, العربية (right-to-left), हिन्दी, ไทย, 한국어, 日本語 and 中文 — or System Language.
+- It covers everything: Settings, Customize Keys, the keyboard menu, emoji, clipboard, Translate, Writing Tools and the return key.
+- **The keyboard follows it**: pick Français and the keyboard switches to French AZERTY (your other keyboards stay in the list). You can still change keyboards on their own afterwards.
+- **Translate starts from your app language**, whichever one you picked.
+
+### Layout
+- **Space Below the Keys**: when the bar under the keys is empty (Keys Below the Keyboard off, mic hidden), you choose how much gap is left, all the way down to none. On gesture navigation it also takes back the space above the home bar.
+- **Floating keyboard** (like on iPad): a smaller keyboard you drag anywhere by its handle. Settings › Size & Position, or hold 🌐/😀 › Floating Keyboard. While floating, the glass is frosted instead of blurred.
+- **Small keyboards stay hittable**: when you shrink the width or height, the gaps between keys shrink instead of the keys, and a tap just outside a key still counts.
+
+### Keys, your way
+- **Remap Keys**: make any letter key type something else (a letter, symbol or emoji). Its own letter moves to long-press. Customize Keys › pick a key › Key Types.
+- **Long-Press Characters**: add your own characters to a key's long-press bar (e.g. €£¥ on E).
+- **Your Symbols**: an extra row of up to 10 of your own symbols or emoji on the #+= page.
+- **Long-Press Delay**: 200–900 ms.
+- **Show Swipe Trail**: turn the glide trail off.
+
+### AI that isn't just Gemini
+- **AI Service** (Settings › Typing & Autocorrect): Google Gemini, OpenAI, Groq, OpenRouter, Mistral, **Ollama or LM Studio on your computer**, or any other OpenAI-compatible server. Picking one fills in the address and a model; you paste a key (cloud) or type your computer's IP (local).
+- In the keyboard, **Paste Key** recognises Gemini, OpenAI, Groq and OpenRouter keys by themselves.
+- **Pick your model from a list**: tap **Model** (or **Gemini Model**) and the app asks the service which models your key can use right now, so retired models never show up. OpenRouter's free models are listed first. You can still type a name yourself.
+
+### Multilingual typing that actually corrects
+- When a sentence is clearly in another of your keyboards' languages, **typos get fixed in that language**: "hola como estás mi amgo" → *amigo*, "manana" → *mañana*, without switching keyboards. English words dropped into a Spanish sentence are left alone.
+
+### Also
+- Emoji on keys (remapped keys, Your Symbols) use the same iOS emoji as the emoji picker.
+- The Settings status rows stop checking in the background when you leave the app.
+
+### Reset Keyboard Dictionary
+- Settings › Data Management & Uninstall › **Reset Keyboard Dictionary** deletes every word and phrase the keyboard learned and every correction you undid. Back them up first if you might want them back.
+
+### Honest notes
+- Translations were written by me, not by native speakers, so some may read a bit stiff. Corrections are very welcome.
+- The floating keyboard, Space Below the Keys and the new layouts were tested in the test suite and on emulated screens, not on every phone.
+
 ## What's new in 1.5.5
 
 ### A new look: graphite and Liquid Glass
