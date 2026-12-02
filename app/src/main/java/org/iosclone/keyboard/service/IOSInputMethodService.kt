@@ -1050,13 +1050,14 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             remap = preferences.keyRemap,
             customSymbols = preferences.customSymbols
         ).apply {
-            // Space Below the Keys also tightens the bar of icons under the keys (46 → 38 dp,
-            // the most it can shrink without squeezing the mic circle).
-            barHeightDp = if (shortLand) 0f else 38f + 8f * preferences.spaceBelowPercent / 100f
+            // Space Below the Keys also tightens the bar of icons under the keys (46 → 32 dp;
+            // the icons shrink with it).
+            barHeightDp = if (shortLand) 0f else 32f + 14f * preferences.spaceBelowPercent / 100f
             barLeftKey = when {
                 !preferences.keysBelowKeyboard -> null
                 multi -> KeyType.GLOBE
-                preferences.emojiKeyInRow -> null
+                // Emoji moved into the row: the globe keeps the corner (one keyboard: it opens the menu).
+                preferences.emojiKeyInRow -> KeyType.GLOBE
                 else -> KeyType.EMOJI
             }
             barShowsMic = preferences.dictationEnabled && preferences.showMicKey && preferences.keysBelowKeyboard
@@ -1461,6 +1462,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         }
 
         val selected = ic.getSelectedText(0)
+        var deleted = 0
         if (!selected.isNullOrEmpty()) {
             ic.commitText("", 1)
         } else if (textBefore.isEmpty()) {
@@ -1471,6 +1473,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             // Delete whole surrogate pairs / emoji so they never break in half.
             val count = if (textBefore.length >= 2 && Character.isLowSurrogate(textBefore.last())) 2 else 1
             ic.deleteSurroundingText(count, 0)
+            deleted = count
         }
 
         if (currentWordTouches.isNotEmpty()) currentWordTouches.removeAt(currentWordTouches.size - 1)
@@ -1478,7 +1481,18 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             wordBuffer.deleteCharAt(wordBuffer.length - 1)
             updateSuggestions()
         } else {
-            updateNextWordPredictions()
+            // Backspacing into a word (e.g. to fix a typo): it's the word being typed again,
+            // so the bar shows fixes and completions for it instead of next-word guesses (iOS).
+            val now = if (deleted > 0) textBefore.dropLast(deleted) else ""
+            val after = try { ic.getTextAfterCursor(1, 0)?.toString().orEmpty() } catch (_: Exception) { "" }
+            val word = now.takeLastWhile { it.isLetter() || it == '\'' }
+            if (word.isNotEmpty() && word.length <= 32 && (after.isEmpty() || !after[0].isLetter()) && !composerLanguage()) {
+                currentWordTouches.clear()
+                wordBuffer.append(word)
+                updateSuggestions()
+            } else {
+                updateNextWordPredictions()
+            }
             keyboardView?.post { refreshAutoCapitalization() }
         }
     }
@@ -1889,7 +1903,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             rawInput = typed,
             previousWords = previousWords,
             autocorrectEnabled = true,
-            touchPoints = currentWordTouches,
+            touchPoints = currentWordTouches.takeIf { it.size == wordBuffer.length },
             keyMatrix = wordKeyMatrix()
         )
         if (!result.isAutocorrectCandidate || result.centerCandidate.isEmpty() || result.centerCandidate == typed) return false
@@ -1977,7 +1991,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             rawInput = wordBuffer.toString(),
             previousWords = previousWords,
             autocorrectEnabled = preferences.autocorrectEnabled,
-            touchPoints = currentWordTouches,
+            touchPoints = currentWordTouches.takeIf { it.size == wordBuffer.length },
             keyMatrix = keyMatrix
         )
         suggestionStripView?.setSuggestions(result)

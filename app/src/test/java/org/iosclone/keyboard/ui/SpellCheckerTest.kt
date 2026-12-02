@@ -42,7 +42,11 @@ class SpellCheckerTest {
         val session = svc.createSession()
         val m = session.javaClass.getDeclaredMethod("onCreate"); m.isAccessible = true; m.invoke(session)
         val typo = session.onGetSuggestions(TextInfo("recieve"), 3)
-        assertTrue((typo.suggestionsAttributes and SuggestionsInfo.RESULT_ATTR_LOOKS_LIKE_TYPO) != 0)
+        val own = DictionaryEngine(svc).apply { setLanguage(org.iosclone.keyboard.layout.LanguageLayout.QWERTY) }
+        val until = System.currentTimeMillis() + 60_000
+        while (!own.isReady && System.currentTimeMillis() < until) Thread.sleep(25)
+        assertTrue("attrs=${typo.suggestionsAttributes} knownNow=${own.isKnownWord("recieve")} learnedDb=${org.iosclone.keyboard.dictionary.UserDictionaryDb.getInstance(svc).getAllWordsForLanguage("QWERTY").filter { it.first.startsWith("reci") }}",
+            (typo.suggestionsAttributes and SuggestionsInfo.RESULT_ATTR_LOOKS_LIKE_TYPO) != 0)
         DictionaryEngine.shared(svc).setLanguage(org.iosclone.keyboard.layout.LanguageLayout.QWERTY)
     }
 

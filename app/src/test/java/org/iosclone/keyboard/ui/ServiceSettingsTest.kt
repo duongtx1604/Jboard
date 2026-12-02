@@ -234,8 +234,13 @@ class ServiceSettingsTest {
         val tall = kb.height
         liveChange { prefs.emojiKeyInRow = true }
         assertTrue(kb.layout!!.rows.last().any { it.keyType == KeyType.EMOJI })
-        assertEquals(null, kb.layout!!.barLeftKey)
-        assertTrue("empty bar collapses: ${kb.height} vs $tall", kb.height < tall - 20 * d)
+        // Emoji moved into the row: the globe keeps the corner under the keys.
+        assertEquals(KeyType.GLOBE, kb.layout!!.barLeftKey)
+        assertTrue("bar keeps the globe: ${kb.height} vs $tall", kb.height == tall)
+        // No bar at all: Keys Below the Keyboard off (the globe joins the row).
+        liveChange { prefs.keysBelowKeyboard = false }
+        assertTrue("bar collapses: ${kb.height} vs $tall", kb.height < tall - 20 * d)
+        liveChange { prefs.keysBelowKeyboard = true }
         liveChange { prefs.emojiKeyInRow = false; prefs.showMicKey = true }
         assertEquals(KeyType.EMOJI, kb.layout!!.barLeftKey)
         assertTrue(!kb.layout!!.dictationButtonBounds.isEmpty)

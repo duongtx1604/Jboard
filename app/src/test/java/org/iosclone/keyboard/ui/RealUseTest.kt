@@ -204,8 +204,8 @@ class KeyboardTouchTest {
             val h = TypingHarness { hapticsEnabled = true; hapticsIntensity = 70; hapticPattern = pattern }
             h.service.onModeChange(KeyboardMode.LOWERCASE); h.settle()
             h.tapKey(h.keyLabeled("a"))
-            assertTrue("$pattern vibrated", shadow.isVibrating || shadow.milliseconds > 0 || shadow.pattern != null)
-            seen[pattern] = "${shadow.milliseconds}/${shadow.pattern?.joinToString(",")}"
+            assertTrue("$pattern vibrated", shadow.isVibrating || shadow.milliseconds > 0 || shadow.pattern != null || shadow.effectId != 0)
+            seen[pattern] = "${shadow.effectId}/${shadow.milliseconds}/${shadow.pattern?.joinToString(",")}"
         }
         assertEquals("all five feel different: $seen", 5, seen.values.toSet().size)
     }
@@ -246,6 +246,77 @@ class KeyboardTouchTest {
         assertEquals("blue", h.text.lowercase())
         h.prefs.blueAccents = false; h.idle(300); h.settle()
         assertEquals(graphite, h.keyboard.currentTheme.returnKeyBlue)
+    }
+
+    private fun touch(h: TypingHarness, a: Int, x: Float, y: Float, t: Long) =
+        h.keyboard.dispatchTouchEvent(MotionEvent.obtain(0, t, a, x, y, 0)).also { h.idle(0) }
+
+    @Test fun quickTapThatRollsTypesTheKeyItLandedOn() {
+        val h = TypingHarness { autocorrectEnabled = false }
+        h.service.onModeChange(KeyboardMode.LOWERCASE); h.settle()
+        val g = h.keyLabeled("g")
+        val x0 = g.bounds.centerX(); val y0 = g.bounds.centerY(); val roll = g.bounds.width() * 0.75f
+        // Fast tap: lands on g, the thumb rolls onto h, lifts 60 ms later → g.
+        touch(h, MotionEvent.ACTION_DOWN, x0, y0, 0)
+        h.idle(30); touch(h, MotionEvent.ACTION_MOVE, x0 + roll, y0, 30)
+        h.idle(30); touch(h, MotionEvent.ACTION_UP, x0 + roll, y0, 60)
+        h.idle(50)
+        assertEquals("g", h.text)
+        // A slow, deliberate slide onto h still types h (iOS).
+        touch(h, MotionEvent.ACTION_DOWN, x0, y0, 1000)
+        h.idle(150); touch(h, MotionEvent.ACTION_MOVE, x0 + roll, y0, 1150)
+        h.idle(250); touch(h, MotionEvent.ACTION_UP, x0 + roll, y0, 1400)
+        h.idle(50)
+        assertEquals("gh", h.text)
+    }
+
+    @Test fun spaceBarWinsTheEdgeOfThePeriodKey() {
+        val h = TypingHarness { showPeriodKey = true; doubleSpacePeriodEnabled = false; autocorrectEnabled = false }
+        h.service.onModeChange(KeyboardMode.LOWERCASE); h.settle()
+        val row = h.keyboard.layout!!.rows.last()
+        val dot = row.first { it.label == "." }
+        h.forceCase = true
+        h.tapType("a")
+        // Inner edge of "." (next to space) → space.
+        val inner = if (row[row.indexOf(dot) - 1].keyType == KeyType.SPACE) dot.bounds.left + dot.bounds.width() * 0.2f else dot.bounds.right - dot.bounds.width() * 0.2f
+        touch(h, MotionEvent.ACTION_DOWN, inner, dot.bounds.centerY(), 0); touch(h, MotionEvent.ACTION_UP, inner, dot.bounds.centerY(), 40); h.idle(50)
+        assertEquals("a ", h.text)
+        // Outer side → period.
+        val outer = if (row[row.indexOf(dot) - 1].keyType == KeyType.SPACE) dot.bounds.right - dot.bounds.width() * 0.2f else dot.bounds.left + dot.bounds.width() * 0.2f
+        touch(h, MotionEvent.ACTION_DOWN, outer, dot.bounds.centerY(), 500); touch(h, MotionEvent.ACTION_UP, outer, dot.bounds.centerY(), 540); h.idle(50)
+        assertTrue(h.text, h.text.endsWith("."))
+    }
+
+    @Test fun backspacingIntoAWordShowsItsSuggestions() {
+        val h = TypingHarness()
+        h.service.onModeChange(KeyboardMode.LOWERCASE); h.settle()
+        h.forceCase = true
+        h.tapType("i like apples ")
+        val del = h.keyOf(KeyType.DELETE)
+        repeat(3) { h.tapKey(del, 0f) }
+        assertTrue(h.text, h.text.endsWith("appl"))
+        assertTrue("bar knows we're editing 'appl': ${h.suggestions}", h.suggestions.any { it.lowercase().startsWith("apple") })
+    }
+
+    @Test fun typosAreNotLearnedSoEasily() {
+        val ctx = org.robolectric.RuntimeEnvironment.getApplication()
+        val e = org.iosclone.keyboard.dictionary.DictionaryEngine.shared(ctx)
+        e.setLanguage(LanguageLayout.QWERTY)
+        val t = System.currentTimeMillis() + 30_000
+        while (!e.isReady && System.currentTimeMillis() < t) Thread.sleep(30)
+        assertEquals(7, e.timesNeededToLearnForTest("becuase"))
+        assertEquals(3, e.timesNeededToLearnForTest("zorblax"))
+        repeat(4) { e.onWordCommitted("becuase") }
+        assertTrue("4 times isn't enough for a typo", !e.isKnownWord("becuase"))
+        repeat(3) { e.onWordCommitted("becuase") }
+        assertTrue("7 times: the user means it", e.isKnownWord("becuase"))
+    }
+
+    @Test fun globeStaysInTheCornerWithEmojiInTheRow() {
+        val h = TypingHarness { keysBelowKeyboard = true; emojiKeyInRow = true }
+        h.service.onModeChange(KeyboardMode.LOWERCASE); h.settle()
+        assertEquals(KeyType.GLOBE, h.keyboard.layout!!.barLeftKey)
+        assertTrue(h.keyboard.layout!!.rows.last().any { it.keyType == KeyType.EMOJI })
     }
 
     @Test fun germanUmlautsTypeWithRealTaps() {

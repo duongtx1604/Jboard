@@ -105,7 +105,7 @@ class KeyboardLayout(
         val gap = when {
             keyAreaDp < 220f -> 3f
             keyAreaDp < 340f -> 4.5f
-            keyAreaDp < 600f -> 6f
+            keyAreaDp < 600f -> 5f   // phones: wider keys (they read as too slim with 6)
             else -> 8f
         } * density
         val sideMargin = (if (wide) 6f else 3.5f) * density
@@ -366,13 +366,29 @@ class KeyboardLayout(
         }
     }
 
+    /**
+     * The period / comma keys beside the space bar: the space bar wins the half of them
+     * nearest to it. Space is typed far more often, and thumbs aiming at it land on the
+     * small keys next to it ("the.vertical" instead of "the vertical").
+     */
+    private fun spaceWins(row: List<KeyDefinition>, key: KeyDefinition, x: Float): KeyDefinition {
+        if (key.keyType != KeyType.CHARACTER || (key.label != "." && key.label != ",")) return key
+        val i = row.indexOf(key)
+        val space = row.getOrNull(i + 1)?.takeIf { it.keyType == KeyType.SPACE }
+            ?: row.getOrNull(i - 1)?.takeIf { it.keyType == KeyType.SPACE } ?: return key
+        val b = key.bounds
+        val share = 0.45f
+        return if (space.bounds.left >= b.right) { if (x > b.right - b.width() * share) space else key }
+        else { if (x < b.left + b.width() * share) space else key }
+    }
+
     fun findKeyAt(x: Float, y: Float): KeyDefinition? {
         if (globeButtonBounds.contains(x, y)) return barLeftKeyDefinition
         if (dictationButtonBounds.contains(x, y)) return dictationKeyDefinition
         if (layoutMenuButtonBounds.contains(x, y)) return layoutMenuKeyDefinition
         for (row in rows) {
             for (key in row) {
-                if (key.touchBounds.contains(x, y)) return key
+                if (key.touchBounds.contains(x, y)) return spaceWins(row, key, x)
             }
         }
         // Outside every key (the keyboard's outer edges, beside the shorter rows): the

@@ -16,6 +16,7 @@ It's a one-person fan project. A lot of it works well, some of it is still rough
 
 ## What's new in 1.5.7
 
+- **Typing feels better**: fast taps type the key you hit, wider keys, the space bar wins over period/comma, editing a word shows its suggestions, typos aren't learned so easily, and vibration works on more phones.
 - **Pick your sound** (iOS, Soft, Typewriter, Mechanical, Bubble), **vibration pattern** (iOS Tick, Crisp, Soft, Strong, Double Tap) and **typing animation** (iOS, Bounce, Glow).
 - **Blue Accents**: classic iOS blue in the keyboard instead of graphite, if you prefer it.
 - **Comma key** next to the space bar, and German gets its own ü, ö and ä keys.

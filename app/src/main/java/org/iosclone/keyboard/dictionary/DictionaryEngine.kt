@@ -26,7 +26,9 @@ class DictionaryEngine(private val context: Context) {
 
     internal val appContext: Context = context.applicationContext
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    // IO pool: loads read big asset files; the small Default pool (one thread per core) could
+    // queue them behind other work for a long time.
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val userDb = UserDictionaryDb.getInstance(context)
 
     val languageModel = QuantizedLanguageModel(context)
@@ -207,7 +209,7 @@ class DictionaryEngine(private val context: Context) {
                 for ((w, f) in userDb.getAllWordsForLanguage(language.name)) {
                     // Words typed only once or twice stay "pending": earlier versions learned
                     // every typo at once, and those must not block autocorrect forever.
-                    if (f >= LEARN_AFTER || undoManager.isIgnored(w)) user[w.lowercase()] = USER_WORD_COUNT * f.coerceAtLeast(1)
+                    if (f >= LEARN_AFTER_TYPO || undoManager.isIgnored(w)) user[w.lowercase()] = USER_WORD_COUNT * f.coerceAtLeast(1)
                     else synchronized(lock) { pending[w.lowercase()] = f.coerceAtLeast(1) }
                 }
             } catch (_: Exception) {}
@@ -242,6 +244,9 @@ class DictionaryEngine(private val context: Context) {
                 if (language == currentLanguage) {
                     data = LangData(lexicon, nextWords, trie, glideList, user)
                     dataLanguage = language
+                    // Words typed a few times that don't look like typos stay learned
+                    // (names, slang); typo-looking ones wait for LEARN_AFTER_TYPO uses.
+                    for ((w, f) in pending.toList()) if (f >= LEARN_AFTER && !looksLikeTypo(w)) learnLocked(w)
                 }
             }
         } catch (e: Exception) {
@@ -657,6 +662,20 @@ class DictionaryEngine(private val context: Context) {
         } catch (_: Exception) {}
     }
 
+    /** Close to a common real word (so more likely a misspelling than a new word). */
+    private fun looksLikeTypo(w: String): Boolean {
+        val d = data ?: return false
+        if (w.length < 3) return false
+        // One slip (a wrong, missing, extra or swapped letter) is how typos usually look;
+        // two only for long words, so new short words ("zorbly") still learn quickly.
+        return d.lexicon.lookup(w, maxDistance = if (w.length >= 8) 2 else 1, limit = 8).any { s ->
+            s.distance > 0 && d.lexicon.rankOf(s.term).let { r -> r in 0 until 30_000 && d.cleanCount[r] > 0 }
+        }
+    }
+
+    /** Tests: how many times [word] must be typed before it's learned. */
+    fun timesNeededToLearnForTest(word: String): Int = synchronized(lock) { if (looksLikeTypo(word.lowercase())) LEARN_AFTER_TYPO else LEARN_AFTER }
+
     /** Learns words and phrases the user types (kept on the device). */
     /** Must hold [lock]: [lower] is now a word of the user's (known, completable, swipeable). */
     private fun learnLocked(lower: String) {
@@ -696,7 +715,10 @@ class DictionaryEngine(private val context: Context) {
         if (trimmed.length >= 2) synchronized(lock) {
             if (data?.lexicon?.contains(lower) != true) {
                 val times = (pending[lower] ?: 0) + 1
-                if (learned.containsKey(lower) || times >= LEARN_AFTER) learnLocked(lower) else pending[lower] = times
+                // A word one or two letters away from a common word is probably a typo that
+                // slipped through ("thnks", "becuase"): it needs many more uses before it's learned.
+                val need = if (looksLikeTypo(lower)) LEARN_AFTER_TYPO else LEARN_AFTER
+                if (learned.containsKey(lower) || times >= need) learnLocked(lower) else pending[lower] = times
             }
         }
         scope.launch(Dispatchers.IO) {
@@ -754,6 +776,8 @@ class DictionaryEngine(private val context: Context) {
         private const val USER_WORD_COUNT = 200_000L
         /** Times a new word must be typed before it's learned (iOS learns after a few uses). */
         const val LEARN_AFTER = 3
+        /** Uses before a typo-looking word is learned (see looksLikeTypo). */
+        const val LEARN_AFTER_TYPO = 7
         private const val MAX_PERSONAL_CONTEXTS = 30_000
 
         private val CONTRACTIONS = mapOf(

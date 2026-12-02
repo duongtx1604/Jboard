@@ -300,7 +300,7 @@ class NewFeaturesTest {
             assertTrue("keyboard got shorter by $saved dp", saved >= 11f)
             // The icons are still all there and inside the bar.
             val l = h.keyboard.layout!!
-            assertEquals(38f, l.barHeightDp, 0.01f)
+            assertEquals(32f, l.barHeightDp, 0.01f)
         } finally { org.iosclone.keyboard.service.IOSInputMethodService.gestureNavigationForTest = null }
     }
 

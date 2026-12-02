@@ -384,6 +384,12 @@ private fun BlurStatusLine() {
 
 private fun blurStatusNow(context: android.content.Context): org.iosclone.keyboard.service.IOSInputMethodService.BlurStatus {
     if (android.os.Build.VERSION.SDK_INT < 31) return org.iosclone.keyboard.service.IOSInputMethodService.BlurStatus.UNSUPPORTED
+    // The keyboard knows best what it's doing (HyperOS can report cross-window blur as off to
+    // this screen while the keyboard is blurring fine).
+    org.iosclone.keyboard.service.IOSInputMethodService.running?.get()?.blurStatus()?.let { st ->
+        if (st == org.iosclone.keyboard.service.IOSInputMethodService.BlurStatus.WORKING ||
+            st == org.iosclone.keyboard.service.IOSInputMethodService.BlurStatus.OFF_IN_SETTINGS) return st
+    }
     val wm = context.getSystemService(android.view.WindowManager::class.java)
     val allowed = try { wm?.isCrossWindowBlurEnabled == true } catch (_: Throwable) { false }
     if (!allowed) return org.iosclone.keyboard.service.IOSInputMethodService.BlurStatus.OFF_BY_ANDROID

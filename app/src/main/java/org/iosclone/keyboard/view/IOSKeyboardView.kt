@@ -156,9 +156,15 @@ class IOSKeyboardView @JvmOverloads constructor(
 
     // Touch state
     private var pressedKey: KeyDefinition? = null
+    /** Key the finger first landed on, and when (quick taps type this one). */
+    private var downKey: KeyDefinition? = null
+    private var downAt = 0L
     private var lastDrawnPressed: KeyDefinition? = null
-    private var releasedKey: KeyDefinition? = null
-    private var releasedAt = 0L
+    /** Keys still springing back / fading after release (fast typing has several). */
+    private val released = java.util.IdentityHashMap<KeyDefinition, Long>()
+
+    /** The iOS letter preview; Bounce and Glow replace it (it would cover the key). */
+    private fun letterPreviewOn() = preferences.keyPopupsEnabled && (previewMode || preferences.keyPressAnimation == "ios")
     private val glowPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
     private val glowRect = RectF()
 
@@ -166,8 +172,8 @@ class IOSKeyboardView @JvmOverloads constructor(
     fun keyScaleForTest(key: KeyDefinition): Float {
         if (preferences.keyPressAnimation != "bounce") return 1f
         if (key === pressedKey) return 0.88f
-        val since = android.os.SystemClock.uptimeMillis() - releasedAt
-        return if (key === releasedKey && since < 320) (1f - 0.12f * kotlin.math.exp(-14f * since / 1000f) * kotlin.math.cos(32f * since / 1000f)) else 1f
+        val since = android.os.SystemClock.uptimeMillis() - (released[key] ?: return 1f)
+        return if (since < 320) (1f - 0.12f * kotlin.math.exp(-14f * since / 1000f) * kotlin.math.cos(32f * since / 1000f)) else 1f
     }
     private var isGliding = false
     private var downX = 0f
@@ -253,7 +259,7 @@ class IOSKeyboardView @JvmOverloads constructor(
     private fun rowGapDp(): Float = when {
         isShortLandscape() -> 7f
         isWide() -> 9f
-        else -> 11f
+        else -> 10f
     } * preferences.keyboardHeightFactor.coerceIn(0.55f, 1f)
 
     /** iOS key height for this device class, in dp. */
@@ -262,8 +268,8 @@ class IOSKeyboardView @JvmOverloads constructor(
         return when {
             isShortLandscape() -> 34f
             isWide() -> if (resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE) 50f else 54f
-            hDp > 850 -> 46f
-            hDp > 740 -> 44f
+            hDp > 850 -> 44f
+            hDp > 740 -> 43f
             else -> 41f
         }
     }
@@ -306,15 +312,16 @@ class IOSKeyboardView @JvmOverloads constructor(
         val anim = if (previewMode) "ios" else preferences.keyPressAnimation
         val now = android.os.SystemClock.uptimeMillis()
         val cur = if (isTrackpadMode || isGliding) null else pressedKey
-        if (lastDrawnPressed != null && lastDrawnPressed !== cur) { releasedKey = lastDrawnPressed; releasedAt = now }
+        lastDrawnPressed?.let { if (it !== cur) released[it] = now }
         lastDrawnPressed = cur
+        released.entries.removeIf { now - it.value > 400 }
         var animating = false
         for (row in l.rows) for (key in row) {
             val pressed = key === pressedKey && !isTrackpadMode
             if (anim == "ios" || key.keyType == KeyType.SPACE && isTrackpadMode) {
                 drawKey(canvas, l, key, pressed, radius, d); continue
             }
-            val sinceRelease = if (key === releasedKey) (now - releasedAt) else Long.MAX_VALUE
+            val sinceRelease = released[key]?.let { now - it } ?: Long.MAX_VALUE
             val b = key.bounds
             if (anim == "glow") {
                 val a = when { key === cur -> 1f; sinceRelease < 260 -> 1f - sinceRelease / 260f; else -> 0f }
@@ -363,7 +370,7 @@ class IOSKeyboardView @JvmOverloads constructor(
         // Without an overlay (settings preview) the magnifier is drawn here.
         if (popupOverlay == null && !previewMode) {
             val p = pressedKey
-            if (p != null && preferences.keyPopupsEnabled && !isGliding && !isTrackpadMode && accentItems == null) {
+            if (p != null && letterPreviewOn() && !isGliding && !isTrackpadMode && accentItems == null) {
                 magnifierPopup.draw(canvas, p, currentTheme, d, width.toFloat())
             }
         }
@@ -534,21 +541,23 @@ class IOSKeyboardView @JvmOverloads constructor(
 
     private fun drawBar(canvas: Canvas, l: KeyboardLayout, d: Float) {
         val t = currentTheme
+        // Icons shrink with a tighter bar (Space Below the Keys), never below 20 dp.
+        val k = (l.barHeightDp / 46f).coerceIn(0.74f, 1f)
         if (!l.globeButtonBounds.isEmpty) {
             val b = l.globeButtonBounds
             val icon = if (l.barLeftKey == KeyType.EMOJI) "ic_emoji" else "ic_globe"
             val pressed = pressedKey === l.barLeftKeyDefinition
-            drawIcon(canvas, icon, b.centerX(), b.centerY(), 27f * d, if (pressed) t.textSecondary else t.bottomIcon)
+            drawIcon(canvas, icon, b.centerX(), b.centerY(), 27f * d * k, if (pressed) t.textSecondary else t.bottomIcon)
         }
         if (!l.dictationButtonBounds.isEmpty) {
             val b = l.dictationButtonBounds
             if (dictationActive) {
                 discPaint.color = t.dictationActiveFill
-                canvas.drawCircle(b.centerX(), b.centerY(), 19f * d, discPaint)
-                drawIcon(canvas, "ic_dictation", b.centerX(), b.centerY(), 24f * d, t.dictationActiveIcon)
+                canvas.drawCircle(b.centerX(), b.centerY(), 19f * d * k, discPaint)
+                drawIcon(canvas, "ic_dictation", b.centerX(), b.centerY(), 24f * d * k, t.dictationActiveIcon)
             } else {
                 val pressed = pressedKey === l.dictationKeyDefinition
-                drawIcon(canvas, "ic_dictation", b.centerX(), b.centerY(), 26f * d, if (pressed) t.textSecondary else t.bottomIcon)
+                drawIcon(canvas, "ic_dictation", b.centerX(), b.centerY(), 26f * d * k, if (pressed) t.textSecondary else t.bottomIcon)
             }
         }
         if (!l.layoutMenuButtonBounds.isEmpty) {
@@ -639,7 +648,7 @@ class IOSKeyboardView @JvmOverloads constructor(
             if (!preferences.swipeToDeleteWords) actionListener?.onDelete()
             mainHandler.postDelayed(backspaceRepeatRunnable, 450L)
         } else {
-            if (preferences.keyPopupsEnabled && key.keyType == KeyType.CHARACTER) {
+            if (letterPreviewOn() && key.keyType == KeyType.CHARACTER) {
                 popupOverlay?.showMagnifier(key, this) ?: magnifierPopup.onKeyDown(key)
             } else {
                 popupOverlay?.hideMagnifier()
@@ -725,6 +734,8 @@ class IOSKeyboardView @JvmOverloads constructor(
                     return true
                 }
                 pressKey(l.findKeyAt(x, y))
+                downKey = pressedKey
+                downAt = android.os.SystemClock.uptimeMillis()
                 invalidate()
                 return true
             }
@@ -824,7 +835,7 @@ class IOSKeyboardView @JvmOverloads constructor(
                     mainHandler.removeCallbacks(longPressRunnable)
                     mainHandler.removeCallbacks(backspaceRepeatRunnable)
                     pressedKey = key
-                    if (key != null && key.keyType == KeyType.CHARACTER && preferences.keyPopupsEnabled) {
+                    if (key != null && key.keyType == KeyType.CHARACTER && letterPreviewOn()) {
                         popupOverlay?.showMagnifier(key, this) ?: magnifierPopup.onKeyDown(key)
                     } else {
                         popupOverlay?.hideMagnifier()
@@ -893,7 +904,13 @@ class IOSKeyboardView @JvmOverloads constructor(
                     return true
                 }
 
-                val key = pressedKey
+                var key = pressedKey
+                // A quick tap whose finger rolled a little onto the next key types the key it
+                // landed on (fast typing); a slower, deliberate slide still picks the new key.
+                val dk = downKey
+                if (dk != null && key !== dk && key?.keyType == KeyType.CHARACTER && dk.keyType == KeyType.CHARACTER &&
+                    android.os.SystemClock.uptimeMillis() - downAt < 220 &&
+                    kotlin.math.hypot(x - downX, y - downY) < dk.bounds.width() * 0.9f) key = dk
                 pressedKey = null
                 if (key != null) {
                     if (previewMode) onKeyPicked?.invoke(key)

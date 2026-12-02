@@ -174,35 +174,21 @@ class AudioHapticFeedback(private val context: Context) {
      */
     fun performHapticFeedback(type: SoundType, enabled: Boolean, intensityPercent: Int, view: View? = null) {
         if (!enabled || intensityPercent <= 0) return
-        // Battery: previously every key fired BOTH a view haptic AND a 26-32ms high-amplitude
-        // one-shot on the motor (a double buzz). Now we fire exactly one short, crisp pulse.
+        // One pulse per key. The standard predefined effects (click, tick, heavy click, double
+        // click) are what phone makers tune for their own motors, so they work on Xiaomi,
+        // Samsung, Pixel… alike; the finer "primitives" are reported but play weakly or not at
+        // all on some phones. A short one-shot pulse is the fallback.
         val vib = vibrator
         if (vib != null && vib.hasVibrator()) {
             try {
                 val scale = intensityPercent.coerceIn(1, 100) / 100f
-                if (hapticPattern != "ios" && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && vibratePattern(vib, type, scale)) return
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && supportsClickPrimitive) {
-                    val primitive = when (type) {
-                        SoundType.STANDARD -> VibrationEffect.Composition.PRIMITIVE_TICK
-                        SoundType.DELETE, SoundType.RETURN_SPACE -> VibrationEffect.Composition.PRIMITIVE_CLICK
-                    }
-                    val effect = VibrationEffect.startComposition()
-                        .addPrimitive(primitive, (0.35f + 0.65f * scale).coerceIn(0f, 1f))
-                        .compose()
-                    vib.vibrate(effect)
-                    return
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    val id = effectFor(type, scale)
+                    if (effectSupported(vib, id)) { vib.vibrate(VibrationEffect.createPredefined(id)); return }
                 }
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    val durationMs = when (type) {
-                        SoundType.STANDARD -> 8L
-                        SoundType.DELETE -> 10L
-                        SoundType.RETURN_SPACE -> 12L
-                    }
-                    val amplitude = if (vib.hasAmplitudeControl()) (60 + 195 * scale).toInt().coerceIn(1, 255)
-                    else VibrationEffect.DEFAULT_AMPLITUDE
-                    vib.vibrate(VibrationEffect.createOneShot(durationMs, amplitude))
-                    return
-                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) { vib.vibrate(oneShotFor(vib, type, scale)); return }
+                @Suppress("DEPRECATION") vib.vibrate(12L)
+                return
             } catch (e: Exception) {
                 Log.w(tag, "Vibration failed, falling back to view haptics", e)
             }
@@ -220,45 +206,35 @@ class AudioHapticFeedback(private val context: Context) {
         }
     }
 
-    /** The optional vibration patterns; false when this phone can't do it (caller falls back). */
+    /** The predefined effect for the chosen Vibration Pattern. */
+    @androidx.annotation.RequiresApi(Build.VERSION_CODES.Q)
+    private fun effectFor(type: SoundType, scale: Float): Int = when (hapticPattern) {
+        "crisp" -> VibrationEffect.EFFECT_CLICK
+        "soft" -> VibrationEffect.EFFECT_TICK
+        "strong" -> VibrationEffect.EFFECT_HEAVY_CLICK
+        "double" -> VibrationEffect.EFFECT_DOUBLE_CLICK
+        // iOS: a crisp click; a lighter tick when Haptic Intensity is turned down.
+        else -> if (scale < 0.45f && type == SoundType.STANDARD) VibrationEffect.EFFECT_TICK else VibrationEffect.EFFECT_CLICK
+    }
+
+    /** "No" only when the phone says it can't; "unknown" phones still get the effect (they map it). */
+    @androidx.annotation.RequiresApi(Build.VERSION_CODES.Q)
+    private fun effectSupported(vib: Vibrator, id: Int): Boolean =
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) true
+        else try { vib.areEffectsSupported(id)[0] != Vibrator.VIBRATION_EFFECT_SUPPORT_NO } catch (_: Throwable) { true }
+
+    /** Plain pulse per pattern for phones without the predefined effects. */
     @androidx.annotation.RequiresApi(Build.VERSION_CODES.O)
-    private fun vibratePattern(vib: Vibrator, type: SoundType, scale: Float): Boolean {
-        val strongKey = type != SoundType.STANDARD
-        fun prim(vararg p: Int) = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
-            try { vib.areAllPrimitivesSupported(*p) } catch (_: Throwable) { false }
+    private fun oneShotFor(vib: Vibrator, type: SoundType, scale: Float): VibrationEffect {
         fun amp(a: Float) = if (vib.hasAmplitudeControl()) (a * 255).toInt().coerceIn(1, 255) else VibrationEffect.DEFAULT_AMPLITUDE
-        when (hapticPattern) {
-            "crisp" -> {
-                if (prim(VibrationEffect.Composition.PRIMITIVE_CLICK)) {
-                    vib.vibrate(VibrationEffect.startComposition().addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, (0.55f + 0.45f * scale).coerceAtMost(1f)).compose())
-                } else vib.vibrate(VibrationEffect.createOneShot(6, amp(0.5f + 0.5f * scale)))
-            }
-            "soft" -> {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && prim(VibrationEffect.Composition.PRIMITIVE_LOW_TICK)) {
-                    vib.vibrate(VibrationEffect.startComposition().addPrimitive(VibrationEffect.Composition.PRIMITIVE_LOW_TICK, (0.4f + 0.6f * scale).coerceAtMost(1f)).compose())
-                } else vib.vibrate(VibrationEffect.createOneShot(if (strongKey) 16 else 12, amp(0.15f + 0.3f * scale)))
-            }
-            "strong" -> {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && prim(VibrationEffect.Composition.PRIMITIVE_THUD)) {
-                    vib.vibrate(VibrationEffect.startComposition().addPrimitive(VibrationEffect.Composition.PRIMITIVE_THUD, (0.6f + 0.4f * scale).coerceAtMost(1f)).compose())
-                } else if (prim(VibrationEffect.Composition.PRIMITIVE_CLICK)) {
-                    vib.vibrate(VibrationEffect.startComposition().addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, 1f).compose())
-                } else vib.vibrate(VibrationEffect.createOneShot(if (strongKey) 24 else 18, amp(0.75f + 0.25f * scale)))
-            }
-            "double" -> {
-                if (prim(VibrationEffect.Composition.PRIMITIVE_TICK)) {
-                    val i = (0.45f + 0.55f * scale).coerceAtMost(1f)
-                    vib.vibrate(VibrationEffect.startComposition()
-                        .addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, i)
-                        .addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, i, 45).compose())
-                } else {
-                    val a = amp(0.45f + 0.5f * scale)
-                    vib.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 7, 45, 7), intArrayOf(0, a, 0, a), -1))
-                }
-            }
-            else -> return false
+        val strongKey = type != SoundType.STANDARD
+        return when (hapticPattern) {
+            "crisp" -> VibrationEffect.createOneShot(8, amp(0.6f + 0.4f * scale))
+            "soft" -> VibrationEffect.createOneShot(if (strongKey) 16 else 14, amp(0.2f + 0.3f * scale))
+            "strong" -> VibrationEffect.createOneShot(if (strongKey) 28 else 22, amp(0.8f + 0.2f * scale))
+            "double" -> VibrationEffect.createWaveform(longArrayOf(0, 9, 50, 9), intArrayOf(0, amp(0.5f + 0.5f * scale), 0, amp(0.5f + 0.5f * scale)), -1)
+            else -> VibrationEffect.createOneShot(if (strongKey) 14 else 12, amp(0.45f + 0.55f * scale))
         }
-        return true
     }
 
     /** Settings: play the chosen sound / pattern once so people can hear and feel it. */
