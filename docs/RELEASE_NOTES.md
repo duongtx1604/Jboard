@@ -29,6 +29,8 @@
 ### Also
 - Emoji on keys (remapped keys, Your Symbols) use the same iOS emoji as the emoji picker.
 - The Settings status rows stop checking in the background when you leave the app.
+- Long suggestions shrink and end with … instead of running over the dividers in the prediction bar.
+- Words from your other languages are no longer turned into English names (Spanish "como" stays "como").
 
 ### Reset Keyboard Dictionary
 - Settings › Data Management & Uninstall › **Reset Keyboard Dictionary** deletes every word and phrase the keyboard learned and every correction you undid. Back them up first if you might want them back.
