@@ -474,3 +474,4 @@ Une autorisation requise
 Autorisez iOS Keyboard à installer des mises à jour, puis revenez. La mise à jour continuera toute seule.
 Mettre à jour
 Autoriser
+Android classique

@@ -474,5 +474,6 @@
 "Couldn't update": "อัปเดตไม่สำเร็จ",
 "Allow iOS Keyboard to install updates, then come back. The update continues by itself.": "อนุญาตให้ iOS Keyboard ติดตั้งอัปเดต แล้วกลับมาที่นี่ การอัปเดตจะดำเนินต่อเอง",
 "Update": "อัปเดต",
-"Allow": "อนุญาต"
+"Allow": "อนุญาต",
+"Classic Android": "Android แบบคลาสสิก"
 }

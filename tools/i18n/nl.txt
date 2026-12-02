@@ -474,3 +474,4 @@ Bijwerken mislukt
 Sta iOS Keyboard toe updates te installeren en kom dan terug. De update gaat vanzelf verder.
 Bijwerken
 Toestaan
+Klassiek Android

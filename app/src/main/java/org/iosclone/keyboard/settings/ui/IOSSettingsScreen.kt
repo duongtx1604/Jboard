@@ -169,7 +169,7 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { previewFeedback.release() } }
     val soundPackNames = remember { linkedMapOf("ios" to "iOS", "soft" to "Soft", "typewriter" to "Typewriter", "mechanical" to "Mechanical", "bubble" to "Bubble") }
     val hapticPatternNames = remember { linkedMapOf("ios" to "iOS Tick", "crisp" to "Crisp", "soft" to "Soft", "strong" to "Strong", "double" to "Double Tap") }
-    val animationNames = remember { linkedMapOf("ios" to "iOS (Letter Preview)", "bounce" to "Bounce", "glow" to "Glow", "classic" to "Classic Android (None)") }
+    val animationNames = remember { linkedMapOf("ios" to "iOS (Letter Preview)", "bounce" to "Bounce", "glow" to "Glow", "classic" to "Classic Android") }
     var learnedCount by remember { mutableStateOf(org.iosclone.keyboard.dictionary.UserDictionaryDb.getInstance(context).learnedWordCount()) }
     var sheetSpec by remember { mutableStateOf<IOSActionSheetSpec?>(null) }
     var alertSpec by remember { mutableStateOf<IOSAlertSpec?>(null) }

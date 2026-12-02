@@ -474,3 +474,4 @@ No se pudo actualizar
 Permite que iOS Keyboard instale actualizaciones y vuelve. La actualización seguirá sola.
 Actualizar
 Permitir
+Android clásico

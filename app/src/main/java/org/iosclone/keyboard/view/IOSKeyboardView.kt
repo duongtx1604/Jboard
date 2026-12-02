@@ -323,12 +323,10 @@ class IOSKeyboardView @JvmOverloads constructor(
         var animating = false
         for (row in l.rows) for (key in row) {
             val pressed = key === pressedKey && !isTrackpadMode
-            if (anim == "ios" || key.keyType == KeyType.SPACE && isTrackpadMode) {
+            // iOS: the letter preview does the work. Classic Android: just the key's own
+            // press highlight, no preview bubble and no movement.
+            if (anim == "ios" || anim == "classic" || key.keyType == KeyType.SPACE && isTrackpadMode) {
                 drawKey(canvas, l, key, pressed, radius, d); continue
-            }
-            // Classic Android: letters don't react at all (shift, delete, space still shade).
-            if (anim == "classic") {
-                drawKey(canvas, l, key, pressed && key.keyType != KeyType.CHARACTER, radius, d); continue
             }
             val sinceRelease = released[key]?.let { now - it } ?: Long.MAX_VALUE
             val b = key.bounds

@@ -474,3 +474,4 @@ Aggiornamento non riuscito
 Consenti a iOS Keyboard di installare aggiornamenti, poi torna qui. L'aggiornamento continuerà da solo.
 Aggiorna
 Consenti
+Android classico

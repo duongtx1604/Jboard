@@ -14,7 +14,7 @@
 ### Typing feel
 - **Calmer letter preview**: the iOS letter bubble has a smoother shape and a soft shadow, and fades in quickly instead of snapping. It's meant to be there without you noticing it.
 - **Softer keys**: the Bounce animation dips less, the Glow is fainter, and the default vibration is a light tick (a stronger click only at high strength). Soft vibration is gentler on phones that support it.
-- **Classic Android (None)**: a new Typing Animation where letter keys show nothing at all when you press them.
+- **Classic Android**: a new Typing Animation where the key you touch just lights up, like a regular Android keyboard. No letter preview, no bounce.
 
 ### Autocorrect
 - **Vowel slips get fixed**: words with the wrong vowel, like "hoopens", now become "happens".

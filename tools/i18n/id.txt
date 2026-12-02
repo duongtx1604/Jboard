@@ -474,3 +474,4 @@ Gagal memperbarui
 Izinkan iOS Keyboard memasang pembaruan, lalu kembali. Pembaruan akan berlanjut sendiri.
 Perbarui
 Izinkan
+Android klasik

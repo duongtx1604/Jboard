@@ -109,7 +109,7 @@ class SettingsTapTest {
         tap("Bounce")
         assertEquals("bounce", prefs.keyPressAnimation)
         tap("Typing Animation")
-        tap("Classic Android (None)")
+        tap("Classic Android")
         assertEquals("classic", prefs.keyPressAnimation)
         tap("Blue Accents")
         assertTrue(prefs.blueAccents)
@@ -442,19 +442,33 @@ class KeyboardTouchTest {
         assertEquals(null, h.service.quickPasteForTest())
     }
 
-    @Test fun classicAndroidShowsNothingOnLetters() {
+    /** Classic Android: the touched key highlights (like Gboard), with no letter preview bubble. */
+    @Test fun classicAndroidHighlightsTheKeyWithoutAPreview() {
         val h = TypingHarness { keyPressAnimation = "classic"; keyPopupsEnabled = true }
         h.service.onModeChange(KeyboardMode.LOWERCASE); h.settle()
         val k = h.keyLabeled("m")
-        val bmpIdle = android.graphics.Bitmap.createBitmap(h.keyboard.width, h.keyboard.height, android.graphics.Bitmap.Config.ARGB_8888)
-        h.keyboard.draw(android.graphics.Canvas(bmpIdle))
-        h.keyboard.dispatchTouchEvent(MotionEvent.obtain(0, 0, MotionEvent.ACTION_DOWN, k.bounds.centerX(), k.bounds.centerY(), 0)); h.idle(100)
-        val bmpDown = android.graphics.Bitmap.createBitmap(h.keyboard.width, h.keyboard.height, android.graphics.Bitmap.Config.ARGB_8888)
-        h.keyboard.draw(android.graphics.Canvas(bmpDown))
-        // The pressed key looks exactly like it does at rest: no preview, no shade, no animation.
-        assertTrue("letter looks the same when pressed", bmpIdle.sameAs(bmpDown))
-        h.keyboard.dispatchTouchEvent(MotionEvent.obtain(0, 60, MotionEvent.ACTION_UP, k.bounds.centerX(), k.bounds.centerY(), 0)); h.idle(50)
+        val w = h.root.width; val hh = h.root.height
+        fun shot() = android.graphics.Bitmap.createBitmap(w, hh, android.graphics.Bitmap.Config.ARGB_8888).also { h.root.draw(android.graphics.Canvas(it)) }
+        fun keys() = android.graphics.Bitmap.createBitmap(h.keyboard.width, h.keyboard.height, android.graphics.Bitmap.Config.ARGB_8888).also { h.keyboard.draw(android.graphics.Canvas(it)) }
+        val idleKeys = keys()
+        val idle = shot()
+        h.keyboard.dispatchTouchEvent(MotionEvent.obtain(0, 0, MotionEvent.ACTION_DOWN, k.bounds.centerX(), k.bounds.centerY(), 0)); h.idle(120)
+        val down = shot()
+        // Where the key is on screen (the keyboard view sits inside the root).
+        val kl = IntArray(2); h.keyboard.getLocationInWindow(kl); val rl = IntArray(2); h.root.getLocationInWindow(rl)
+        val ox = kl[0] - rl[0]; val oy = kl[1] - rl[1]
+        val kx0 = ox + k.bounds.left.toInt(); val kx1 = ox + k.bounds.right.toInt()
+        val ky0 = oy + k.bounds.top.toInt(); val ky1 = oy + k.bounds.bottom.toInt()
+        var inside = 0; var outside = 0
+        for (y in 0 until hh step 2) for (x in 0 until w step 2) if (idle.getPixel(x, y) != down.getPixel(x, y)) {
+            if (x in kx0..kx1 && y in ky0..ky1) inside++ else outside++
+        }
+        assertTrue("the touched key highlights ($inside px changed)", inside > 20)
+        assertEquals("nothing else changes: no preview bubble, no bounce", 0, outside)
+        h.keyboard.dispatchTouchEvent(MotionEvent.obtain(0, 60, MotionEvent.ACTION_UP, k.bounds.centerX(), k.bounds.centerY(), 0)); h.idle(300)
         assertEquals("m", h.text.lowercase())
+        // (The bar above now shows words for "m", so only the keys are compared.)
+        assertTrue("keys back to normal after letting go", idleKeys.sameAs(keys()))
     }
 
     @Test fun letterPreviewEasesInAndSettles() {

@@ -474,3 +474,4 @@ Kunne ikke oppdatere
 Tillat iOS Keyboard å installere oppdateringer, og kom så tilbake. Oppdateringen fortsetter av seg selv.
 Oppdater
 Tillat
+Klassisk Android

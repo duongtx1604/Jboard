@@ -474,3 +474,4 @@ Não foi possível atualizar
 Permita que o iOS Keyboard instale atualizações e volte. A atualização continua sozinha.
 Atualizar
 Permitir
+Android clássico

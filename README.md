@@ -18,7 +18,7 @@ It's a one-person fan project. A lot of it works well, some of it is still rough
 
 - **Updates install in place from now on** (one last reinstall from 1.5.7; the app backs up your settings first), with a **small update card** that downloads and installs by itself.
 - **Clipboard fixed**: no more keyboard flashing away after holding a clip, huge copies paste whole, and the bar stops offering a paste you've already used.
-- **Calmer typing feel**: a smoother letter preview, softer keys and vibration, and a new **Classic Android (None)** animation.
+- **Calmer typing feel**: a smoother letter preview, softer keys and vibration, and a new **Classic Android** animation (just the key lighting up).
 - **Autocorrect fixes vowel slips** ("hoopens" → happens) and **learns the fixes you make** yourself.
 
 ## What's new in 1.5.7

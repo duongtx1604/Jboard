@@ -474,3 +474,4 @@ Güncellenemedi
 iOS Keyboard'un güncelleme yüklemesine izin verin, sonra geri dönün. Güncelleme kendiliğinden devam eder.
 Güncelle
 İzin Ver
+Klasik Android

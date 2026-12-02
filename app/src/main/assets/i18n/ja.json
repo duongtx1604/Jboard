@@ -474,5 +474,6 @@
 "Couldn't update": "アップデートできませんでした",
 "Allow iOS Keyboard to install updates, then come back. The update continues by itself.": "iOS Keyboard にアップデートのインストールを許可してから戻ってください。アップデートは自動で続きます。",
 "Update": "アップデート",
-"Allow": "許可"
+"Allow": "許可",
+"Classic Android": "クラシック Android"
 }

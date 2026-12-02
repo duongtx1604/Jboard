@@ -474,3 +474,4 @@ Update fehlgeschlagen
 Erlaube iOS Keyboard, Updates zu installieren, und komm dann zurück. Das Update läuft von selbst weiter.
 Aktualisieren
 Erlauben
+Klassisches Android

@@ -474,3 +474,4 @@ Nie udało się zaktualizować
 Zezwól iOS Keyboard na instalowanie aktualizacji, a potem wróć. Aktualizacja będzie kontynuowana sama.
 Aktualizuj
 Zezwól
+Klasyczny Android

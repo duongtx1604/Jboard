@@ -474,5 +474,6 @@
 "Couldn't update": "Échec de la mise à jour",
 "Allow iOS Keyboard to install updates, then come back. The update continues by itself.": "Autorisez iOS Keyboard à installer des mises à jour, puis revenez. La mise à jour continuera toute seule.",
 "Update": "Mettre à jour",
-"Allow": "Autoriser"
+"Allow": "Autoriser",
+"Classic Android": "Android classique"
 }
