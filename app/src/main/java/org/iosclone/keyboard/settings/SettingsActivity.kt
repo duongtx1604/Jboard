@@ -17,6 +17,7 @@ class SettingsActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         preferences = KeyboardPreferences(this)
         org.iosclone.keyboard.i18n.I18n.init(this)
+        preferences.setUpKeyboardLanguageOnce()
         UpdateJobService.sync(this)
         if (preferences.autoUpdateEnabled) requestNotificationPermissionIfNeeded()
 

@@ -106,6 +106,7 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
     var showClipboardButton by remember { mutableStateOf(prefs.showClipboardButton) }
     var enabledLanguages by remember { mutableStateOf(prefs.enabledLanguages) }
     var widthPercent by remember { mutableIntStateOf(prefs.keyboardWidthPercent) }
+    var widthManual by remember { mutableStateOf(prefs.keyboardWidthManual) }
     var horizontalBias by remember { mutableIntStateOf(prefs.keyboardHorizontalBias) }
     var oneHanded by remember { mutableStateOf(prefs.oneHandedMode) }
     var splitKeyboard by remember { mutableStateOf(prefs.splitKeyboard) }
@@ -129,6 +130,7 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
 
     var showNumberRow by remember { mutableStateOf(prefs.showNumberRow) }
     var showPeriodKey by remember { mutableStateOf(prefs.showPeriodKey) }
+    var showCommaKey by remember { mutableStateOf(prefs.showCommaKey) }
     var showMicKey by remember { mutableStateOf(prefs.showMicKey) }
     var multilingual by remember { mutableStateOf(prefs.multilingualTyping) }
     var keysBelow by remember { mutableStateOf(prefs.keysBelowKeyboard) }
@@ -155,6 +157,15 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
     var customModel by remember { mutableStateOf(prefs.customAiModel) }
     var customKeySet by remember { mutableStateOf(prefs.customAiKey.isNotBlank()) }
     var customSymbols by remember { mutableStateOf(prefs.customSymbols) }
+    var blueAccents by remember { mutableStateOf(prefs.blueAccents) }
+    var soundPackChoice by remember { mutableStateOf(prefs.soundPack) }
+    var hapticPatternChoice by remember { mutableStateOf(prefs.hapticPattern) }
+    var animationChoice by remember { mutableStateOf(prefs.keyPressAnimation) }
+    val previewFeedback = remember { org.iosclone.keyboard.audio.AudioHapticFeedback(context) }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { previewFeedback.release() } }
+    val soundPackNames = remember { linkedMapOf("ios" to "iOS", "soft" to "Soft", "typewriter" to "Typewriter", "mechanical" to "Mechanical", "bubble" to "Bubble") }
+    val hapticPatternNames = remember { linkedMapOf("ios" to "iOS Tick", "crisp" to "Crisp", "soft" to "Soft", "strong" to "Strong", "double" to "Double Tap") }
+    val animationNames = remember { linkedMapOf("ios" to "iOS (Letter Preview)", "bounce" to "Bounce", "glow" to "Glow") }
     var learnedCount by remember { mutableStateOf(org.iosclone.keyboard.dictionary.UserDictionaryDb.getInstance(context).learnedWordCount()) }
     var sheetSpec by remember { mutableStateOf<IOSActionSheetSpec?>(null) }
     var alertSpec by remember { mutableStateOf<IOSAlertSpec?>(null) }
@@ -273,6 +284,12 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
                     }
                 )
                 IOSSettingsToggleRow(
+                    title = "Blue Accents",
+                    subtitle = "Classic iOS blue for the action key, Translate, Writing Tools and the swipe trail, instead of graphite",
+                    checked = blueAccents,
+                    onCheckedChange = { blueAccents = it; prefs.blueAccents = it }
+                )
+                IOSSettingsToggleRow(
                     title = "Character Preview",
                     subtitle = "Show the enlarged letter above your finger",
                     checked = keyPopups,
@@ -290,7 +307,7 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
             }
 
             IOSSectionHeader(title = "Size & Position")
-            KeyboardPreview(prefs, appearance, sizeKey = listOf(keyHeight, widthPercent, horizontalBias, bottomSpacing, spaceBelow, oneHanded, dictationEnabled))
+            KeyboardPreview(prefs, appearance, sizeKey = listOf(keyHeight, widthPercent, horizontalBias, bottomSpacing, spaceBelow, oneHanded, dictationEnabled, blueAccents))
             Spacer(modifier = Modifier.height(10.dp))
             IOSGroupedCard {
                 IOSSettingsSliderRow(
@@ -311,8 +328,19 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
                     onValueChange = {
                         widthPercent = it.toInt()
                         prefs.keyboardWidthPercent = it.toInt()
+                        widthManual = true
                     },
-                    valueDisplay = if (widthPercent >= 100) "Auto" else "$widthPercent%"
+                    valueDisplay = when {
+                        widthPercent >= 100 && !widthManual -> "Auto"
+                        widthPercent >= 100 -> "Full Width"
+                        else -> "$widthPercent%"
+                    }
+                )
+                if (widthManual) IOSSettingsActionRow(
+                    title = "Automatic Width",
+                    subtitle = "Let the keyboard pick a comfortable width on wide screens (foldables, tablets, landscape)",
+                    showChevron = false,
+                    onClick = { prefs.resetKeyboardWidth(); widthPercent = 100; widthManual = false }
                 )
                 if (widthPercent < 100) {
                     IOSSettingsSliderRow(
@@ -425,6 +453,22 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
                         },
                         valueDisplay = "$soundVolume%"
                     )
+                    IOSSettingsActionRow(
+                        title = "Sound",
+                        trailingText = soundPackNames[soundPackChoice] ?: "iOS",
+                        onClick = {
+                            val keys = soundPackNames.keys.toList()
+                            sheetSpec = IOSActionSheetSpec(
+                                title = "Sound",
+                                options = keys.map { soundPackNames[it]!! },
+                                selectedIndex = keys.indexOf(soundPackChoice)
+                            ) { which ->
+                                soundPackChoice = keys[which]; prefs.soundPack = soundPackChoice
+                                previewFeedback.soundPack = soundPackChoice
+                                previewFeedback.preview(sound = true, haptic = false, volumePercent = soundVolume)
+                            }
+                        }
+                    )
                 }
                 IOSSettingsToggleRow(
                     title = "Haptic Feedback",
@@ -444,10 +488,39 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
                             hapticsIntensity = it.toInt()
                             prefs.hapticsIntensity = hapticsIntensity
                         },
-                        valueDisplay = "$hapticsIntensity%",
-                        showDivider = false
+                        valueDisplay = "$hapticsIntensity%"
+                    )
+                    IOSSettingsActionRow(
+                        title = "Vibration Pattern",
+                        trailingText = hapticPatternNames[hapticPatternChoice] ?: "iOS Tick",
+                        onClick = {
+                            val keys = hapticPatternNames.keys.toList()
+                            sheetSpec = IOSActionSheetSpec(
+                                title = "Vibration Pattern",
+                                options = keys.map { hapticPatternNames[it]!! },
+                                selectedIndex = keys.indexOf(hapticPatternChoice)
+                            ) { which ->
+                                hapticPatternChoice = keys[which]; prefs.hapticPattern = hapticPatternChoice
+                                previewFeedback.hapticPattern = hapticPatternChoice
+                                previewFeedback.preview(sound = false, haptic = true, intensityPercent = hapticsIntensity)
+                            }
+                        }
                     )
                 }
+                IOSSettingsActionRow(
+                    title = "Typing Animation",
+                    subtitle = "What a key does when you tap it",
+                    trailingText = animationNames[animationChoice] ?: "iOS",
+                    showDivider = false,
+                    onClick = {
+                        val keys = animationNames.keys.toList()
+                        sheetSpec = IOSActionSheetSpec(
+                            title = "Typing Animation",
+                            options = keys.map { animationNames[it]!! },
+                            selectedIndex = keys.indexOf(animationChoice)
+                        ) { which -> animationChoice = keys[which]; prefs.keyPressAnimation = animationChoice }
+                    }
+                )
             }
 
             // Section 4: Typing & Autocorrect
@@ -877,6 +950,15 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
                     }
                 )
                 IOSSettingsToggleRow(
+                    title = "Comma Key (,) Near Spacebar",
+                    subtitle = "Place a comma key left of the spacebar",
+                    checked = showCommaKey,
+                    onCheckedChange = {
+                        showCommaKey = it
+                        prefs.showCommaKey = it
+                    }
+                )
+                IOSSettingsToggleRow(
                     title = "Period Key (.) Near Spacebar",
                     subtitle = "Place full-stop key next to spacebar",
                     checked = showPeriodKey,
@@ -1003,7 +1085,14 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
                         title = "🚀 Auto-Apply iOS Emojis on $shortBrand",
                         subtitle = if (isZFontInstalled) "Open AppleColorEmoji in zFont 3 1-tap installer" else "Install zFont 3 & auto-apply font in 1 tap",
                         onClick = {
-                            ZFontAutomator.autoApplyIOSFont(context)
+                            if (ZFontAutomator.autoApplyIOSFont(context)) {
+                                alertSpec = IOSAlertSpec(
+                                    title = "Finish in zFont 3",
+                                    message = "If zFont 3 doesn't show the iOS emoji font by itself: open its Local tab (or the folder icon), go to Downloads and pick {0}, then tap Apply and follow its steps for your phone.\n\nzFont 3 can change emoji on Samsung, Xiaomi, OPPO, realme, OnePlus and vivo. Pixel and other stock Android phones don't allow it without root; there, the emoji inside this keyboard are still iOS style."
+                                        .replace("{0}", ZFontAutomator.FONT_FILE_NAME),
+                                    confirmText = "Got It"
+                                )
+                            }
                         }
                     )
                     IOSSettingsActionRow(

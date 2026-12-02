@@ -437,3 +437,28 @@ Anahtarının şu anda kullanabildiği modellerden seç
 Anahtar reddedildi (HTTP {0}). Kontrol edip tekrar dene.
 Hizmet hiç model listelemedi.
 Önce sunucu adresini ayarla.
+Tam genişlik
+Otomatik genişlik
+Büyük ekranlarda (katlanabilir, tablet, yatay) klavye rahat bir genişlik seçsin
+zFont 3'te tamamla
+zFont 3 iOS emoji yazı tipini kendiliğinden göstermezse: Local sekmesini (ya da klasör simgesini) aç, İndirilenler'e git ve {0} dosyasını seç, ardından Uygula'ya dokunup telefonun için adımları izle.\n\nzFont 3 emojileri Samsung, Xiaomi, OPPO, realme, OnePlus ve vivo'da değiştirebilir. Pixel ve saf Android'li diğer telefonlar root olmadan buna izin vermez; bu klavyedeki emojiler yine de iOS tarzındadır.
+iOS
+Yumuşak
+Daktilo
+Mekanik
+Baloncuk
+iOS tıkı
+Net
+Güçlü
+Çift dokunuş
+iOS (harf önizlemesi)
+Zıplama
+Parıltı
+Ses
+Titreşim deseni
+Yazma animasyonu
+Bir tuşa dokununca ne yapacağı
+Boşluk çubuğu yanında virgül tuşu (,)
+Boşluk çubuğunun soluna virgül tuşu koyar
+Mavi vurgular
+Eylem tuşu, Çeviri, Yazma Araçları ve kaydırma izi için grafit yerine klasik iOS mavisi

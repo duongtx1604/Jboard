@@ -437,3 +437,28 @@ Wybierz spośród modeli dostępnych teraz dla Twojego klucza
 Klucz został odrzucony (HTTP {0}). Sprawdź go i spróbuj ponownie.
 Usługa nie podała żadnych modeli.
 Najpierw ustaw adres serwera.
+Pełna szerokość
+Automatyczna szerokość
+Klawiatura sama dobiera wygodną szerokość na dużych ekranach (składane, tablety, poziomo)
+Dokończ w zFont 3
+Jeśli zFont 3 sam nie pokaże czcionki emoji z iOS: otwórz kartę Local (lub ikonę folderu), przejdź do Pobranych i wybierz {0}, potem dotknij Zastosuj i wykonaj kroki dla swojego telefonu.\n\nzFont 3 może zmienić emoji na telefonach Samsung, Xiaomi, OPPO, realme, OnePlus i vivo. Pixel i inne telefony z czystym Androidem nie pozwalają na to bez roota; emoji w tej klawiaturze i tak są w stylu iOS.
+iOS
+Miękki
+Maszyna do pisania
+Mechaniczny
+Bańka
+Tyknięcie iOS
+Wyraźny
+Mocny
+Podwójne stuknięcie
+iOS (podgląd litery)
+Odbicie
+Poświata
+Dźwięk
+Wzór wibracji
+Animacja pisania
+Co robi klawisz po dotknięciu
+Klawisz przecinka (,) przy spacji
+Dodaje klawisz przecinka na lewo od spacji
+Niebieskie akcenty
+Klasyczny niebieski z iOS dla klawisza akcji, Tłumacza, Narzędzi pisania i śladu przesunięcia zamiast grafitu

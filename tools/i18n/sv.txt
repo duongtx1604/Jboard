@@ -437,3 +437,28 @@ Välj bland modellerna din nyckel kan använda just nu
 Nyckeln avvisades (HTTP {0}). Kontrollera den och försök igen.
 Tjänsten listade inga modeller.
 Ange serveradressen först.
+Full bredd
+Automatisk bredd
+Låt tangentbordet välja en bekväm bredd på stora skärmar (vikbara, surfplattor, liggande)
+Slutför i zFont 3
+Om zFont 3 inte visar iOS-emojitypsnittet av sig själv: öppna fliken Local (eller mappikonen), gå till Hämtade filer och välj {0}, tryck sedan på Tillämpa och följ stegen för din telefon.\n\nzFont 3 kan byta emoji på Samsung, Xiaomi, OPPO, realme, OnePlus och vivo. Pixel och andra telefoner med vanlig Android tillåter inte det utan root; emojin i det här tangentbordet är ändå i iOS-stil.
+iOS
+Mjuk
+Skrivmaskin
+Mekanisk
+Bubbla
+iOS-tick
+Skarp
+Kraftig
+Dubbeltryck
+iOS (bokstavsförhandsvisning)
+Studs
+Glöd
+Ljud
+Vibrationsmönster
+Skrivanimation
+Vad en tangent gör när du trycker på den
+Kommatangent (,) vid mellanslag
+Lägger en kommatangent till vänster om mellanslag
+Blå accenter
+Klassiskt iOS-blått för åtgärdstangenten, Översätt, Skrivverktyg och svepspåret i stället för grafit

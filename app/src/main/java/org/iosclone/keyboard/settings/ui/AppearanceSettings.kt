@@ -76,7 +76,9 @@ fun KeyboardPreview(
 ) {
     val context = LocalContext.current
     val themes = KeyboardTheme(context)
-    val theme = ThemeEngine.apply(themes.resolveBase(prefs.themeMode), config)
+    val theme = ThemeEngine.apply(themes.resolveBase(prefs.themeMode), config).let {
+        if (prefs.blueAccents) org.iosclone.keyboard.theme.KeyboardTheme.withBlueAccents(it) else it
+    }
     AndroidView(
         modifier = Modifier
             .fillMaxWidth()

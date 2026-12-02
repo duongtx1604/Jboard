@@ -149,16 +149,8 @@ object ZFontAutomator {
             return false
         }
 
-        val success = launchZFontWithFont(context)
-        if (success) {
-            val brand = DeviceDetector.getShortBrandName()
-            Toast.makeText(
-                context,
-                "🚀 Loaded iOS 26.4 Emojis into zFont 3! Tap 'Apply' to enable on $brand.",
-                Toast.LENGTH_LONG
-            ).show()
-        }
-        return success
+        // zFont 3 doesn't always take the file straight away; Settings then shows where to find it.
+        return launchZFontWithFont(context)
     }
 
     /**

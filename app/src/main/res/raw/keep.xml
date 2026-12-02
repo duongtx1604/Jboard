@@ -2,4 +2,4 @@
 <!-- Drawables and sounds are looked up by name (Resources.getIdentifier), so the
      resource shrinker must not remove them. -->
 <resources xmlns:tools="http://schemas.android.com/tools"
-    tools:keep="@drawable/ic_*,@raw/key_*" />
+    tools:keep="@drawable/ic_*,@raw/key_*,@raw/sp_*" />

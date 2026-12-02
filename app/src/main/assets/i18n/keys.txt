@@ -437,3 +437,28 @@ Pick from the models your key can use right now
 The key was rejected (HTTP {0}). Check it and try again.
 The service didn't list any models.
 Set the server address first.
+Full Width
+Automatic Width
+Let the keyboard pick a comfortable width on wide screens (foldables, tablets, landscape)
+Finish in zFont 3
+If zFont 3 doesn't show the iOS emoji font by itself: open its Local tab (or the folder icon), go to Downloads and pick {0}, then tap Apply and follow its steps for your phone.\n\nzFont 3 can change emoji on Samsung, Xiaomi, OPPO, realme, OnePlus and vivo. Pixel and other stock Android phones don't allow it without root; there, the emoji inside this keyboard are still iOS style.
+iOS
+Soft
+Typewriter
+Mechanical
+Bubble
+iOS Tick
+Crisp
+Strong
+Double Tap
+iOS (Letter Preview)
+Bounce
+Glow
+Sound
+Vibration Pattern
+Typing Animation
+What a key does when you tap it
+Comma Key (,) Near Spacebar
+Place a comma key left of the spacebar
+Blue Accents
+Classic iOS blue for the action key, Translate, Writing Tools and the swipe trail, instead of graphite

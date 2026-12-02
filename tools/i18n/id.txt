@@ -437,3 +437,28 @@ Pilih dari model yang bisa dipakai kuncimu sekarang
 Kunci ditolak (HTTP {0}). Periksa lalu coba lagi.
 Layanan tidak menampilkan model apa pun.
 Atur alamat server dulu.
+Lebar penuh
+Lebar otomatis
+Biarkan keyboard memilih lebar yang nyaman di layar besar (lipat, tablet, lanskap)
+Selesaikan di zFont 3
+Jika zFont 3 tidak langsung menampilkan font emoji iOS: buka tab Local (atau ikon folder), masuk ke Download dan pilih {0}, lalu ketuk Terapkan dan ikuti langkah untuk ponselmu.\n\nzFont 3 bisa mengganti emoji di Samsung, Xiaomi, OPPO, realme, OnePlus, dan vivo. Pixel dan ponsel Android murni lainnya tidak mengizinkannya tanpa root; emoji di keyboard ini tetap bergaya iOS.
+iOS
+Lembut
+Mesin tik
+Mekanis
+Gelembung
+Ketukan iOS
+Tegas
+Kuat
+Ketuk ganda
+iOS (pratinjau huruf)
+Memantul
+Berpendar
+Suara
+Pola getaran
+Animasi mengetik
+Apa yang dilakukan tombol saat diketuk
+Tombol koma (,) dekat spasi
+Menaruh tombol koma di kiri spasi
+Aksen biru
+Biru iOS klasik untuk tombol aksi, Terjemahan, Alat Menulis, dan jejak geser, bukan grafit

@@ -110,7 +110,7 @@ class IOSKeyboardView @JvmOverloads constructor(
 
     private fun sizeKey(): String {
         val c = resources.configuration
-        return "${layout?.rows?.size}|${layout?.barHeightDp}|${preferences.keyboardHeightFactor}|" +
+        return "${layout?.rows?.size}|${layout?.barHeightDp}|${layout?.keysBottomPaddingDp}|${preferences.keyboardHeightFactor}|" +
             "${preferences.bottomSpacingDp}|$bottomInset|${c.screenWidthDp}x${c.screenHeightDp}|${c.orientation}"
     }
 
@@ -156,6 +156,19 @@ class IOSKeyboardView @JvmOverloads constructor(
 
     // Touch state
     private var pressedKey: KeyDefinition? = null
+    private var lastDrawnPressed: KeyDefinition? = null
+    private var releasedKey: KeyDefinition? = null
+    private var releasedAt = 0L
+    private val glowPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+    private val glowRect = RectF()
+
+    /** Tests: the scale a key is drawn at right now (Bounce animation). */
+    fun keyScaleForTest(key: KeyDefinition): Float {
+        if (preferences.keyPressAnimation != "bounce") return 1f
+        if (key === pressedKey) return 0.88f
+        val since = android.os.SystemClock.uptimeMillis() - releasedAt
+        return if (key === releasedKey && since < 320) (1f - 0.12f * kotlin.math.exp(-14f * since / 1000f) * kotlin.math.cos(32f * since / 1000f)) else 1f
+    }
     private var isGliding = false
     private var downX = 0f
     private var downY = 0f
@@ -263,7 +276,7 @@ class IOSKeyboardView @JvmOverloads constructor(
         val rows = l?.rows?.size ?: (if (preferences.showNumberRow) 5 else 4)
         val rowH = targetRowHeightDp() * density
         val gap = rowGapDp() * density
-        val keysHeight = rows * rowH + (rows - 1) * gap + 8f * density + 6f * density
+        val keysHeight = rows * rowH + (rows - 1) * gap + 8f * density + (l?.keysBottomPaddingDp ?: 6f) * density
         val bar = (l?.barHeightDp ?: 46f) * density
         val h = keysHeight * preferences.keyboardHeightFactor + bar + effectiveBottomInset()
         setMeasuredDimension(width, h.roundToInt())
@@ -288,9 +301,50 @@ class IOSKeyboardView @JvmOverloads constructor(
         val d = density
         val radius = (l.rowHeight * 0.205f).coerceIn(6f * d, 11f * d)
 
+        // Key Press Animation (Settings): Bounce dips the key and springs it back,
+        // Glow lights it up and fades out. iOS (default) draws nothing extra.
+        val anim = if (previewMode) "ios" else preferences.keyPressAnimation
+        val now = android.os.SystemClock.uptimeMillis()
+        val cur = if (isTrackpadMode || isGliding) null else pressedKey
+        if (lastDrawnPressed != null && lastDrawnPressed !== cur) { releasedKey = lastDrawnPressed; releasedAt = now }
+        lastDrawnPressed = cur
+        var animating = false
         for (row in l.rows) for (key in row) {
-            drawKey(canvas, l, key, key === pressedKey && !isTrackpadMode, radius, d)
+            val pressed = key === pressedKey && !isTrackpadMode
+            if (anim == "ios" || key.keyType == KeyType.SPACE && isTrackpadMode) {
+                drawKey(canvas, l, key, pressed, radius, d); continue
+            }
+            val sinceRelease = if (key === releasedKey) (now - releasedAt) else Long.MAX_VALUE
+            val b = key.bounds
+            if (anim == "glow") {
+                val a = when { key === cur -> 1f; sinceRelease < 260 -> 1f - sinceRelease / 260f; else -> 0f }
+                if (a > 0f) {
+                    if (key !== cur) animating = true
+                    glowPaint.color = currentTheme.gestureTrailColor
+                    glowPaint.alpha = (90 * a).toInt()
+                    val g = 3.5f * d * a
+                    glowRect.set(b.left - g, b.top - g, b.right + g, b.bottom + g)
+                    canvas.drawRoundRect(glowRect, radius + g, radius + g, glowPaint)
+                }
+                drawKey(canvas, l, key, pressed, radius, d)
+            } else {
+                val scale = when {
+                    key === cur -> 0.88f
+                    sinceRelease < 320 -> {
+                        animating = true
+                        val t = sinceRelease / 1000f
+                        (1f - 0.12f * kotlin.math.exp(-14f * t) * kotlin.math.cos(32f * t))
+                    }
+                    else -> 1f
+                }
+                if (scale != 1f) {
+                    canvas.save(); canvas.scale(scale, scale, b.centerX(), b.centerY())
+                    drawKey(canvas, l, key, pressed, radius, d)
+                    canvas.restore()
+                } else drawKey(canvas, l, key, pressed, radius, d)
+            }
         }
+        if (animating) postInvalidateOnAnimation()
 
         drawBar(canvas, l, d)
 

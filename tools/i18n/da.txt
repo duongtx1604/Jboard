@@ -437,3 +437,28 @@ Vælg blandt de modeller, din nøgle kan bruge lige nu
 Nøglen blev afvist (HTTP {0}). Tjek den, og prøv igen.
 Tjenesten viste ingen modeller.
 Angiv serveradressen først.
+Fuld bredde
+Automatisk bredde
+Lad tastaturet vælge en behagelig bredde på store skærme (foldbare, tablets, liggende)
+Afslut i zFont 3
+Hvis zFont 3 ikke selv viser iOS-emojiskrifttypen: åbn fanen Local (eller mappeikonet), gå til Overførsler og vælg {0}, tryk så på Anvend og følg trinnene for din telefon.\n\nzFont 3 kan skifte emoji på Samsung, Xiaomi, OPPO, realme, OnePlus og vivo. Pixel og andre telefoner med standard-Android tillader det ikke uden root; emojierne i dette tastatur er alligevel i iOS-stil.
+iOS
+Blød
+Skrivemaskine
+Mekanisk
+Boble
+iOS-tik
+Skarp
+Kraftig
+Dobbelttryk
+iOS (bogstavvisning)
+Fjedrende
+Glød
+Lyd
+Vibrationsmønster
+Skriveanimation
+Hvad en tast gør, når du trykker på den
+Kommatast (,) ved mellemrum
+Sætter en kommatast til venstre for mellemrum
+Blå accenter
+Klassisk iOS-blå til handlingstasten, Oversæt, Skriveværktøjer og strygesporet i stedet for grafit

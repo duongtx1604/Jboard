@@ -14,9 +14,15 @@ An Android keyboard that looks and behaves like the iOS 26 keyboard: Liquid Glas
 
 It's a one-person fan project. A lot of it works well, some of it is still rough. The [honest list of what's still weak](#whats-still-rough) is further down, so you know what you're getting.
 
-## What's new in 1.5.6
+## What's new in 1.5.7
 
-> **Downloaded 1.5.6 before 2 December 2026, 04:45 UTC?** Download it again from [Releases](https://github.com/qxmcu/ios-keyboard-android/releases/tag/v1.5.6) and install it over your current copy (your settings stay). The re-uploaded build fixes long suggestions running over the dividers in the prediction bar, and Spanish "como" being capitalised to "Como" with multilingual typing. The in-app updater won't offer it because the version number is the same.
+- **Pick your sound** (iOS, Soft, Typewriter, Mechanical, Bubble), **vibration pattern** (iOS Tick, Crisp, Soft, Strong, Double Tap) and **typing animation** (iOS, Bounce, Glow).
+- **Blue Accents**: classic iOS blue in the keyboard instead of graphite, if you prefer it.
+- **Comma key** next to the space bar, and German gets its own ü, ö and ä keys.
+- The keyboard starts in your phone's language (AZERTY on a French phone).
+- Wider, easier-to-drag floating keyboard; real full width on foldables and tablets; Space Below the Keys works on every phone.
+
+## What's new in 1.5.6
 
 - **The app in your language**: App Language at the top of Settings, in 21 languages. The keyboard switches with it, and Translate starts from it.
 - **Floating keyboard**, **Space Below the Keys**, and small keyboards that stay easy to hit.
@@ -114,6 +120,16 @@ Proofread, Rewrite, Friendly, Professional, Concise, Summary, Key Points, List a
 | ![](docs/screenshots/43_remapped_keys.png) | ![](docs/screenshots/44_your_symbols.png) | ![](docs/screenshots/52_key_editor.png) |
 
 Tint any key, give it a picture, change what it types, add your own long-press characters, or put a row of your favourite symbols and emoji on the #+= page.
+
+### Sound, vibration and typing animation
+| Pick your sound, vibration and animation | Bounce animation | Blue accents |
+| --- | --- | --- |
+| ![](docs/screenshots/57_sound_haptics.png) | ![](docs/screenshots/55_bounce.png) | ![](docs/screenshots/54_blue_accents.png) |
+
+### Comma key and German umlauts
+| Comma and period next to space | German with ü, ö, ä |
+| --- | --- |
+| ![](docs/screenshots/53_comma_key.png) | ![](docs/screenshots/56_german.png) |
 
 ### Settings and the keyboard menu
 | Settings | Keyboard menu |

@@ -266,4 +266,73 @@ class NewFeaturesTest {
         val down = kotlinx.coroutines.runBlocking { client.listModels("custom", "", "http://127.0.0.1:1/v1") }
         assertTrue(down.isFailure && down.exceptionOrNull()!!.message!!.contains("Couldn't reach"))
     }
+
+    @Test fun wideScreensCanGoFullWidth() {
+        fun area(auto: Boolean): Float {
+            val l = org.iosclone.keyboard.layout.KeyboardLayoutFactory.createLayout(
+                org.iosclone.keyboard.layout.LanguageLayout.QWERTY, org.iosclone.keyboard.layout.KeyboardMode.LOWERCASE)
+            l.autoNarrow = auto; l.widthFraction = 1f
+            l.measure(2400f, 900f, 3f)   // an 800 dp wide screen (foldable / tablet)
+            return l.keyArea.width()
+        }
+        assertTrue("auto narrows: ${area(true)}", area(true) < 2400f * 0.85f)
+        assertEquals("full width once the user picks it", 2400f, area(false), 1f)
+        // The preference: Auto until the slider is touched, then 100% means full.
+        val prefs = org.iosclone.keyboard.settings.KeyboardPreferences(org.robolectric.RuntimeEnvironment.getApplication())
+        assertTrue(!prefs.keyboardWidthManual)
+        prefs.keyboardWidthPercent = 100
+        assertTrue(prefs.keyboardWidthManual)
+        prefs.resetKeyboardWidth()
+        assertTrue(!prefs.keyboardWidthManual)
+    }
+
+    @Test fun spaceBelowTheKeysWorksWithTheIconBarToo() {
+        // Default setup: the bar with 🌐 / 😀 / 🎤 under the keys stays, button navigation.
+        org.iosclone.keyboard.service.IOSInputMethodService.gestureNavigationForTest = false
+        try {
+            val h = TypingHarness { spaceBelowPercent = 100 }
+            h.service.onModeChange(org.iosclone.keyboard.layout.KeyboardMode.LOWERCASE); h.settle()
+            val d = h.root.resources.displayMetrics.density
+            val before = h.keyboard.height
+            assertEquals(46f, h.keyboard.layout!!.barHeightDp, 0.01f)
+            h.prefs.spaceBelowPercent = 0; h.idle(300); h.settle()
+            val saved = (before - h.keyboard.height) / d
+            assertTrue("keyboard got shorter by $saved dp", saved >= 11f)
+            // The icons are still all there and inside the bar.
+            val l = h.keyboard.layout!!
+            assertEquals(38f, l.barHeightDp, 0.01f)
+        } finally { org.iosclone.keyboard.service.IOSInputMethodService.gestureNavigationForTest = null }
+    }
+
+    @Test fun firstSetupUsesThePhoneLanguage() {
+        val ctx = org.robolectric.RuntimeEnvironment.getApplication()
+        val before = java.util.Locale.getDefault()
+        try {
+            java.util.Locale.setDefault(java.util.Locale.FRANCE)
+            ctx.getSharedPreferences("ios_keyboard_prefs", android.content.Context.MODE_PRIVATE).edit().clear().commit()
+            val prefs = org.iosclone.keyboard.settings.KeyboardPreferences(ctx)
+            prefs.setUpKeyboardLanguageOnce()
+            assertEquals(org.iosclone.keyboard.layout.LanguageLayout.AZERTY, prefs.activeLanguage)
+            // Later changes are the user's: it only happens once.
+            prefs.activeLanguage = org.iosclone.keyboard.layout.LanguageLayout.QWERTY
+            prefs.setUpKeyboardLanguageOnce()
+            assertEquals(org.iosclone.keyboard.layout.LanguageLayout.QWERTY, prefs.activeLanguage)
+            // People who already picked keyboards are never switched.
+            ctx.getSharedPreferences("ios_keyboard_prefs", android.content.Context.MODE_PRIVATE).edit().clear()
+                .putString("enabled_languages", "QWERTY").commit()
+            org.iosclone.keyboard.settings.KeyboardPreferences(ctx).setUpKeyboardLanguageOnce()
+            assertEquals(org.iosclone.keyboard.layout.LanguageLayout.QWERTY, org.iosclone.keyboard.settings.KeyboardPreferences(ctx).activeLanguage)
+        } finally { java.util.Locale.setDefault(before) }
+        // The list names the layouts people look for.
+        assertTrue(org.iosclone.keyboard.layout.LanguageLayout.AZERTY.localName.contains("AZERTY"))
+        assertTrue(org.iosclone.keyboard.layout.LanguageLayout.QWERTZ.localName.contains("QWERTZ"))
+    }
+
+    @Test fun germanHasUmlautKeys() {
+        val l = org.iosclone.keyboard.layout.KeyboardLayoutFactory.createLayout(
+            org.iosclone.keyboard.layout.LanguageLayout.QWERTZ, org.iosclone.keyboard.layout.KeyboardMode.LOWERCASE)
+        val labels = l.rows.flatten().map { it.label }
+        for (u in listOf("ü", "ö", "ä")) assertTrue("$u in $labels", u in labels)
+        assertEquals("ü", l.rows[0].last().label)
+    }
 }

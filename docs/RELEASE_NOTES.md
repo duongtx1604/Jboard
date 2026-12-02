@@ -1,3 +1,31 @@
+## What's new in 1.5.7
+
+### Sound, vibration and typing animation
+- **Sound**: pick iOS, Soft, Typewriter (with the carriage-return bell on return), Mechanical or Bubble. You hear it when you pick it.
+- **Vibration Pattern**: iOS Tick, Crisp, Soft, Strong or Double Tap. You feel it when you pick it.
+- **Typing Animation**: iOS (the letter preview), Bounce (the key dips and springs back) or Glow.
+- All three in Settings › Key Sounds & Haptics.
+
+### Blue accents
+- **Blue Accents** (Settings › Appearance): classic iOS blue for the action key (search, go, send), Translate, Writing Tools, the cursor and the swipe trail, instead of the graphite look. Off by default.
+
+### Keys and layout
+- **Comma key**: turn on Comma Key (,) Near Spacebar in Languages & Layouts, next to the period key.
+- **German has its own ü, ö and ä keys**, like on iOS.
+- **Floating keyboard**: wider by default, and a bigger handle that's easier to grab and drag.
+- **Full width on big screens**: on foldables, tablets and in landscape, drag Width to the end for the real full width ("Auto" still picks a comfortable width until you touch it).
+- **Space Below the Keys works on every phone**: it also tightens the bar of icons under the keys, and recognises gesture navigation on Xiaomi / HyperOS.
+
+### Languages
+- **The keyboard starts in your phone's language**: AZERTY on a French phone, QWERTZ on a German one (English stays in the list; 🌐 switches). The Keyboards list now says "AZERTY" and "QWERTZ".
+
+### Predictions
+- A small step: as the keyboard learns your typing, the right next word now shows up a bit more often in messages (51.0% instead of 50.3% on our message test set). Bigger autocorrect and prediction work is still to come.
+
+### Also
+- Tapping anywhere on a setting's row now flips its switch, not just the switch itself.
+- iOS emoji with zFont 3: after Auto-Apply, the app tells you where the font is (Downloads), how to finish in zFont 3, and which phones allow it.
+
 ## What's new in 1.5.6
 
 ### The app in your language

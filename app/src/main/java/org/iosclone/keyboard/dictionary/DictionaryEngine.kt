@@ -478,7 +478,8 @@ class DictionaryEngine(private val context: Context) {
         val trigramWeight: Double = 0.9,   // two-word context vs one-word context
         val personalPrior: Double = 150.0,  // how many of the user's own uses after one word outweigh the built-in data
         val personalPrior2: Double = 20.0,  // …after two words
-        val completionLambda: Double = 0.95 // context vs overall frequency when finishing a word
+        val completionLambda: Double = 0.95, // context vs overall frequency when finishing a word
+        val chatStartWeight: Double = 0.3   // messaging prior at the start of a sentence
     )
 
     var predictionTuning = PredictionTuning()
@@ -555,6 +556,14 @@ class DictionaryEngine(private val context: Context) {
             for (ctx in contexts(previousWords).reversed()) cands += d.nextWords.next(ctx, 10)
             cands += personalNext(previousWords, 5).filter { it !in CONTRACTIONS }
             for (w in cands) scores[w] = contextProb(d, w, previousWords)
+            // Sentence start in English: the built-in counts come from books and subtitles
+            // ("the", "he"); people texting start with "I", "hey", "thanks"… Blend a
+            // messaging prior in (the user's own habits still win through contextProb).
+            if (previousWords.isEmpty() && currentLanguage == LanguageLayout.QWERTY) {
+                val w = predictionTuning.chatStartWeight
+                for ((word, p) in CHAT_STARTS) scores[word] = (1 - w) * (scores[word] ?: contextProb(d, word, previousWords)) + w * p
+                for (k in scores.keys.toList()) if (k !in CHAT_STARTS) scores[k] = (1 - w) * scores[k]!!
+            }
         }
         if (scores.isEmpty() && currentLanguage == LanguageLayout.QWERTY && prev == null) listOf("i", "the", "i'm").forEachIndexed { i, w -> scores[w] = 1.0 - i * 0.1 }
         val startOfSentence = previousWords.isEmpty()
@@ -722,6 +731,15 @@ class DictionaryEngine(private val context: Context) {
     }
 
     companion object {
+
+        /** How messages usually start (rough shares), for sentence-start predictions. */
+        val CHAT_STARTS: Map<String, Double> = linkedMapOf(
+            "i" to 0.14, "i'm" to 0.05, "hey" to 0.05, "the" to 0.04, "thanks" to 0.035, "ok" to 0.03,
+            "yes" to 0.025, "what" to 0.03, "can" to 0.025, "so" to 0.02, "how" to 0.025, "it's" to 0.02,
+            "we" to 0.025, "you" to 0.02, "that's" to 0.015, "sorry" to 0.015, "please" to 0.012, "did" to 0.015,
+            "do" to 0.015, "let's" to 0.012, "just" to 0.012, "no" to 0.015, "hi" to 0.015, "is" to 0.012, "are" to 0.012
+        )
+
         @Volatile private var sharedInstance: DictionaryEngine? = null
 
         /** One engine per process: the keyboard and the system spell checker share it. */

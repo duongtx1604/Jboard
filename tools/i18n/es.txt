@@ -437,3 +437,28 @@ Elige entre los modelos que tu clave puede usar ahora
 La clave fue rechazada (HTTP {0}). Revísala e inténtalo de nuevo.
 El servicio no mostró ningún modelo.
 Primero indica la dirección del servidor.
+Ancho completo
+Ancho automático
+Deja que el teclado elija un ancho cómodo en pantallas grandes (plegables, tablets, horizontal)
+Termina en zFont 3
+Si zFont 3 no muestra la fuente de emojis de iOS por sí solo: abre su pestaña Local (o el icono de carpeta), ve a Descargas y elige {0}; luego toca Aplicar y sigue los pasos para tu teléfono.\n\nzFont 3 puede cambiar los emojis en Samsung, Xiaomi, OPPO, realme, OnePlus y vivo. Los Pixel y otros teléfonos con Android puro no lo permiten sin root; aun así, los emojis de este teclado siguen siendo de estilo iOS.
+iOS
+Suave
+Máquina de escribir
+Mecánico
+Burbuja
+Toque iOS
+Nítido
+Fuerte
+Doble toque
+iOS (vista previa de la letra)
+Rebote
+Brillo
+Sonido
+Patrón de vibración
+Animación al escribir
+Lo que hace una tecla al tocarla
+Tecla coma (,) junto a la barra espaciadora
+Pone una tecla de coma a la izquierda de la barra espaciadora
+Acentos azules
+El azul clásico de iOS para la tecla de acción, Traducir, Herramientas de escritura y el trazo, en lugar de grafito

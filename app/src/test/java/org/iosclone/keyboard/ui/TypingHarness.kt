@@ -55,7 +55,7 @@ class TypingHarness(inputType: Int = EditorInfo.TYPE_CLASS_TEXT or EditorInfo.TY
 
     fun settle() {
         repeat(3) { idle(250) }
-        val w = (393 * root.resources.displayMetrics.density).toInt()
+        val w = (root.resources.configuration.screenWidthDp * root.resources.displayMetrics.density).toInt()
         root.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
         root.layout(0, 0, w, root.measuredHeight)
         idle()

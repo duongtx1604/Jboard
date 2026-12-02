@@ -437,3 +437,28 @@ Kies uit de modellen die je sleutel nu kan gebruiken
 De sleutel is geweigerd (HTTP {0}). Controleer hem en probeer opnieuw.
 De dienst gaf geen modellen.
 Stel eerst het serveradres in.
+Volledige breedte
+Automatische breedte
+Laat het toetsenbord op grote schermen (vouwbare, tablets, liggend) een prettige breedte kiezen
+Afronden in zFont 3
+Toont zFont 3 het iOS-emojilettertype niet vanzelf: open het tabblad Local (of het mapicoon), ga naar Downloads en kies {0}, tik dan op Toepassen en volg de stappen voor je telefoon.\n\nzFont 3 kan emoji wijzigen op Samsung, Xiaomi, OPPO, realme, OnePlus en vivo. Pixel en andere telefoons met standaard-Android staan dat zonder root niet toe; de emoji in dit toetsenbord blijven toch in iOS-stijl.
+iOS
+Zacht
+Typemachine
+Mechanisch
+Bel
+iOS-tik
+Scherp
+Krachtig
+Dubbele tik
+iOS (lettervoorbeeld)
+Veren
+Gloed
+Geluid
+Trilpatroon
+Typanimatie
+Wat een toets doet als je erop tikt
+Kommatoets (,) bij de spatiebalk
+Zet een kommatoets links van de spatiebalk
+Blauwe accenten
+Klassiek iOS-blauw voor de actietoets, Vertalen, Schrijfhulp en het veegspoor, in plaats van grafiet

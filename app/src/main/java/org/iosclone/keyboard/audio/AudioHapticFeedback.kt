@@ -26,7 +26,30 @@ class AudioHapticFeedback(private val context: Context) {
     private var standardSoundId: Int = 0
     private var deleteSoundId: Int = 0
     private var returnSoundId: Int = 0
-    private val loadedSoundIds = mutableSetOf<Int>()
+    private val loadedSoundIds = java.util.Collections.synchronizedSet(mutableSetOf<Int>())
+
+    /** Optional sound packs (made by tools/make_key_sounds.py): key, delete, return. */
+    private val packRes: Map<String, IntArray> = mapOf(
+        "soft" to intArrayOf(R.raw.sp_soft_click, R.raw.sp_soft_delete, R.raw.sp_soft_return),
+        "typewriter" to intArrayOf(R.raw.sp_typewriter_click, R.raw.sp_typewriter_delete, R.raw.sp_typewriter_return),
+        "mechanical" to intArrayOf(R.raw.sp_mechanical_click, R.raw.sp_mechanical_delete, R.raw.sp_mechanical_return),
+        "bubble" to intArrayOf(R.raw.sp_bubble_click, R.raw.sp_bubble_delete, R.raw.sp_bubble_return),
+    )
+    private val packIds = HashMap<String, IntArray>()
+
+    /** "ios" (the built-in clicks) or one of [packRes]; loaded on first use. */
+    var soundPack: String = "ios"
+        set(value) { field = value; ensurePack(value) }
+
+    /** "ios", "crisp", "soft", "strong" or "double". */
+    var hapticPattern: String = "ios"
+
+    private fun ensurePack(name: String) {
+        val res = packRes[name] ?: return
+        val pool = soundPool ?: return
+        if (packIds.containsKey(name)) return
+        try { packIds[name] = IntArray(3) { pool.load(context, res[it], 1) } } catch (e: Exception) { Log.w(tag, "Sound pack $name failed", e) }
+    }
 
     private val vibrator: Vibrator? by lazy {
         try {
@@ -108,7 +131,10 @@ class AudioHapticFeedback(private val context: Context) {
         val pool = soundPool
         val volume = (volumePercent.coerceIn(1, 100) / 100f)
 
-        val soundId = when (type) {
+        val idx = when (type) { SoundType.STANDARD -> 0; SoundType.DELETE -> 1; SoundType.RETURN_SPACE -> 2 }
+        // The chosen pack once it has loaded, else the built-in iOS clicks.
+        val packId = packIds[soundPack]?.get(idx)?.takeIf { it != 0 && it in loadedSoundIds }
+        val soundId = packId ?: when (type) {
             SoundType.STANDARD -> standardSoundId
             SoundType.DELETE -> deleteSoundId
             SoundType.RETURN_SPACE -> returnSoundId
@@ -154,6 +180,7 @@ class AudioHapticFeedback(private val context: Context) {
         if (vib != null && vib.hasVibrator()) {
             try {
                 val scale = intensityPercent.coerceIn(1, 100) / 100f
+                if (hapticPattern != "ios" && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && vibratePattern(vib, type, scale)) return
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && supportsClickPrimitive) {
                     val primitive = when (type) {
                         SoundType.STANDARD -> VibrationEffect.Composition.PRIMITIVE_TICK
@@ -191,6 +218,70 @@ class AudioHapticFeedback(private val context: Context) {
                 view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, flag)
             } catch (ignored: Exception) {}
         }
+    }
+
+    /** The optional vibration patterns; false when this phone can't do it (caller falls back). */
+    @androidx.annotation.RequiresApi(Build.VERSION_CODES.O)
+    private fun vibratePattern(vib: Vibrator, type: SoundType, scale: Float): Boolean {
+        val strongKey = type != SoundType.STANDARD
+        fun prim(vararg p: Int) = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+            try { vib.areAllPrimitivesSupported(*p) } catch (_: Throwable) { false }
+        fun amp(a: Float) = if (vib.hasAmplitudeControl()) (a * 255).toInt().coerceIn(1, 255) else VibrationEffect.DEFAULT_AMPLITUDE
+        when (hapticPattern) {
+            "crisp" -> {
+                if (prim(VibrationEffect.Composition.PRIMITIVE_CLICK)) {
+                    vib.vibrate(VibrationEffect.startComposition().addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, (0.55f + 0.45f * scale).coerceAtMost(1f)).compose())
+                } else vib.vibrate(VibrationEffect.createOneShot(6, amp(0.5f + 0.5f * scale)))
+            }
+            "soft" -> {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && prim(VibrationEffect.Composition.PRIMITIVE_LOW_TICK)) {
+                    vib.vibrate(VibrationEffect.startComposition().addPrimitive(VibrationEffect.Composition.PRIMITIVE_LOW_TICK, (0.4f + 0.6f * scale).coerceAtMost(1f)).compose())
+                } else vib.vibrate(VibrationEffect.createOneShot(if (strongKey) 16 else 12, amp(0.15f + 0.3f * scale)))
+            }
+            "strong" -> {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && prim(VibrationEffect.Composition.PRIMITIVE_THUD)) {
+                    vib.vibrate(VibrationEffect.startComposition().addPrimitive(VibrationEffect.Composition.PRIMITIVE_THUD, (0.6f + 0.4f * scale).coerceAtMost(1f)).compose())
+                } else if (prim(VibrationEffect.Composition.PRIMITIVE_CLICK)) {
+                    vib.vibrate(VibrationEffect.startComposition().addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, 1f).compose())
+                } else vib.vibrate(VibrationEffect.createOneShot(if (strongKey) 24 else 18, amp(0.75f + 0.25f * scale)))
+            }
+            "double" -> {
+                if (prim(VibrationEffect.Composition.PRIMITIVE_TICK)) {
+                    val i = (0.45f + 0.55f * scale).coerceAtMost(1f)
+                    vib.vibrate(VibrationEffect.startComposition()
+                        .addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, i)
+                        .addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, i, 45).compose())
+                } else {
+                    val a = amp(0.45f + 0.5f * scale)
+                    vib.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 7, 45, 7), intArrayOf(0, a, 0, a), -1))
+                }
+            }
+            else -> return false
+        }
+        return true
+    }
+
+    /** Settings: play the chosen sound / pattern once so people can hear and feel it. */
+    fun preview(sound: Boolean, haptic: Boolean, volumePercent: Int = 80, intensityPercent: Int = 70) {
+        if (sound) {
+            ensurePack(soundPack)
+            // A just-loaded pack needs a moment; play it once it's in.
+            val handler = android.os.Handler(android.os.Looper.getMainLooper())
+            var tries = 0
+            val r = object : Runnable { override fun run() {
+                val ids = packIds[soundPack]
+                if (soundPack == "ios" || ids == null || ids[0] in loadedSoundIds || tries++ > 10) playKeystrokeSound(SoundType.STANDARD, true, volumePercent)
+                else handler.postDelayed(this, 40)
+            } }
+            r.run()
+        }
+        if (haptic) performHapticFeedback(SoundType.STANDARD, true, intensityPercent)
+    }
+
+    /** Tests: the pack sound that would play for [type], or 0 for the built-in one. */
+    fun packSoundIdForTest(type: SoundType): Int {
+        val idx = when (type) { SoundType.STANDARD -> 0; SoundType.DELETE -> 1; SoundType.RETURN_SPACE -> 2 }
+        return packIds[soundPack]?.get(idx) ?: 0
     }
 
     private val supportsClickPrimitive: Boolean by lazy {

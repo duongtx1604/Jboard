@@ -18,7 +18,18 @@ class KeyboardTheme(private val context: Context) {
     }
 
     /** Final palette: stock iOS colours with the user's theme/tint applied (if enabled). */
-    fun resolveTheme(mode: ThemeMode): ThemeColors = ThemeEngine.apply(resolveBase(mode), store.load())
+    fun resolveTheme(mode: ThemeMode): ThemeColors = ThemeEngine.apply(resolveBase(mode), store.load()).let {
+        if (org.iosclone.keyboard.settings.KeyboardPreferences(context).blueAccents) withBlueAccents(it) else it
+    }
+
+    companion object {
+        /** Classic iOS blue for the action key, Translate, Writing Tools, carets and the swipe trail. */
+        fun withBlueAccents(t: ThemeColors): ThemeColors {
+            val blue = if (t.isDark) 0xFF0A84FF.toInt() else 0xFF007AFF.toInt()
+            return t.copy(accentBlue = blue, returnKeyBlue = blue, returnKeyText = 0xFFFFFFFF.toInt(),
+                gestureTrailColor = ColorMath.withAlpha(blue, 0x88))
+        }
+    }
 
     fun appearance(): AppearanceConfig = store.load()
 }

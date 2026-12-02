@@ -437,3 +437,28 @@ Wähle aus den Modellen, die dein Schlüssel gerade nutzen kann
 Der Schlüssel wurde abgelehnt (HTTP {0}). Prüfe ihn und versuch es nochmal.
 Der Dienst hat keine Modelle aufgelistet.
 Gib zuerst die Serveradresse ein.
+Volle Breite
+Automatische Breite
+Die Tastatur wählt auf großen Bildschirmen (Foldables, Tablets, Querformat) eine angenehme Breite
+In zFont 3 abschließen
+Falls zFont 3 die iOS-Emoji-Schrift nicht von selbst zeigt: Öffne den Tab „Local“ (oder das Ordnersymbol), geh zu Downloads und wähle {0}, tippe dann auf Anwenden und folge den Schritten für dein Handy.\n\nzFont 3 kann Emojis auf Samsung, Xiaomi, OPPO, realme, OnePlus und vivo ändern. Pixel und andere Handys mit reinem Android erlauben das ohne Root nicht; die Emojis in dieser Tastatur sind trotzdem im iOS-Stil.
+iOS
+Sanft
+Schreibmaschine
+Mechanisch
+Blase
+iOS-Tick
+Knackig
+Kräftig
+Doppeltipp
+iOS (Buchstabenvorschau)
+Federn
+Leuchten
+Ton
+Vibrationsmuster
+Tippanimation
+Was eine Taste beim Antippen macht
+Kommataste (,) neben der Leertaste
+Setzt eine Kommataste links neben die Leertaste
+Blaue Akzente
+Klassisches iOS-Blau für die Aktionstaste, Übersetzen, Schreibtools und die Wischspur statt Graphit

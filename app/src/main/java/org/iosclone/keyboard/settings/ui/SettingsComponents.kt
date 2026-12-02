@@ -1,5 +1,6 @@
 package org.iosclone.keyboard.settings.ui
 
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -110,6 +111,8 @@ fun IOSSettingsToggleRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                // The whole row flips the switch (a bigger target than the switch alone).
+                .toggleable(value = checked, role = androidx.compose.ui.semantics.Role.Switch, onValueChange = onCheckedChange)
                 .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -126,7 +129,7 @@ fun IOSSettingsToggleRow(
             }
             Switch(
                 checked = checked,
-                onCheckedChange = onCheckedChange,
+                onCheckedChange = null,
                 colors = SwitchDefaults.colors(
                     checkedThumbColor = Color.White,
                     checkedTrackColor = if (dark) Color(0xFF8E8E93) else Color(0xFF3A3A3C),

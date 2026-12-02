@@ -437,3 +437,28 @@ Choisissez parmi les modèles disponibles pour votre clé
 La clé a été refusée (HTTP {0}). Vérifiez-la et réessayez.
 Le service n'a listé aucun modèle.
 Indiquez d'abord l'adresse du serveur.
+Pleine largeur
+Largeur automatique
+Laisse le clavier choisir une largeur confortable sur les grands écrans (pliables, tablettes, paysage)
+Terminer dans zFont 3
+Si zFont 3 n'affiche pas la police d'emoji iOS tout seul : ouvrez son onglet Local (ou l'icône de dossier), allez dans Téléchargements et choisissez {0}, puis touchez Appliquer et suivez les étapes pour votre téléphone.\n\nzFont 3 peut changer les emoji sur Samsung, Xiaomi, OPPO, realme, OnePlus et vivo. Les Pixel et autres téléphones Android d'origine ne le permettent pas sans root ; les emoji de ce clavier restent quand même au style iOS.
+iOS
+Doux
+Machine à écrire
+Mécanique
+Bulle
+Tic iOS
+Net
+Fort
+Double tic
+iOS (aperçu de la lettre)
+Rebond
+Lueur
+Son
+Motif de vibration
+Animation de frappe
+Ce que fait une touche quand vous la touchez
+Touche virgule (,) près de la barre d'espace
+Ajoute une touche virgule à gauche de la barre d'espace
+Accents bleus
+Le bleu iOS classique pour la touche d'action, Traduire, Outils d'écriture et la trace de glissement, au lieu du graphite

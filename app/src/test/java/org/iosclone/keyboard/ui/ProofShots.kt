@@ -86,6 +86,24 @@ class ProofShots {
         shot("47_small_keyboard", harness { keyboardWidthPercent = 60; keyboardHeightFactor = 0.8f })
     }
 
+    @Test fun newIn157() {
+        assumeTrue(dir != null)
+        shot("53_comma_key", harness { showCommaKey = true; showPeriodKey = true })
+        // Blue accents with a "search" field so the action key shows it.
+        clearPrefs()
+        val h = TypingHarness(inputType = android.text.InputType.TYPE_CLASS_TEXT) { blueAccents = true; gestureTypingEnabled = true }
+        h.info.imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
+        h.service.onStartInputView(h.info, true); h.service.onModeChange(KeyboardMode.LOWERCASE); h.settle()
+        shot("54_blue_accents", h)
+        // Bounce: a key held down.
+        val b = harness { keyPressAnimation = "bounce"; keyPopupsEnabled = false }
+        val k = b.keyLabeled("g")
+        b.keyboard.dispatchTouchEvent(MotionEvent.obtain(0, 0, MotionEvent.ACTION_DOWN, k.bounds.centerX(), k.bounds.centerY(), 0))
+        b.idle(16)
+        shot("55_bounce", b)
+        shot("56_german", harness { enabledLanguages = listOf(LanguageLayout.QWERTZ); activeLanguage = LanguageLayout.QWERTZ })
+    }
+
     @Test fun languages() {
         assumeTrue(dir != null)
         // Picking an App Language switches the keyboard too.

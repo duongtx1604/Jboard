@@ -82,6 +82,7 @@ object KeyboardLayoutFactory {
         returnKeyLabel: String = "return",
         showNumberRow: Boolean = false,
         showPeriodKey: Boolean = false,
+        showCommaKey: Boolean = false,
         emojiInRow: Boolean = false,
         dictationInRow: Boolean = false,
         split: Boolean = false,
@@ -90,7 +91,7 @@ object KeyboardLayoutFactory {
         remap: Map<String, String> = emptyMap(),
         customSymbols: String = ""
     ): KeyboardLayout {
-        val bottom = BottomRowSpec(showPeriodKey, emojiInRow, dictationInRow, split, globeInRow)
+        val bottom = BottomRowSpec(showPeriodKey, emojiInRow, dictationInRow, split, globeInRow, showCommaKey)
         val upper = mode == KeyboardMode.UPPERCASE || mode == KeyboardMode.CAPS_LOCK
         var rows = when (mode) {
             KeyboardMode.NUMERIC -> createNumericRows(bottom)
@@ -143,7 +144,8 @@ object KeyboardLayoutFactory {
         val emoji: Boolean,
         val dictation: Boolean,
         val split: Boolean,
-        val globe: Boolean = false
+        val globe: Boolean = false,
+        val comma: Boolean = false
     )
 
     /**
@@ -156,6 +158,7 @@ object KeyboardLayoutFactory {
         if (spec.globe) row.add(KeyDefinition(code = -6, label = "🌐", keyType = KeyType.GLOBE, weight = 1.2f))
         if (spec.emoji) row.add(KeyDefinition(code = -7, label = "🙂", keyType = KeyType.EMOJI, weight = 1.2f))
         if (spec.dictation) row.add(KeyDefinition(code = -11, label = "🎙", keyType = KeyType.DICTATION, weight = 1.2f))
+        if (spec.comma) row.add(KeyDefinition(code = 44, label = ",", keyType = KeyType.CHARACTER, weight = 1.0f))
         row.add(KeyDefinition(code = 32, label = "space", keyType = KeyType.SPACE, weight = 5.0f))
         if (spec.split) row.add(KeyDefinition(code = 32, label = "space", keyType = KeyType.SPACE, weight = 3.0f))
         if (spec.period) row.add(KeyDefinition(code = 46, label = ".", keyType = KeyType.CHARACTER, weight = 1.0f))
@@ -172,7 +175,7 @@ object KeyboardLayoutFactory {
         LanguageLayout.QWERTY, LanguageLayout.CHINESE_PINYIN, LanguageLayout.JAPANESE,
         LanguageLayout.ITALIAN, LanguageLayout.PORTUGUESE, LanguageLayout.DUTCH, LanguageLayout.POLISH,
         LanguageLayout.INDONESIAN -> listOf("qwertyuiop", "asdfghjkl", "zxcvbnm")
-        LanguageLayout.QWERTZ -> listOf("qwertzuiop", "asdfghjkl", "yxcvbnm")
+        LanguageLayout.QWERTZ -> listOf("qwertzuiopü", "asdfghjklöä", "yxcvbnm")
         LanguageLayout.AZERTY -> listOf("azertyuiop", "qsdfghjklm", "wxcvbn")
         LanguageLayout.SPANISH -> listOf("qwertyuiop", "asdfghjklñ", "zxcvbnm")
         LanguageLayout.SWEDISH -> listOf("qwertyuiopå", "asdfghjklöä", "zxcvbnm")
@@ -263,7 +266,7 @@ object KeyboardLayoutFactory {
 
         row3Keys.add(KeyDefinition(code = -5, label = "⌫", keyType = KeyType.DELETE, weight = 1.4f))
 
-        val row4Keys = bottomRow(KeyDefinition(code = -1, label = "ABC", keyType = KeyType.SWITCH_ALPHA, weight = 1.35f), bottom)
+        val row4Keys = bottomRow(KeyDefinition(code = -1, label = "ABC", keyType = KeyType.SWITCH_ALPHA, weight = 1.35f), bottom.copy(comma = false))
 
         return listOf(row1, row2, row3Keys, row4Keys)
     }
@@ -290,7 +293,7 @@ object KeyboardLayoutFactory {
 
         row3Keys.add(KeyDefinition(code = -5, label = "⌫", keyType = KeyType.DELETE, weight = 1.4f))
 
-        val row4Keys = bottomRow(KeyDefinition(code = -1, label = "ABC", keyType = KeyType.SWITCH_ALPHA, weight = 1.35f), bottom)
+        val row4Keys = bottomRow(KeyDefinition(code = -1, label = "ABC", keyType = KeyType.SWITCH_ALPHA, weight = 1.35f), bottom.copy(comma = false))
 
         return listOf(row1, row2, row3Keys, row4Keys)
     }

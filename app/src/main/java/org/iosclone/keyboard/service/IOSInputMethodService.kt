@@ -160,6 +160,8 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             dictionaryEngine.setLanguage(currentLanguage)
         }
         oneHandedMode = preferences.oneHandedMode
+        audioHapticFeedback.soundPack = preferences.soundPack
+        audioHapticFeedback.hapticPattern = preferences.hapticPattern
         updateSecondaryLanguages()
         voiceDictationEngine.autoCapitalize = preferences.dictationAutoPunctuation
         if (!preferences.dictationEnabled && voiceDictationEngine.isDictationActive) { voiceDictationEngine.stopListening(); setDictationUi(false) }
@@ -176,6 +178,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         clipboardHelper = ClipboardManagerHelper(this)
         voiceDictationEngine = VoiceDictationEngine(this)
 
+        preferences.setUpKeyboardLanguageOnce()
         currentLanguage = preferences.activeLanguage
         oneHandedMode = preferences.oneHandedMode
         dictionaryEngine.setLanguage(currentLanguage)
@@ -495,7 +498,8 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
 
         // 0. Grab handle (floating keyboard only): drag it to move the keyboard anywhere.
         floatHandle = FloatHandleView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, (20 * density).toInt())
+            // A generous grab area (the pill is small, the strip you can drag is not).
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, (26 * density).toInt())
             visibility = View.GONE
             onMoved = { dx, dy -> moveFloatingKeyboard(dx, dy) }
             onReleased = { saveFloatingPosition() }
@@ -931,7 +935,22 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     }
 
     fun gestureAreaKept(): Float =
-        if (usesGestureNavigation(this)) preferences.spaceBelowPercent / 100f else 1f
+        if (gestureNavigationNow()) preferences.spaceBelowPercent / 100f else 1f
+
+    /**
+     * Gesture navigation, from what the window reports: a navigation area with no tappable
+     * buttons in it is a gesture handle (works on every brand), else the system setting.
+     */
+    private fun gestureNavigationNow(): Boolean {
+        gestureNavigationForTest?.let { return it }
+        val insets = window?.window?.decorView?.let { ViewCompat.getRootWindowInsets(it) }
+        if (insets != null) {
+            val nav = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
+            val tappable = insets.getInsets(WindowInsetsCompat.Type.tappableElement()).bottom
+            if (nav > 0) return tappable == 0
+        }
+        return usesGestureNavigation(this)
+    }
 
     /** Physical height, in pixels, of the display this IME is currently shown on. */
     @Suppress("DEPRECATION")
@@ -1022,6 +1041,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             },
             showNumberRow = preferences.showNumberRow,
             showPeriodKey = preferences.showPeriodKey,
+            showCommaKey = preferences.showCommaKey,
             emojiInRow = multi || shortLand || preferences.emojiKeyInRow || !preferences.keysBelowKeyboard,
             dictationInRow = (shortLand || !preferences.keysBelowKeyboard) && preferences.dictationEnabled && preferences.showMicKey,
             globeInRow = multi && !preferences.keysBelowKeyboard && !shortLand,
@@ -1030,7 +1050,9 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             remap = preferences.keyRemap,
             customSymbols = preferences.customSymbols
         ).apply {
-            barHeightDp = if (shortLand) 0f else 46f
+            // Space Below the Keys also tightens the bar of icons under the keys (46 → 38 dp,
+            // the most it can shrink without squeezing the mic circle).
+            barHeightDp = if (shortLand) 0f else 38f + 8f * preferences.spaceBelowPercent / 100f
             barLeftKey = when {
                 !preferences.keysBelowKeyboard -> null
                 multi -> KeyType.GLOBE
@@ -1041,7 +1063,8 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             barShowsLayoutMenu = wide
             // Nothing left in the bar under the keys (emoji key moved in, mic hidden): collapse it.
             if (!shortLand && barLeftKey == null && !barShowsMic && !wide) barHeightDp = 14f * preferences.spaceBelowPercent / 100f
-            autoNarrow = wide
+            autoNarrow = wide && !preferences.keyboardWidthManual
+            keysBottomPaddingDp = 2f + 4f * preferences.spaceBelowPercent / 100f
             widthFraction = preferences.keyboardWidthPercent / 100f
             horizontalBias = preferences.keyboardHorizontalBias / 100f
             spaceTag = if (multi) languageTag(currentLanguage) else null
@@ -2002,7 +2025,9 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         fun usesGestureNavigation(context: Context): Boolean {
             gestureNavigationForTest?.let { return it }
             return try {
-                android.provider.Settings.Secure.getInt(context.contentResolver, "navigation_mode", -1) == 2
+                android.provider.Settings.Secure.getInt(context.contentResolver, "navigation_mode", -1) == 2 ||
+                    // Xiaomi / HyperOS full-screen gestures
+                    android.provider.Settings.Global.getInt(context.contentResolver, "force_fsg_nav_bar", 0) == 1
             } catch (_: Exception) { false }
         }
 

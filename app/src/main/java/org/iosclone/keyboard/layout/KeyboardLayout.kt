@@ -39,6 +39,8 @@ class KeyboardLayout(
 
     /** Tablet / unfolded foldable (not a landscape phone): narrow the key area automatically. */
     var autoNarrow: Boolean = false
+    /** Space between the space-bar row and the bar under the keys (Space Below the Keys). */
+    var keysBottomPaddingDp: Float = 6f
 
     /** Fraction of the view width used by the key area (1 = full width). */
     var widthFraction: Float = 1f
@@ -109,7 +111,7 @@ class KeyboardLayout(
         val sideMargin = (if (wide) 6f else 3.5f) * density
         val rowGap = rowGapDp * density
         val topPadding = 8f * density
-        val keysBottomPadding = 6f * density
+        val keysBottomPadding = keysBottomPaddingDp * density
         val barHeight = barHeightDp * density
 
         // Key area (width %, auto-narrowing on wide screens, horizontal position)

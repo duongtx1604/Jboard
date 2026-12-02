@@ -3,8 +3,8 @@ package org.iosclone.keyboard.layout
 enum class LanguageLayout(val displayName: String, val localeCode: String) {
     QWERTY("English (US)", "en_US"),
     SPANISH("Spanish (Español)", "es_ES"),
-    AZERTY("French (Français)", "fr_FR"),
-    QWERTZ("German (Deutsch)", "de_DE"),
+    AZERTY("French (Français) – AZERTY", "fr_FR"),
+    QWERTZ("German (Deutsch) – QWERTZ", "de_DE"),
     CYRILLIC("Russian (Русский)", "ru_RU"),
     ARABIC("Arabic (العربية)", "ar"),
     HINDI("Hindi (हिन्दी)", "hi_IN"),
@@ -38,6 +38,9 @@ enum class LanguageLayout(val displayName: String, val localeCode: String) {
         return when (this) {
             CHINESE_PINYIN -> "$name (Pinyin)"
             JAPANESE -> "$name (Romaji)"
+            // Say the layout too: people look for "AZERTY" / "QWERTZ".
+            AZERTY -> (if (name.equals(native, true)) name else "$name ($native)") + " – AZERTY"
+            QWERTZ -> (if (name.equals(native, true)) name else "$name ($native)") + " – QWERTZ"
             else -> if (name.equals(native, true)) name else "$name ($native)"
         }
     }

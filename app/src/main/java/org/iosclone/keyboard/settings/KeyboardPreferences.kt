@@ -136,7 +136,7 @@ class KeyboardPreferences(context: Context) {
 
     /** Floating keyboard width, % of the screen width. */
     var floatingWidthPercent: Int
-        get() = prefs.getInt("floating_width_percent", 82)
+        get() = prefs.getInt("floating_width_percent", 92)
         set(value) = prefs.edit().putInt("floating_width_percent", value.coerceIn(55, 100)).apply()
 
     /** Where the floating keyboard sits: 0 = left edge … 1 = right edge. */
@@ -178,6 +178,18 @@ class KeyboardPreferences(context: Context) {
      * front of the Keyboards list, the others kept). Changing keyboards afterwards stays
      * independent of the app language.
      */
+    /**
+     * First setup: the keyboard starts in the phone's (or app's) language instead of always
+     * English, e.g. AZERTY on a French phone. Runs once, and only if the user never picked
+     * keyboards themselves.
+     */
+    fun setUpKeyboardLanguageOnce() {
+        if (prefs.getBoolean("keyboard_language_set_up", false)) return
+        if (!prefs.contains("enabled_languages") && !prefs.contains("active_language"))
+            followAppLanguage(org.iosclone.keyboard.i18n.I18n.resolve(appLanguage))
+        prefs.edit().putBoolean("keyboard_language_set_up", true).apply()
+    }
+
     fun followAppLanguage(code: String) {
         val layout = LanguageLayout.fromLocale(code)
         enabledLanguages = listOf(layout) + enabledLanguages.filter { it != layout }
@@ -219,6 +231,31 @@ class KeyboardPreferences(context: Context) {
     var emojiKeyInRow: Boolean
         get() = prefs.getBoolean("emoji_key_in_row", false)
         set(value) = prefs.edit().putBoolean("emoji_key_in_row", value).apply()
+
+    /** Blue accents like classic iOS instead of graphite (action key, Translate, Writing Tools, trail). */
+    var blueAccents: Boolean
+        get() = prefs.getBoolean("blue_accents", false)
+        set(value) = prefs.edit().putBoolean("blue_accents", value).apply()
+
+    /** Key sounds: "ios" (built-in) or a pack: soft, typewriter, mechanical, bubble. */
+    var soundPack: String
+        get() = prefs.getString("sound_pack", "ios") ?: "ios"
+        set(value) = prefs.edit().putString("sound_pack", value).apply()
+
+    /** Vibration: "ios", "crisp", "soft", "strong" or "double". */
+    var hapticPattern: String
+        get() = prefs.getString("haptic_pattern", "ios") ?: "ios"
+        set(value) = prefs.edit().putString("haptic_pattern", value).apply()
+
+    /** What a key does when pressed: "ios" (letter preview only), "bounce" or "glow". */
+    var keyPressAnimation: String
+        get() = prefs.getString("key_press_animation", "ios") ?: "ios"
+        set(value) = prefs.edit().putString("key_press_animation", value).apply()
+
+    /** A comma key left of the space bar (letters page). */
+    var showCommaKey: Boolean
+        get() = prefs.getBoolean("show_comma_key", false)
+        set(value) = prefs.edit().putBoolean("show_comma_key", value).apply()
 
     var showPeriodKey: Boolean
         get() = prefs.getBoolean("show_period_key", false)
@@ -326,7 +363,16 @@ class KeyboardPreferences(context: Context) {
     /** Width of the key area, in percent of the screen (wide screens default to ~75%). */
     var keyboardWidthPercent: Int
         get() = prefs.getInt("keyboard_width_percent", 100)
-        set(value) = prefs.edit().putInt("keyboard_width_percent", value.coerceIn(50, 100)).apply()
+        set(value) = prefs.edit().putInt("keyboard_width_percent", value.coerceIn(50, 100)).putBoolean("keyboard_width_manual", true).apply()
+
+    /**
+     * False until the user moves the Width slider: on wide screens (foldables, tablets,
+     * landscape) the keyboard then narrows itself to a comfortable width ("Auto"). Once the
+     * user picks a width, 100% means really full width.
+     */
+    val keyboardWidthManual: Boolean get() = prefs.getBoolean("keyboard_width_manual", false)
+
+    fun resetKeyboardWidth() = prefs.edit().putInt("keyboard_width_percent", 100).putBoolean("keyboard_width_manual", false).apply()
 
     /** Horizontal position of a narrowed keyboard: -100 = left edge, 0 = centre, 100 = right edge. */
     var keyboardHorizontalBias: Int
