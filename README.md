@@ -16,6 +16,8 @@ It's a one-person fan project. A lot of it works well, some of it is still rough
 
 ## What's new in 1.5.6
 
+> **Downloaded 1.5.6 before 2 December 2026, 04:45 UTC?** Download it again from [Releases](https://github.com/qxmcu/ios-keyboard-android/releases/tag/v1.5.6) and install it over your current copy (your settings stay). The re-uploaded build fixes long suggestions running over the dividers in the prediction bar, and Spanish "como" being capitalised to "Como" with multilingual typing. The in-app updater won't offer it because the version number is the same.
+
 - **The app in your language**: App Language at the top of Settings, in 21 languages. The keyboard switches with it, and Translate starts from it.
 - **Floating keyboard**, **Space Below the Keys**, and small keyboards that stay easy to hit.
 - **Remap any key**, add your own long-press characters, and a row of your own symbols.
