@@ -1,8 +1,6 @@
 <p align="center">
-  <img src="docs/logo.png" width="112" alt="iOS Keyboard logo">
+  <img src="docs/banner.png" alt="iOS Keyboard for Android: the iOS keyboard, now on Android. Liquid Glass, the space-bar trackpad, real autocorrect and glide typing. Free and open source, no root, Android 8+.">
 </p>
-
-<h1 align="center">iOS Keyboard for Android</h1>
 
 <p align="center">
   <a href="https://github.com/qxmcu/ios-keyboard-android/actions/workflows/build-apk.yml"><img src="https://github.com/qxmcu/ios-keyboard-android/actions/workflows/build-apk.yml/badge.svg" alt="Build"></a>
@@ -86,6 +84,8 @@ Every Unicode 16 emoji in Apple's style, with search and skin tones.
 | --- | --- | --- |
 | ![](docs/screenshots/08_clipboard.png) | ![](docs/screenshots/24_clipboard_dark.png) | ![](docs/screenshots/27_clipboard_empty_light.png) |
 
+Something you just copied shows up in the prediction bar, ready to paste, for 2 minutes. Once you've pasted it, the bar stops offering it. Long copies (up to 100,000 characters) paste whole. Hold a clip to pin, copy or delete it.
+
 ### Translate while you type
 | On-device translation |
 | --- |
@@ -125,6 +125,8 @@ Tint any key, give it a picture, change what it types, add your own long-press c
 | --- | --- | --- |
 | ![](docs/screenshots/57_sound_haptics.png) | ![](docs/screenshots/55_bounce.png) | ![](docs/screenshots/54_blue_accents.png) |
 
+Sounds: iOS, Soft, Typewriter, Mechanical, Bubble. Vibration: iOS Tick, Crisp, Soft, Strong, Double Tap. Typing animation: iOS (the letter preview), Bounce, Glow, or Classic Android (the key you touch just lights up). All in Settings › Key Sounds & Haptics.
+
 ### Comma key and German umlauts
 | Comma and period next to space | German with ü, ö, ä |
 | --- | --- |
@@ -137,12 +139,14 @@ Tint any key, give it a picture, change what it types, add your own long-press c
 
 ## Install
 
-1. Download the APK from [Releases](https://github.com/qxmcu/ios-keyboard-android/releases) and install it: `…-arm64.apk` for almost every phone, `…-armv7.apk` for older 32-bit phones (the in-app updater picks the right one by itself).
+1. Download the APK from [Releases](https://github.com/qxmcu/ios-keyboard-android/releases) and install it (about 47 MB): `…-arm64.apk` for almost every phone, `…-armv7.apk` for older 32-bit phones (the in-app updater picks the right one by itself).
 2. Open **iOS Keyboard** and follow the two Setup steps at the top: **Open Settings** to turn the keyboard on, then **Choose** to make it your keyboard. There's a box right under them to try it out.
 
 ### Updating
 
-Settings › Software Update checks GitHub and installs new versions. If a release is signed with a different key than the copy you have (Android refuses to install over that, no app can get around it), the updater backs up everything — settings, themes, key images, shortcuts, pinned clips, learned words — to `Downloads/iOSKeyboard-backup.json`, saves the new APK next to it and asks Android to remove the old copy. Install the saved APK, then tap **Settings › Restore Backup…**. You can also back up and restore by hand from the same section.
+Settings › Software Update checks GitHub. When there's a new version, a small card shows the version, the download size and what's new. Tap **Update** and it downloads and installs. The first time, Android asks you to allow "Install unknown apps" for iOS Keyboard; the card takes you there, and the update carries on by itself when you come back.
+
+**Coming from 1.5.7 or older:** from 1.5.8 on, every release is signed with the same permanent key, so updates install in place. Older versions were signed differently, and Android won't install over a different key (no app can get around that), so you need to reinstall once. The updater handles it: it backs up everything (settings, themes, key images, shortcuts, pinned clips, learned words and fixes) to `Downloads/iOSKeyboard-backup.json`, saves the new APK next to it and asks Android to remove the old copy. Install the saved APK, then tap **Settings › Restore Backup…**. You can also back up and restore by hand from the same section.
 
 ## Using it
 
@@ -155,6 +159,7 @@ Settings › Software Update checks GitHub and installs new versions. If a relea
 | Re-centre a one-handed keyboard | Tap the empty side with the arrow |
 | Split the keyboard | On a foldable or tablet, tap **⋯** under the keys, then **Split** |
 | Undo an autocorrection | Press delete right after it |
+| Teach it a typo | If autocorrect misses a word, fix it yourself (tap the right word in the bar, or delete and retype). Next time it fixes that typo for you |
 | Delete whole words | Hold delete and slide left to select words, let go to delete (turn on in Settings › Typing & Autocorrect › Swipe Left on ⌫ to Delete Words) |
 | Type a number without switching | Turn on **Settings › Languages & Layouts › Long-Press for Numbers**, then hold a key on the top row |
 | Korean, Japanese, Chinese | Korean jamo join into syllables as you type; Japanese Romaji becomes kana, Chinese Pinyin becomes characters, and the bar offers the words (tap one) |
@@ -206,7 +211,7 @@ Everything below is optional — out of the box the keyboard looks like stock iO
 
 Everything here runs on your phone. Nothing you type is sent anywhere.
 
-**Autocorrect** looks at the word you typed, where your finger actually landed on each key, and the words before it, then picks the most likely word you meant. It only ever corrects to real words, leaves slang and abbreviations alone (ok, tbh, ngl, rizz, lowkey…), splits words you ran together ("ofthe" → "of the"), and fixes a few common slips from context ("your welcome" → "you're welcome", "could of" → "could have"). Names and brands get their capitals (iPhone, TikTok, New York) and "i" becomes "I". Press delete right after a correction to undo it, and it won't change that word again.
+**Autocorrect** looks at the word you typed, where your finger actually landed on each key, and the words before it, then picks the most likely word you meant. It only ever corrects to real words, leaves slang and abbreviations alone (ok, tbh, ngl, rizz, lowkey…), splits words you ran together ("ofthe" → "of the"), and fixes a few common slips from context ("your welcome" → "you're welcome", "could of" → "could have"). Names and brands get their capitals (iPhone, TikTok, New York) and "i" becomes "I". Press delete right after a correction to undo it, and it won't change that word again. It also catches wrong vowels ("hoopens" → "happens") and learns from you: when it misses a typo and you fix it yourself, it remembers and fixes that typo next time. Reset Keyboard Dictionary forgets those too.
 
 **Predictions** come from about 2 million everyday sentences plus what you type yourself, so they slowly get more like you. Offensive words are filtered out of suggestions.
 
@@ -222,7 +227,7 @@ The same dictionary can underline typos in other apps if you pick *iOS Keyboard*
 
 Things I know about and haven't fixed yet. If you hit something that isn't here, please report it.
 
-- **Autocorrect and predictions** are decent for everyday English but not iOS level. Long or unusual words, names and mixed-language messages are where it slips most. It learns your words after you've typed them a few times.
+- **Autocorrect and predictions** are decent for everyday English but not iOS level. Long or unusual words, names and mixed-language messages are where it slips most. It learns your words after you've typed them a few times. A badly mashed word (like "nosjjssjtsj" for "nothing") can't be guessed the first time; it's fixed from the second time on, once you've corrected it.
 - **Other languages get less.** Only English has next-word predictions before you start typing. Arabic, Hindi, Thai, Korean, Japanese and Chinese have no autocorrect at all yet, just the layout.
 - **Japanese is basic.** Romaji turns into hiragana and the bar offers kanji, but it's a dictionary lookup, not a real Japanese input engine. It doesn't understand grammar, doesn't learn, and converts word by word. Some less common Romaji spellings don't convert. Long sentences need you to pick words piece by piece.
 - **Chinese is basic too.** Pinyin without tones, matched against a word list. Common words work, sentence-level guessing like on iOS doesn't, and rarer words may be missing.
@@ -234,7 +239,8 @@ Things I know about and haven't fixed yet. If you hit something that isn't here,
 - **The floating keyboard has no blur.** Android blurs a full-width window, not a small floating one, so it's frosted glass instead.
 - **Multilingual typing** needs a few words before it knows the sentence's language, and Arabic, Hindi, Thai, Korean, Japanese and Chinese can't be mixed into a Latin sentence (they have their own keyboards).
 - **Dictation accuracy** depends on the offline voice model. The small models get names and fast speech wrong more often. The high-accuracy English model is better but bigger.
-- **Updating from older versions** can ask you to reinstall if the release was signed differently. The updater backs everything up first (see [Updating](#updating)).
+- **Moving from 1.5.7 or older to 1.5.8** needs one last reinstall because of the new permanent signing key. The updater backs everything up first (see [Updating](#updating)). After that, updates install in place.
+- **The APK is big (about 47 MB).** Almost half of it is the iOS emoji font, and the rest is mostly offline translation, offline dictation and the dictionaries. A future version will download those only when you turn them on.
 - A few people have reported **lag or heat** on some phones. I couldn't reproduce it yet. If it happens to you, tell me the phone, the app, and whether turning off Blur helps.
 
 
