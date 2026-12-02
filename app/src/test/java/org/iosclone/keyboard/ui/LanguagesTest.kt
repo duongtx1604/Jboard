@@ -125,6 +125,9 @@ class LanguagesTest {
         assertEquals(null, e.sentenceLanguageForTest(listOf("how", "are", "you", "my")))
         val en = e.getSuggestions("frend", listOf("see", "my"))
         assertEquals("friend", en.centerCandidate)
+        // Words of the other language aren't turned into English names ("como" is not Lake Como).
+        val como = e.getSuggestions("como", listOf("hola"))
+        assertTrue("como → ${como.centerCandidate} auto=${como.isAutocorrectCandidate}", !(como.isAutocorrectCandidate && como.centerCandidate == "Como"))
         // English words dropped into a Spanish sentence are left alone.
         assertTrue(!e.getSuggestions("weekend", spanish).isAutocorrectCandidate)
     }

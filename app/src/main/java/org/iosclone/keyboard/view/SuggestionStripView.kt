@@ -310,8 +310,15 @@ class SuggestionStripView @JvmOverloads constructor(
             else -> regular
         }
         val avail = area.width() - 10f * d
-        val fitted = TextUtils.ellipsize(text, textPaint, avail,
-            if (ellipsizeStart) TextUtils.TruncateAt.START else TextUtils.TruncateAt.END).toString()
+        // Like iOS: a long word first shrinks a little, then is cut with "…" so it never
+        // runs over the dividers (measured by hand; TextUtils.ellipsize isn't reliable everywhere).
+        val full = textPaint.textSize
+        while (textPaint.measureText(text) > avail && textPaint.textSize > full * 0.8f) textPaint.textSize -= 0.5f * d
+        val fitted = if (textPaint.measureText(text) <= avail) text else {
+            var t = text
+            if (ellipsizeStart) { while (t.length > 1 && textPaint.measureText("…$t") > avail) t = t.drop(1); "…$t" }
+            else { while (t.length > 1 && textPaint.measureText("$t…") > avail) t = t.dropLast(1); "$t…" }
+        }
         val fm = textPaint.fontMetrics
         canvas.drawText(fitted, area.centerX(), area.centerY() - (fm.ascent + fm.descent) / 2f, textPaint)
     }

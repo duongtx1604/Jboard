@@ -16,34 +16,107 @@ It's a one-person fan project. A lot of it works well, some of it is still rough
 
 ## What's new in 1.5.6
 
-| App in your language | Keyboard follows it | Floating keyboard | Remapped keys |
+- **The app in your language**: App Language at the top of Settings, in 21 languages. The keyboard switches with it, and Translate starts from it.
+- **Floating keyboard**, **Space Below the Keys**, and small keyboards that stay easy to hit.
+- **Remap any key**, add your own long-press characters, and a row of your own symbols.
+- **Any AI service** for Writing Tools: Gemini, OpenAI, Groq, OpenRouter, Mistral, or Ollama / LM Studio on your computer, with the model picked from a live list.
+- **Multilingual typing** that fixes typos in whichever of your languages you're writing.
+- **Reset Keyboard Dictionary**, and emoji on keys drawn in the iOS style.
+
+Full list in the [release notes](docs/RELEASE_NOTES.md).
+
+## Features
+
+### Typing, the iOS way
+| Light | Dark | Accent bar | Numbers & symbols |
 | --- | --- | --- | --- |
-| ![](docs/screenshots/40_app_language.png) | ![](docs/screenshots/41_follows_language.png) | ![](docs/screenshots/42_floating.png) | ![](docs/screenshots/43_remapped_keys.png) |
+| ![](docs/screenshots/01_keyboard_light.png) | ![](docs/screenshots/04_keyboard_dark.png) | ![](docs/screenshots/03_accents.png) | ![](docs/screenshots/13_numbers.png) |
 
-| Your own symbols row | No space below the keys | Your own AI service |
+Hold a letter for its accents, double-tap shift for caps lock, and the predictions bar works like iOS: what you typed on the left, the best guess in the middle.
+
+### Moving the cursor and editing
+| Space-bar trackpad | Magnifier | Swipe ⌫ to delete words |
 | --- | --- | --- |
-| ![](docs/screenshots/44_your_symbols.png) | ![](docs/screenshots/45_space_below_none.png) | ![](docs/screenshots/46_ai_service.png) |
+| ![](docs/screenshots/05_trackpad.png) | ![](docs/screenshots/26_cursor_loupe.png) | ![](docs/screenshots/48_swipe_delete.png) |
 
-- **App Language** at the top of Settings, in 20 languages (Arabic right-to-left). The keyboard switches to that language too, and you can still change keyboards separately.
-- **Translate** starts from your app language.
-- **Space Below the Keys**: shrink the empty gap under the space bar, down to nothing.
-- **Floating keyboard**: a smaller keyboard you drag anywhere, like on iPad.
-- **Remap Keys**, **Long-Press Characters**, **Your Symbols** row, **Long-Press Delay**, and the swipe trail can be switched off.
-- **AI Service**: Gemini, OpenAI, Groq, OpenRouter, Mistral, Ollama or LM Studio on your computer, or any OpenAI-compatible server. Pick the model from a list of the ones your key can actually use.
-- **Multilingual typing** now fixes typos in whichever of your languages the sentence is in.
-- **Reset Keyboard Dictionary** wipes everything the keyboard learned.
+Hold the space bar and drag to move the cursor, with a magnifier over the text. Hold delete and slide left to select whole words, let go to delete them.
 
-The full list is in the [release notes](docs/RELEASE_NOTES.md).
+### Autocorrect, predictions and multilingual typing
+| Mix languages in one message |
+| --- |
+| ![](docs/screenshots/49_multilingual.png) |
 
-### Things people asked for that were already there
+Add a second keyboard and write in both without switching: once a sentence is in Spanish, "amgo" becomes *amigo*. Everything runs on your phone.
 
-A review of 1.5.5 listed some of these as missing. They aren't:
+### Keyboards for 21 languages
+| Keyboards | Turkish |
+| --- | --- |
+| ![](docs/screenshots/50_languages.png) | ![](docs/screenshots/30_turkish.png) |
 
-- **One-handed and split**: hold 🌐 or 😀 for the one-handed modes; on a foldable or tablet, tap **⋯** under the keys › **Split**.
-- **Swipe from delete to remove whole words**: Settings › Typing & Autocorrect › Swipe Left on ⌫ to Delete Words.
-- **Typing in two languages without switching**: add both keyboards (Settings › Languages & Layouts › Keyboards); Multilingual Typing is on by default.
-- **Non-Latin layouts**: Russian, Ukrainian, Arabic, Hindi, Thai, Korean, Japanese and Chinese keyboards.
-- **Dictation engine**: Settings › Dictation › Engine: Automatic / Offline (Vosk) / Google.
+English, French AZERTY, German, Spanish, Italian, Portuguese, Dutch, Polish, Swedish, Norwegian, Danish, Turkish, Indonesian, Russian, Ukrainian, Arabic, Hindi, Thai, Korean, Japanese and Chinese, each laid out like on iOS.
+
+### The app speaks your language
+| App Language | The keyboard follows it |
+| --- | --- |
+| ![](docs/screenshots/40_app_language.png) | ![](docs/screenshots/41_follows_language.png) |
+
+### Dictation
+| Mic on | Words appear as you speak | Pick the engine |
+| --- | --- | --- |
+| ![](docs/screenshots/06_dictation.png) | ![](docs/screenshots/29_live_dictation.png) | ![](docs/screenshots/51_dictation_engine.png) |
+
+Offline with Vosk (private, no internet) or Google's speech service. iOS voice commands like "new line" and "caps on" work too.
+
+### Emoji
+| Emoji keyboard | Frequently Used | Emoji key next to 123 |
+| --- | --- | --- |
+| ![](docs/screenshots/07_emoji.png) | ![](docs/screenshots/32_emoji_frequently_used.png) | ![](docs/screenshots/31_emoji_in_row.png) |
+
+Every Unicode 16 emoji in Apple's style, with search and skin tones.
+
+### Clipboard
+| History | Dark | Empty |
+| --- | --- | --- |
+| ![](docs/screenshots/08_clipboard.png) | ![](docs/screenshots/24_clipboard_dark.png) | ![](docs/screenshots/27_clipboard_empty_light.png) |
+
+### Translate while you type
+| On-device translation |
+| --- |
+| ![](docs/screenshots/28_translate.png) |
+
+34 languages with Google ML Kit, offline after a one-time download. Your text never leaves the phone.
+
+### Writing Tools
+| Set up | Tools | Result | Your own AI service |
+| --- | --- | --- | --- |
+| ![](docs/screenshots/20_writing_tools_setup.png) | ![](docs/screenshots/21_writing_tools.png) | ![](docs/screenshots/22_writing_tools_result.png) | ![](docs/screenshots/46_ai_service.png) |
+
+Proofread, Rewrite, Friendly, Professional, Concise, Summary, Key Points, List and Table. It works with Gemini, OpenAI, Groq, OpenRouter, Mistral, or Ollama / LM Studio on your computer, and you pick the model from the ones your key can use.
+
+### Layouts for every hand and screen
+| One-handed | Floating | Smaller keyboard | No space below |
+| --- | --- | --- | --- |
+| ![](docs/screenshots/14_one_handed.png) | ![](docs/screenshots/42_floating.png) | ![](docs/screenshots/47_small_keyboard.png) | ![](docs/screenshots/45_space_below_none.png) |
+
+| Split on foldables | Tablets |
+| --- | --- |
+| ![](docs/screenshots/16_foldable_split.png) | ![](docs/screenshots/17_tablet.png) |
+
+### Make it yours
+| Ocean theme | Sunset, dark | Tinted keys | Solid background |
+| --- | --- | --- | --- |
+| ![](docs/screenshots/10_theme_ocean.png) | ![](docs/screenshots/11_theme_sunset_dark.png) | ![](docs/screenshots/12_custom_keys.png) | ![](docs/screenshots/15_solid_background.png) |
+
+| Remapped keys | Your own symbols row | Key editor |
+| --- | --- | --- |
+| ![](docs/screenshots/43_remapped_keys.png) | ![](docs/screenshots/44_your_symbols.png) | ![](docs/screenshots/52_key_editor.png) |
+
+Tint any key, give it a picture, change what it types, add your own long-press characters, or put a row of your favourite symbols and emoji on the #+= page.
+
+### Settings and the keyboard menu
+| Settings | Keyboard menu |
+| --- | --- |
+| ![](docs/screenshots/18_settings.png) | ![](docs/screenshots/09_globe_menu.png) |
 
 ## Install
 

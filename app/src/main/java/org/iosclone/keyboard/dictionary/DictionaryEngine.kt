@@ -149,7 +149,7 @@ class DictionaryEngine(private val context: Context) {
     private val properNouns = java.util.concurrent.ConcurrentHashMap<String, String>(16_000)
 
     /** How a word is normally written (proper nouns get their capitals), else null. */
-    fun properForm(word: String): String? = if (currentLanguage == LanguageLayout.QWERTY) properNouns[word.lowercase()] else null
+    fun properForm(word: String): String? = if (currentLanguage == LanguageLayout.QWERTY && !knownInOtherLanguage(word.lowercase())) properNouns[word.lowercase()] else null
 
     /** Tests: secondary dictionaries currently loaded. */
     fun secondaryLanguagesForTest(): Set<LanguageLayout> = secondary.keys.toSet()
@@ -329,7 +329,8 @@ class DictionaryEngine(private val context: Context) {
         }
 
         // Names, places and brands get their capitals ("london" → "London", "iphone" → "iPhone").
-        if (english && autocorrectEnabled && !ignored && rawInput.all { it.isLowerCase() || it == '\'' }) {
+        // (Not for words of the user's other languages: Spanish "como" isn't Lake Como.)
+        if (english && autocorrectEnabled && !ignored && rawInput.all { it.isLowerCase() || it == '\'' } && !knownInOtherLanguage(lower)) {
             properNouns[lower]?.let { p ->
                 return AutocorrectResult(p, rawInput, "", false, rawInput, isAutocorrectCandidate = true)
             }
@@ -413,7 +414,7 @@ class DictionaryEngine(private val context: Context) {
             bestScore - keepScore > tu.margin &&
             (runnerUp == null || bestScore - runnerUp > tu.runnerUpMargin)
 
-        val completionWords = completions.map { properNouns[it.term]?.takeIf { english } ?: applyCasing(it.term, rawInput) }
+        val completionWords = completions.map { properNouns[it.term]?.takeIf { _ -> english && !knownInOtherLanguage(it.term) } ?: applyCasing(it.term, rawInput) }
 
         return if (willCorrect) {
             val fixWord = if (useSplit) split!!.first else bestSingle!!.first.term
