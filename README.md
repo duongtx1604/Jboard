@@ -1,11 +1,17 @@
 <p align="center">
-  <img src="docs/banner.png" alt="iOS Keyboard for Android: the iOS keyboard, now on Android. Liquid Glass, the space-bar trackpad, real autocorrect and glide typing. Free and open source, no root, Android 8+.">
+  <img src="docs/logo.png" width="112" alt="iOS Keyboard logo">
 </p>
+
+<h1 align="center">iOS Keyboard for Android</h1>
 
 <p align="center">
   <a href="https://github.com/qxmcu/ios-keyboard-android/actions/workflows/build-apk.yml"><img src="https://github.com/qxmcu/ios-keyboard-android/actions/workflows/build-apk.yml/badge.svg" alt="Build"></a>
   <a href="https://github.com/qxmcu/ios-keyboard-android/releases"><img src="https://img.shields.io/github/v/release/qxmcu/ios-keyboard-android" alt="Release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache%202.0-blue.svg" alt="License"></a>
+</p>
+
+<p align="center">
+  <img src="docs/banner.png" alt="iOS Keyboard for Android: the iOS keyboard, now on Android. Liquid Glass, the space-bar trackpad, real autocorrect and glide typing. Free and open source, no root, Android 8+.">
 </p>
 
 An Android keyboard that looks and behaves like the iOS 26 keyboard: Liquid Glass, the new key shapes, the accent bar, the space-bar trackpad, iOS dictation commands and the rest. Works on phones, foldables and tablets (Android 8+). No root, no account, no tracking.
