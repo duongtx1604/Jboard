@@ -108,6 +108,7 @@ fun KeyboardPreview(
             val kv = frame.getChildAt(0) as IOSKeyboardView
             kv.applyTheme(theme)
             kv.appearance = config
+            kv.layout?.let { if (it.originalKeySize != prefs.originalKeySize) { it.originalKeySize = prefs.originalKeySize; kv.requestLayout(); kv.invalidate() } }
             kv.highlightedKeyId = selectedKeyId
             kv.onKeyPicked = if (pickMode) { k -> onKeyPicked(org.iosclone.keyboard.theme.KeyIds.idFor(k)) } else null
             // Mirror the Size & Position settings (read sizeKey so Compose re-runs this block).

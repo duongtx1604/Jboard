@@ -462,3 +462,5 @@ Comma Key (,) Near Spacebar
 Place a comma key left of the spacebar
 Blue Accents
 Classic iOS blue for the action key, Translate, Writing Tools and the swipe trail, instead of graphite
+Original Key Size
+Keys as in 1.5.6: a little narrower and taller, with more space between them

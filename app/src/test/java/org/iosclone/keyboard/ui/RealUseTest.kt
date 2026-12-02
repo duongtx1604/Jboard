@@ -109,6 +109,8 @@ class SettingsTapTest {
         assertEquals("bounce", prefs.keyPressAnimation)
         tap("Blue Accents")
         assertTrue(prefs.blueAccents)
+        tap("Original Key Size")
+        assertTrue(prefs.originalKeySize)
     }
 
     @Test fun resetKeyboardDictionaryWipesLearnedWords() {
@@ -317,6 +319,19 @@ class KeyboardTouchTest {
         h.service.onModeChange(KeyboardMode.LOWERCASE); h.settle()
         assertEquals(KeyType.GLOBE, h.keyboard.layout!!.barLeftKey)
         assertTrue(h.keyboard.layout!!.rows.last().any { it.keyType == KeyType.EMOJI })
+    }
+
+    @Test fun originalKeySizeToggle() {
+        val h = TypingHarness()
+        h.service.onModeChange(KeyboardMode.LOWERCASE); h.settle()
+        val newW = h.keyLabeled("q").bounds.width(); val newH = h.keyboard.height
+        h.prefs.originalKeySize = true; h.idle(300); h.settle()
+        val oldW = h.keyLabeled("q").bounds.width(); val oldH = h.keyboard.height
+        assertTrue("original keys are narrower ($oldW < $newW)", oldW < newW)
+        assertTrue("and the keyboard taller ($oldH > $newH)", oldH > newH)
+        h.forceCase = true
+        h.tapType("ok")
+        assertEquals("ok", h.text.lowercase())
     }
 
     @Test fun germanUmlautsTypeWithRealTaps() {

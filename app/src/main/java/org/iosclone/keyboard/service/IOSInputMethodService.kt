@@ -634,7 +634,19 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         // only that region may intercept touches, so taps above the keyboard reach the
         // app and adjust-resize apps only shrink by the visible keyboard height.
         val content = rootLayout ?: return
-        if (!content.isAttachedToWindow || content.height == 0) return
+        if (!content.isAttachedToWindow || content.height == 0) {
+            // Not laid out yet: report the height it's about to have, so apps (Instagram's
+            // comment box…) move up with the keyboard right away instead of a moment later.
+            val decorH = window?.window?.decorView?.height ?: 0
+            val expected = content.measuredHeight.takeIf { it > 0 } ?: return
+            val top = (if (window?.window?.attributes?.height == ViewGroup.LayoutParams.MATCH_PARENT) decorH - expected else 0).coerceAtLeast(0)
+            if (isFloating() || decorH == 0) return
+            outInsets.contentTopInsets = top
+            outInsets.visibleTopInsets = top
+            outInsets.touchableInsets = InputMethodService.Insets.TOUCHABLE_INSETS_REGION
+            outInsets.touchableRegion.set(0, top, content.measuredWidth, top + expected)
+            return
+        }
         content.getLocationInWindow(locationBuf)
         if (isFloating()) {
             // Floating: the app keeps its full height and stays usable around the keyboard;
@@ -985,7 +997,14 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             // before, 100% → about 30% opaque).
             fillColor = if (appearance.glassBackground && !hasRealBlur())
                 org.iosclone.keyboard.theme.ColorMath.withAlpha(currentTheme.keyboardBackground, frostedAlpha(appearance.glassTransparency))
-            else currentTheme.keyboardBackground
+            else if (appearance.glassBackground) {
+                // Even with blur "on", some phones (HyperOS) accept the blur and then don't draw
+                // it; never so clear that sharp text behind reads through the keys.
+                val bg = currentTheme.keyboardBackground
+                // (Still a little clearer than the frosted look, so the Transparency slider keeps working.)
+                val floor = minOf(MIN_BLUR_ALPHA, frostedAlpha(appearance.glassTransparency) - 0x10)
+                org.iosclone.keyboard.theme.ColorMath.withAlpha(bg, maxOf(android.graphics.Color.alpha(bg), floor))
+            } else currentTheme.keyboardBackground
             highlightColor = currentTheme.panelHighlight
         }
         rootLayout?.outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
@@ -1065,6 +1084,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             // Nothing left in the bar under the keys (emoji key moved in, mic hidden): collapse it.
             if (!shortLand && barLeftKey == null && !barShowsMic && !wide) barHeightDp = 14f * preferences.spaceBelowPercent / 100f
             autoNarrow = wide && !preferences.keyboardWidthManual
+            originalKeySize = preferences.originalKeySize
             keysBottomPaddingDp = 2f + 4f * preferences.spaceBelowPercent / 100f
             widthFraction = preferences.keyboardWidthPercent / 100f
             horizontalBias = preferences.keyboardHorizontalBias / 100f
@@ -2054,6 +2074,9 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             "united", "sri", "costa", "puerto", "rio", "buenos", "abu", "kuala", "cape", "great", "santa", "le", "la", "de")
 
         /** The window may exceed the keyboard by the navigation bar, not by a screenful. */
+        /** Lowest panel opacity with blur on (in case the phone doesn't really blur). */
+        const val MIN_BLUR_ALPHA = 0x9E
+
         /** Panel opacity without blur (see [frostedAlpha]). */
         fun frostedAlpha(transparency: Float): Int {
             // Never so clear that sharp text behind reads through (that looks broken, not

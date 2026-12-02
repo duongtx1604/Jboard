@@ -462,5 +462,7 @@
 "Comma Key (,) Near Spacebar": "空格键旁的逗号键（,）",
 "Place a comma key left of the spacebar": "在空格键左边放一个逗号键",
 "Blue Accents": "蓝色强调色",
-"Classic iOS blue for the action key, Translate, Writing Tools and the swipe trail, instead of graphite": "操作键、翻译、写作工具和滑动轨迹使用经典 iOS 蓝色，而不是石墨色"
+"Classic iOS blue for the action key, Translate, Writing Tools and the swipe trail, instead of graphite": "操作键、翻译、写作工具和滑动轨迹使用经典 iOS 蓝色，而不是石墨色",
+"Original Key Size": "原始按键大小",
+"Keys as in 1.5.6: a little narrower and taller, with more space between them": "与 1.5.6 相同的按键：稍窄稍高，按键之间的间距更大"
 }

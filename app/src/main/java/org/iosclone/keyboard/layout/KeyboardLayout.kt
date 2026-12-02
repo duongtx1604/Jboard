@@ -39,6 +39,8 @@ class KeyboardLayout(
 
     /** Tablet / unfolded foldable (not a landscape phone): narrow the key area automatically. */
     var autoNarrow: Boolean = false
+    /** Original Key Size (1.5.6): 6 dp gaps between keys on phones instead of 5. */
+    var originalKeySize: Boolean = false
     /** Space between the space-bar row and the bar under the keys (Space Below the Keys). */
     var keysBottomPaddingDp: Float = 6f
 
@@ -105,7 +107,7 @@ class KeyboardLayout(
         val gap = when {
             keyAreaDp < 220f -> 3f
             keyAreaDp < 340f -> 4.5f
-            keyAreaDp < 600f -> 5f   // phones: wider keys (they read as too slim with 6)
+            keyAreaDp < 600f -> if (originalKeySize) 6f else 5f   // phones: wider keys (they read as too slim with 6)
             else -> 8f
         } * density
         val sideMargin = (if (wide) 6f else 3.5f) * density

@@ -462,5 +462,7 @@
 "Comma Key (,) Near Spacebar": "مفتاح الفاصلة (،) بجوار المسافة",
 "Place a comma key left of the spacebar": "يضيف مفتاح فاصلة على يسار مفتاح المسافة",
 "Blue Accents": "لمسات زرقاء",
-"Classic iOS blue for the action key, Translate, Writing Tools and the swipe trail, instead of graphite": "الأزرق الكلاسيكي في iOS لمفتاح الإجراء والترجمة وأدوات الكتابة وأثر السحب بدل الجرافيت"
+"Classic iOS blue for the action key, Translate, Writing Tools and the swipe trail, instead of graphite": "الأزرق الكلاسيكي في iOS لمفتاح الإجراء والترجمة وأدوات الكتابة وأثر السحب بدل الجرافيت",
+"Original Key Size": "حجم المفاتيح الأصلي",
+"Keys as in 1.5.6: a little narrower and taller, with more space between them": "مفاتيح كما في 1.5.6: أضيق وأطول قليلًا مع مسافات أكبر بينها"
 }

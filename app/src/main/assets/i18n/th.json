@@ -462,5 +462,7 @@
 "Comma Key (,) Near Spacebar": "ปุ่มจุลภาค (,) ข้างแป้นเว้นวรรค",
 "Place a comma key left of the spacebar": "วางปุ่มจุลภาคไว้ทางซ้ายของแป้นเว้นวรรค",
 "Blue Accents": "สีเน้นสีฟ้า",
-"Classic iOS blue for the action key, Translate, Writing Tools and the swipe trail, instead of graphite": "สีฟ้าแบบ iOS ดั้งเดิมสำหรับปุ่มการทำงาน แปลภาษา เครื่องมือการเขียน และเส้นการลาก แทนสีกราไฟต์"
+"Classic iOS blue for the action key, Translate, Writing Tools and the swipe trail, instead of graphite": "สีฟ้าแบบ iOS ดั้งเดิมสำหรับปุ่มการทำงาน แปลภาษา เครื่องมือการเขียน และเส้นการลาก แทนสีกราไฟต์",
+"Original Key Size": "ขนาดปุ่มแบบเดิม",
+"Keys as in 1.5.6: a little narrower and taller, with more space between them": "ปุ่มแบบในเวอร์ชัน 1.5.6: แคบและสูงขึ้นเล็กน้อย มีช่องว่างระหว่างปุ่มมากขึ้น"
 }

@@ -110,7 +110,7 @@ class IOSKeyboardView @JvmOverloads constructor(
 
     private fun sizeKey(): String {
         val c = resources.configuration
-        return "${layout?.rows?.size}|${layout?.barHeightDp}|${layout?.keysBottomPaddingDp}|${preferences.keyboardHeightFactor}|" +
+        return "${layout?.rows?.size}|${layout?.barHeightDp}|${layout?.keysBottomPaddingDp}|${preferences.keyboardHeightFactor}|${preferences.originalKeySize}|" +
             "${preferences.bottomSpacingDp}|$bottomInset|${c.screenWidthDp}x${c.screenHeightDp}|${c.orientation}"
     }
 
@@ -259,7 +259,7 @@ class IOSKeyboardView @JvmOverloads constructor(
     private fun rowGapDp(): Float = when {
         isShortLandscape() -> 7f
         isWide() -> 9f
-        else -> 10f
+        else -> if (preferences.originalKeySize) 11f else 10f
     } * preferences.keyboardHeightFactor.coerceIn(0.55f, 1f)
 
     /** iOS key height for this device class, in dp. */
@@ -268,8 +268,8 @@ class IOSKeyboardView @JvmOverloads constructor(
         return when {
             isShortLandscape() -> 34f
             isWide() -> if (resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE) 50f else 54f
-            hDp > 850 -> 44f
-            hDp > 740 -> 43f
+            hDp > 850 -> if (preferences.originalKeySize) 46f else 44f
+            hDp > 740 -> if (preferences.originalKeySize) 44f else 43f
             else -> 41f
         }
     }

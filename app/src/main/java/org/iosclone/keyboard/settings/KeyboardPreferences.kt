@@ -232,6 +232,11 @@ class KeyboardPreferences(context: Context) {
         get() = prefs.getBoolean("emoji_key_in_row", false)
         set(value) = prefs.edit().putBoolean("emoji_key_in_row", value).apply()
 
+    /** Key size as in 1.5.6 and before: narrower keys with more space between them. */
+    var originalKeySize: Boolean
+        get() = prefs.getBoolean("original_key_size", false)
+        set(value) = prefs.edit().putBoolean("original_key_size", value).apply()
+
     /** Blue accents like classic iOS instead of graphite (action key, Translate, Writing Tools, trail). */
     var blueAccents: Boolean
         get() = prefs.getBoolean("blue_accents", false)

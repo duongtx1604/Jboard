@@ -2,7 +2,7 @@
 
 ### Typing feels better
 - **Fast typing**: a quick tap whose thumb rolls onto the next key now types the key it landed on (a slow slide still picks the new key). This was the main cause of typos when typing fast.
-- **Wider keys**: less space between keys and slightly shorter rows, so keys are less tall and slim.
+- **Wider keys**: less space between keys and slightly shorter rows, so keys are less tall and slim. Prefer the old size? Turn on **Original Key Size** in Size & Position.
 - **Space bar beats the period / comma keys**: taps near the edge between them type a space ("the vertical", not "the.vertical").
 - **Editing a word**: backspace into a word and the bar shows fixes and completions for it, instead of treating it as a new word.
 - **Typos aren't learned so easily**: a word one letter away from a common word (like "becuase") needs 7 uses before the keyboard learns it, instead of 3. New words like names still learn after 3.
@@ -10,6 +10,8 @@
 - **Bounce and Glow** replace the letter preview bubble (it used to cover the animation).
 - **The globe** stays in the corner under the keys when the emoji key is moved into the row.
 - **Blur status** in Settings shows what the keyboard is actually doing (it could say "off" while blur worked).
+- **Apps move up sooner**: the keyboard tells apps its height from the first moment it opens, so comment boxes (Instagram…) don't wait behind it.
+- **Glass never too clear**: some phones accept the blur but don't draw it; the glass now stays opaque enough that text behind the keys doesn't read through.
 
 ### Sound, vibration and typing animation
 - **Sound**: pick iOS, Soft, Typewriter (with the carriage-return bell on return), Mechanical or Bubble. You hear it when you pick it.

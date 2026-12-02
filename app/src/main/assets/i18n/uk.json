@@ -462,5 +462,7 @@
 "Comma Key (,) Near Spacebar": "Клавіша коми (,) біля пробілу",
 "Place a comma key left of the spacebar": "Додає клавішу коми ліворуч від пробілу",
 "Blue Accents": "Сині акценти",
-"Classic iOS blue for the action key, Translate, Writing Tools and the swipe trail, instead of graphite": "Класичний синій iOS для клавіші дії, Перекладу, інструментів письма та сліду замість графіту"
+"Classic iOS blue for the action key, Translate, Writing Tools and the swipe trail, instead of graphite": "Класичний синій iOS для клавіші дії, Перекладу, інструментів письма та сліду замість графіту",
+"Original Key Size": "Початковий розмір клавіш",
+"Keys as in 1.5.6: a little narrower and taller, with more space between them": "Клавіші як у 1.5.6: трохи вужчі й вищі, з більшими проміжками"
 }

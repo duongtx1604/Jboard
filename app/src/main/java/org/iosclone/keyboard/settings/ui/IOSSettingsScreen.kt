@@ -158,6 +158,7 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
     var customKeySet by remember { mutableStateOf(prefs.customAiKey.isNotBlank()) }
     var customSymbols by remember { mutableStateOf(prefs.customSymbols) }
     var blueAccents by remember { mutableStateOf(prefs.blueAccents) }
+    var originalKeySize by remember { mutableStateOf(prefs.originalKeySize) }
     var soundPackChoice by remember { mutableStateOf(prefs.soundPack) }
     var hapticPatternChoice by remember { mutableStateOf(prefs.hapticPattern) }
     var animationChoice by remember { mutableStateOf(prefs.keyPressAnimation) }
@@ -307,7 +308,7 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
             }
 
             IOSSectionHeader(title = "Size & Position")
-            KeyboardPreview(prefs, appearance, sizeKey = listOf(keyHeight, widthPercent, horizontalBias, bottomSpacing, spaceBelow, oneHanded, dictationEnabled, blueAccents))
+            KeyboardPreview(prefs, appearance, sizeKey = listOf(keyHeight, widthPercent, horizontalBias, bottomSpacing, spaceBelow, oneHanded, dictationEnabled, blueAccents, originalKeySize))
             Spacer(modifier = Modifier.height(10.dp))
             IOSGroupedCard {
                 IOSSettingsSliderRow(
@@ -320,6 +321,12 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
                         prefs.keyboardHeightFactor = factor
                     },
                     valueDisplay = "${(keyHeight * 100).toInt()}%"
+                )
+                IOSSettingsToggleRow(
+                    title = "Original Key Size",
+                    subtitle = "Keys as in 1.5.6: a little narrower and taller, with more space between them",
+                    checked = originalKeySize,
+                    onCheckedChange = { originalKeySize = it; prefs.originalKeySize = it }
                 )
                 IOSSettingsSliderRow(
                     title = "Keyboard Width",
