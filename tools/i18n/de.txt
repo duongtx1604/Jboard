@@ -523,3 +523,8 @@ Die App ist klein. Wähle, was geladen werden soll; du kannst alles später in d
 iOS-Emoji
 Autokorrektur für deine Sprachen
 Überspringen
+{0} wird geladen…
+{0} MB · Autokorrektur und Vorschläge für diese Sprache
+{0} konnte nicht geladen werden
+Prüfe deine Verbindung und versuche es erneut.
+{0} verwenden

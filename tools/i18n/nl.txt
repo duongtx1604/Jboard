@@ -523,3 +523,8 @@ De app is klein. Kies wat je downloadt; je kunt alles later wijzigen in Instelli
 iOS-emoji
 Autocorrectie voor je talen
 Overslaan
+{0} downloaden…
+{0} MB · Autocorrectie en suggesties voor deze taal
+Kon {0} niet downloaden
+Controleer je verbinding en probeer opnieuw.
+{0} gebruiken

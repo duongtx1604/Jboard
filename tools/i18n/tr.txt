@@ -523,3 +523,8 @@ Uygulama küçük. Neyin indirileceğini seçin; hepsini sonra Ayarlar'dan deği
 iOS Emojileri
 Dilleriniz İçin Otomatik Düzeltme
 Atla
+{0} indiriliyor…
+{0} MB · Bu dil için otomatik düzeltme ve tahminler
+{0} indirilemedi
+Bağlantınızı kontrol edip tekrar deneyin.
+{0} kullan

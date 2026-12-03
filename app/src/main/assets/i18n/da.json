@@ -523,5 +523,10 @@
 "The app is small. Pick what to download; you can change any of it later in Settings.": "Appen er lille. Vælg, hvad der skal hentes; du kan ændre alt senere i Indstillinger.",
 "iOS Emoji": "iOS-emoji",
 "Autocorrect for Your Languages": "Autokorrektur til dine sprog",
-"Skip": "Spring over"
+"Skip": "Spring over",
+"Downloading {0}…": "Henter {0}…",
+"{0} MB · Autocorrect and predictions for this language": "{0} MB · Autokorrektur og forslag til dette sprog",
+"Couldn't download {0}": "Kunne ikke hente {0}",
+"Check your connection and try again.": "Tjek forbindelsen, og prøv igen.",
+"Use {0}": "Brug {0}"
 }

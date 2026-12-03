@@ -160,6 +160,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             currentLanguage = langs.first()
             dictionaryEngine.setLanguage(currentLanguage)
         }
+        ensureLanguagePacks(currentLanguage)
         oneHandedMode = preferences.oneHandedMode
         audioHapticFeedback.soundPack = preferences.soundPack
         audioHapticFeedback.hapticPattern = preferences.hapticPattern
@@ -532,6 +533,16 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         }
         frame.addView(keyPopupOverlayView)
 
+        // Language data downloading (tiny APK): covers the keyboard, swallows touches.
+        languageOverlay = org.iosclone.keyboard.view.LanguageDownloadOverlay(this).apply {
+            layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, 0, Gravity.BOTTOM)
+            applyTheme(currentTheme)
+            onRetry = { ensureLanguagePacks(currentLanguage) }
+            onUsePrevious = { languageBeforeDownload?.let { prev -> languageBeforeDownload = null; onLanguageSelected(prev) } }
+        }
+        frame.addView(languageOverlay)
+        rootLayout?.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ -> sizeLanguageOverlay(v) }
+
         // 0. Grab handle (floating keyboard only): drag it to move the keyboard anywhere.
         floatHandle = FloatHandleView(this).apply {
             // A generous grab area (the pill is small, the strip you can drag is not).
@@ -714,6 +725,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         if (!restarting) editHistory.clear()
+        ensureLanguagePacks(currentLanguage)
         if (!restarting) org.iosclone.keyboard.settings.FirstRun.restoreAfterUpdate(this, preferences)
         editingFrom = null
         // App Language changed in Settings: rebuild the keyboard's text in the new language.
@@ -1699,7 +1711,9 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
 
     override fun onLanguageSelected(language: LanguageLayout) {
         if (isComposing()) resetComposition(commit = true)
+        if (language != currentLanguage) languageBeforeDownload = currentLanguage
         currentLanguage = language
+        ensureLanguagePacks(language)
         preferences.activeLanguage = currentLanguage
         dictionaryEngine.setLanguage(currentLanguage)
         updateSecondaryLanguages()
@@ -2440,6 +2454,58 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     /** Tests: tap a word in the prediction bar. */
     fun tapSuggestionForTest(word: String) = commitCandidate(word)
     fun translatePanelForTest() = translatePanel
+
+    private var languageOverlay: org.iosclone.keyboard.view.LanguageDownloadOverlay? = null
+    /** The language to go back to if a download fails. */
+    private var languageBeforeDownload: LanguageLayout? = null
+
+    private fun sizeLanguageOverlay(panel: View) {
+        val o = languageOverlay ?: return
+        val lp = o.layoutParams as FrameLayout.LayoutParams
+        if (lp.height != panel.height || o.translationY != panel.translationY) {
+            lp.height = panel.height; o.layoutParams = lp
+            o.translationX = panel.translationX; o.translationY = panel.translationY
+        }
+    }
+
+    /**
+     * Tiny APK: a language's word list and predictions download when the user switches to
+     * it (not before). Until they're here the keyboard is covered by "Downloading…" and
+     * can't be typed on or closed with Back; a failed download offers Try Again or the
+     * previous language.
+     */
+    fun ensureLanguagePacks(language: LanguageLayout) {
+        val missing = org.iosclone.keyboard.dictionary.DictionaryEngine.packsFor(language)
+            .filter { org.iosclone.keyboard.settings.Packs.isPack(this, it) && !org.iosclone.keyboard.settings.Packs.isAvailable(this, it) }
+        val o = languageOverlay ?: return
+        if (missing.isEmpty()) { if (o.isShowing) o.hide(); return }
+        rootLayout?.let { sizeLanguageOverlay(it) }
+        o.applyTheme(currentTheme)
+        o.showDownloading(language.localName, missing.sumOf { org.iosclone.keyboard.settings.Packs.sizeMb(this, it) })
+        var left = missing.size
+        var ok = true
+        for (p in missing) org.iosclone.keyboard.settings.Packs.download(this, p) { done ->
+            if (!done) ok = false
+            if (--left > 0) return@download
+            if (language != currentLanguage) return@download
+            if (ok) {
+                o.hide()
+                languageBeforeDownload = null
+                jaDict = null; zhDict = null
+                dictionaryEngine.reloadLanguage(language)
+                updateKeyboardLayout()
+            } else o.showFailed(language.localName, languageBeforeDownload?.localName)
+        }
+    }
+
+    /** Tests: the download card. */
+    fun languageOverlayForTest() = languageOverlay
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        // While a language downloads, Back doesn't close the keyboard (it would come back half-loaded).
+        if (keyCode == KeyEvent.KEYCODE_BACK && languageOverlay?.isShowing == true && languageOverlay?.failed == false) return true
+        return super.onKeyDown(keyCode, event)
+    }
 
     /** Settings › Translate Button: the mic key opens Translate instead. */
     private fun translateKeyOn() = preferences.translateKey && preferences.translationEnabled

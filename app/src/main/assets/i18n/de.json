@@ -523,5 +523,10 @@
 "The app is small. Pick what to download; you can change any of it later in Settings.": "Die App ist klein. Wähle, was geladen werden soll; du kannst alles später in den Einstellungen ändern.",
 "iOS Emoji": "iOS-Emoji",
 "Autocorrect for Your Languages": "Autokorrektur für deine Sprachen",
-"Skip": "Überspringen"
+"Skip": "Überspringen",
+"Downloading {0}…": "{0} wird geladen…",
+"{0} MB · Autocorrect and predictions for this language": "{0} MB · Autokorrektur und Vorschläge für diese Sprache",
+"Couldn't download {0}": "{0} konnte nicht geladen werden",
+"Check your connection and try again.": "Prüfe deine Verbindung und versuche es erneut.",
+"Use {0}": "{0} verwenden"
 }

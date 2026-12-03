@@ -523,5 +523,10 @@
 "The app is small. Pick what to download; you can change any of it later in Settings.": "ऐप छोटा है। चुनें क्या डाउनलोड करना है; सब कुछ बाद में सेटिंग्स में बदल सकते हैं।",
 "iOS Emoji": "iOS इमोजी",
 "Autocorrect for Your Languages": "आपकी भाषाओं के लिए ऑटोकरेक्ट",
-"Skip": "छोड़ें"
+"Skip": "छोड़ें",
+"Downloading {0}…": "{0} डाउनलोड हो रहा है…",
+"{0} MB · Autocorrect and predictions for this language": "{0} MB · इस भाषा के लिए ऑटोकरेक्ट और सुझाव",
+"Couldn't download {0}": "{0} डाउनलोड नहीं हो सका",
+"Check your connection and try again.": "अपना कनेक्शन जाँचें और फिर से कोशिश करें।",
+"Use {0}": "{0} इस्तेमाल करें"
 }

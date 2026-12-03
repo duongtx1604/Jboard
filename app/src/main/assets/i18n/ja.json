@@ -523,5 +523,10 @@
 "The app is small. Pick what to download; you can change any of it later in Settings.": "アプリは小さくなりました。ダウンロードするものを選んでください。あとで設定から変更できます。",
 "iOS Emoji": "iOS絵文字",
 "Autocorrect for Your Languages": "使用言語の自動修正",
-"Skip": "スキップ"
+"Skip": "スキップ",
+"Downloading {0}…": "{0}をダウンロード中…",
+"{0} MB · Autocorrect and predictions for this language": "{0} MB · この言語の自動修正と予測",
+"Couldn't download {0}": "{0}をダウンロードできませんでした",
+"Check your connection and try again.": "接続を確認してもう一度お試しください。",
+"Use {0}": "{0}を使う"
 }

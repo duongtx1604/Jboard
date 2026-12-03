@@ -523,3 +523,8 @@ Aplikasinya kecil. Pilih yang ingin diunduh; semuanya bisa diubah nanti di Penga
 Emoji iOS
 Koreksi Otomatis untuk Bahasa Anda
 Lewati
+Mengunduh {0}…
+{0} MB · Koreksi otomatis dan prediksi untuk bahasa ini
+Tidak dapat mengunduh {0}
+Periksa koneksi Anda lalu coba lagi.
+Gunakan {0}

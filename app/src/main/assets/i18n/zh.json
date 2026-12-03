@@ -523,5 +523,10 @@
 "The app is small. Pick what to download; you can change any of it later in Settings.": "应用很小。请选择要下载的内容；之后都可以在设置中更改。",
 "iOS Emoji": "iOS 表情",
 "Autocorrect for Your Languages": "您所用语言的自动更正",
-"Skip": "跳过"
+"Skip": "跳过",
+"Downloading {0}…": "正在下载{0}…",
+"{0} MB · Autocorrect and predictions for this language": "{0} MB · 此语言的自动更正和联想",
+"Couldn't download {0}": "无法下载{0}",
+"Check your connection and try again.": "请检查网络连接后重试。",
+"Use {0}": "使用{0}"
 }

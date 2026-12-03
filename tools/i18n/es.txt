@@ -523,3 +523,8 @@ La app es pequeña. Elige qué descargar; puedes cambiarlo después en Ajustes.
 Emojis de iOS
 Autocorrección para tus idiomas
 Omitir
+Descargando {0}…
+{0} MB · Autocorrección y predicciones para este idioma
+No se pudo descargar {0}
+Revisa tu conexión e inténtalo de nuevo.
+Usar {0}

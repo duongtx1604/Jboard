@@ -523,3 +523,8 @@ L’app è leggera. Scegli cosa scaricare; puoi cambiare tutto dopo in Impostazi
 Emoji iOS
 Correzione automatica per le tue lingue
 Salta
+Download di {0}…
+{0} MB · Correzione automatica e suggerimenti per questa lingua
+Impossibile scaricare {0}
+Controlla la connessione e riprova.
+Usa {0}

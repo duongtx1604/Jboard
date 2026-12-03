@@ -523,5 +523,10 @@
 "The app is small. Pick what to download; you can change any of it later in Settings.": "Застосунок маленький. Виберіть, що завантажити; усе можна змінити пізніше в Налаштуваннях.",
 "iOS Emoji": "Емодзі iOS",
 "Autocorrect for Your Languages": "Автовиправлення для ваших мов",
-"Skip": "Пропустити"
+"Skip": "Пропустити",
+"Downloading {0}…": "Завантаження: {0}…",
+"{0} MB · Autocorrect and predictions for this language": "{0} МБ · Автовиправлення й підказки для цієї мови",
+"Couldn't download {0}": "Не вдалося завантажити: {0}",
+"Check your connection and try again.": "Перевірте з’єднання та спробуйте ще раз.",
+"Use {0}": "Використати: {0}"
 }

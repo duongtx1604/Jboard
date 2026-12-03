@@ -83,15 +83,57 @@ class TinyApkTest {
         assertNotNull(Packs.file(ctx, "dictionaries/de_words.txt"))
     }
 
-    @Test fun keyboardLanguageDownloadsItsWordList_thenAutocorrects() {
-        val h = TypingHarness { enabledLanguages = listOf(LanguageLayout.SPANISH); activeLanguage = LanguageLayout.SPANISH }
-        h.service.onModeChange(KeyboardMode.LOWERCASE)
-        waitFor("Spanish list downloaded") { Packs.file(ctx, "dictionaries/es_words.txt") != null }
+    @Test fun switchingLanguage_locksKeyboardWhileDownloading_thenTypes() {
+        // Slow "network": hold the download until the test lets it go.
+        val gate = java.util.concurrent.CountDownLatch(1)
+        Packs.fetchForTest = { path -> gate.await(); fetched += path; File(repoPacks, path).readBytes() }
+        val h = TypingHarness { enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.SPANISH) }
+        h.service.onModeChange(KeyboardMode.LOWERCASE); h.settle()
+        assertFalse("English: no download", h.service.languageOverlayForTest()!!.isShowing)
+        assertTrue("other languages don't download until switched to", fetched.isEmpty())
+        h.tapKey(h.keyboard.layout!!.barLeftKeyDefinition); h.settle()
+        val o = h.service.languageOverlayForTest()!!
+        assertTrue("Downloading card shown", o.isShowing)
+        assertTrue(o.titleText, o.titleText.startsWith("Downloading"))
+        // Keys can't be typed on, Back doesn't close it.
+        val before = h.text
+        val q = h.keyLabeled("q")
+        val down = android.view.MotionEvent.obtain(0, 0, android.view.MotionEvent.ACTION_DOWN, q.bounds.centerX(), q.bounds.centerY() + h.strip.height, 0)
+        h.root.dispatchTouchEvent(down)
+        h.root.dispatchTouchEvent(android.view.MotionEvent.obtain(0, 50, android.view.MotionEvent.ACTION_UP, q.bounds.centerX(), q.bounds.centerY() + h.strip.height, 0))
+        h.idle(100)
+        assertEquals("nothing typed while downloading", before, h.text)
+        assertTrue("Back is held", h.service.onKeyDown(android.view.KeyEvent.KEYCODE_BACK, android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_BACK)))
+        gate.countDown()
+        waitFor("card goes away") { !o.isShowing }
         waitFor("Spanish dictionary loaded") { h.service.dictionaryReadyForTest() }
         h.settle()
+        assertEquals(setOf("dictionaries/es_words.txt", "dictionaries/es_ngrams.txt"), fetched.toSet())
         h.tapType("gracias "); h.idle(200)
-        assertEquals("gracias ", h.text.lowercase())
-        assertTrue("es_words fetched", "dictionaries/es_words.txt" in fetched)
+        assertTrue(h.text, h.text.lowercase().endsWith("gracias "))
+        val next = h.suggestions
+        assertTrue("Spanish predictions: $next", next.any { it.isNotBlank() })
+    }
+
+    @Test fun failedDownload_offersRetryAndPreviousLanguage() {
+        Packs.fetchForTest = { null }
+        val h = TypingHarness { enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.QWERTZ) }
+        h.service.onModeChange(KeyboardMode.LOWERCASE); h.settle()
+        h.tapKey(h.keyboard.layout!!.barLeftKeyDefinition); h.settle()
+        val o = h.service.languageOverlayForTest()!!
+        waitFor("shows failure") { o.failed }
+        assertFalse("Back works again after a failure", h.service.onKeyDown(android.view.KeyEvent.KEYCODE_BACK, android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_BACK)) && o.isShowing && !o.failed)
+        // Try Again with the network back: works.
+        Packs.fetchForTest = { p -> File(repoPacks, p).readBytes() }
+        o.onRetry!!.invoke()
+        waitFor("German downloaded") { !o.isShowing }
+        // And "Use English" path: fail Spanish, go back.
+        Packs.fetchForTest = { null }   // Spanish never downloaded; German stays on the phone
+        h.service.onLanguageSelected(LanguageLayout.SPANISH)
+        waitFor("fails") { o.failed }
+        o.onUsePrevious!!.invoke(); h.settle()
+        assertFalse(o.isShowing)
+        assertEquals(LanguageLayout.QWERTZ, h.keyboard.layout!!.language)
     }
 
     @Test fun freshInstall_setupCardDecides() {
@@ -100,11 +142,11 @@ class TinyApkTest {
         assertTrue(FirstRun.needsSetup(prefs))
         prefs.enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.QWERTZ)
         var result: Boolean? = null
-        FirstRun.applySetup(ctx, prefs, iosEmoji = true, wordLists = true, translate = false) { result = it }
+        FirstRun.applySetup(ctx, prefs, iosEmoji = true, wordLists = false, translate = false) { result = it }
         waitFor("setup downloads finished") { result != null }
         assertEquals(true, result)
         assertNotNull(Packs.file(ctx, Packs.EMOJI_FONT))
-        assertNotNull(Packs.file(ctx, "dictionaries/de_words.txt"))
+        assertNull("German waits until switched to", Packs.file(ctx, "dictionaries/de_words.txt"))
         assertFalse(FirstRun.needsSetup(prefs))
         // Skip downloads nothing.
         ctx.getSharedPreferences("ios_keyboard_prefs", Context.MODE_PRIVATE).edit().clear().commit()
@@ -124,7 +166,8 @@ class TinyApkTest {
         assertEquals(FirstRun.UPGRADE, FirstRun.decide(ctx, prefs))
         assertFalse(FirstRun.needsSetup(prefs))
         FirstRun.restoreAfterUpdate(ctx, prefs)
-        waitFor("French list restored") { Packs.file(ctx, "dictionaries/fr_words.txt") != null }
+        idle(300)
+        assertTrue("language data waits until the language is used", fetched.none { it.startsWith("dictionaries/") })
         assertFalse("settings untouched", prefs.soundEnabled)
         assertTrue("iOS emoji stays on", prefs.iosEmojiFont)
     }
@@ -133,8 +176,8 @@ class TinyApkTest {
         var answer: List<Boolean>? = null
         compose.setContent {
             IOSSettingsTheme {
-                SetupSheet(listOf(SetupChoice("iOS Emoji", "22 MB", true), SetupChoice("Autocorrect for Your Languages", "1 MB", true),
-                    SetupChoice("Translate", "later", false)), onContinue = { answer = it }, onSkip = { answer = emptyList() })
+                SetupSheet(listOf(SetupChoice("iOS Emoji", "22 MB", true), SetupChoice("Translate", "later", false)),
+                    onContinue = { answer = it }, onSkip = { answer = emptyList() })
             }
         }
         compose.onNodeWithText("Set Up iOS Keyboard").assertExists()
@@ -142,7 +185,7 @@ class TinyApkTest {
         compose.onNodeWithText("iOS Emoji").performClick()
         compose.onNodeWithText("Continue").performClick()
         compose.waitForIdle()
-        assertEquals(listOf(false, true, true), answer)
+        assertEquals(listOf(false, true), answer)
     }
 
     @Test fun zFont_rightPackage_andFlow() {

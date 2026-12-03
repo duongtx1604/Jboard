@@ -523,3 +523,8 @@ O app é pequeno. Escolha o que baixar; dá para mudar tudo depois nos Ajustes.
 Emojis do iOS
 Correção automática para seus idiomas
 Pular
+Baixando {0}…
+{0} MB · Correção automática e previsões para este idioma
+Não foi possível baixar {0}
+Verifique sua conexão e tente de novo.
+Usar {0}

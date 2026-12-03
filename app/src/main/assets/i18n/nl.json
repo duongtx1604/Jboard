@@ -523,5 +523,10 @@
 "The app is small. Pick what to download; you can change any of it later in Settings.": "De app is klein. Kies wat je downloadt; je kunt alles later wijzigen in Instellingen.",
 "iOS Emoji": "iOS-emoji",
 "Autocorrect for Your Languages": "Autocorrectie voor je talen",
-"Skip": "Overslaan"
+"Skip": "Overslaan",
+"Downloading {0}…": "{0} downloaden…",
+"{0} MB · Autocorrect and predictions for this language": "{0} MB · Autocorrectie en suggesties voor deze taal",
+"Couldn't download {0}": "Kon {0} niet downloaden",
+"Check your connection and try again.": "Controleer je verbinding en probeer opnieuw.",
+"Use {0}": "{0} gebruiken"
 }

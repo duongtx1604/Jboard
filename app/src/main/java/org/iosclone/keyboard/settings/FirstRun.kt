@@ -7,9 +7,9 @@ import org.iosclone.keyboard.dictionary.DictionaryEngine
  * 1.6.0 first run, with the tiny APK.
  * - New install: the Settings app shows the setup card (iOS emoji, word lists, Translate),
  *   nothing is downloaded until the user says yes.
- * - Update from 1.5.x: nothing about the setup changes. The emoji font and the word lists of
- *   the keyboards already in use used to be inside the app, so they come back by themselves
- *   (word lists on any network, they're small; the font on Wi-Fi).
+ * - Update from 1.5.x: nothing about the setup changes. The emoji font used to be inside
+ *   the app, so it comes back by itself (on Wi-Fi). Every language's word list and
+ *   predictions download only when the user switches to that language.
  */
 object FirstRun {
     const val FRESH = "fresh"
@@ -37,7 +37,8 @@ object FirstRun {
      */
     fun restoreAfterUpdate(context: Context, prefs: KeyboardPreferences = KeyboardPreferences(context)) {
         if (prefs.setupV160 != UPGRADE) return
-        for (p in languagePacks(prefs)) if (!Packs.isAvailable(context, p)) Packs.download(context, p)
+        // Language data is not restored here: it downloads when the user switches to the
+        // language (the keyboard shows "Downloading…" then).
         if (prefs.iosEmojiFont && !Packs.isAvailable(context, Packs.EMOJI_FONT) && Packs.unmetered(context))
             Packs.download(context, Packs.EMOJI_FONT) { ok -> if (ok) org.iosclone.keyboard.emoji.EmojiTextView.reset() }
     }

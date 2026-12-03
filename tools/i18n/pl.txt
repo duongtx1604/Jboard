@@ -523,3 +523,8 @@ Aplikacja jest mała. Wybierz, co pobrać; wszystko zmienisz później w Ustawie
 Emoji z iOS
 Autokorekta dla twoich języków
 Pomiń
+Pobieranie: {0}…
+{0} MB · Autokorekta i podpowiedzi dla tego języka
+Nie udało się pobrać: {0}
+Sprawdź połączenie i spróbuj ponownie.
+Użyj: {0}

@@ -111,14 +111,18 @@ class DictionaryEngine(private val context: Context) {
     private fun openDict(file: String, reloadFor: LanguageLayout? = null): java.io.InputStream? {
         val path = "dictionaries/$file"
         org.iosclone.keyboard.settings.Packs.open(context, path)?.let { return it }
-        if (org.iosclone.keyboard.settings.Packs.isPack(context, path)) {
-            org.iosclone.keyboard.settings.Packs.download(context, path) { ok ->
-                if (!ok || reloadFor == null) return@download
-                if (reloadFor == currentLanguage) synchronized(lock) { if (dataLanguage == reloadFor) dataLanguage = null }.also { setLanguage(reloadFor) }
-                else setSecondaryLanguages(secondary.keys + reloadFor)
-            }
+        // Only the language being typed downloads (the keyboard shows "Downloading…"
+        // meanwhile); other languages wait until the user switches to them.
+        if (reloadFor != null && reloadFor == currentLanguage && org.iosclone.keyboard.settings.Packs.isPack(context, path)) {
+            org.iosclone.keyboard.settings.Packs.download(context, path) { ok -> if (ok && reloadFor == currentLanguage) reloadLanguage(reloadFor) }
         }
         return null
+    }
+
+    /** Loads [language] again (its downloaded data just arrived). */
+    fun reloadLanguage(language: LanguageLayout) {
+        synchronized(lock) { if (dataLanguage == language) dataLanguage = null }
+        if (language == currentLanguage) setLanguage(language)
     }
 
     /** Word list for a language; null = no dictionary (scripts without one get no autocorrect). */

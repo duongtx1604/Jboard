@@ -523,3 +523,8 @@ Appen er lille. Vælg, hvad der skal hentes; du kan ændre alt senere i Indstill
 iOS-emoji
 Autokorrektur til dine sprog
 Spring over
+Henter {0}…
+{0} MB · Autokorrektur og forslag til dette sprog
+Kunne ikke hente {0}
+Tjek forbindelsen, og prøv igen.
+Brug {0}

@@ -42,7 +42,7 @@ class SettingsActivity : ComponentActivity() {
                         choices = setupChoices(),
                         onContinue = { v ->
                             setup = false
-                            FirstRun.applySetup(this@SettingsActivity, preferences, iosEmoji = v[0], wordLists = v[1], translate = v[2]) { ok ->
+                            FirstRun.applySetup(this@SettingsActivity, preferences, iosEmoji = v[0], wordLists = false, translate = v[1]) { ok ->
                                 if (!ok) android.widget.Toast.makeText(this@SettingsActivity,
                                     org.iosclone.keyboard.i18n.tr("Some downloads didn't finish. They'll retry from Settings."), android.widget.Toast.LENGTH_LONG).show()
                             }
@@ -65,12 +65,9 @@ class SettingsActivity : ComponentActivity() {
 
     private fun setupChoices(): List<org.iosclone.keyboard.settings.ui.SetupChoice> {
         val mb = org.iosclone.keyboard.i18n.tr("{0} MB download")
-        val langMb = FirstRun.languagePacks(preferences).sumOf { Packs.sizeMb(this, it) }
         return listOf(
             org.iosclone.keyboard.settings.ui.SetupChoice("iOS Emoji",
                 org.iosclone.keyboard.i18n.tr("Apple-style emoji inside the keyboard") + " · " + mb.replace("{0}", Packs.sizeMb(this, Packs.EMOJI_FONT).toString()), true),
-            org.iosclone.keyboard.settings.ui.SetupChoice("Autocorrect for Your Languages",
-                if (langMb == 0) org.iosclone.keyboard.i18n.tr("English is built in") else org.iosclone.keyboard.i18n.tr("Word lists for your keyboards") + " · " + mb.replace("{0}", langMb.toString()), langMb > 0),
             org.iosclone.keyboard.settings.ui.SetupChoice("Translate",
                 org.iosclone.keyboard.i18n.tr("On-device translation; each language downloads when you first use it"), false)
         )

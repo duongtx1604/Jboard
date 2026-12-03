@@ -523,3 +523,8 @@ L’app est légère. Choisissez quoi télécharger ; tout se modifie plus tard 
 Emoji iOS
 Correction auto pour vos langues
 Passer
+Téléchargement de {0}…
+{0} Mo · Correction auto et suggestions pour cette langue
+Impossible de télécharger {0}
+Vérifiez votre connexion et réessayez.
+Utiliser {0}

@@ -523,3 +523,8 @@ Appen er liten. Velg hva som skal lastes ned; alt kan endres senere i Innstillin
 iOS-emoji
 Autokorrektur for språkene dine
 Hopp over
+Laster ned {0} …
+{0} MB · Autokorrektur og forslag for dette språket
+Kunne ikke laste ned {0}
+Sjekk tilkoblingen og prøv igjen.
+Bruk {0}
