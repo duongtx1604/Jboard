@@ -73,7 +73,7 @@ fun DownloadedLanguagesSheet(
                 .padding(12.dp).widthIn(max = 420.dp).fillMaxWidth()
                 .alpha(appear)
                 .clip(RoundedCornerShape(28.dp))
-                .background(glassCard(dark).copy(alpha = if (dark) 0.94f else 0.96f))
+                .background(glassCard(dark).copy(alpha = if (dark) 0.98f else 0.985f))
                 .border(0.8.dp, glassEdge(dark), RoundedCornerShape(28.dp))
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
                 .padding(20.dp)

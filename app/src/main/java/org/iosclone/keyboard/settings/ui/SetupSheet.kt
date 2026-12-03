@@ -67,7 +67,7 @@ fun SetupSheet(
                 .padding(12.dp).widthIn(max = 420.dp).fillMaxWidth()
                 .alpha(appear)
                 .clip(RoundedCornerShape(28.dp))
-                .background(glassCard(dark).copy(alpha = if (dark) 0.94f else 0.96f))
+                .background(glassCard(dark).copy(alpha = if (dark) 0.98f else 0.985f))
                 .border(0.8.dp, glassEdge(dark), RoundedCornerShape(28.dp))
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
                 .padding(20.dp)
@@ -90,17 +90,7 @@ fun SetupSheet(
                             androidx.compose.material3.Text(tr(c.title), fontSize = 16.sp, fontWeight = FontWeight.Medium, color = text)
                             androidx.compose.material3.Text(c.subtitle, fontSize = 12.sp, color = sub)
                         }
-                        Switch(
-                            checked = on, onCheckedChange = null,
-                            colors = SwitchDefaults.colors(
-                                checkedThumbColor = Color.White,
-                                checkedTrackColor = if (dark) Color(0xFF8E8E93) else Color(0xFF3A3A3C),
-                                checkedBorderColor = Color.Transparent,
-                                uncheckedThumbColor = Color.White,
-                                uncheckedTrackColor = if (dark) Color(0x52787880) else Color(0x29787880),
-                                uncheckedBorderColor = Color.Transparent
-                            )
-                        )
+                        IOSGlassSwitch(checked = on)
                     }
                     if (i < choices.lastIndex) Box(Modifier.fillMaxWidth().padding(start = 14.dp).height(0.5.dp).background(sub.copy(alpha = 0.25f)))
                 }

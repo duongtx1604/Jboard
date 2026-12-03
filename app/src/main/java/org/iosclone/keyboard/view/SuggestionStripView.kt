@@ -270,21 +270,14 @@ class SuggestionStripView @JvmOverloads constructor(
 
     private val caretPaint = Paint(Paint.ANTI_ALIAS_FLAG)
 
+    private val loupeGlass = GlassBubble(resources.displayMetrics.density)
+
     private fun drawLoupe(canvas: Canvas, before: String, after: String) {
         val h = height.toFloat()
         val w = minOf(width * 0.82f, 360f * d)
         val panel = RectF((width - w) / 2f, 3f * d, (width + w) / 2f, h - 3f * d)
         val r = panel.height() / 2f
-        fillPaint.color = theme.popupShadow
-        rect.set(panel); rect.offset(0f, 1.5f * d)
-        canvas.drawRoundRect(rect, r, r, fillPaint)
-        fillPaint.color = theme.popupBackground
-        canvas.drawRoundRect(panel, r, r, fillPaint)
-        linePaint.color = theme.separator
-        linePaint.style = Paint.Style.STROKE
-        linePaint.strokeWidth = 1f * d
-        canvas.drawRoundRect(panel, r, r, linePaint)
-        linePaint.style = Paint.Style.FILL
+        loupeGlass.draw(canvas, panel, theme, floating = false)
 
         // Magnified text: everything left of the caret ends at the centre, the rest starts there.
         textPaint.textSize = 21f * d

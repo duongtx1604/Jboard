@@ -274,10 +274,24 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
 
     // iOS-style action sheets & alerts (replace the old system AlertDialogs)
 
+    val sectionJumps = remember { SectionJumps() }
+    val jumpChips = remember {
+        listOf(
+            SectionChip("Appearance", "Appearance"), SectionChip("Size & Position", "Size & Position"),
+            SectionChip("Key Sounds & Haptics", "Key Sounds & Haptics"), SectionChip("Typing & Autocorrect", "Typing & Autocorrect"),
+            SectionChip("Dictation", "Dictation"), SectionChip("Languages & Layouts", "Languages & Layouts"),
+            SectionChip("Clipboard Manager", "Clipboard Manager"), SectionChip("Translate", "Translate"),
+            SectionChip("Emoji", "iOS 26.4 Emojis"), SectionChip("Software Update", "Software Update"),
+            SectionChip("About & Privacy", "About & Privacy"), SectionChip("Data Management & Uninstall", "Data Management & Uninstall")
+        )
+    }
+
+    androidx.compose.runtime.CompositionLocalProvider(LocalSectionJumps provides sectionJumps) {
     Box(Modifier.fillMaxSize()) {
         GlassBackdrop(dark)
         Scaffold(
         topBar = {
+          Column {
             TopAppBar(
                 title = {
                     Text(
@@ -292,6 +306,8 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
                     scrolledContainerColor = Color.Transparent
                 )
             )
+            SectionJumpBar(jumpChips, sectionJumps, scrollState, Modifier.padding(bottom = 4.dp))
+          }
         },
         containerColor = Color.Transparent
     ) { paddingValues ->
@@ -1644,6 +1660,7 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
         alertSpec?.let { spec ->
             IOSAlertDialog(spec) { alertSpec = null }
         }
+    }
     }
 }
 

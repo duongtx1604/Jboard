@@ -61,6 +61,10 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 
 @Composable
 fun IOSSectionHeader(title: String) {
@@ -72,7 +76,9 @@ fun IOSSectionHeader(title: String) {
         fontSize = 13.sp,
         fontWeight = FontWeight.SemiBold,
         color = textColor,
-        modifier = Modifier.padding(start = 16.dp, top = 20.dp, bottom = 6.dp, end = 16.dp)
+        modifier = Modifier
+            .then(LocalSectionJumps.current?.let { j -> Modifier.onGloballyPositioned { j.offsets[title] = it.positionInParent().y.toInt() } } ?: Modifier)
+            .padding(start = 16.dp, top = 20.dp, bottom = 6.dp, end = 16.dp)
     )
 }
 
@@ -108,12 +114,16 @@ fun IOSSettingsToggleRow(
     val secondaryText = if (dark) IOSDarkTextSecondary else IOSLightTextSecondary
     val separatorColor = if (dark) IOSDarkSeparator else IOSLightSeparator
 
+    val press = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val held by press.collectIsPressedAsState()
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .iosPressHighlight(press)
                 // The whole row flips the switch (a bigger target than the switch alone).
-                .toggleable(value = checked, enabled = enabled, role = androidx.compose.ui.semantics.Role.Switch, onValueChange = onCheckedChange)
+                .toggleable(value = checked, enabled = enabled, role = androidx.compose.ui.semantics.Role.Switch,
+                    interactionSource = press, indication = null, onValueChange = onCheckedChange)
                 .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -128,19 +138,7 @@ fun IOSSettingsToggleRow(
                     )
                 }
             }
-            Switch(
-                checked = checked,
-                onCheckedChange = null,
-                enabled = enabled,
-                colors = SwitchDefaults.colors(
-                    checkedThumbColor = Color.White,
-                    checkedTrackColor = if (dark) Color(0xFF8E8E93) else Color(0xFF3A3A3C),
-                    checkedBorderColor = Color.Transparent,
-                    uncheckedThumbColor = Color.White,
-                    uncheckedTrackColor = if (dark) Color(0x52787880) else Color(0x29787880),
-                    uncheckedBorderColor = Color.Transparent
-                )
-            )
+            IOSGlassSwitch(checked = checked, enabled = enabled, pressed = held, modifier = Modifier.alpha(if (enabled) 1f else 0.4f))
         }
         if (showDivider) {
             HorizontalDivider(
@@ -208,10 +206,12 @@ fun IOSSettingsActionRow(
     val secondaryText = if (dark) IOSDarkTextSecondary else IOSLightTextSecondary
     val separatorColor = if (dark) IOSDarkSeparator else IOSLightSeparator
 
+    val press = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .iosPressHighlight(press)
+            .clickable(interactionSource = press, indication = null, onClick = onClick)
     ) {
         Row(
             modifier = Modifier

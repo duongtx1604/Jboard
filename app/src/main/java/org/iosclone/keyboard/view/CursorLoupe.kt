@@ -30,13 +30,10 @@ class CursorLoupe(private val density: Float) {
     /** Bounds of the capsule after the last draw (for tests). */
     val bounds = RectF()
 
-    private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val shadow = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val rim = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
-    private val sheen = Paint(Paint.ANTI_ALIAS_FLAG)
     private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.create("sans-serif", Typeface.NORMAL) }
     private val caret = Paint(Paint.ANTI_ALIAS_FLAG)
     private val clip = Path()
+    private val glass = GlassBubble(density)
 
     /**
      * @param x caret x, @param top / @param height the caret's line, all in the
@@ -63,21 +60,8 @@ class CursorLoupe(private val density: Float) {
         bounds.set(left, top, left + w, top + h)
         val r = h / 2f
 
-        // Soft floating shadow (like the iOS loupe), then the frosted Liquid Glass body.
-        shadow.color = 0x00000000
-        shadow.setShadowLayer(14f * d, 0f, 4f * d, if (theme.isDark) 0x80000000.toInt() else 0x40000000)
-        canvas.drawRoundRect(bounds, r, r, shadow)
-        fill.color = if (theme.isDark) 0xFF2C2C2E.toInt() else 0xFFF8F8FA.toInt()
-        canvas.drawRoundRect(bounds, r, r, fill)
-        fill.color = ColorMath.withAlpha(theme.selectionFill, 0x14)
-        canvas.drawRoundRect(bounds, r, r, fill)
-        sheen.shader = LinearGradient(0f, bounds.top, 0f, bounds.bottom,
-            intArrayOf(0x59FFFFFF, 0x0DFFFFFF, 0x00FFFFFF), floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP)
-        canvas.drawRoundRect(bounds, r, r, sheen)
-        rim.shader = LinearGradient(0f, bounds.top, 0f, bounds.bottom,
-            intArrayOf(0xE6FFFFFF.toInt(), 0x40FFFFFF, 0x80FFFFFF.toInt()), null, Shader.TileMode.CLAMP)
-        rim.strokeWidth = 1.2f * d
-        canvas.drawRoundRect(RectF(bounds).apply { inset(0.6f * d, 0.6f * d) }, r, r, rim)
+        // Liquid Glass capsule (see-through glass, refracted rim, specular highlight).
+        glass.draw(canvas, bounds, theme)
 
         // Magnified text (about 1.35× the app's line), caret centred on where it is in the text.
         text.textSize = (lineHeight * 1.25f).coerceIn(22f * d, 34f * d)

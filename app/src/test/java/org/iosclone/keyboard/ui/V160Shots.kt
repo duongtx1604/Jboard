@@ -29,6 +29,9 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
 
 /**
  * 1.6.0 marketing screenshots, dark mode, high resolution (xxxhdpi): every new dialog and
@@ -127,4 +130,56 @@ class V160Shots {
         assertTrue(texts.toString(), texts.any { it.startsWith("The AI service is busy") } && texts.none { "rate_limited" in it })
         save("writing_tools_error_fallback", Bitmap.createBitmap(w, hh, Bitmap.Config.ARGB_8888).also { root.draw(Canvas(it)) })
     }
+
+    /** The glass word bubble over app text (dark app), and the one in the prediction bar. */
+    @Test fun glassWordBubble() {
+        val d = ctx.resources.displayMetrics.density
+        val w = (393 * d).toInt(); val h = (300 * d).toInt()
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        c.drawColor(0xFF000000.toInt())
+        val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { textSize = 17 * d; color = 0xFFF2F2F7.toInt() }
+        val lines = listOf("Weekend plans", "Let's meet at the park around noon,", "then grab lunch at that new place", "near the station. Bring the frisbee", "and sunscreen, it's going to be", "really sunny all afternoon")
+        lines.forEachIndexed { i, s -> c.drawText(s, 20 * d, (120 + i * 28) * d, p) }
+        val lineTop = (120 + 3 * 28) * d - 17 * d
+        val caretX = 20 * d + p.measureText("near the station. Bring the fris")
+        val loupe = org.iosclone.keyboard.view.CursorLoupe(d)
+        loupe.show(caretX, lineTop, 22 * d, "station. Bring the fris", "bee and sunscreen")
+        val dark = org.iosclone.keyboard.theme.ThemeEngine.apply(org.iosclone.keyboard.theme.ThemeColors.Dark, org.iosclone.keyboard.theme.AppearanceConfig())
+        loupe.draw(c, dark, w.toFloat())
+        assertTrue("fully rounded capsule", loupe.bounds.height() > 0)
+        save("glass_word_bubble", bmp)
+
+        val hh = TypingHarness { themeMode = org.iosclone.keyboard.theme.ThemeMode.DARK }
+        hh.service.onModeChange(KeyboardMode.LOWERCASE); hh.settle()
+        hh.strip.showLoupe("the station. Bring the fris", "bee and sunscreen")
+        hh.settle()
+        save("glass_word_bubble_bar", Bitmap.createBitmap(hh.root.width, hh.root.height, Bitmap.Config.ARGB_8888).also { hh.root.draw(Canvas(it)) })
+    }
+
+    /** Settings, redesigned: glass jump bar, glass switches, iOS press highlight. */
+    @Test fun settingsGlass() {
+        // New install: the setup card (first run).
+        val first = Robolectric.buildActivity(org.iosclone.keyboard.settings.SettingsActivity::class.java).setup().get()
+        repeat(6) { shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(400)) }
+        save("setup_popup", draw(first.window.decorView))
+        // Answered: the redesigned Settings page.
+        org.iosclone.keyboard.settings.KeyboardPreferences(ctx).setupV160 = org.iosclone.keyboard.settings.FirstRun.FRESH_DONE
+        val a = Robolectric.buildActivity(org.iosclone.keyboard.settings.SettingsActivity::class.java).setup().get()
+        save("settings_glass", draw(a.window.decorView))
+        composeShot("glass_switches") {
+            androidx.compose.foundation.layout.Column(
+                androidx.compose.ui.Modifier.fillMaxSize().padding(32.dp),
+                verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(18.dp)
+            ) {
+                for ((label, on, held) in listOf(Triple("Off", false, false), Triple("On", true, false), Triple("Held (glass)", true, true), Triple("Held off", false, true))) {
+                    androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        org.iosclone.keyboard.settings.ui.IOSGlassSwitch(checked = on, pressed = held)
+                        androidx.compose.material3.Text("   $label", color = androidx.compose.ui.graphics.Color.White)
+                    }
+                }
+            }
+        }
+    }
 }
+
