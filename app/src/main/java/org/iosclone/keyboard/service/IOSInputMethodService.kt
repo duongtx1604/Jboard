@@ -317,7 +317,6 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             if (content.height > 0 && v.height > 0) checkBlurWindowSize(v.height, content.height)
             updateBlurBackdrop()
         }
-        rootLayout?.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> updateBlurBackdrop() }
     }
 
     /**
@@ -361,21 +360,48 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         return windowTooTall && blurWanted()
     }
 
-    /** Keeps the backdrop exactly under the keyboard panel (or hides it). */
+    private var backdropPlacePending = false
+
+    /**
+     * Keeps the backdrop exactly under the keyboard panel. Layout passes (Return, caps,
+     * the prediction bar, the app resizing its text box) are coalesced into one move per
+     * frame, and a half-laid-out moment never tears the backdrop down: that used to drop
+     * the blur, switch the glass to its frosted colour and fade the blur back in — a dark
+     * shade flashing over the keys on every Return (1.5.8 bug, video). It is hidden only
+     * when the keyboard itself hides (onFinishInputView / onWindowHidden) or blur goes off.
+     */
     private fun updateBlurBackdrop() {
-        val content = rootLayout
-        if (!useBackdropBlur() || content == null || !content.isShown || content.height == 0 || !isInputViewShown) {
+        if (!useBackdropBlur()) {
             if (blurBackdrop.isShowing) blurBackdrop.hide()
             return
         }
+        if (backdropPlacePending) return
+        val content = rootLayout ?: return
+        backdropPlacePending = true
+        content.postOnAnimation { backdropPlacePending = false; placeBlurBackdrop() }
+    }
+
+    private fun placeBlurBackdrop() {
+        val content = rootLayout ?: return
+        if (!useBackdropBlur()) { if (blurBackdrop.isShowing) blurBackdrop.hide(); return }
+        // Mid-layout or hidden for a moment: leave the backdrop as it is.
+        if (!(inputViewShownForTest ?: isInputViewShown) || !content.isShown || content.height == 0 || content.width == 0) return
+        val wasShowing = blurBackdrop.isShowing
         val loc = IntArray(2); content.getLocationOnScreen(loc)
         val r = android.graphics.Rect(loc[0], loc[1], loc[0] + content.width, loc[1] + content.height)
-        if (!blurBackdrop.show(window?.window?.decorView?.windowToken, r, 26f * resources.displayMetrics.density, blurRadiusPx())) {
+        if (!blurBackdrop.show(window?.window?.decorView?.windowToken ?: backdropTokenForTest, r, 26f * resources.displayMetrics.density, blurRadiusPx())) {
             blurDebug += ", backdrop refused"
             backdropRefused = true
             applyCurrentTheme()
-        }
+        } else if (!wasShowing) applyCurrentTheme() // the glass can clear up now that the blur is there
     }
+
+    /** Tests: backdrop window state. */
+    fun backdropForTest(): Pair<Boolean, Int> = blurBackdrop.isShowing to blurBackdrop.createdCount
+    /** Tests: the harness has no real IME window (no token, never "shown"). */
+    var backdropTokenForTest: android.os.IBinder? = null
+    var inputViewShownForTest: Boolean? = null
+
 
     /** Tests: dictation shows [partial] live, then recognises [final] (commands included). */
     fun dictateForTest(partial: String, final: String) {
@@ -494,6 +520,8 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             )
             background = panelDrawable
         }
+        // The backdrop follows the panel through every layout (coalesced per frame).
+        rootLayout?.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> updateBlurBackdrop() }
         frame.addView(rootLayout)
 
         keyPopupOverlayView = org.iosclone.keyboard.view.KeyPopupOverlayView(this).apply {
@@ -1445,7 +1473,9 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
                 wordBuffer.clear()
                 currentWordTouches.clear()
                 suggestionStripView?.clearSuggestions()
-                keyboardView?.post { refreshAutoCapitalization() }
+                // New line (or the field sent and cleared): sentence-start predictions, like iOS,
+                // once the app has applied the Enter.
+                keyboardView?.post { refreshAutoCapitalization(); updateNextWordPredictions() }
             }
 
             KeyType.DICTATION -> toggleDictation()

@@ -25,6 +25,9 @@ class BlurBackdrop(private val context: Context) {
     private var lastRadius = -1
 
     val isShowing: Boolean get() = dialog?.isShowing == true
+    /** Tests: how many times the window was created (each one fades the blur in again). */
+    var createdCount = 0
+        private set
 
     /**
      * Shows (or moves) the backdrop over [rect] (screen coordinates). Returns false if
@@ -52,15 +55,21 @@ class BlurBackdrop(private val context: Context) {
                     attributes = lp
                 }
                 dialog = dlg
+                createdCount++
             }
             val win = d.window!!
-            if (rect != last || blurPx != lastRadius || !d.isShowing) {
+            // Only what changed: resetting the drawable or the radius on every move made the
+            // system rebuild the blur layer, which flashed dark over the keys (1.5.8 bug).
+            if (blurPx != lastRadius) {
                 win.setBackgroundDrawable(GradientDrawable().apply { setColor(Color.argb(1, 255, 255, 255)); cornerRadius = cornerPx })
+                win.setBackgroundBlurRadius(blurPx)
+                lastRadius = blurPx
+            }
+            if (rect != last) {
                 val lp = win.attributes
                 lp.x = rect.left; lp.y = rect.top; lp.width = rect.width(); lp.height = rect.height()
                 win.attributes = lp
-                win.setBackgroundBlurRadius(blurPx)
-                last.set(rect); lastRadius = blurPx
+                last.set(rect)
             }
             if (!d.isShowing) d.show()
             true

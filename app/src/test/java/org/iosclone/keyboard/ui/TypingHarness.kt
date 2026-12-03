@@ -68,7 +68,10 @@ class TypingHarness(inputType: Int = EditorInfo.TYPE_CLASS_TEXT or EditorInfo.TY
         })
         field.inputType = inputType
         field.requestFocus()
-        ic = field.onCreateInputConnection(info)!!
+        // Key events (Enter, arrows) reach the field like on a phone (the system dispatches them).
+        ic = object : android.view.inputmethod.InputConnectionWrapper(field.onCreateInputConnection(info)!!, true) {
+            override fun sendKeyEvent(event: android.view.KeyEvent): Boolean = field.dispatchKeyEvent(event)
+        }
         val m = android.inputmethodservice.InputMethodService::class.java.getDeclaredMethod(
             "doStartInput", InputConnection::class.java, EditorInfo::class.java, Boolean::class.javaPrimitiveType)
         m.isAccessible = true
