@@ -214,7 +214,7 @@ class TinyApkTest {
         org.iosclone.keyboard.i18n.I18n.load(ctx, "en")
         compose.setContent { IOSSettingsTheme { IOSSettingsScreen(prefs) } }
         compose.waitForIdle()
-        compose.onNodeWithText("iOS Emoji in Keyboard").performScrollTo().performClick()
+        compose.inTabs("iOS Emoji in Keyboard").scrollAndTap()
         compose.waitForIdle()
         assertTrue(prefs.iosEmojiFont)
         waitFor("font downloaded from Settings") { Packs.file(ctx, Packs.EMOJI_FONT) != null }
@@ -232,7 +232,7 @@ class TinyApkTest {
         org.iosclone.keyboard.i18n.I18n.load(ctx, "en")
         compose.setContent { IOSSettingsTheme { IOSSettingsScreen(prefs) } }
         compose.waitForIdle()
-        compose.onNodeWithText("Downloaded Languages").performScrollTo().performClick()
+        compose.inTabs("Downloaded Languages").scrollAndTap()
         compose.waitForIdle()
         compose.onNodeWithText(LanguageLayout.QWERTZ.shortName).assertExists()
         compose.onNodeWithText(LanguageLayout.SPANISH.shortName).assertExists()

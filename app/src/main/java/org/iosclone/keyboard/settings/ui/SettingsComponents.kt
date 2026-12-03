@@ -72,15 +72,43 @@ fun IOSSectionHeader(title: String) {
     val textColor = if (dark) IOSDarkTextSecondary else IOSLightTextSecondary
 
     Text(
-        text = org.iosclone.keyboard.i18n.I18n.upper(tr(title)),
-        fontSize = 13.sp,
-        fontWeight = FontWeight.SemiBold,
+        text = if (LocalRowIcons.current) tr(title) else org.iosclone.keyboard.i18n.I18n.upper(tr(title)),
+        fontSize = if (LocalRowIcons.current) 15.sp else 13.sp,
+        fontWeight = if (LocalRowIcons.current) FontWeight.Medium else FontWeight.SemiBold,
         color = textColor,
         modifier = Modifier
             .then(LocalSectionJumps.current?.let { j -> Modifier.onGloballyPositioned { j.offsets[title] = it.positionInParent().y.toInt() } } ?: Modifier)
-            .padding(start = 16.dp, top = 20.dp, bottom = 6.dp, end = 16.dp)
+            .padding(start = if (LocalRowIcons.current) 22.dp else 16.dp, top = if (LocalRowIcons.current) 24.dp else 20.dp, bottom = 8.dp, end = 16.dp)
     )
 }
+
+/** True on the main Settings pages: rows there get an icon (sheets keep plain rows). */
+val LocalRowIcons = androidx.compose.runtime.staticCompositionLocalOf { false }
+
+/** Drops a leading emoji ("🌐  App Language" → "App Language") where the row has an icon. */
+internal fun withoutLeadingEmoji(text: String): String {
+    var i = 0
+    while (i < text.length) {
+        val cp = text.codePointAt(i)
+        val t = Character.getType(cp)
+        val symbol = t == Character.OTHER_SYMBOL.toInt() || t == Character.SURROGATE.toInt() || t == Character.NON_SPACING_MARK.toInt() ||
+            Character.isWhitespace(cp) || cp == 0x200D || cp in 0xFE00..0xFE0F
+        if (!symbol) break
+        i += Character.charCount(cp)
+    }
+    return if (i in 1 until text.length) text.substring(i) else text
+}
+
+@Composable
+private fun RowLeadingIcon(title: String, tint: Color) {
+    if (LocalRowIcons.current) RowIconView(rowIconFor(title), tint)
+}
+
+@Composable
+private fun rowTitle(title: String): String = if (LocalRowIcons.current) withoutLeadingEmoji(tr(title)) else tr(title)
+
+@Composable
+private fun dividerInset() = if (LocalRowIcons.current) 16.dp + RowIconInset else 16.dp
 
 @Composable
 fun IOSGroupedCard(content: @Composable ColumnScope.() -> Unit) {
@@ -127,8 +155,9 @@ fun IOSSettingsToggleRow(
                 .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            RowLeadingIcon(title, primaryText)
             Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                Text(text = tr(title), fontSize = 16.sp, color = primaryText)
+                Text(text = rowTitle(title), fontSize = 16.sp, color = primaryText)
                 if (subtitle != null) {
                     Text(
                         text = tr(subtitle),
@@ -142,7 +171,7 @@ fun IOSSettingsToggleRow(
         }
         if (showDivider) {
             HorizontalDivider(
-                modifier = Modifier.padding(start = 16.dp),
+                modifier = Modifier.padding(start = dividerInset()),
                 thickness = 0.5.dp,
                 color = separatorColor.copy(alpha = 0.55f)
             )
@@ -174,7 +203,8 @@ fun IOSSettingsSliderRow(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(text = tr(title), fontSize = 16.sp, color = primaryText)
+                RowLeadingIcon(title, primaryText)
+                Text(text = rowTitle(title), fontSize = 16.sp, color = primaryText)
                 Spacer(modifier = Modifier.weight(1f))
                 Text(text = tr(valueDisplay), fontSize = 14.sp, color = secondaryText)
             }
@@ -183,7 +213,7 @@ fun IOSSettingsSliderRow(
         }
         if (showDivider) {
             HorizontalDivider(
-                modifier = Modifier.padding(start = 16.dp),
+                modifier = Modifier.padding(start = dividerInset()),
                 thickness = 0.5.dp,
                 color = separatorColor.copy(alpha = 0.55f)
             )
@@ -219,8 +249,9 @@ fun IOSSettingsActionRow(
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            RowLeadingIcon(title, titleColor ?: primaryText)
             Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                Text(text = tr(title), fontSize = 16.sp, color = titleColor ?: primaryText)
+                Text(text = rowTitle(title), fontSize = 16.sp, color = titleColor ?: primaryText)
                 if (subtitle != null) {
                     Text(
                         text = tr(subtitle),
@@ -252,7 +283,7 @@ fun IOSSettingsActionRow(
         }
         if (showDivider) {
             HorizontalDivider(
-                modifier = Modifier.padding(start = 16.dp),
+                modifier = Modifier.padding(start = dividerInset()),
                 thickness = 0.5.dp,
                 color = separatorColor.copy(alpha = 0.55f)
             )

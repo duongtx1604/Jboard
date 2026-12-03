@@ -35,6 +35,15 @@ class KeyboardPreferences(context: Context) {
         set(value) = prefs.edit().putBoolean("auto_update_enabled", value).apply()
 
     /** Only auto-download updates on Wi-Fi / unmetered networks. */
+    /** Newest version GitHub had at the last check (for the Settings banner), and when that was. */
+    var lastKnownLatestVersion: String?
+        get() = prefs.getString("last_known_latest_version", null)
+        set(value) = prefs.edit().putString("last_known_latest_version", value).apply()
+
+    var lastUpdateCheckAt: Long
+        get() = prefs.getLong("last_update_check_at", 0L)
+        set(value) = prefs.edit().putLong("last_update_check_at", value).apply()
+
     var autoUpdateWifiOnly: Boolean
         get() = prefs.getBoolean("auto_update_wifi_only", true)
         set(value) = prefs.edit().putBoolean("auto_update_wifi_only", value).apply()

@@ -3,6 +3,7 @@ package org.iosclone.keyboard.ui
 import android.view.MotionEvent
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import org.iosclone.keyboard.layout.KeyType
@@ -43,7 +44,7 @@ class SettingsTapTest {
     }
 
     private fun tap(text: String, substring: Boolean = false) {
-        compose.onNodeWithText(text, substring = substring).performScrollTo().performClick()
+        compose.inTabs(text, substring = substring).scrollAndTap()
         compose.waitForIdle()
     }
 
@@ -71,14 +72,14 @@ class SettingsTapTest {
 
     @Test fun appLanguageChangesTheAppAndTheKeyboard() {
         open()
-        tap("App Language", substring = true)
+        tap("System Language")   // the App Language row (its header has the same name)
         tap("Français")
         assertEquals("fr", prefs.appLanguage)
         assertEquals("fr", org.iosclone.keyboard.i18n.I18n.current)
         assertEquals(LanguageLayout.AZERTY, prefs.activeLanguage)
         // The screen is French now.
-        compose.onNodeWithText("Langue de l'app", substring = true).assertExists()
-        compose.onNodeWithText("Clavier flottant").performScrollTo()
+        assertTrue(compose.onAllNodesWithText("Langue de l'app", substring = true).fetchSemanticsNodes().isNotEmpty())
+        compose.inTabs("Clavier flottant").performScrollTo()
     }
 
     @Test fun pickingAnAiServiceFillsItIn() {
@@ -89,8 +90,8 @@ class SettingsTapTest {
         assertEquals("groq", prefs.aiPreset)
         assertEquals("https://api.groq.com/openai/v1", prefs.customAiBaseUrl)
         assertTrue(prefs.customAiModel.isNotBlank())
-        compose.onNodeWithText("Server Address").performScrollTo()
-        compose.onNodeWithText("API Key").performScrollTo()
+        compose.inTabs("Server Address").performScrollTo()
+        compose.inTabs("API Key").performScrollTo()
         // Back to Gemini.
         tap("AI Service")
         tap("Google Gemini")

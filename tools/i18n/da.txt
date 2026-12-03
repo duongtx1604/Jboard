@@ -608,3 +608,12 @@ Slå “Taster under tastaturet” fra for at bruge den: én ⋮-tast rummer så
 Næste tastatur
 Indsæt
 I værktøjstasten ⋮ (“Taster under tastaturet” er slået fra)
+Tastatur
+Skrivning
+Sprog
+Værktøjer
+Om
+iOS Keyboard-websted
+Opdatering tilgængelig
+Du er opdateret
+Ingen browser fundet

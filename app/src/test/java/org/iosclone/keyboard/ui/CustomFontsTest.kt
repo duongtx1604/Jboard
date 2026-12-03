@@ -96,7 +96,7 @@ class CustomFontsTest {
         val prefs = KeyboardPreferences(ctx)
         compose.setContent { IOSSettingsTheme { IOSSettingsScreen(prefs) } }
         compose.waitForIdle()
-        compose.onNodeWithText("Key Font").performScrollTo().performClick(); compose.waitForIdle()
+        compose.inTabs("Key Font").scrollAndTap(); compose.waitForIdle()
         compose.onNodeWithTag("font_serif").performScrollTo().performClick(); compose.waitForIdle()
         assertEquals("serif", prefs.keyFont)
         compose.onNodeWithTag("font_${font.id}").performScrollTo().performClick(); compose.waitForIdle()

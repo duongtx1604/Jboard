@@ -608,3 +608,12 @@ Désactivez « Touches sous le clavier » pour l’utiliser : une touche ⋮ reg
 Clavier suivant
 Coller
 Dans la touche Outils ⋮ (« Touches sous le clavier » est désactivé)
+Clavier
+Saisie
+Langues
+Outils
+À propos
+Site web d'iOS Keyboard
+Mise à jour disponible
+Vous êtes à jour
+Aucun navigateur trouvé

@@ -64,6 +64,9 @@ object AppUpdateChecker {
         "0"
     }
 
+    /** Tests: answers [check] instead of GitHub. */
+    @Volatile var checkForTest: ((String) -> UpdateInfo)? = null
+
     fun check(
         currentVersion: String,
         onResult: (UpdateInfo) -> Unit,
@@ -72,7 +75,7 @@ object AppUpdateChecker {
     ) {
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                val info = checkBlocking(currentVersion, debug)
+                val info = checkForTest?.invoke(currentVersion) ?: checkBlocking(currentVersion, debug)
                 withContext(Dispatchers.Main) { onResult(info) }
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) {

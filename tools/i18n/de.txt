@@ -608,3 +608,12 @@ Schalte „Tasten unter der Tastatur“ aus, um sie zu nutzen: Eine ⋮-Taste en
 Nächste Tastatur
 Einfügen
 In der ⋮-Werkzeugtaste („Tasten unter der Tastatur“ ist aus)
+Tastatur
+Tippen
+Sprachen
+Werkzeuge
+Info
+iOS Keyboard-Website
+Update verfügbar
+Du bist auf dem neuesten Stand
+Kein Browser gefunden

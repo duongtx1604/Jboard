@@ -608,5 +608,14 @@
 "Turn off Keys Below the Keyboard to use it: one ⋮ key then holds the globe, emoji, mic and more": "사용하려면 ‘키보드 아래 키’를 끄세요: ⋮ 키 하나에 지구본, 이모지, 마이크 등이 모입니다",
 "Next Keyboard": "다음 키보드",
 "Paste": "붙여넣기",
-"In the ⋮ Tools key (Keys Below the Keyboard is off)": "⋮ 도구 키 안에 있음 (‘키보드 아래 키’ 꺼짐)"
+"In the ⋮ Tools key (Keys Below the Keyboard is off)": "⋮ 도구 키 안에 있음 (‘키보드 아래 키’ 꺼짐)",
+"Keyboard": "키보드",
+"Typing": "입력",
+"Languages": "언어",
+"Tools": "도구",
+"About": "정보",
+"iOS Keyboard website": "iOS Keyboard 웹사이트",
+"Update available": "업데이트 사용 가능",
+"You're up to date": "최신 버전입니다",
+"No browser found": "브라우저를 찾을 수 없음"
 }

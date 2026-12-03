@@ -608,3 +608,12 @@ Desactiva «Teclas bajo el teclado» para usarla: una tecla ⋮ reunirá el glob
 Siguiente teclado
 Pegar
 En la tecla de herramientas ⋮ («Teclas bajo el teclado» está desactivado)
+Teclado
+Escritura
+Idiomas
+Herramientas
+Info
+Sitio web de iOS Keyboard
+Actualización disponible
+Estás al día
+No se encontró ningún navegador

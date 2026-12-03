@@ -18,7 +18,7 @@ def norm(s):
     return s.replace('\\n', '\n').replace('\\"', '"').replace("\\'", "'")
 
 keys = []
-SKIP = {"{0}_{1}.png", "package:{0}", "{0}dp", "Apache 2.0", "iOS Keyboard", "iOS Keyboard {0}"}
+SKIP = {"{0}_{1}.png", "package:{0}", "{0}dp", "Apache 2.0", "iOS Keyboard", "iOS Keyboard {0}", "page_{0}"}
 def add(s, force=False):
     s = norm(s)
     if force and s not in keys: keys.append(s); return

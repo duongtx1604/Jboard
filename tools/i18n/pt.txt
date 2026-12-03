@@ -608,3 +608,12 @@ Desative «Teclas abaixo do teclado» para a usar: uma tecla ⋮ reúne o globo,
 Teclado seguinte
 Colar
 Na tecla de ferramentas ⋮ («Teclas abaixo do teclado» está desativado)
+Teclado
+Digitação
+Idiomas
+Ferramentas
+Sobre
+Site do iOS Keyboard
+Atualização disponível
+Você está atualizado
+Nenhum navegador encontrado

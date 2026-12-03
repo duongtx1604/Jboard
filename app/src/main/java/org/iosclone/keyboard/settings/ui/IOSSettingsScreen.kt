@@ -20,6 +20,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -73,6 +79,8 @@ fun IOSSettingsScreen(prefs: KeyboardPreferences, onAutoUpdateChanged: (Boolean)
 }
 
 /** Settings was opened from the keyboard's emoji long-press button: run the iOS emoji flow. */
+const val WEBSITE_URL = "https://qxmcu.github.io/ios-keyboard-android/"
+
 object IosEmojiStart { @Volatile var pending = false }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -329,48 +337,153 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
     // iOS-style action sheets & alerts (replace the old system AlertDialogs)
 
     val sectionJumps = remember { SectionJumps() }
-    val jumpChips = remember {
-        listOf(
-            SectionChip("Appearance", "Appearance"), SectionChip("Size & Position", "Size & Position"),
-            SectionChip("Key Sounds & Haptics", "Key Sounds & Haptics"), SectionChip("Typing & Autocorrect", "Typing & Autocorrect"),
-            SectionChip("Dictation", "Dictation"), SectionChip("Languages & Layouts", "Languages & Layouts"),
-            SectionChip("Clipboard Manager", "Clipboard Manager"), SectionChip("Translate", "Translate"),
-            SectionChip("Emoji", "iOS 26.4 Emojis"), SectionChip("Share Setup", "Share Setup"), SectionChip("Software Update", "Software Update"),
-            SectionChip("About & Privacy", "About & Privacy"), SectionChip("Data Management & Uninstall", "Data Management & Uninstall")
-        )
+
+    var knownLatest by remember { mutableStateOf(prefs.lastKnownLatestVersion) }
+    /** Software Update › Check (also run by the "Update available" banner). */
+    fun runUpdateCheck() {
+        if (isCheckingUpdate || updateProgress in 0..99) return
+            isCheckingUpdate = true
+            updateSubtitle = "Checking for releases…"
+            AppUpdateChecker.check(
+                currentVersion = currentVersion,
+                debug = AppUpdateChecker.isDebugBuild(context),
+                onResult = { info ->
+                    isCheckingUpdate = false
+                    val version = info.latestVersion
+                    prefs.lastKnownLatestVersion = info.latestVersion
+                    prefs.lastUpdateCheckAt = System.currentTimeMillis()
+                    knownLatest = info.latestVersion
+                    val downloadAction: (String) -> Unit = { url ->
+                        updateSubtitle = "Downloading update…"
+                        updateProgress = 0
+                        updateState = UpdateState.Downloading(version, 0)
+                        AppUpdateChecker.downloadAndInstall(
+                            context = context,
+                            downloadUrl = url,
+                            onProgress = { p -> updateProgress = p; updateState = UpdateState.Downloading(version, p) },
+                            onConflict = { apk ->
+                                updateProgress = -1
+                                updateState = null
+                                updateSubtitle = "Reinstall required"
+                                alertSpec = IOSAlertSpec(
+                                    title = "Remove Old Version First",
+                                    message = "This update is signed with a different key than the installed copy, and Android never installs over that. Tap Continue and the app does the rest:\n\n1. All your settings, themes, key images, shortcuts and learned words are backed up to Downloads.\n2. The update is saved to Downloads.\n3. Android asks to remove the old copy.\n\nThen open the saved APK, and in the new app tap Settings › Restore Backup.",
+                                    confirmText = "Continue",
+                                    dismissText = "Cancel",
+                                    // (A trailing lambda here went to onNeutral, so Continue did nothing.)
+                                    onConfirm = { _ ->
+                                    val saved = AppUpdateChecker.startConflictResolution(context, apk)
+                                    Toast.makeText(
+                                        context,
+                                        if (saved != null) "Backup + update saved to Downloads" else "Backup saved. After uninstalling, download the APK from GitHub Releases",
+                                        Toast.LENGTH_LONG
+                                    ).show()
+                                })
+                            },
+                            onNeedsPermission = { apk ->
+                                updateProgress = -1
+                                pendingApk = apk
+                                updateState = UpdateState.NeedsPermission(version)
+                            },
+                            onInstalling = {
+                                updateProgress = -1
+                                updateSubtitle = "Installing update…"
+                                updateState = UpdateState.Installing(version)
+                            },
+                            onError = { err ->
+                                updateProgress = -1
+                                updateSubtitle = "Download failed"
+                                updateState = UpdateState.Failed(version, err)
+                            }
+                        )
+                    }
+                    retryUpdate = { info.apkDownloadUrl?.let(downloadAction) }
+
+                    if (info.hasUpdate && info.apkDownloadUrl != null) {
+                        updateSubtitle = "Update available: ${info.latestVersion}"
+                        updateState = UpdateState.Available(info.latestVersion, info.apkSizeBytes, updateHighlights(info.releaseNotes))
+                    } else if (info.apkDownloadUrl != null) {
+                        updateSubtitle = "iOS Keyboard is up to date (${info.latestVersion})"
+                        alertSpec = IOSAlertSpec(
+                            title = "Latest Version Installed",
+                            message = "You have the latest version (${info.latestVersion}). Would you like to reinstall or update from the latest build?",
+                            confirmText = "Reinstall",
+                            dismissText = "Cancel",
+                            neutralText = "Browser",
+                            onConfirm = { downloadAction(info.apkDownloadUrl) },
+                            onNeutral = { AppUpdateChecker.openInBrowser(context, info.apkDownloadUrl) }
+                        )
+                    } else {
+                        updateSubtitle = "iOS Keyboard is up to date (v$currentVersion)"
+                        Toast.makeText(context, org.iosclone.keyboard.i18n.tr("iOS Keyboard is up to date (v$currentVersion)"), Toast.LENGTH_SHORT).show()
+                    }
+                },
+                onError = { err ->
+                    isCheckingUpdate = false
+                    updateSubtitle = "Check failed"
+                    Toast.makeText(context, org.iosclone.keyboard.i18n.tr("Unable to check updates: $err"), Toast.LENGTH_SHORT).show()
+                }
+            )
     }
+
+    // 1.6.2: categories in the bottom tab bar, each with its own scroll position.
+    var tab by rememberSaveable { mutableStateOf(SettingsStart.tab?.also { SettingsStart.tab = null } ?: SettingsTab.KEYBOARD) }
+    val scrollStates = SettingsTab.entries.associateWith { rememberScrollState() }
+    val scope = rememberCoroutineScope()
+    // A quiet check when Settings opens (at most every 6 hours), so the banner is current.
+    LaunchedEffect(Unit) {
+        if (android.os.Build.FINGERPRINT == "robolectric" || !prefs.autoUpdateEnabled) return@LaunchedEffect
+        if (System.currentTimeMillis() - prefs.lastUpdateCheckAt < 6 * 3600_000L) return@LaunchedEffect
+        AppUpdateChecker.check(currentVersion, debug = AppUpdateChecker.isDebugBuild(context), onResult = { info ->
+            prefs.lastKnownLatestVersion = info.latestVersion
+            prefs.lastUpdateCheckAt = System.currentTimeMillis()
+            knownLatest = info.latestVersion
+        }, onError = { })
+    }
+    LaunchedEffect(Unit) { if (IosEmojiStart.pending) { IosEmojiStart.pending = false; tab = SettingsTab.TOOLS; runIosEmojiApply() } }
+    /** Opens [section]'s tab and scrolls to its header. */
+    fun openSection(section: String) {
+        tab = tabOfSection(section)
+        scope.launch {
+            kotlinx.coroutines.delay(260)
+            val y = sectionJumps.offsets[section] ?: return@launch
+            scrollStates.getValue(tabOfSection(section)).animateScrollTo((y - 24).toInt().coerceAtLeast(0))
+        }
+    }
+    val updateAvailable = knownLatest?.let { AppUpdateChecker.compareVersions(it.removePrefix("v"), currentVersion.removePrefix("v")) > 0 } == true
+    val banners = listOf(
+        SettingsBanner("website", org.iosclone.keyboard.R.drawable.banner_ios_keyboard, "iOS Keyboard website") {
+            try {
+                context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(WEBSITE_URL)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+            } catch (_: Exception) {
+                Toast.makeText(context, org.iosclone.keyboard.i18n.tr("No browser found"), Toast.LENGTH_SHORT).show()
+            }
+        },
+        SettingsBanner("customize", org.iosclone.keyboard.R.drawable.banner_customizable, "Keyboard Style") { openSection("Keyboard Style") },
+        if (updateAvailable) SettingsBanner("update", org.iosclone.keyboard.R.drawable.banner_update, "Update available") {
+            openSection("Software Update"); runUpdateCheck()
+        } else SettingsBanner("uptodate", org.iosclone.keyboard.R.drawable.banner_up_to_date, "You're up to date") {
+            openSection("Software Update")
+        }
+    )
 
     androidx.compose.runtime.CompositionLocalProvider(LocalSectionJumps provides sectionJumps) {
     Box(Modifier.fillMaxSize()) {
         GlassBackdrop(dark)
-        Scaffold(
-        topBar = {
-          Column {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = "iOS Keyboard",
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 20.sp,
-                        color = if (dark) IOSDarkText else IOSLightText
-                    )
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Color.Transparent,
-                    scrolledContainerColor = Color.Transparent
-                )
-            )
-            SectionJumpBar(jumpChips, sectionJumps, scrollState, Modifier.padding(bottom = 4.dp))
-          }
-        },
-        containerColor = Color.Transparent
-    ) { paddingValues ->
+        androidx.compose.runtime.CompositionLocalProvider(LocalRowIcons provides true) {
+        val t = tab
+        androidx.compose.runtime.key(t) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(paddingValues)
-                .verticalScroll(scrollState)
+                .verticalScroll(scrollStates.getValue(t))
+                .statusBarsPadding()
+                .testTag("page_${t.name}")
         ) {
+            SettingsLargeTitle(t.label)
+            if (t == SettingsTab.KEYBOARD) {
+            BannerCarousel(banners)
+            Spacer(modifier = Modifier.height(6.dp))
             // App Language: first thing in Settings, so anyone can find it without reading English.
             IOSSectionHeader(title = "App Language")
             IOSGroupedCard {
@@ -700,6 +813,8 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
                 )
             }
 
+            }
+            if (t == SettingsTab.TYPING) {
             // Section 4: Typing & Autocorrect
             IOSSectionHeader(title = "Typing & Autocorrect")
             IOSGroupedCard {
@@ -1110,6 +1225,8 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
                 )
             }
 
+            }
+            if (t == SettingsTab.LANGUAGES) {
             // Section 5: Languages & Layouts
             IOSSectionHeader(title = "Languages & Layouts")
             IOSGroupedCard {
@@ -1220,6 +1337,8 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
                 )
             }
 
+            }
+            if (t == SettingsTab.TOOLS) {
             // Section 6: Clipboard Manager
             IOSSectionHeader(title = "Clipboard Manager")
             IOSGroupedCard {
@@ -1260,6 +1379,8 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
                 )
             }
 
+            }
+            if (t == SettingsTab.LANGUAGES) {
             // Section 7: Translate (on-device)
             IOSSectionHeader(title = "Translate")
             IOSGroupedCard {
@@ -1312,8 +1433,9 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
                 )
             }
 
+            }
+            if (t == SettingsTab.TOOLS) {
             // Section 8: iOS 26.4 Emojis (Device Adaptive)
-            LaunchedEffect(Unit) { if (IosEmojiStart.pending) { IosEmojiStart.pending = false; runIosEmojiApply() } }
             val isNothing = DeviceDetector.isNothingPhone()
             val brandDisplay = DeviceDetector.getBrandDisplayName()
             val shortBrand = DeviceDetector.getShortBrandName()
@@ -1419,6 +1541,8 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
                 )
             }
 
+            }
+            if (t == SettingsTab.ABOUT) {
             IOSSectionHeader(title = "Software Update")
             IOSGroupedCard {
                 IOSSettingsActionRow(
@@ -1429,88 +1553,7 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
                         updateProgress in 0..99 -> "$updateProgress%"
                         else -> "Check"
                     },
-                    onClick = {
-                        if (isCheckingUpdate || updateProgress in 0..99) return@IOSSettingsActionRow
-                        isCheckingUpdate = true
-                        updateSubtitle = "Checking for releases…"
-                        AppUpdateChecker.check(
-                            currentVersion = currentVersion,
-                            debug = AppUpdateChecker.isDebugBuild(context),
-                            onResult = { info ->
-                                isCheckingUpdate = false
-                                val version = info.latestVersion
-                                val downloadAction: (String) -> Unit = { url ->
-                                    updateSubtitle = "Downloading update…"
-                                    updateProgress = 0
-                                    updateState = UpdateState.Downloading(version, 0)
-                                    AppUpdateChecker.downloadAndInstall(
-                                        context = context,
-                                        downloadUrl = url,
-                                        onProgress = { p -> updateProgress = p; updateState = UpdateState.Downloading(version, p) },
-                                        onConflict = { apk ->
-                                            updateProgress = -1
-                                            updateState = null
-                                            updateSubtitle = "Reinstall required"
-                                            alertSpec = IOSAlertSpec(
-                                                title = "Remove Old Version First",
-                                                message = "This update is signed with a different key than the installed copy, and Android never installs over that. Tap Continue and the app does the rest:\n\n1. All your settings, themes, key images, shortcuts and learned words are backed up to Downloads.\n2. The update is saved to Downloads.\n3. Android asks to remove the old copy.\n\nThen open the saved APK, and in the new app tap Settings › Restore Backup.",
-                                                confirmText = "Continue",
-                                                dismissText = "Cancel",
-                                                // (A trailing lambda here went to onNeutral, so Continue did nothing.)
-                                                onConfirm = { _ ->
-                                                val saved = AppUpdateChecker.startConflictResolution(context, apk)
-                                                Toast.makeText(
-                                                    context,
-                                                    if (saved != null) "Backup + update saved to Downloads" else "Backup saved. After uninstalling, download the APK from GitHub Releases",
-                                                    Toast.LENGTH_LONG
-                                                ).show()
-                                            })
-                                        },
-                                        onNeedsPermission = { apk ->
-                                            updateProgress = -1
-                                            pendingApk = apk
-                                            updateState = UpdateState.NeedsPermission(version)
-                                        },
-                                        onInstalling = {
-                                            updateProgress = -1
-                                            updateSubtitle = "Installing update…"
-                                            updateState = UpdateState.Installing(version)
-                                        },
-                                        onError = { err ->
-                                            updateProgress = -1
-                                            updateSubtitle = "Download failed"
-                                            updateState = UpdateState.Failed(version, err)
-                                        }
-                                    )
-                                }
-                                retryUpdate = { info.apkDownloadUrl?.let(downloadAction) }
-
-                                if (info.hasUpdate && info.apkDownloadUrl != null) {
-                                    updateSubtitle = "Update available: ${info.latestVersion}"
-                                    updateState = UpdateState.Available(info.latestVersion, info.apkSizeBytes, updateHighlights(info.releaseNotes))
-                                } else if (info.apkDownloadUrl != null) {
-                                    updateSubtitle = "iOS Keyboard is up to date (${info.latestVersion})"
-                                    alertSpec = IOSAlertSpec(
-                                        title = "Latest Version Installed",
-                                        message = "You have the latest version (${info.latestVersion}). Would you like to reinstall or update from the latest build?",
-                                        confirmText = "Reinstall",
-                                        dismissText = "Cancel",
-                                        neutralText = "Browser",
-                                        onConfirm = { downloadAction(info.apkDownloadUrl) },
-                                        onNeutral = { AppUpdateChecker.openInBrowser(context, info.apkDownloadUrl) }
-                                    )
-                                } else {
-                                    updateSubtitle = "iOS Keyboard is up to date (v$currentVersion)"
-                                    Toast.makeText(context, org.iosclone.keyboard.i18n.tr("iOS Keyboard is up to date (v$currentVersion)"), Toast.LENGTH_SHORT).show()
-                                }
-                            },
-                            onError = { err ->
-                                isCheckingUpdate = false
-                                updateSubtitle = "Check failed"
-                                Toast.makeText(context, org.iosclone.keyboard.i18n.tr("Unable to check updates: $err"), Toast.LENGTH_SHORT).show()
-                            }
-                        )
-                    }
+                    onClick = { runUpdateCheck() }
                 )
                 IOSSettingsToggleRow(
                     title = "Automatic Updates",
@@ -1677,9 +1720,12 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
                 )
             }
 
-            Spacer(modifier = Modifier.height(36.dp))
+            }
+            Spacer(modifier = Modifier.navigationBarsPadding().height(118.dp))
         }
-    }
+        }
+        }
+        SettingsTabBar(tab, { tab = it }, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 12.dp))
 
         if (showLanguagePicker) {
             IOSMultiSelectSheet(

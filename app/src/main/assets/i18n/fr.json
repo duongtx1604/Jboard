@@ -608,5 +608,14 @@
 "Turn off Keys Below the Keyboard to use it: one ⋮ key then holds the globe, emoji, mic and more": "Désactivez « Touches sous le clavier » pour l’utiliser : une touche ⋮ regroupe alors le globe, les emoji, le micro et plus",
 "Next Keyboard": "Clavier suivant",
 "Paste": "Coller",
-"In the ⋮ Tools key (Keys Below the Keyboard is off)": "Dans la touche Outils ⋮ (« Touches sous le clavier » est désactivé)"
+"In the ⋮ Tools key (Keys Below the Keyboard is off)": "Dans la touche Outils ⋮ (« Touches sous le clavier » est désactivé)",
+"Keyboard": "Clavier",
+"Typing": "Saisie",
+"Languages": "Langues",
+"Tools": "Outils",
+"About": "À propos",
+"iOS Keyboard website": "Site web d'iOS Keyboard",
+"Update available": "Mise à jour disponible",
+"You're up to date": "Vous êtes à jour",
+"No browser found": "Aucun navigateur trouvé"
 }

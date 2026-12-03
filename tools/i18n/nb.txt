@@ -608,3 +608,12 @@ Slå av «Taster under tastaturet» for å bruke den: én ⋮-tast samler da glo
 Neste tastatur
 Lim inn
 I verktøytasten ⋮ («Taster under tastaturet» er av)
+Tastatur
+Skriving
+Språk
+Verktøy
+Om
+iOS Keyboard-nettsted
+Oppdatering tilgjengelig
+Du er oppdatert
+Fant ingen nettleser

@@ -608,3 +608,12 @@ Kullanmak için “Klavyenin Altındaki Tuşlar”ı kapatın: tek bir ⋮ tuşu
 Sonraki Klavye
 Yapıştır
 ⋮ Araçlar tuşunda (“Klavyenin Altındaki Tuşlar” kapalı)
+Klavye
+Yazma
+Diller
+Araçlar
+Hakkında
+iOS Keyboard web sitesi
+Güncelleme mevcut
+Güncelsiniz
+Tarayıcı bulunamadı

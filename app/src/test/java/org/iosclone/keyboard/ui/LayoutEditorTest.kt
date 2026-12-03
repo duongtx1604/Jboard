@@ -105,7 +105,7 @@ class LayoutEditorTest {
         val prefs = KeyboardPreferences(ctx)
         compose.setContent { IOSSettingsTheme { IOSSettingsScreen(prefs) } }
         compose.waitForIdle()
-        compose.onNodeWithText("Layout Editor").performScrollTo().performClick()
+        compose.inTabs("Layout Editor").scrollAndTap()
         compose.waitForIdle()
         compose.onNodeWithTag("layoutPreview").assertExists()
         compose.onNodeWithTag("chip_Dvorak").performScrollTo().performClick(); compose.waitForIdle()

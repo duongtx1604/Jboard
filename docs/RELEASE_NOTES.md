@@ -1,3 +1,11 @@
+## What's new in 1.6.2
+
+### A new Settings app
+- **Tabs at the bottom**: Settings is split into Keyboard, Typing, Languages, Tools and About, in a floating Liquid Glass tab bar. Each tab keeps its own scroll position.
+- **Easier to read**: a large title on each tab, an icon on every row, and plain section names instead of capitals.
+- **Banners on the Keyboard tab** that move by themselves (or swipe them): the website, the customisation options, and whether you're up to date. When an update is out, its banner takes you straight to Software Update and starts the check.
+- Nothing was removed: every setting, sheet and option from 1.6.1 is still there, just in its tab.
+
 ## What's new in 1.6.1
 
 ### Fixes

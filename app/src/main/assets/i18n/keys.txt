@@ -608,3 +608,12 @@ Turn off Keys Below the Keyboard to use it: one ⋮ key then holds the globe, em
 Next Keyboard
 Paste
 In the ⋮ Tools key (Keys Below the Keyboard is off)
+Keyboard
+Typing
+Languages
+Tools
+About
+iOS Keyboard website
+Update available
+You're up to date
+No browser found

@@ -608,3 +608,12 @@ Disattiva «Tasti sotto la tastiera» per usarlo: un tasto ⋮ raccoglie globo, 
 Tastiera successiva
 Incolla
 Nel tasto Strumenti ⋮ («Tasti sotto la tastiera» è disattivato)
+Tastiera
+Scrittura
+Lingue
+Strumenti
+Info
+Sito web di iOS Keyboard
+Aggiornamento disponibile
+Sei aggiornato
+Nessun browser trovato

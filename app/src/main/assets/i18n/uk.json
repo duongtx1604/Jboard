@@ -608,5 +608,14 @@
 "Turn off Keys Below the Keyboard to use it: one ⋮ key then holds the globe, emoji, mic and more": "Вимкніть «Клавіші під клавіатурою», щоб нею користуватися: одна клавіша ⋮ збере глобус, емодзі, мікрофон та інше",
 "Next Keyboard": "Наступна клавіатура",
 "Paste": "Вставити",
-"In the ⋮ Tools key (Keys Below the Keyboard is off)": "У клавіші інструментів ⋮ («Клавіші під клавіатурою» вимкнено)"
+"In the ⋮ Tools key (Keys Below the Keyboard is off)": "У клавіші інструментів ⋮ («Клавіші під клавіатурою» вимкнено)",
+"Keyboard": "Клавіатура",
+"Typing": "Введення",
+"Languages": "Мови",
+"Tools": "Інструменти",
+"About": "Про програму",
+"iOS Keyboard website": "Сайт iOS Keyboard",
+"Update available": "Доступне оновлення",
+"You're up to date": "У вас остання версія",
+"No browser found": "Браузер не знайдено"
 }

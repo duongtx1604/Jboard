@@ -25,7 +25,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
-/** 1.6.0 Settings: the section jump bar takes you there; glass switches still flip with a tap. */
+/** Settings: the tab bar opens each category; glass switches still flip with a tap. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = "w393dp-h852dp-xxhdpi")
 class SettingsGlassTest {
@@ -37,22 +37,22 @@ class SettingsGlassTest {
         org.iosclone.keyboard.i18n.I18n.load(ctx, "en")
     }
 
-    @Test fun jumpBar_glidesToEachSection() {
+    @Test fun tabBar_opensEachCategory() {
         val prefs = KeyboardPreferences(ctx)
         compose.setContent { IOSSettingsTheme { IOSSettingsScreen(prefs) } }
         compose.waitForIdle()
-        for ((header, rowInside) in listOf(
-            "Translate" to "Translate Button",
-            "Software Update" to "Automatic Updates",
-            "Appearance" to "Theme",
-            "iOS 26.4 Emojis" to "iOS Emoji in Keyboard",
-            "Languages & Layouts" to "Downloaded Languages"
+        compose.onNodeWithTag("tabBar").assertIsDisplayed()
+        for ((tab, rowInside) in listOf(
+            org.iosclone.keyboard.settings.ui.SettingsTab.LANGUAGES to "Translate Button",
+            org.iosclone.keyboard.settings.ui.SettingsTab.ABOUT to "Automatic Updates",
+            org.iosclone.keyboard.settings.ui.SettingsTab.KEYBOARD to "Theme",
+            org.iosclone.keyboard.settings.ui.SettingsTab.TOOLS to "iOS Emoji in Keyboard",
+            org.iosclone.keyboard.settings.ui.SettingsTab.TYPING to "Auto-Correction",
+            org.iosclone.keyboard.settings.ui.SettingsTab.LANGUAGES to "Downloaded Languages"
         )) {
-            compose.onNodeWithTag("jumpBar").performScrollToNode(hasTestTag("jump_$header"))
-            compose.onNodeWithTag("jump_$header").performClick()
-            compose.mainClock.advanceTimeBy(1200)
-            compose.waitForIdle()
-            compose.onNodeWithText(rowInside).assertIsDisplayed()
+            compose.openTab(tab)
+            compose.onNodeWithTag("page_" + tab.name).assertIsDisplayed()
+            compose.onNodeWithText(rowInside).performScrollTo().assertIsDisplayed()
         }
     }
 
@@ -62,10 +62,10 @@ class SettingsGlassTest {
         prefs.translationEnabled = true
         compose.setContent { IOSSettingsTheme { IOSSettingsScreen(prefs) } }
         compose.waitForIdle()
-        compose.onNodeWithText("Translate Button").performScrollTo().performClick()
+        compose.inTabs("Translate Button").scrollAndTap()
         compose.waitForIdle()
         assertEquals(!before, prefs.translateKey)
-        compose.onNodeWithText("Translate Button").performClick()
+        compose.onNodeWithText("Translate Button").scrollAndTap()
         compose.waitForIdle()
         assertEquals(before, prefs.translateKey)
         assertTrue(true)
@@ -76,7 +76,7 @@ class SettingsGlassTest {
         val prefs = KeyboardPreferences(ctx)
         compose.setContent { IOSSettingsTheme { IOSSettingsScreen(prefs) } }
         compose.waitForIdle()
-        compose.onNodeWithText("Key Font").performScrollTo().performClick(); compose.waitForIdle()
+        compose.inTabs("Key Font").scrollAndTap(); compose.waitForIdle()
         // Each font row is its own control (not merged into one big button).
         compose.onNodeWithTag("font_serif").assertIsDisplayed()
         compose.onNodeWithTag("fontList").assertExists()
