@@ -18,23 +18,7 @@ An Android keyboard that looks and behaves like the iOS 26 keyboard: Liquid Glas
 
 It's a one-person fan project. A lot of it works well, some of it is still rough. The [honest list of what's still weak](#whats-still-rough) is further down, so you know what you're getting.
 
-## What's new in 1.5.8
-
-- **Updates install in place from now on** (one last reinstall from 1.5.7; the app backs up your settings first), with a **small update card** that downloads and installs by itself.
-- **Clipboard fixed**: no more keyboard flashing away after holding a clip, huge copies paste whole, and the bar stops offering a paste you've already used.
-- **Calmer typing feel**: a smoother letter preview, softer keys and vibration, and a new **Classic Android** animation (just the key lighting up).
-- **Autocorrect fixes vowel slips** ("hoopens" → happens) and **learns the fixes you make** yourself.
-
-## What's new in 1.5.7
-
-- **Typing feels better**: fast taps type the key you hit, wider keys, the space bar wins over period/comma, editing a word shows its suggestions, typos aren't learned so easily, and vibration works on more phones.
-- **Pick your sound** (iOS, Soft, Typewriter, Mechanical, Bubble), **vibration pattern** (iOS Tick, Crisp, Soft, Strong, Double Tap) and **typing animation** (iOS, Bounce, Glow).
-- **Blue Accents**: classic iOS blue in the keyboard instead of graphite, if you prefer it.
-- **Comma key** next to the space bar, and German gets its own ü, ö and ä keys.
-- The keyboard starts in your phone's language (AZERTY on a French phone).
-- Wider, easier-to-drag floating keyboard; real full width on foldables and tablets; Space Below the Keys works on every phone.
-
-Full list in the [release notes](docs/RELEASE_NOTES.md).
+Every change, version by version, is in the [release notes](docs/RELEASE_NOTES.md).
 
 ## Features
 
@@ -50,14 +34,23 @@ Hold a letter for its accents, double-tap shift for caps lock, and the predictio
 | --- | --- | --- |
 | ![](docs/screenshots/05_trackpad.png) | ![](docs/screenshots/26_cursor_loupe.png) | ![](docs/screenshots/48_swipe_delete.png) |
 
-Hold the space bar and drag to move the cursor, with a magnifier over the text. Hold delete and slide left to select whole words, let go to delete them.
+Hold the space bar and drag to move the cursor, with a glass word bubble over the text. Rest a second finger on the keys while you drag to select text, like on iOS. Hold delete and slide left to select whole words, let go to delete them.
+
+| Glass word bubble | In the prediction bar |
+| --- | --- |
+| ![](marketing/screenshots/v1.6.0/glass_word_bubble.png) | ![](marketing/screenshots/v1.6.0/glass_word_bubble_bar.png) |
+
+Optional, in Settings › Typing & Autocorrect:
+- **Swipe to Undo and Redo**: swipe left across the prediction bar to undo, right to redo.
+- **Drag Selected Text**: with text selected, hold the space bar and slide to move it. The clipboard isn't touched, and the spaces stay tidy.
+- **Swipe Space Bar to Move Cursor**: slide along the space bar without holding first.
 
 ### Autocorrect, predictions and multilingual typing
 | Mix languages in one message |
 | --- |
 | ![](docs/screenshots/49_multilingual.png) |
 
-Add a second keyboard and write in both without switching: once a sentence is in Spanish, "amgo" becomes *amigo*. Everything runs on your phone.
+Autocorrect and next-word predictions work in 16 languages: English, Spanish, French, German, Italian, Portuguese, Dutch, Polish, Swedish, Norwegian, Danish, Turkish, Indonesian, Russian, Ukrainian and Arabic. Add a second keyboard and write in both without switching: once a sentence is in Spanish, "amgo" becomes *amigo*. Missing accents are added too ("fur" → "für", "nao" → "não"). Everything runs on your phone. How well each language does is measured in [docs/multilanguage-benchmark.txt](docs/multilanguage-benchmark.txt).
 
 ### Keyboards for 21 languages
 | Keyboards | Turkish |
@@ -65,6 +58,12 @@ Add a second keyboard and write in both without switching: once a sentence is in
 | ![](docs/screenshots/50_languages.png) | ![](docs/screenshots/30_turkish.png) |
 
 English, French AZERTY, German, Spanish, Italian, Portuguese, Dutch, Polish, Swedish, Norwegian, Danish, Turkish, Indonesian, Russian, Ukrainian, Arabic, Hindi, Thai, Korean, Japanese and Chinese, each laid out like on iOS.
+
+Only English is built in. Another language's word list downloads the first time you switch to it (a few MB, behind a small Downloading card), and **Settings › Languages & Layouts › Downloaded Languages** shows what's on the phone and lets you delete any of it.
+
+| Downloading a language | Downloaded Languages |
+| --- | --- |
+| ![](marketing/screenshots/v1.6.0/keyboard_language_downloading.png) | ![](marketing/screenshots/v1.6.0/downloaded_languages_sheet.png) |
 
 ### The app speaks your language
 | App Language | The keyboard follows it |
@@ -83,7 +82,11 @@ Offline with Vosk (private, no internet) or Google's speech service. iOS voice c
 | --- | --- | --- |
 | ![](docs/screenshots/07_emoji.png) | ![](docs/screenshots/32_emoji_frequently_used.png) | ![](docs/screenshots/31_emoji_in_row.png) |
 
-Every Unicode 16 emoji in Apple's style, with search and skin tones.
+Every Unicode 16 emoji in Apple's style, with skin tones and stickers. Search finds every emoji by its Unicode keywords plus everyday words ("lol", "idk", "hey"). The Apple-style emoji font (22 MB) downloads when you first want it; until then you get your phone's own emoji.
+
+| Emoji page | Search |
+| --- | --- |
+| ![](marketing/screenshots/v1.6.0/emoji_keyboard.png) | ![](marketing/screenshots/v1.6.0/emoji_search.png) |
 
 ### Clipboard
 | History | Dark | Empty |
@@ -97,7 +100,11 @@ Something you just copied shows up in the prediction bar, ready to paste, for 2 
 | --- |
 | ![](docs/screenshots/28_translate.png) |
 
-34 languages with Google ML Kit, offline after a one-time download. Your text never leaves the phone.
+34 languages with Google ML Kit, offline after a one-time download per language. Your text never leaves the phone. **Translate From** is Automatic (the language you're typing) or a fixed language, and **Translate To** follows your App Language. Tap **Paste** to translate something you copied; whole paragraphs translate in full and the result scrolls. Optionally, the mic key can become a Translate key.
+
+| Paste | Long text | Translate key |
+| --- | --- | --- |
+| ![](marketing/screenshots/v1.6.0/translate_paste.png) | ![](marketing/screenshots/v1.6.0/translate_long_text.png) | ![](marketing/screenshots/v1.6.0/translate_key.png) |
 
 ### Writing Tools
 | Set up | Tools | Result | Your own AI service |
@@ -126,12 +133,27 @@ Proofread, Rewrite, Friendly, Professional, Concise, Summary, Key Points, List a
 
 Tint any key, give it a picture, change what it types, add your own long-press characters, or put a row of your favourite symbols and emoji on the #+= page.
 
+| Layout Editor | Key Font | Your own font | Share My Setup |
+| --- | --- | --- | --- |
+| ![](marketing/screenshots/v1.6.0/layout_editor_dragging.png) | ![](marketing/screenshots/v1.6.0/key_font_picker.png) | ![](marketing/screenshots/v1.6.0/keyboard_custom_font.png) | ![](marketing/screenshots/v1.6.0/share_setup.png) |
+
+- **Layout Editor** (Languages & Layouts): the real keyboard, live. Hold a letter and drag it onto another to swap them, or pick Colemak, Dvorak, Workman, AZERTY or QWERTZ. Reset puts the iOS layout back.
+- **Key Font**: Default, Light, Medium, Bold, Condensed, Serif, Monospace or Casual, or import your own .ttf / .otf file.
+- **Share My Setup**: your theme, colours, key pictures, layout, sounds, font and size in one link. Whoever opens it sees what's inside, can use it, and can Undo. API keys, learned words, the clipboard and text replacements are never included.
+
+| Tools key (⋮) | Its glass bar | Gboard-style symbols |
+| --- | --- | --- |
+| ![](marketing/screenshots/v1.6.0/tools_key.png) | ![](marketing/screenshots/v1.6.0/tools_bar.png) | ![](marketing/screenshots/v1.6.0/gboard_symbols_123.png) |
+
+- **Tools Key** (optional): with Keys Below the Keyboard off, one ⋮ key replaces the globe, emoji and mic. Tap it for a small glass bar with Next Keyboard, Emoji, Dictation, Translate, Clipboard, Floating Keyboard and Settings.
+- **Gboard-Style Symbols** (optional): the ?123 and =\< pages laid out like Gboard. The iOS pages stay the default.
+
 ### Sound, vibration and typing animation
 | Pick your sound, vibration and animation | Bounce animation | Blue accents |
 | --- | --- | --- |
 | ![](docs/screenshots/57_sound_haptics.png) | ![](docs/screenshots/55_bounce.png) | ![](docs/screenshots/54_blue_accents.png) |
 
-Sounds: iOS, Soft, Typewriter, Mechanical, Bubble. Vibration: iOS Tick, Crisp, Soft, Strong, Double Tap. Typing animation: iOS (the letter preview), Bounce, Glow, or Classic Android (the key you touch just lights up). All in Settings › Key Sounds & Haptics.
+Sounds: iOS, Soft, Typewriter, Mechanical, Bubble. Vibration: iOS Tick, Crisp, Soft, Strong, Double Tap, or Custom with your own pulse length and strength. Typing animation: iOS (the letter preview), Bounce, Glow, or Classic Android (the key you touch just lights up), at Normal, Fast, Slow or Off speed. All in Settings › Key Sounds & Haptics. The iOS sound and tick are the default.
 
 ### Comma key and German umlauts
 | Comma and period next to space | German with ü, ö, ä |
@@ -139,18 +161,23 @@ Sounds: iOS, Soft, Typewriter, Mechanical, Bubble. Vibration: iOS Tick, Crisp, S
 | ![](docs/screenshots/53_comma_key.png) | ![](docs/screenshots/56_german.png) |
 
 ### Settings and the keyboard menu
-| Settings | Keyboard menu |
-| --- | --- |
-| ![](docs/screenshots/18_settings.png) | ![](docs/screenshots/09_globe_menu.png) |
+| Settings | Liquid Glass switches | Globe menu |
+| --- | --- | --- |
+| ![](marketing/screenshots/v1.6.0/settings_glass.png) | ![](marketing/screenshots/v1.6.0/glass_switches.png) | ![](marketing/screenshots/v1.6.0/globe_quick_menu.png) |
+
+Settings has a row of glass capsules under the title that jump to each section, and iOS 26-style switches. Hold 🌐 for Emoji, Translate and Floating Keyboard; a tap still switches language.
 
 ## Install
 
-1. Download the APK from [Releases](https://github.com/qxmcu/ios-keyboard-android/releases) and install it (about 47 MB): `…-arm64.apk` for almost every phone, `…-armv7.apk` for older 32-bit phones (the in-app updater picks the right one by itself).
-2. Open **iOS Keyboard** and follow the two Setup steps at the top: **Open Settings** to turn the keyboard on, then **Choose** to make it your keyboard. There's a box right under them to try it out.
+1. Download the APK from [Releases](https://github.com/qxmcu/ios-keyboard-android/releases) and install it (about 20 MB): `…-arm64.apk` for almost every phone, `…-armv7.apk` for older 32-bit phones (the in-app updater picks the right one by itself).
+2. Open **iOS Keyboard**. A small setup card asks whether you want the iOS emoji and Translate; nothing downloads unless you choose it, and you can change it later.
+3. Follow the two Setup steps at the top: **Open Settings** to turn the keyboard on, then **Choose** to make it your keyboard. There's a box right under them to try it out.
 
 ### Updating
 
 Settings › Software Update checks GitHub. When there's a new version, a small card shows the version, the download size and what's new. Tap **Update** and it downloads and installs. The first time, Android asks you to allow "Install unknown apps" for iOS Keyboard; the card takes you there, and the update carries on by itself when you come back.
+
+**Coming from 1.5.8:** 1.6.0 installs over it and keeps everything: settings, themes, layouts and learned words. Nothing changes unless you pick it, and the extras you already used (like the iOS emoji) come back by themselves.
 
 **Coming from 1.5.7 or older:** from 1.5.8 on, every release is signed with the same permanent key, so updates install in place. Older versions were signed differently, and Android won't install over a different key (no app can get around that), so you need to reinstall once. The updater handles it: it backs up everything (settings, themes, key images, shortcuts, pinned clips, learned words and fixes) to `Downloads/iOSKeyboard-backup.json`, saves the new APK next to it and asks Android to remove the old copy. Install the saved APK, then tap **Settings › Restore Backup…**. You can also back up and restore by hand from the same section.
 
@@ -161,12 +188,18 @@ Settings › Software Update checks GitHub. When there's a new version, a small 
 | Type an accent | Hold the letter, slide left/right along the accent bar, let go |
 | Move the cursor | Hold the space bar until the keys go blank, then drag (up/down moves lines); a magnifier shows the text around the cursor |
 | Switch keyboards | Tap the globe (shows up once you add a second keyboard in Settings › Keyboards) |
-| Open the keyboard menu | Hold the globe or emoji key: settings, keyboards, emoji, clipboard, one-handed modes |
+| Open the keyboard menu | Hold the emoji key: settings, keyboards, emoji, clipboard, one-handed modes. Hold the globe for Emoji, Translate and Floating Keyboard |
+| Select text | Hold the space bar, rest a second finger on the keys, and drag |
+| Undo / redo | Swipe left / right across the prediction bar (turn on in Settings › Typing & Autocorrect) |
+| Move selected text | Select it, then hold the space bar and slide (turn on Drag Selected Text) |
+| One key for everything | Turn off Keys Below the Keyboard, then turn on Tools Key (⋮) and tap it |
+| Rearrange letters | Settings › Languages & Layouts › Layout Editor: hold a letter and drag it onto another |
+| Share your look | Settings › Share My Setup › Copy Link. Opening a link shows what's in it before anything changes |
 | Re-centre a one-handed keyboard | Tap the empty side with the arrow |
 | Split the keyboard | On a foldable or tablet, tap **⋯** under the keys, then **Split** |
 | Undo an autocorrection | Press delete right after it |
 | Teach it a typo | If autocorrect misses a word, fix it yourself (tap the right word in the bar, or delete and retype). Next time it fixes that typo for you |
-| Delete whole words | Hold delete and slide left to select words, let go to delete (turn on in Settings › Typing & Autocorrect › Swipe Left on ⌫ to Delete Words) |
+| Delete whole words | Hold delete and slide left to select words, let go to delete (Settings › Typing & Autocorrect › Swipe Left on ⌫ to Delete Words) |
 | Type a number without switching | Turn on **Settings › Languages & Layouts › Long-Press for Numbers**, then hold a key on the top row |
 | Korean, Japanese, Chinese | Korean jamo join into syllables as you type; Japanese Romaji becomes kana, Chinese Pinyin becomes characters, and the bar offers the words (tap one) |
 | Caps lock | Double-tap shift |
@@ -174,7 +207,7 @@ Settings › Software Update checks GitHub. When there's a new version, a small 
 | Search emoji | Tap **Search Emoji** and type |
 | Skin tones | Hold an emoji. Tap a tone to type it |
 | Send an emoji as an iOS sticker | Hold an emoji › **Insert as iOS Sticker** (to send a skin tone as a sticker, hold that tone first, then tap the button) |
-| Translate | Hold the globe or emoji key › **Translate**, type, tap the arrow to insert (on-device, turn on in Settings › Translate) |
+| Translate | Hold the globe or emoji key › **Translate**, type (or tap **Paste**), tap the arrow to insert (on-device, turn on in Settings › Translate) |
 | Writing Tools | Tap the Siri button: Proofread, Rewrite, Friendly / Professional / Concise, Summary, Key Points, List, Table, or describe your own change. Uses the AI service you pick (a free Gemini key, OpenAI, Groq, OpenRouter, Mistral, or Ollama / LM Studio on your computer), or basic on-device tools without one |
 | Float the keyboard | Hold 🌐 or 😀 › **Floating Keyboard**, then drag the handle. Same menu › **Dock Keyboard** to put it back |
 | Change the app's language | Settings › **App Language** (the very first row) |
@@ -210,8 +243,10 @@ Everything below is optional — out of the box the keyboard looks like stock iO
 - **Customize Individual Keys** — tap any key on the live preview and give it a tint, a label colour or a picture (PNG works best). Each one can get the glass sheen.
 - **Size & Position** — height, width, left/centre/right position, bottom offset, Space Below the Keys, floating keyboard and its width, one-handed side, split on wide screens.
 - **Remap Keys** — make any letter key type a different letter, symbol or emoji (its own letter moves to long-press), add your own long-press characters to a key, and add a row of your own symbols to the #+= page.
-- **Keys Below the Keyboard** — switch off to put 🌐 and 🎤 in the bottom row next to 123, like iOS without the bar underneath.
-- **Typing** — auto-correction, auto-capitalization, predictions, glide typing (trail on or off), long-press delay, double-space period, number row, text replacements, and Reset Keyboard Dictionary to forget everything it learned.
+- **Keys Below the Keyboard** — switch off to put 🌐 and 🎤 in the bottom row next to 123, like iOS without the bar underneath, or to use the ⋮ Tools key instead.
+- **Typing** — auto-correction, auto-capitalization, predictions, glide typing (trail on or off), long-press delay, double-space period, number row, text replacements, gestures, and Reset Keyboard Dictionary to forget everything it learned.
+- **Key Font, Layout Editor, Tools Key, Gboard-style symbols, Custom vibration, Animation Speed** — see [Make it yours](#make-it-yours).
+- **Backup and sharing** — Back Up Everything / Restore Backup (to Downloads), and Share My Setup for a link with just your look.
 
 ## Predictions and autocorrect
 
@@ -223,7 +258,7 @@ Everything here runs on your phone. Nothing you type is sent anywhere.
 
 **Glide typing** matches the shape of your swipe against about 90,000 words, and words you use often become swipeable too.
 
-**Languages**: English has the most work in it (165,000 words). French and Spanish have 100,000 each, and German, Russian, Italian, Portuguese, Dutch, Polish, Swedish, Norwegian, Danish, Turkish, Indonesian and Ukrainian have their own word lists. If you add more than one keyboard, you can mix languages in one message without switching, and once a sentence is clearly in one of your other languages, typos in it are fixed in that language.
+**Languages**: English has the most work in it (165,000 words, built in). Spanish, French, German, Italian, Portuguese, Dutch, Polish, Swedish, Norwegian, Danish, Turkish, Indonesian, Russian, Ukrainian and Arabic each download their own word list and next-word data the first time you use them. They fix about 9 in 10 typos in the tests (Russian and Ukrainian about 3 in 4, Arabic about half) and save 35–50% of keystrokes; the numbers per language are in [docs/multilanguage-benchmark.txt](docs/multilanguage-benchmark.txt). If you add more than one keyboard, you can mix languages in one message without switching, and once a sentence is clearly in one of your other languages, typos in it are fixed in that language.
 
 The same dictionary can underline typos in other apps if you pick *iOS Keyboard* as Android's spell checker. Where the word lists come from is in [Credits](#credits) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
@@ -234,25 +269,26 @@ The same dictionary can underline typos in other apps if you pick *iOS Keyboard*
 Things I know about and haven't fixed yet. If you hit something that isn't here, please report it.
 
 - **Autocorrect and predictions** are decent for everyday English but not iOS level. Long or unusual words, names and mixed-language messages are where it slips most. It learns your words after you've typed them a few times. A badly mashed word (like "nosjjssjtsj" for "nothing") can't be guessed the first time; it's fixed from the second time on, once you've corrected it.
-- **Other languages get less.** Only English has next-word predictions before you start typing. Arabic, Hindi, Thai, Korean, Japanese and Chinese have no autocorrect at all yet, just the layout.
+- **Other languages get less.** English is the most accurate. The other 15 languages are good on common words but miss more, Russian, Ukrainian and Arabic most of all. Hindi, Thai, Korean, Japanese and Chinese have no autocorrect yet, just the layout. Nouns in German aren't capitalized for you ("zeit" stays "zeit"), and names don't get their accents ("maria" isn't changed to "María").
 - **Japanese is basic.** Romaji turns into hiragana and the bar offers kanji, but it's a dictionary lookup, not a real Japanese input engine. It doesn't understand grammar, doesn't learn, and converts word by word. Some less common Romaji spellings don't convert. Long sentences need you to pick words piece by piece.
 - **Chinese is basic too.** Pinyin without tones, matched against a word list. Common words work, sentence-level guessing like on iOS doesn't, and rarer words may be missing.
 - **Blur depends on your phone.** Android only lets apps blur what's behind them on Android 12+, and only when the phone allows it. Power Saving, "Reduce transparency/blur" in Accessibility, or the phone maker can switch it off. When that happens the glass stays frosted instead. Settings › Appearance tells you which it is.
 - **Spell check in other apps** has to be switched on by you (Android Settings › Spell checker › iOS Keyboard), and covers English, Spanish, French, German, Italian, Portuguese and Dutch.
 - **Writing Tools** without an AI service only does simple on-device fixes. The good stuff needs a key (Gemini's is free) or your own server.
 - **App translations** are mine, not a native speaker's, so some may read a bit stiff. Corrections are very welcome.
-- **No custom layouts yet.** You can remap single keys, add long-press characters and a row of symbols, but not design a whole keyboard or symbol page from scratch.
+- **Layouts are letters only.** The Layout Editor rearranges letters and offers Colemak, Dvorak and more, but you can't add or remove keys or design a symbol page from scratch.
 - **The floating keyboard has no blur.** Android blurs a full-width window, not a small floating one, so it's frosted glass instead.
 - **Multilingual typing** needs a few words before it knows the sentence's language, and Arabic, Hindi, Thai, Korean, Japanese and Chinese can't be mixed into a Latin sentence (they have their own keyboards).
 - **Dictation accuracy** depends on the offline voice model. The small models get names and fast speech wrong more often. The high-accuracy English model is better but bigger.
-- **Moving from 1.5.7 or older to 1.5.8** needs one last reinstall because of the new permanent signing key. The updater backs everything up first (see [Updating](#updating)). After that, updates install in place.
-- **The APK is big (about 47 MB).** Almost half of it is the iOS emoji font, and the rest is mostly offline translation, offline dictation and the dictionaries. A future version will download those only when you turn them on.
+- **Moving from 1.5.7 or older** needs one last reinstall because of the permanent signing key that came with 1.5.8. The updater backs everything up first (see [Updating](#updating)). From 1.5.8 on, updates install in place.
+- **Downloads need the internet once.** Other languages' word lists, the iOS emoji font and Translate languages download the first time you use them. Offline, you keep English and your phone's own emoji until you're back online.
+- **The APK is still about 20 MB.** Most of what's left is offline translation and offline dictation, which can't be downloaded separately yet.
 - A few people have reported **lag or heat** on some phones. I couldn't reproduce it yet. If it happens to you, tell me the phone, the app, and whether turning off Blur helps.
 
 
 ## Privacy
 
-Typing, learned words and clipboard history stay on the phone. There is no analytics. The only things that ever touch the network are opt-in: Writing Tools (Google Gemini with your key), the Google speech engine, the one-time downloads of offline voice models and Translate language packs, and the update check. Translation itself runs on the phone. Each can be turned off in Settings, and offline dictation keeps your voice on the phone.
+Typing, learned words and clipboard history stay on the phone. There is no analytics. The only things that ever touch the network are opt-in: Writing Tools (Google Gemini with your key), the Google speech engine, the one-time downloads of offline voice models, Translate languages, other languages' word lists and the iOS emoji font, and the update check. Share My Setup links contain only your look, never what you type. Translation itself runs on the phone. Each can be turned off in Settings, and offline dictation keeps your voice on the phone.
 
 ## Battery
 
@@ -285,7 +321,7 @@ The screenshots in this README are drawn by the tests from the real keyboard, so
 - The emoji list comes from Unicode's [emoji-test.txt](https://unicode.org/Public/emoji/16.0/emoji-test.txt) (Unicode License).
 - [JMdict](https://www.edrdg.org/jmdict/j_jmdict.html) (CC BY-SA 4.0) and [CC-CEDICT](https://cc-cedict.org) (CC BY-SA 4.0) for Japanese and Chinese word suggestions.
 - [Coopsec161](https://github.com/Coopsec161) — the flush bottom-edge fix, German keyboard, auto-capitalization and the iOS-style settings dialogs come from [their fork](https://github.com/Coopsec161/ios-keyboard-android). Thanks!
-- **Testers**: big thanks to the people who tested 1.5.5 before release. A lot of the fixes in this version come straight from their reports.
+- **Testers**: big thanks to everyone who tests pre-releases and reports bugs. A lot of the fixes in each version come straight from their reports.
 
 ## Disclaimer
 
