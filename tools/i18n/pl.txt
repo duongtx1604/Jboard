@@ -497,3 +497,29 @@ Automatycznie (język, w którym piszesz)
 Jak język aplikacji
 Przycisk Tłumacz
 Zastąp klawisz mikrofonu klawiszem Tłumacz
+Pobieranie nie powiodło się. Sprawdź połączenie i spróbuj ponownie.
+Pobrać emoji z iOS?
+Czcionka emoji z iOS ({0} MB) pobiera się raz, potem zFont 3 może ją zastosować.
+Już masz emoji z iOS
+Telefon już pokazuje emoji z iOS, więc nic nie zmieniono.
+Pobierz zFont 3
+zFont 3 (bezpłatny w Google Play) stosuje emoji z iOS we wszystkich aplikacjach bez roota na Samsungu, Xiaomi, OPPO, realme, OnePlus i vivo. Zainstaluj go, a potem ponownie dotknij Zastosuj automatycznie.
+Jak to działa
+Przewodnik po emoji z iOS
+Nie udało się otworzyć zFont 3
+Otwórz zFont 3, przejdź do karty Lokalne i wybierz {0} z Pobranych.
+Emoji z iOS na klawiaturze
+Pobieranie… ({0} MB)
+Jeszcze nie pobrano. Dotknij, aby pobrać ({0} MB)
+Emoji w stylu Apple na klawiaturze emoji i w podpowiedziach
+Niektóre pobierania się nie zakończyły. Zostaną ponowione w Ustawieniach.
+{0} MB do pobrania
+Emoji w stylu Apple na klawiaturze
+Angielski jest wbudowany
+Listy słów dla twoich klawiatur
+Tłumaczenie na urządzeniu; każdy język pobiera się przy pierwszym użyciu
+Skonfiguruj iOS Keyboard
+Aplikacja jest mała. Wybierz, co pobrać; wszystko zmienisz później w Ustawieniach.
+Emoji z iOS
+Autokorekta dla twoich języków
+Pomiń

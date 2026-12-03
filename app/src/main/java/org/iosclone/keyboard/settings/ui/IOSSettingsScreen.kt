@@ -27,6 +27,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -70,6 +71,9 @@ fun IOSSettingsScreen(prefs: KeyboardPreferences, onAutoUpdateChanged: (Boolean)
         }
     }
 }
+
+/** Settings was opened from the keyboard's emoji long-press button: run the iOS emoji flow. */
+object IosEmojiStart { @Volatile var pending = false }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -215,6 +219,53 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
     var clipboardAutoSuggest by remember { mutableStateOf(prefs.clipboardAutoSuggest) }
 
     var translationEnabled by remember { mutableStateOf(prefs.translationEnabled) }
+    var iosEmojiOn by remember { mutableStateOf(prefs.iosEmojiFont) }
+    var emojiFontHere by remember { mutableStateOf(org.iosclone.keyboard.settings.Packs.isAvailable(context, org.iosclone.keyboard.settings.Packs.EMOJI_FONT)) }
+    var emojiFontBusy by remember { mutableStateOf(org.iosclone.keyboard.settings.Packs.isDownloading(org.iosclone.keyboard.settings.Packs.EMOJI_FONT)) }
+    fun downloadEmojiFont(then: () -> Unit) {
+        emojiFontBusy = true
+        org.iosclone.keyboard.settings.Packs.download(context, org.iosclone.keyboard.settings.Packs.EMOJI_FONT) { ok ->
+            emojiFontBusy = false
+            emojiFontHere = ok
+            org.iosclone.keyboard.emoji.EmojiTextView.reset()
+            if (ok) then() else Toast.makeText(context, org.iosclone.keyboard.i18n.tr("Download failed. Check your connection and try again."), Toast.LENGTH_LONG).show()
+        }
+    }
+    /** zFont flow: never touches a phone that already shows iOS emoji; glass dialogs only. */
+    fun runIosEmojiApply() {
+        when (ZFontAutomator.apply(context)) {
+            ZFontAutomator.ApplyResult.NEEDS_FONT -> alertSpec = IOSAlertSpec(
+                title = "Download iOS Emoji?",
+                message = "The iOS emoji font ({0} MB) is downloaded once, then zFont 3 can apply it.".replace("{0}", org.iosclone.keyboard.settings.Packs.sizeMb(context, org.iosclone.keyboard.settings.Packs.EMOJI_FONT).toString()),
+                confirmText = "Download", dismissText = "Cancel",
+                onConfirm = { _ -> downloadEmojiFont { runIosEmojiApply() } }
+            )
+            ZFontAutomator.ApplyResult.ALREADY_IOS -> alertSpec = IOSAlertSpec(
+                title = "Already iOS Emoji",
+                message = "Your phone already shows iOS emoji, so nothing was changed.",
+                confirmText = "OK"
+            )
+            ZFontAutomator.ApplyResult.NEEDS_ZFONT -> alertSpec = IOSAlertSpec(
+                title = "Get zFont 3",
+                message = "zFont 3 (free on Google Play) applies the iOS emoji to every app, without root, on Samsung, Xiaomi, OPPO, realme, OnePlus and vivo. Install it, then tap Auto-Apply again.",
+                confirmText = "Install zFont 3", dismissText = "Cancel",
+                neutralText = "How It Works",
+                onNeutral = { alertSpec = IOSAlertSpec(title = "iOS Emoji Guide", message = DeviceDetector.getOEMGuideDetails(), confirmText = "Got It") },
+                onConfirm = { _ -> ZFontAutomator.openPlayStore(context) }
+            )
+            ZFontAutomator.ApplyResult.OPENED_ZFONT -> alertSpec = IOSAlertSpec(
+                title = "Finish in zFont 3",
+                message = "If zFont 3 doesn't show the iOS emoji font by itself: open its Local tab (or the folder icon), go to Downloads and pick {0}, then tap Apply and follow its steps for your phone.\n\nzFont 3 can change emoji on Samsung, Xiaomi, OPPO, realme, OnePlus and vivo. Pixel and other stock Android phones don't allow it without root; there, the emoji inside this keyboard are still iOS style."
+                    .replace("{0}", ZFontAutomator.FONT_FILE_NAME),
+                confirmText = "Got It"
+            )
+            ZFontAutomator.ApplyResult.FAILED -> alertSpec = IOSAlertSpec(
+                title = "Couldn't Open zFont 3",
+                message = "Open zFont 3 yourself, go to its Local tab and pick {0} from Downloads.".replace("{0}", ZFontAutomator.FONT_FILE_NAME),
+                confirmText = "OK"
+            )
+        }
+    }
     var targetLanguage by remember { mutableStateOf(prefs.translationTargetChoice ?: if (prefs.appLanguage != "system") "app" else "es") }
     var sourceLanguage by remember { mutableStateOf(prefs.translationSourceLang) }
     var translateKey by remember { mutableStateOf(prefs.translateKey) }
@@ -1174,6 +1225,7 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
             }
 
             // Section 8: iOS 26.4 Emojis (Device Adaptive)
+            LaunchedEffect(Unit) { if (IosEmojiStart.pending) { IosEmojiStart.pending = false; runIosEmojiApply() } }
             val isNothing = DeviceDetector.isNothingPhone()
             val brandDisplay = DeviceDetector.getBrandDisplayName()
             val shortBrand = DeviceDetector.getShortBrandName()
@@ -1182,21 +1234,27 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
                 title = if (isNothing) "iOS 26.4 Emojis (Nothing Phone)" else "iOS 26.4 Emojis ($shortBrand)"
             )
             IOSGroupedCard {
+                // 1.6.0: the font is an optional download (tiny APK).
+                IOSSettingsToggleRow(
+                    title = "iOS Emoji in Keyboard",
+                    subtitle = when {
+                        emojiFontBusy -> "Downloading… ({0} MB)".replace("{0}", org.iosclone.keyboard.settings.Packs.sizeMb(context, org.iosclone.keyboard.settings.Packs.EMOJI_FONT).toString())
+                        iosEmojiOn && !emojiFontHere -> "Not downloaded yet. Tap to download ({0} MB)".replace("{0}", org.iosclone.keyboard.settings.Packs.sizeMb(context, org.iosclone.keyboard.settings.Packs.EMOJI_FONT).toString())
+                        else -> "Apple-style emoji in the emoji keyboard and predictions"
+                    },
+                    checked = iosEmojiOn,
+                    onCheckedChange = { on ->
+                        iosEmojiOn = on; prefs.iosEmojiFont = on
+                        org.iosclone.keyboard.emoji.EmojiTextView.reset()
+                        if (on && !emojiFontHere) downloadEmojiFont {}
+                    }
+                )
                 if (!isNothing) {
                     val isZFontInstalled = ZFontAutomator.isZFontInstalled(context)
                     IOSSettingsActionRow(
                         title = "🚀 Auto-Apply iOS Emojis on $shortBrand",
                         subtitle = if (isZFontInstalled) "Open AppleColorEmoji in zFont 3 1-tap installer" else "Install zFont 3 & auto-apply font in 1 tap",
-                        onClick = {
-                            if (ZFontAutomator.autoApplyIOSFont(context)) {
-                                alertSpec = IOSAlertSpec(
-                                    title = "Finish in zFont 3",
-                                    message = "If zFont 3 doesn't show the iOS emoji font by itself: open its Local tab (or the folder icon), go to Downloads and pick {0}, then tap Apply and follow its steps for your phone.\n\nzFont 3 can change emoji on Samsung, Xiaomi, OPPO, realme, OnePlus and vivo. Pixel and other stock Android phones don't allow it without root; there, the emoji inside this keyboard are still iOS style."
-                                        .replace("{0}", ZFontAutomator.FONT_FILE_NAME),
-                                    confirmText = "Got It"
-                                )
-                            }
-                        }
+                        onClick = { runIosEmojiApply() }
                     )
                     IOSSettingsActionRow(
                         title = "How 1-Tap iOS Emoji Apply Works on $shortBrand",
@@ -1217,6 +1275,7 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
                     title = "Export iOS 26.4 Emoji Font",
                     subtitle = "Saves AppleColorEmoji.ttf directly to Downloads",
                     onClick = {
+                        if (!emojiFontHere) { runIosEmojiApply(); return@IOSSettingsActionRow }
                         val path = org.iosclone.keyboard.emoji.EmojiStickerHelper.exportEmojiFontToDownloads(context)
                         if (path != null) {
                             alertSpec = IOSAlertSpec(
@@ -1282,15 +1341,16 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
                                                 title = "Remove Old Version First",
                                                 message = "This update is signed with a different key than the installed copy, and Android never installs over that. Tap Continue and the app does the rest:\n\n1. All your settings, themes, key images, shortcuts and learned words are backed up to Downloads.\n2. The update is saved to Downloads.\n3. Android asks to remove the old copy.\n\nThen open the saved APK, and in the new app tap Settings › Restore Backup.",
                                                 confirmText = "Continue",
-                                                dismissText = "Cancel"
-                                            ) {
+                                                dismissText = "Cancel",
+                                                // (A trailing lambda here went to onNeutral, so Continue did nothing.)
+                                                onConfirm = { _ ->
                                                 val saved = AppUpdateChecker.startConflictResolution(context, apk)
                                                 Toast.makeText(
                                                     context,
                                                     if (saved != null) "Backup + update saved to Downloads" else "Backup saved. After uninstalling, download the APK from GitHub Releases",
                                                     Toast.LENGTH_LONG
                                                 ).show()
-                                            }
+                                            })
                                         },
                                         onNeedsPermission = { apk ->
                                             updateProgress = -1

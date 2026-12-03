@@ -497,3 +497,29 @@ Automatico (la lingua in cui scrivi)
 Come la lingua dell’app
 Pulsante Traduci
 Sostituisci il tasto microfono con un tasto Traduci
+Download non riuscito. Controlla la connessione e riprova.
+Scaricare le emoji iOS?
+Il font emoji iOS ({0} MB) si scarica una volta, poi zFont 3 può applicarlo.
+Hai già le emoji iOS
+Il telefono mostra già le emoji iOS, quindi non è stato cambiato nulla.
+Scarica zFont 3
+zFont 3 (gratis su Google Play) applica le emoji iOS a tutte le app, senza root, su Samsung, Xiaomi, OPPO, realme, OnePlus e vivo. Installalo e tocca di nuovo Applica automaticamente.
+Come funziona
+Guida emoji iOS
+Impossibile aprire zFont 3
+Apri zFont 3, vai alla scheda Locale e scegli {0} da Download.
+Emoji iOS nella tastiera
+Download… ({0} MB)
+Non ancora scaricato. Tocca per scaricare ({0} MB)
+Emoji stile Apple nella tastiera emoji e nei suggerimenti
+Alcuni download non sono terminati. Verranno ritentati da Impostazioni.
+Download di {0} MB
+Emoji stile Apple nella tastiera
+L’inglese è incluso
+Elenchi di parole per le tue tastiere
+Traduzione sul dispositivo; ogni lingua si scarica al primo utilizzo
+Configura iOS Keyboard
+L’app è leggera. Scegli cosa scaricare; puoi cambiare tutto dopo in Impostazioni.
+Emoji iOS
+Correzione automatica per le tue lingue
+Salta

@@ -142,7 +142,7 @@ class RealTapTypingTest {
 
     @Test fun bundledEmojiFontReallyDraws() {
         val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
-        val tf = android.graphics.Typeface.createFromAsset(ctx.assets, "fonts/AppleColorEmoji.ttf")
+        val tf = android.graphics.Typeface.createFromFile(org.iosclone.keyboard.settings.Packs.file(ctx, org.iosclone.keyboard.settings.Packs.EMOJI_FONT)!!)
         assertTrue(org.iosclone.keyboard.emoji.EmojiTextView.drawsEmoji(tf))
     }
 

@@ -497,3 +497,29 @@ Automatic (the language you type in)
 Same as App Language
 Translate Button
 Replace the mic key with a Translate key
+Download failed. Check your connection and try again.
+Download iOS Emoji?
+The iOS emoji font ({0} MB) is downloaded once, then zFont 3 can apply it.
+Already iOS Emoji
+Your phone already shows iOS emoji, so nothing was changed.
+Get zFont 3
+zFont 3 (free on Google Play) applies the iOS emoji to every app, without root, on Samsung, Xiaomi, OPPO, realme, OnePlus and vivo. Install it, then tap Auto-Apply again.
+How It Works
+iOS Emoji Guide
+Couldn't Open zFont 3
+Open zFont 3 yourself, go to its Local tab and pick {0} from Downloads.
+iOS Emoji in Keyboard
+Downloading… ({0} MB)
+Not downloaded yet. Tap to download ({0} MB)
+Apple-style emoji in the emoji keyboard and predictions
+Some downloads didn't finish. They'll retry from Settings.
+{0} MB download
+Apple-style emoji inside the keyboard
+English is built in
+Word lists for your keyboards
+On-device translation; each language downloads when you first use it
+Set Up iOS Keyboard
+The app is small. Pick what to download; you can change any of it later in Settings.
+iOS Emoji
+Autocorrect for Your Languages
+Skip

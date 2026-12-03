@@ -32,7 +32,7 @@ class EmojiCompletenessTest {
         for (f in listOf("🇮🇳", "🇳🇬", "🇵🇸", "🇮🇱", "🇵🇰", "🇧🇩", "🇰🇪", "🇯🇲", "🇺🇦", "🇹🇼", "🏴󠁧󠁢󠁳󠁣󠁴󠁿", "🏳️‍⚧️"))
             assertTrue("missing $f", flags.any { it.unicode == f })
 
-        val tf = android.graphics.Typeface.createFromAsset(ctx.assets, "fonts/AppleColorEmoji.ttf")
+        val tf = android.graphics.Typeface.createFromFile(org.iosclone.keyboard.settings.Packs.file(ctx, org.iosclone.keyboard.settings.Packs.EMOJI_FONT)!!)
         val p = Paint().apply { typeface = tf; textSize = 40f }
         val missing = everything.filter { !p.hasGlyph(it) }
         assertTrue("${missing.size} emoji the font can't draw: ${missing.take(40)}", missing.isEmpty())

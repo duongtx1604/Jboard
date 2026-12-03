@@ -104,25 +104,26 @@ class DictionaryEngine(private val context: Context) {
         scope.launch { load(language) }
     }
 
-    /** Word list for a language; null = no dictionary (scripts without one get no autocorrect). */
-    private fun fileFor(language: LanguageLayout): String? = when (language) {
-        LanguageLayout.QWERTY -> "en_words.txt"
-        LanguageLayout.SPANISH -> "es_words.txt"
-        LanguageLayout.AZERTY -> "fr_words.txt"
-        LanguageLayout.QWERTZ -> "de_words.txt"
-        LanguageLayout.CYRILLIC -> "ru_words.txt"
-        LanguageLayout.ITALIAN -> "it_words.txt"
-        LanguageLayout.PORTUGUESE -> "pt_words.txt"
-        LanguageLayout.DUTCH -> "nl_words.txt"
-        LanguageLayout.POLISH -> "pl_words.txt"
-        LanguageLayout.SWEDISH -> "sv_words.txt"
-        LanguageLayout.NORWEGIAN -> "no_words.txt"
-        LanguageLayout.DANISH -> "da_words.txt"
-        LanguageLayout.TURKISH -> "tr_words.txt"
-        LanguageLayout.INDONESIAN -> "id_words.txt"
-        LanguageLayout.UKRAINIAN -> "uk_words.txt"
-        else -> null
+    /**
+     * A word list: bundled (English) or a downloaded pack. Missing packs are fetched in
+     * the background and the language reloads once they arrive (1.6.0, tiny APK).
+     */
+    private fun openDict(file: String, reloadFor: LanguageLayout? = null): java.io.InputStream? {
+        val path = "dictionaries/$file"
+        org.iosclone.keyboard.settings.Packs.open(context, path)?.let { return it }
+        if (org.iosclone.keyboard.settings.Packs.isPack(context, path)) {
+            org.iosclone.keyboard.settings.Packs.download(context, path) { ok ->
+                if (!ok || reloadFor == null) return@download
+                if (reloadFor == currentLanguage) synchronized(lock) { if (dataLanguage == reloadFor) dataLanguage = null }.also { setLanguage(reloadFor) }
+                else setSecondaryLanguages(secondary.keys + reloadFor)
+            }
+        }
+        return null
     }
+
+    /** Word list for a language; null = no dictionary (scripts without one get no autocorrect). */
+    private fun fileFor(language: LanguageLayout): String? = wordListFor(language)
+
 
     // ------------------------------------------------------------------ multilingual typing
 
@@ -138,7 +139,8 @@ class DictionaryEngine(private val context: Context) {
         secondary.keys.filter { it !in want }.forEach { secondary.remove(it) }
         for (lang in want) if (!secondary.containsKey(lang)) scope.launch {
             try {
-                val lex = context.assets.open("dictionaries/${fileFor(lang)}").use { SymSpellLexicon.load(it, maxWords = 60_000, indexedWords = 0) }
+                val input = openDict(fileFor(lang)!!, reloadFor = lang) ?: return@launch
+                val lex = input.use { SymSpellLexicon.load(it, maxWords = 60_000, indexedWords = 0) }
                 secondary[lang] = lex
             } catch (e: Exception) { android.util.Log.w("DictionaryEngine", "No secondary dictionary for $lang", e) }
         }
@@ -187,7 +189,7 @@ class DictionaryEngine(private val context: Context) {
         if (!sentenceData.containsKey(lang) && sentenceLoading.add(lang)) scope.launch {
             try {
                 val file = fileFor(lang) ?: return@launch
-                val lex = context.assets.open("dictionaries/$file").use { SymSpellLexicon.load(it, maxWords = 100_000, indexedWords = 30_000) }
+                val lex = (openDict(file) ?: return@launch).use { SymSpellLexicon.load(it, maxWords = 100_000, indexedWords = 30_000) }
                 // Only the newest one is kept (memory).
                 sentenceData.keys.filter { it != lang }.forEach { sentenceData.remove(it) }
                 sentenceData[lang] = LangData(lex, NextWordModel.EMPTY, Trie(), null, emptyMap())
@@ -218,7 +220,13 @@ class DictionaryEngine(private val context: Context) {
                 synchronized(lock) { loading.remove(language); if (language == currentLanguage) { data = null; dataLanguage = language } }
                 return
             }
-            val lexicon = context.assets.open("dictionaries/$file").use {
+            val input = openDict(file, reloadFor = language)
+            if (input == null) {
+                // Pack still downloading: no autocorrect for now (reloads when it's here).
+                synchronized(lock) { loading.remove(language); if (language == currentLanguage) { data = null; dataLanguage = language } }
+                return
+            }
+            val lexicon = input.use {
                 SymSpellLexicon.load(it, maxWords = 200_000, indexedWords = 50_000, extra = user)
             }
             val nextWords = if (fileFor(language) == "en_words.txt") {
@@ -794,6 +802,33 @@ class DictionaryEngine(private val context: Context) {
     }
 
     companion object {
+        /** Word list file for a language (null = none). */
+        fun wordListFor(language: LanguageLayout): String? = when (language) {
+            LanguageLayout.QWERTY -> "en_words.txt"
+            LanguageLayout.SPANISH -> "es_words.txt"
+            LanguageLayout.AZERTY -> "fr_words.txt"
+            LanguageLayout.QWERTZ -> "de_words.txt"
+            LanguageLayout.CYRILLIC -> "ru_words.txt"
+            LanguageLayout.ITALIAN -> "it_words.txt"
+            LanguageLayout.PORTUGUESE -> "pt_words.txt"
+            LanguageLayout.DUTCH -> "nl_words.txt"
+            LanguageLayout.POLISH -> "pl_words.txt"
+            LanguageLayout.SWEDISH -> "sv_words.txt"
+            LanguageLayout.NORWEGIAN -> "no_words.txt"
+            LanguageLayout.DANISH -> "da_words.txt"
+            LanguageLayout.TURKISH -> "tr_words.txt"
+            LanguageLayout.INDONESIAN -> "id_words.txt"
+            LanguageLayout.UKRAINIAN -> "uk_words.txt"
+            else -> null
+        }
+
+        /** Downloads a keyboard language needs (tiny APK): its word list or CJK converter. */
+        fun packsFor(language: LanguageLayout): List<String> = when (language) {
+            LanguageLayout.JAPANESE -> listOf("dictionaries/ja_kana.txt")
+            LanguageLayout.CHINESE_PINYIN -> listOf("dictionaries/zh_pinyin.txt")
+            else -> listOfNotNull(wordListFor(language)?.takeIf { !it.startsWith("en_") }?.let { "dictionaries/$it" })
+        }
+
 
         /** How messages usually start (rough shares), for sentence-start predictions. */
         val CHAT_STARTS: Map<String, Double> = linkedMapOf(

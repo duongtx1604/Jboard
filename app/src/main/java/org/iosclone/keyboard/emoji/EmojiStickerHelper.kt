@@ -112,6 +112,8 @@ object EmojiStickerHelper {
      */
     fun exportEmojiFontToDownloads(context: Context): String? {
         val fileName = "iOS_26.4_AppleColorEmoji.ttf"
+        // 1.6.0: the font is a download; nothing to export until it's on the phone.
+        if (!org.iosclone.keyboard.settings.Packs.isAvailable(context, org.iosclone.keyboard.settings.Packs.EMOJI_FONT)) return null
         return try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 val resolver = context.contentResolver
@@ -124,7 +126,7 @@ object EmojiStickerHelper {
                     ?: return null
 
                 resolver.openOutputStream(uri)?.use { out ->
-                    context.assets.open("fonts/AppleColorEmoji.ttf").use { input ->
+                    (org.iosclone.keyboard.settings.Packs.open(context, org.iosclone.keyboard.settings.Packs.EMOJI_FONT) ?: return null).use { input ->
                         input.copyTo(out)
                     }
                 }
@@ -133,7 +135,7 @@ object EmojiStickerHelper {
                 val downloadsDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
                 val targetFile = File(downloadsDir, fileName)
                 FileOutputStream(targetFile).use { out ->
-                    context.assets.open("fonts/AppleColorEmoji.ttf").use { input ->
+                    (org.iosclone.keyboard.settings.Packs.open(context, org.iosclone.keyboard.settings.Packs.EMOJI_FONT) ?: return null).use { input ->
                         input.copyTo(out)
                     }
                 }

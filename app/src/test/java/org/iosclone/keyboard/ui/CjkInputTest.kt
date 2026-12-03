@@ -52,11 +52,11 @@ class CjkInputTest {
     }
 
     @Test fun conversionDictionaries() {
-        val ja = CjkConverter.load(File("src/main/assets/dictionaries/ja_kana.txt").inputStream())
+        val ja = CjkConverter.load(File(System.getProperty("packs.dir"), "dictionaries/ja_kana.txt").inputStream())
         assertEquals("日本", ja.candidates("にほん").first().text)
         assertTrue(ja.candidates("かんじ").toString(), ja.candidates("かんじ").map { it.text }.contains("漢字"))
         assertEquals("今日", ja.candidates("きょう").first().text)
-        val zh = CjkConverter.load(File("src/main/assets/dictionaries/zh_pinyin.txt").inputStream())
+        val zh = CjkConverter.load(File(System.getProperty("packs.dir"), "dictionaries/zh_pinyin.txt").inputStream())
         assertEquals("你好", zh.candidates("nihao").first().text)
         assertEquals("谢谢", zh.candidates("xiexie").first().text)
         assertEquals("中国", zh.candidates("zhongguo").first().text)

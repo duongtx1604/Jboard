@@ -497,3 +497,29 @@ Automatisch (die Sprache, in der du tippst)
 Wie App-Sprache
 Übersetzen-Taste
 Mikrofontaste durch eine Übersetzen-Taste ersetzen
+Download fehlgeschlagen. Prüfe deine Verbindung und versuche es erneut.
+iOS-Emoji laden?
+Die iOS-Emoji-Schrift ({0} MB) wird einmal geladen, dann kann zFont 3 sie anwenden.
+Bereits iOS-Emoji
+Dein Telefon zeigt schon iOS-Emoji, daher wurde nichts geändert.
+zFont 3 holen
+zFont 3 (kostenlos bei Google Play) wendet die iOS-Emoji ohne Root in allen Apps an – auf Samsung, Xiaomi, OPPO, realme, OnePlus und vivo. Installiere es und tippe dann erneut auf Automatisch anwenden.
+So funktioniert’s
+iOS-Emoji-Anleitung
+zFont 3 konnte nicht geöffnet werden
+Öffne zFont 3 selbst, gehe zum Tab „Lokal“ und wähle {0} aus Downloads.
+iOS-Emoji in der Tastatur
+Wird geladen … ({0} MB)
+Noch nicht geladen. Tippe zum Laden ({0} MB)
+Apple-Emoji in der Emoji-Tastatur und den Vorschlägen
+Einige Downloads wurden nicht fertig. Sie werden in den Einstellungen erneut versucht.
+{0} MB Download
+Apple-Emoji in der Tastatur
+Englisch ist integriert
+Wortlisten für deine Tastaturen
+Übersetzung auf dem Gerät; jede Sprache wird bei der ersten Nutzung geladen
+iOS Keyboard einrichten
+Die App ist klein. Wähle, was geladen werden soll; du kannst alles später in den Einstellungen ändern.
+iOS-Emoji
+Autokorrektur für deine Sprachen
+Überspringen

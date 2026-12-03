@@ -126,6 +126,8 @@ android {
         unitTests.all {
             it.systemProperty("robolectric.graphicsMode", "NATIVE")
             it.systemProperty("screenshots.dir", rootProject.file("docs/screenshots").absolutePath)
+            // Optional downloads (not in the APK) are read straight from the repo in tests.
+            it.systemProperty("packs.dir", rootProject.file("packs").absolutePath)
             for (k in listOf("glide.tune", "glide.report", "ac.report", "ac.tune", "pred.report", "pred.tune", "showcase.dir")) System.getProperty(k)?.let { v -> it.systemProperty(k, v) }
             it.maxHeapSize = "6g"
             // Robolectric's Android runtime comes from Gradle (cached, retried) instead of

@@ -553,7 +553,15 @@ class EmojiPickerView @JvmOverloads constructor(
                 isFocusable = true
                 setOnClickListener {
                     dialog.dismiss()
-                    ZFontAutomator.autoApplyIOSFont(context, anchor.windowToken ?: windowToken)
+                    // A keyboard can't show the app's dialogs reliably: hand over to Settings,
+                    // which runs the same iOS emoji flow (glass dialogs, changes nothing if the
+                    // phone already shows iOS emoji).
+                    org.iosclone.keyboard.settings.ui.IosEmojiStart.pending = true
+                    try {
+                        context.startActivity(android.content.Intent(context, org.iosclone.keyboard.settings.SettingsActivity::class.java)
+                            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                            .putExtra("apply_ios_emoji", true))
+                    } catch (_: Exception) { org.iosclone.keyboard.settings.ui.IosEmojiStart.pending = false }
                 }
             }
 

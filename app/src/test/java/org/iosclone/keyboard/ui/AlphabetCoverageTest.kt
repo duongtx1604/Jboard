@@ -41,7 +41,7 @@ class AlphabetCoverageTest {
         for ((lang, code) in files) {
             // Words of this language's script only (subtitle lists contain some English, and Russian in Ukrainian).
             val cyr = lang == LanguageLayout.CYRILLIC || lang == LanguageLayout.UKRAINIAN
-            val chars = File("src/main/assets/dictionaries/${code}_words.txt").readLines().take(3000)
+            val chars = (File(System.getProperty("packs.dir"), "dictionaries/${code}_words.txt").takeIf { it.isFile } ?: File("src/main/assets/dictionaries/${code}_words.txt")).readLines().take(3000)
                 .map { it.substringBefore('\t') }
                 .filter { w -> if (cyr) w.all { it in '\u0400'..'\u04FF' } else w.none { it in '\u0400'..'\u04FF' } }
                 .filter { w -> lang != LanguageLayout.UKRAINIAN || w.none { it in "ъыэё" } }

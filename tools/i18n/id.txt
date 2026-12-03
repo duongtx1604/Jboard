@@ -497,3 +497,29 @@ Otomatis (bahasa yang Anda ketik)
 Sama dengan Bahasa Aplikasi
 Tombol Terjemahkan
 Ganti tombol mikrofon dengan tombol Terjemahkan
+Unduhan gagal. Periksa koneksi Anda lalu coba lagi.
+Unduh Emoji iOS?
+Font emoji iOS ({0} MB) diunduh sekali, lalu zFont 3 bisa menerapkannya.
+Sudah Emoji iOS
+Ponsel Anda sudah menampilkan emoji iOS, jadi tidak ada yang diubah.
+Dapatkan zFont 3
+zFont 3 (gratis di Google Play) menerapkan emoji iOS ke semua aplikasi, tanpa root, di Samsung, Xiaomi, OPPO, realme, OnePlus, dan vivo. Pasang, lalu ketuk Terapkan Otomatis lagi.
+Cara Kerjanya
+Panduan Emoji iOS
+Tidak Bisa Membuka zFont 3
+Buka zFont 3 sendiri, buka tab Lokal, lalu pilih {0} dari Unduhan.
+Emoji iOS di Keyboard
+Mengunduh… ({0} MB)
+Belum diunduh. Ketuk untuk mengunduh ({0} MB)
+Emoji gaya Apple di keyboard emoji dan prediksi
+Beberapa unduhan belum selesai. Akan dicoba lagi dari Pengaturan.
+Unduhan {0} MB
+Emoji gaya Apple di keyboard
+Bahasa Inggris sudah tersedia
+Daftar kata untuk keyboard Anda
+Terjemahan di perangkat; setiap bahasa diunduh saat pertama kali dipakai
+Siapkan iOS Keyboard
+Aplikasinya kecil. Pilih yang ingin diunduh; semuanya bisa diubah nanti di Pengaturan.
+Emoji iOS
+Koreksi Otomatis untuk Bahasa Anda
+Lewati

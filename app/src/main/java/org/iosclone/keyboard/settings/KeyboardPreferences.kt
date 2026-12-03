@@ -313,6 +313,19 @@ class KeyboardPreferences(context: Context) {
         get() = prefs.getBoolean("show_comma_key", false)
         set(value) = prefs.edit().putBoolean("show_comma_key", value).apply()
 
+    /** iOS emoji font inside the keyboard (used once downloaded). */
+    var iosEmojiFont: Boolean
+        get() = prefs.getBoolean("ios_emoji_font", true)
+        set(value) = prefs.edit().putBoolean("ios_emoji_font", value).apply()
+
+    /** 1.6.0 first-run: "" = not decided yet, "fresh" (setup popup shown) or "upgrade". */
+    var setupV160: String
+        get() = prefs.getString("setup_v160", "") ?: ""
+        set(value) = prefs.edit().putString("setup_v160", value).apply()
+
+    /** Any setting stored before (an update from 1.5.x rather than a new install). */
+    fun hasEarlierSettings(): Boolean = prefs.all.keys.any { it != "setup_v160" && !it.endsWith("_v160") }
+
     /** Gboard-style ?123 / =\< pages instead of the iOS 123 / #+= ones. Off = iOS. */
     var gboardSymbols: Boolean
         get() = prefs.getBoolean("gboard_symbols", false)

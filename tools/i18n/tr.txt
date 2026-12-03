@@ -497,3 +497,29 @@ Otomatik (yazdığınız dil)
 Uygulama Diliyle Aynı
 Çeviri Düğmesi
 Mikrofon tuşunu Çeviri tuşuyla değiştir
+İndirme başarısız. Bağlantınızı kontrol edip tekrar deneyin.
+iOS emojileri indirilsin mi?
+iOS emoji yazı tipi ({0} MB) bir kez indirilir, sonra zFont 3 onu uygulayabilir.
+Zaten iOS emojisi
+Telefonunuz zaten iOS emojisi gösteriyor, bu yüzden hiçbir şey değiştirilmedi.
+zFont 3'ü edinin
+zFont 3 (Google Play'de ücretsiz), Samsung, Xiaomi, OPPO, realme, OnePlus ve vivo'da root olmadan tüm uygulamalara iOS emojilerini uygular. Yükleyin, ardından Otomatik Uygula'ya tekrar dokunun.
+Nasıl Çalışır
+iOS Emoji Rehberi
+zFont 3 açılamadı
+zFont 3'ü kendiniz açın, Yerel sekmesine gidin ve İndirilenler'den {0} dosyasını seçin.
+Klavyede iOS Emojileri
+İndiriliyor… ({0} MB)
+Henüz indirilmedi. İndirmek için dokunun ({0} MB)
+Emoji klavyesinde ve tahminlerde Apple tarzı emojiler
+Bazı indirmeler tamamlanmadı. Ayarlar'dan tekrar denenecek.
+{0} MB indirme
+Klavyede Apple tarzı emojiler
+İngilizce yerleşik
+Klavyeleriniz için kelime listeleri
+Cihaz üzerinde çeviri; her dil ilk kullanımda indirilir
+iOS Keyboard'u Kur
+Uygulama küçük. Neyin indirileceğini seçin; hepsini sonra Ayarlar'dan değiştirebilirsiniz.
+iOS Emojileri
+Dilleriniz İçin Otomatik Düzeltme
+Atla

@@ -497,3 +497,29 @@ Automatique (la langue dans laquelle vous tapez)
 Comme la langue de l’app
 Bouton Traduire
 Remplacer la touche micro par une touche Traduire
+Échec du téléchargement. Vérifiez votre connexion et réessayez.
+Télécharger les emoji iOS ?
+La police d’emoji iOS ({0} Mo) est téléchargée une fois, puis zFont 3 peut l’appliquer.
+Déjà des emoji iOS
+Votre téléphone affiche déjà des emoji iOS : rien n’a été modifié.
+Obtenir zFont 3
+zFont 3 (gratuit sur Google Play) applique les emoji iOS à toutes les apps, sans root, sur Samsung, Xiaomi, OPPO, realme, OnePlus et vivo. Installez-le, puis touchez à nouveau Application auto.
+Comment ça marche
+Guide des emoji iOS
+Impossible d’ouvrir zFont 3
+Ouvrez zFont 3, allez dans l’onglet Local et choisissez {0} dans Téléchargements.
+Emoji iOS dans le clavier
+Téléchargement… ({0} Mo)
+Pas encore téléchargé. Touchez pour télécharger ({0} Mo)
+Emoji style Apple dans le clavier emoji et les suggestions
+Certains téléchargements n’ont pas abouti. Ils seront relancés depuis les Réglages.
+Téléchargement de {0} Mo
+Emoji style Apple dans le clavier
+L’anglais est inclus
+Listes de mots pour vos claviers
+Traduction sur l’appareil ; chaque langue se télécharge à la première utilisation
+Configurer iOS Keyboard
+L’app est légère. Choisissez quoi télécharger ; tout se modifie plus tard dans les Réglages.
+Emoji iOS
+Correction auto pour vos langues
+Passer

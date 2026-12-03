@@ -22,7 +22,7 @@
 
     <!-- Android 11+ Package Visibility Queries for zFont 3 & SpeechRecognizer RecognitionService -->
     <queries>
-        <package android:name="com.mgng.zfont3" />
+        <package android:name="com.htetznaing.zfont2" />
         <intent>
             <action android:name="android.intent.action.VIEW" />
             <data android:mimeType="font/ttf" />

@@ -174,6 +174,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         super.onCreate()
         running = java.lang.ref.WeakReference(this)
         preferences = KeyboardPreferences(this)
+        org.iosclone.keyboard.settings.FirstRun.decide(this, preferences)
         themeResolver = KeyboardTheme(this)
         audioHapticFeedback = AudioHapticFeedback(this)
         dictionaryEngine = DictionaryEngine.shared(this)
@@ -713,6 +714,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         if (!restarting) editHistory.clear()
+        if (!restarting) org.iosclone.keyboard.settings.FirstRun.restoreAfterUpdate(this, preferences)
         editingFrom = null
         // App Language changed in Settings: rebuild the keyboard's text in the new language.
         org.iosclone.keyboard.i18n.I18n.init(this)
@@ -2300,9 +2302,15 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     private fun cjkDict(): org.iosclone.keyboard.ime.CjkConverter? {
         val ja = currentLanguage == LanguageLayout.JAPANESE
         (if (ja) jaDict else zhDict)?.let { return it }
+        val path = if (ja) "dictionaries/ja_kana.txt" else "dictionaries/zh_pinyin.txt"
         return try {
-            assets.open(if (ja) "dictionaries/ja_kana.txt" else "dictionaries/zh_pinyin.txt").use { org.iosclone.keyboard.ime.CjkConverter.load(it) }
-                .also { if (ja) jaDict = it else zhDict = it }
+            val input = org.iosclone.keyboard.settings.Packs.open(this, path)
+            if (input == null) {
+                // Not downloaded yet (tiny APK): fetch it; candidates show once it's here.
+                org.iosclone.keyboard.settings.Packs.download(this, path)
+                return null
+            }
+            input.use { org.iosclone.keyboard.ime.CjkConverter.load(it) }.also { if (ja) jaDict = it else zhDict = it }
         } catch (_: Exception) { null }
     }
 

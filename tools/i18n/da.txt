@@ -497,3 +497,29 @@ Automatisk (det sprog, du skriver på)
 Samme som appsprog
 Oversæt-knap
 Erstat mikrofontasten med en Oversæt-tast
+Download mislykkedes. Tjek forbindelsen, og prøv igen.
+Hent iOS-emoji?
+iOS-emojiskrifttypen ({0} MB) hentes én gang, så kan zFont 3 anvende den.
+Allerede iOS-emoji
+Din telefon viser allerede iOS-emoji, så intet blev ændret.
+Hent zFont 3
+zFont 3 (gratis i Google Play) anvender iOS-emoji i alle apps uden root på Samsung, Xiaomi, OPPO, realme, OnePlus og vivo. Installer den, og tryk så på Anvend automatisk igen.
+Sådan virker det
+Guide til iOS-emoji
+Kunne ikke åbne zFont 3
+Åbn zFont 3 selv, gå til fanen Lokal, og vælg {0} fra Overførsler.
+iOS-emoji i tastaturet
+Henter… ({0} MB)
+Ikke hentet endnu. Tryk for at hente ({0} MB)
+Apple-emoji i emojitastaturet og forslagene
+Nogle overførsler blev ikke færdige. De prøves igen fra Indstillinger.
+{0} MB at hente
+Apple-emoji i tastaturet
+Engelsk er indbygget
+Ordlister til dine tastaturer
+Oversættelse på enheden; hvert sprog hentes første gang, du bruger det
+Konfigurer iOS Keyboard
+Appen er lille. Vælg, hvad der skal hentes; du kan ændre alt senere i Indstillinger.
+iOS-emoji
+Autokorrektur til dine sprog
+Spring over

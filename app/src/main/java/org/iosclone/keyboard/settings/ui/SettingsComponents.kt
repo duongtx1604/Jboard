@@ -298,8 +298,9 @@ data class IOSAlertSpec(
     val dismissText: String? = null,
     val neutralText: String? = null,
     val destructive: Boolean = false,
-    val onConfirm: (String) -> Unit = {},
-    val onNeutral: () -> Unit = {}
+    val onNeutral: () -> Unit = {},
+    /** Last on purpose: a trailing lambda `IOSAlertSpec(...) { }` is the confirm action. */
+    val onConfirm: (String) -> Unit = {}
 )
 
 private val IOSSheetBackgroundDark = Color(0xE62C2C2E)

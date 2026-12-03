@@ -27,13 +27,21 @@ class EmojiTextView @JvmOverloads constructor(
                 s.contains('\u200D') || s.contains('\u20E3')
         }
 
+        /** Forget the loaded font (downloaded, deleted or switched off in Settings). */
+        fun reset() { typefaceLoaded = false; bundledEmojiTypeface = null }
+
         /** The emoji font if something already loaded it (for drawing code without a Context). */
         fun loadedTypeface(): Typeface? = if (typefaceLoaded) bundledEmojiTypeface else null
 
         fun getBundledTypeface(context: Context): Typeface? {
             if (!typefaceLoaded) {
+                // 1.6.0: the font is an optional download (Settings / first-run setup). Until it
+                // is on the phone the phone's own emoji are used (and nothing is cached, so it
+                // shows as soon as the download finishes).
+                val file = org.iosclone.keyboard.settings.Packs.file(context, org.iosclone.keyboard.settings.Packs.EMOJI_FONT)
+                if (file == null || !org.iosclone.keyboard.settings.KeyboardPreferences(context).iosEmojiFont) return null
                 try {
-                    val tf = Typeface.createFromAsset(context.assets, "fonts/AppleColorEmoji.ttf")
+                    val tf = Typeface.createFromFile(file)
                     // Some phones can't draw this font (blank cells = a "white page"): check that
                     // it really draws an emoji, else use the phone's own emoji font.
                     bundledEmojiTypeface = if (drawsEmoji(tf)) tf else Typeface.DEFAULT

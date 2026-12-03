@@ -1,0 +1,70 @@
+{
+ "dictionaries/da_words.txt": {
+  "size": 613362,
+  "sha256": "89edb0c65afd5e707215b201e4783d5c2ede80e8ef02685ca25004e4d569fa23"
+ },
+ "dictionaries/de_words.txt": {
+  "size": 795759,
+  "sha256": "2989c844dc31299de7b3e2e9e052564974ca1550a4d63209777f083f3fca072a"
+ },
+ "dictionaries/es_words.txt": {
+  "size": 1619275,
+  "sha256": "620520f4068f2ede63ea40ffb01831c5fa66110977f2e405d16b2fdd05ea937b"
+ },
+ "dictionaries/fr_words.txt": {
+  "size": 1629531,
+  "sha256": "fdb8f1e45b2c34435966f8c75b7c239b23c543c15a5ee34b7055822972e1600b"
+ },
+ "dictionaries/id_words.txt": {
+  "size": 578403,
+  "sha256": "1ec53f0dede2253c394659b592cd95f7f0f50bc0f9ba710240b91bdd05b478d1"
+ },
+ "dictionaries/it_words.txt": {
+  "size": 644804,
+  "sha256": "059c57cde7012c078b26d3accd2112794a29e65a9a0a6286426a4dbe0cc5ddc2"
+ },
+ "dictionaries/ja_kana.txt": {
+  "size": 667204,
+  "sha256": "0bf5e2a31a0794bf861b9396fe23883e6bda7bfaa34265443dd413dcbd172184"
+ },
+ "dictionaries/nl_words.txt": {
+  "size": 646627,
+  "sha256": "91fd702e23d5b40d9144d9b07ec262a068286d7ab60b27d9fa933d47b705e961"
+ },
+ "dictionaries/no_words.txt": {
+  "size": 599574,
+  "sha256": "0b4a2a1b63f6fcb46297f9dbd0bdbb6655468b24ad4757606e9e669bb23c6eaa"
+ },
+ "dictionaries/pl_words.txt": {
+  "size": 673806,
+  "sha256": "e6de4fe9d980cde6ee89febdd9d24da863a11bb5a29dedf9f0f52bfdcf3834c6"
+ },
+ "dictionaries/pt_words.txt": {
+  "size": 650066,
+  "sha256": "13b07d26f07d5bd2241bcfd4534d19635a1174e277070ce8c8965375b17afb9c"
+ },
+ "dictionaries/ru_words.txt": {
+  "size": 996545,
+  "sha256": "2f28039ba8f2a11c6e568f6308537010757648dc6247abd39909b43353915823"
+ },
+ "dictionaries/sv_words.txt": {
+  "size": 621327,
+  "sha256": "2c7ea4e5cdbdbfcc367318ce253d2285967956bf9f516b86717e66ce3b992a20"
+ },
+ "dictionaries/tr_words.txt": {
+  "size": 702546,
+  "sha256": "5ce4599d9f477fad6192731636531e48bc81fd2e7bb95310e4613875aa966bf0"
+ },
+ "dictionaries/uk_words.txt": {
+  "size": 885576,
+  "sha256": "e7028924dad323e3427c74424622c9e0c2dfafdb58c5b55e841beaaed24a7d0f"
+ },
+ "dictionaries/zh_pinyin.txt": {
+  "size": 359323,
+  "sha256": "65c91c121feefdab37db3ceb80edf46223a00e29d529201fc5f924719fa2a017"
+ },
+ "fonts/AppleColorEmoji.ttf": {
+  "size": 22296756,
+  "sha256": "ee63014bdbbc06b446bb5c51089aec5b44d6942f7eafd7a4f4fa3eb51ed5f893"
+ }
+}

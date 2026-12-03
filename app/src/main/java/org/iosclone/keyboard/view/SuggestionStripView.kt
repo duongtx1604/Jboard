@@ -72,7 +72,7 @@ class SuggestionStripView @JvmOverloads constructor(
     private var pressed: Int = NONE
     private val clipboardIcon: Drawable? = drawable("ic_clipboard")
     private val regular: Typeface = Typeface.create("sans-serif", Typeface.NORMAL)
-    private val emojiTypeface: Typeface? by lazy { EmojiTextView.getBundledTypeface(context) }
+    private val emojiTypeface: Typeface? get() = EmojiTextView.getBundledTypeface(context)
 
     private fun drawable(name: String): Drawable? {
         val id = resources.getIdentifier(name, "drawable", context.packageName)

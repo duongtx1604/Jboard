@@ -497,3 +497,29 @@ Automatisch (de taal waarin je typt)
 Zelfde als app-taal
 Vertaalknop
 Vervang de microfoontoets door een vertaaltoets
+Download mislukt. Controleer je verbinding en probeer opnieuw.
+iOS-emoji downloaden?
+Het iOS-emojilettertype ({0} MB) wordt één keer gedownload, daarna kan zFont 3 het toepassen.
+Al iOS-emoji
+Je telefoon toont al iOS-emoji, dus er is niets gewijzigd.
+zFont 3 downloaden
+zFont 3 (gratis in Google Play) zet de iOS-emoji in alle apps, zonder root, op Samsung, Xiaomi, OPPO, realme, OnePlus en vivo. Installeer het en tik dan opnieuw op Automatisch toepassen.
+Hoe het werkt
+Handleiding iOS-emoji
+Kon zFont 3 niet openen
+Open zFont 3 zelf, ga naar het tabblad Lokaal en kies {0} uit Downloads.
+iOS-emoji in toetsenbord
+Downloaden… ({0} MB)
+Nog niet gedownload. Tik om te downloaden ({0} MB)
+Apple-emoji in het emojitoetsenbord en suggesties
+Sommige downloads zijn niet afgerond. Ze worden opnieuw geprobeerd via Instellingen.
+Download van {0} MB
+Apple-emoji in het toetsenbord
+Engels is ingebouwd
+Woordenlijsten voor je toetsenborden
+Vertalen op het apparaat; elke taal wordt bij eerste gebruik gedownload
+iOS Keyboard instellen
+De app is klein. Kies wat je downloadt; je kunt alles later wijzigen in Instellingen.
+iOS-emoji
+Autocorrectie voor je talen
+Overslaan

@@ -497,3 +497,29 @@ Automático (o idioma em que você digita)
 Igual ao idioma do app
 Botão Traduzir
 Substituir a tecla do microfone por uma tecla Traduzir
+Falha no download. Verifique sua conexão e tente de novo.
+Baixar emojis do iOS?
+A fonte de emojis do iOS ({0} MB) é baixada uma vez e depois o zFont 3 pode aplicá-la.
+Já tem emojis do iOS
+Seu telefone já mostra emojis do iOS, então nada foi alterado.
+Obter zFont 3
+O zFont 3 (grátis no Google Play) aplica os emojis do iOS em todos os apps, sem root, em Samsung, Xiaomi, OPPO, realme, OnePlus e vivo. Instale e toque de novo em Aplicar automaticamente.
+Como funciona
+Guia de emojis do iOS
+Não foi possível abrir o zFont 3
+Abra o zFont 3, vá à aba Local e escolha {0} em Downloads.
+Emojis do iOS no teclado
+Baixando… ({0} MB)
+Ainda não baixado. Toque para baixar ({0} MB)
+Emojis estilo Apple no teclado de emojis e nas previsões
+Alguns downloads não terminaram. Eles serão tentados de novo nos Ajustes.
+Download de {0} MB
+Emojis estilo Apple no teclado
+O inglês já vem incluído
+Listas de palavras para seus teclados
+Tradução no aparelho; cada idioma é baixado no primeiro uso
+Configurar o iOS Keyboard
+O app é pequeno. Escolha o que baixar; dá para mudar tudo depois nos Ajustes.
+Emojis do iOS
+Correção automática para seus idiomas
+Pular

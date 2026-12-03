@@ -9,7 +9,7 @@ class ZFontAutomatorTest {
 
     @Test
     fun testZFontPackageAndFileName() {
-        assertEquals("com.mgng.zfont3", ZFontAutomator.ZFONT_PACKAGE)
+        assertEquals("com.htetznaing.zfont2", ZFontAutomator.ZFONT_PACKAGE)
         assertEquals("iOS_26.4_AppleColorEmoji.ttf", ZFontAutomator.FONT_FILE_NAME)
     }
 }
