@@ -151,7 +151,12 @@ object ShareSetup {
     fun summarize(setup: JSONObject): Summary {
         val p = setup.optJSONObject("p") ?: JSONObject()
         val keys = p.keys().asSequence().filter { typeOf(it) != null }.toList()
-        val font = setup.optJSONObject("font")?.optString("name")?.substringBeforeLast('.')
+        // The font's own name (as Key Font shows it), else its file name.
+        val font = setup.optJSONObject("font")?.let { f ->
+            val bytes = try { Base64.decode(f.optString("data"), Base64.NO_WRAP) } catch (_: Exception) { null }
+            (bytes?.let { try { CustomFonts.fontName(it) } catch (_: Exception) { null } } ?: f.optString("name").substringBeforeLast('.'))
+                .takeIf { it.isNotBlank() }
+        }
         return Summary(keys.size, setup.optJSONObject("img")?.length() ?: 0,
             keys.count { it.startsWith(LAYOUT_PREFIX) }, p.optBoolean("appearance_custom"),
             font, setup.optBoolean("fontTooBig"))

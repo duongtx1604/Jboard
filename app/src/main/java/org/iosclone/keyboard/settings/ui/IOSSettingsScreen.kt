@@ -140,6 +140,7 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
     var showMicKey by remember { mutableStateOf(prefs.showMicKey) }
     var multilingual by remember { mutableStateOf(prefs.multilingualTyping) }
     var keysBelow by remember { mutableStateOf(prefs.keysBelowKeyboard) }
+    var toolsKey by remember { mutableStateOf(prefs.toolsKey) }
     var swipeDelete by remember { mutableStateOf(prefs.swipeToDeleteWords) }
     var spaceSwipe by remember { mutableStateOf(prefs.spaceSwipeCursor) }
     var swipeUndo by remember { mutableStateOf(prefs.swipeUndoRedo) }
@@ -259,8 +260,7 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
         val sm = org.iosclone.keyboard.settings.ShareSetup.summarize(setup)
         alertSpec = IOSAlertSpec(
             title = "Use This Setup?",
-            message = org.iosclone.keyboard.i18n.tr("Settings: {0} · Key pictures: {1} · Custom layouts: {2}\n\nYour keyboard's look and layout are replaced. Your words, AI keys and clipboard stay as they are.")
-                .replace("{0}", sm.settings.toString()).replace("{1}", sm.images.toString()).replace("{2}", sm.layouts.toString()),
+            message = importMessage(sm),
             confirmText = "Use Setup", dismissText = "Cancel"
         ) {
             val before = org.iosclone.keyboard.settings.ShareSetup.apply(context, setup)
@@ -443,7 +443,7 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
             }
 
             IOSSectionHeader(title = "Size & Position")
-            KeyboardPreview(prefs, appearance, sizeKey = listOf(keyHeight, widthPercent, horizontalBias, bottomSpacing, spaceBelow, oneHanded, dictationEnabled, blueAccents, originalKeySize))
+            KeyboardPreview(prefs, appearance, sizeKey = listOf(keyHeight, widthPercent, horizontalBias, bottomSpacing, spaceBelow, oneHanded, dictationEnabled, blueAccents, originalKeySize, fontChoice, showLayoutEditor, keysBelow, toolsKey, emojiKeyInRow))
             Spacer(modifier = Modifier.height(10.dp))
             IOSGroupedCard {
                 IOSSettingsSliderRow(
@@ -1183,6 +1183,14 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
                     onCheckedChange = { keysBelow = it; prefs.keysBelowKeyboard = it }
                 )
                 IOSSettingsToggleRow(
+                    title = "Tools Key (⋮)",
+                    subtitle = if (!keysBelow) "One ⋮ key instead of the globe, emoji and mic in the bottom row. Tap it for a small bar with every tool"
+                        else "Turn off Keys Below the Keyboard to use it: one ⋮ key then holds the globe, emoji, mic and more",
+                    enabled = !keysBelow,
+                    checked = toolsKey,
+                    onCheckedChange = { toolsKey = it; prefs.toolsKey = it }
+                )
+                IOSSettingsToggleRow(
                     title = "Long-Press for Numbers",
                     subtitle = "Hold q–p for 1–0, with small hints on the keys",
                     checked = longPressNumbers,
@@ -1191,6 +1199,7 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
                 IOSSettingsToggleRow(
                     title = "Emoji Key in Keyboard",
                     subtitle = if (keysBelow) "Next to 123 in the bottom row instead of below the keys"
+                        else if (toolsKey) "In the ⋮ Tools key (Keys Below the Keyboard is off)"
                         else "Already in the bottom row (Keys Below the Keyboard is off)",
                     enabled = keysBelow,
                     checked = emojiKeyInRow || !keysBelow,
@@ -1889,4 +1898,22 @@ private fun KeyboardStatusCard() {
             }
         )
     }
+}
+
+/**
+ * "Settings: 6 · Custom layouts: 1 · Key font: Gloock", then what stays. Only what the link
+ * really has is listed; the parts come from one translated message, so every language reads right.
+ */
+private fun importMessage(sm: org.iosclone.keyboard.settings.ShareSetup.Summary): String {
+    val full = org.iosclone.keyboard.i18n.tr("Settings: {0} · Key pictures: {1} · Custom layouts: {2}\n\nYour keyboard's look and layout are replaced. Your words, AI keys and clipboard stay as they are.")
+    val head = full.substringBefore("\n\n")
+    val tail = full.substringAfter("\n\n", "")
+    val settings = head.substring(0, (head.indexOf("{0}") + 3).coerceAtMost(head.length)).replace("{0}", sm.settings.toString())
+    val parts = listOfNotNull(
+        settings,
+        sm.layouts.takeIf { it > 0 }?.let { org.iosclone.keyboard.i18n.tr("Custom layouts: {0}").replace("{0}", it.toString()) },
+        sm.images.takeIf { it > 0 }?.let { org.iosclone.keyboard.i18n.tr("Key pictures: {0}").replace("{0}", it.toString()) },
+        sm.font?.let { org.iosclone.keyboard.i18n.tr("Key font: {0}").replace("{0}", it) }
+    )
+    return parts.joinToString("\n") + if (tail.isNotEmpty()) "\n\n" + tail else ""
 }

@@ -602,5 +602,11 @@
 "Condensed": "細幅",
 "Serif": "セリフ",
 "Monospace": "等幅",
-"Casual": "カジュアル"
+"Casual": "カジュアル",
+"Tools Key (⋮)": "ツールキー（⋮）",
+"One ⋮ key instead of the globe, emoji and mic in the bottom row. Tap it for a small bar with every tool": "下の列の地球儀・絵文字・マイクの代わりに⋮キーを1つ。タップすると全ツールの小さなバーが開きます",
+"Turn off Keys Below the Keyboard to use it: one ⋮ key then holds the globe, emoji, mic and more": "使うには「キーボード下のキー」をオフにしてください。⋮キー1つに地球儀・絵文字・マイクなどがまとまります",
+"Next Keyboard": "次のキーボード",
+"Paste": "ペースト",
+"In the ⋮ Tools key (Keys Below the Keyboard is off)": "⋮ツールキーの中（「キーボード下のキー」はオフ）"
 }

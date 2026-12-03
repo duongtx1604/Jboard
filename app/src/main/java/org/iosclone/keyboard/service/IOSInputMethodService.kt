@@ -1148,6 +1148,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         val wide = isWideScreen()
         val split = wide && preferences.splitKeyboard
         val emojiInRowPref = preferences.emojiKeyInRow
+        val tools = toolsKeyOn(shortLand)
         org.iosclone.keyboard.view.Motion.apply(preferences.animationSpeed, preferences.keyFont)
         val layout = KeyboardLayoutFactory.createLayout(
             language = currentLanguage,
@@ -1162,10 +1163,11 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             showNumberRow = preferences.showNumberRow,
             showPeriodKey = preferences.showPeriodKey,
             showCommaKey = preferences.showCommaKey,
-            emojiInRow = shortLand || emojiInRowPref || !preferences.keysBelowKeyboard,
-            dictationInRow = (shortLand || !preferences.keysBelowKeyboard) && micSlotShown(),
+            // Tools Key: one ⋮ key (in the mic's place) instead of globe, emoji and mic in the row.
+            emojiInRow = !tools && (shortLand || emojiInRowPref || !preferences.keysBelowKeyboard),
+            dictationInRow = tools || (shortLand || !preferences.keysBelowKeyboard) && micSlotShown(),
             // 2+ keyboards with the emoji key under the keys: the globe moves next to 123.
-            globeInRow = multi && !shortLand && (!preferences.keysBelowKeyboard || !emojiInRowPref),
+            globeInRow = !tools && multi && !shortLand && (!preferences.keysBelowKeyboard || !emojiInRowPref),
             numberHints = preferences.longPressNumbers,
             split = split,
             remap = preferences.keyRemap,
@@ -1183,7 +1185,8 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
                 else -> KeyType.EMOJI
             }
             barShowsMic = micSlotShown() && preferences.keysBelowKeyboard
-            micIsTranslate = translateKeyOn()
+            micIsTranslate = !tools && translateKeyOn()
+            micIsTools = tools
             barShowsLayoutMenu = wide
             // Nothing left in the bar under the keys (emoji key moved in, mic hidden): collapse it.
             if (!shortLand && barLeftKey == null && !barShowsMic && !wide) barHeightDp = 14f * preferences.spaceBelowPercent / 100f
@@ -1496,7 +1499,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
                 keyboardView?.post { refreshAutoCapitalization(); updateNextWordPredictions() }
             }
 
-            KeyType.DICTATION -> if (translateKeyOn()) { if (translateActive) endTranslate() else startTranslate() } else toggleDictation()
+            KeyType.DICTATION -> if (keyboardView?.layout?.micIsTools == true) showToolsBar(key) else if (translateKeyOn()) { if (translateActive) endTranslate() else startTranslate() } else toggleDictation()
 
             else -> {}
         }
@@ -1761,13 +1764,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         if (preferences.translationEnabled) menu.item("Translate") { startTranslate() }
         if (preferences.dictationEnabled && !preferences.showMicKey) menu.item("Dictation") { startDictation() }
         menu.item("Clipboard") { showClipboardDrawer() }
-        if (!isWideScreen()) menu.item(if (preferences.floatingKeyboard) "Dock Keyboard" else "Floating Keyboard") {
-            preferences.floatingKeyboard = !preferences.floatingKeyboard
-            configureWindowTranslucency(window?.window)
-            expandSoftInputWindow(rootFrame)
-            updateKeyboardLayout()
-            applyCurrentTheme()
-        }
+        if (!isWideScreen()) menu.item(if (preferences.floatingKeyboard) "Dock Keyboard" else "Floating Keyboard") { toggleFloating() }
         menu.item(tr("Keyboard Feedback…")) {
             openUrl("https://github.com/qxmcu/ios-keyboard-android/issues")
         }
@@ -2441,6 +2438,8 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     /** On-device translation (ML Kit); tests swap in a fake. */
     var translator: org.iosclone.keyboard.translate.KeyboardTranslator = org.iosclone.keyboard.translate.MlKitTranslator()
     private var translatePanel: org.iosclone.keyboard.view.TranslatePanelView? = null
+    /** Translate takes up to this much pasted text at once. */
+    private val TRANSLATE_MAX_CHARS = 5000
     private var translateActive = false
     private var translateFrom = "en"
     private var translateTo = "es"
@@ -2456,6 +2455,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     /** Tests: tap a word in the prediction bar. */
     fun tapSuggestionForTest(word: String) = commitCandidate(word)
     fun translatePanelForTest() = translatePanel
+    fun emojiPickerForTest() = emojiPickerView
 
     private var languageOverlay: org.iosclone.keyboard.view.LanguageDownloadOverlay? = null
     /** The language to go back to if a download fails. */
@@ -2511,6 +2511,32 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
 
     /** Settings › Translate Button: the mic key opens Translate instead. */
     private fun translateKeyOn() = preferences.translateKey && preferences.translationEnabled
+    /** Tools Key: only without the bar under the keys (and not in short landscape, which has no room). */
+    private fun toolsKeyOn(shortLand: Boolean) = preferences.toolsKey && !preferences.keysBelowKeyboard && !shortLand
+
+    /** The ⋮ key's glass bar: every tool that would otherwise sit in or under the keys. */
+    fun showToolsBar(key: KeyDefinition) {
+        val kv = keyboardView ?: return
+        openMenu?.dismiss()
+        org.iosclone.keyboard.view.ToolsBar.dismissAll()
+        val bar = org.iosclone.keyboard.view.ToolsBar(this, currentTheme)
+        if (preferences.enabledLanguages.size > 1) bar.tool("ic_globe", tr("Next Keyboard")) { onLanguageSwitch() }
+        bar.tool("ic_emoji", tr("Emoji")) { showEmojiPicker() }
+        if (preferences.dictationEnabled) bar.tool("ic_dictation", tr("Dictation")) { toggleDictation() }
+        if (preferences.translationEnabled) bar.tool("ic_translate", tr("Translate")) { if (translateActive) endTranslate() else startTranslate() }
+        if (preferences.clipboardHistoryEnabled) bar.tool("ic_clipboard", tr("Clipboard")) { showClipboardDrawer() }
+        if (!isWideScreen()) bar.tool("ic_float", tr(if (preferences.floatingKeyboard) "Dock Keyboard" else "Floating Keyboard")) { toggleFloating() }
+        bar.tool("ic_settings", tr("Keyboard Settings…")) { openSettings() }
+        bar.show(kv, key.bounds.left, key.bounds.top, key.bounds.right)
+    }
+
+    private fun toggleFloating() {
+        preferences.floatingKeyboard = !preferences.floatingKeyboard
+        configureWindowTranslucency(window?.window)
+        expandSoftInputWindow(rootFrame)
+        updateKeyboardLayout()
+        applyCurrentTheme()
+    }
     private fun micSlotShown() = translateKeyOn() || (preferences.dictationEnabled && preferences.showMicKey)
 
     /** Translate mode (keyboard menu › Translate): a glass card replaces the prediction bar while in use. */
@@ -2522,6 +2548,12 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             p.onSwap = { setTranslateLanguages(translateTo, translateFrom) }
             p.onInsert = { insertTranslation() }
             p.onPickLanguage = { target, anchor -> pickTranslateLanguage(target, anchor) }
+            p.canPaste = { clipboardText()?.isNotBlank() == true }
+            p.onPaste = {
+                clipboardText()?.takeIf { it.isNotBlank() }?.let { t ->
+                    p.setSource(t.take(TRANSLATE_MAX_CHARS)); retranslate(immediate = true)
+                }
+            }
             val index = rootLayout?.indexOfChild(suggestionStripView)?.takeIf { it >= 0 }?.plus(1) ?: 0
             rootLayout?.addView(p, index, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
             translatePanel = p
@@ -2588,6 +2620,12 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             } catch (_: Exception) { translatePanel?.showError(tr("Couldn't translate this.")) }
         }
     }
+
+    /** Text on the clipboard (for Translate's Paste), or null. */
+    private fun clipboardText(): String? = try {
+        (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).primaryClip
+            ?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString()
+    } catch (_: Exception) { null }
 
     private fun insertTranslation() {
         val panel = translatePanel ?: return
@@ -2686,6 +2724,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     override fun onFinishInputView(finishingInput: Boolean) {
         super.onFinishInputView(finishingInput)
         org.iosclone.keyboard.view.IOSContextMenu.dismissAll()
+        org.iosclone.keyboard.view.ToolsBar.dismissAll()
         // Battery: never keep the mic / dictation restart loop alive once hidden.
         if (voiceDictationEngine.isDictationActive) voiceDictationEngine.stopListening()
         if (!dictationAfterPermission) setDictationUi(false)
@@ -2705,6 +2744,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     override fun onWindowHidden() {
         super.onWindowHidden()
         org.iosclone.keyboard.view.IOSContextMenu.dismissAll()
+        org.iosclone.keyboard.view.ToolsBar.dismissAll()
         blurBackdrop.hide()
     }
 

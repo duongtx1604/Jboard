@@ -602,3 +602,9 @@ Condensed
 Serif
 Monospace
 Casual
+Tools Key (⋮)
+One ⋮ key instead of the globe, emoji and mic in the bottom row. Tap it for a small bar with every tool
+Turn off Keys Below the Keyboard to use it: one ⋮ key then holds the globe, emoji, mic and more
+Next Keyboard
+Paste
+In the ⋮ Tools key (Keys Below the Keyboard is off)

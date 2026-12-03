@@ -142,6 +142,14 @@ class KeyboardPreferences(context: Context) {
         get() = prefs.getBoolean("keys_below_keyboard", true)
         set(value) = prefs.edit().putBoolean("keys_below_keyboard", value).apply()
 
+    /**
+     * Tools Key (1.6.0, off by default): with Keys Below the Keyboard off, one ⋮ key replaces the
+     * globe, emoji and mic in the bottom row; it opens a small glass bar with all of them.
+     */
+    var toolsKey: Boolean
+        get() = prefs.getBoolean("tools_key", false)
+        set(value) = prefs.edit().putBoolean("tools_key", value).apply()
+
     /** Floating keyboard: a smaller keyboard you can drag anywhere on the screen. */
     var floatingKeyboard: Boolean
         get() = prefs.getBoolean("floating_keyboard", false)

@@ -602,5 +602,11 @@
 "Condensed": "مضغوط",
 "Serif": "مذيل",
 "Monospace": "ثابت العرض",
-"Casual": "غير رسمي"
+"Casual": "غير رسمي",
+"Tools Key (⋮)": "مفتاح الأدوات (⋮)",
+"One ⋮ key instead of the globe, emoji and mic in the bottom row. Tap it for a small bar with every tool": "مفتاح ⋮ واحد بدلاً من الكرة الأرضية والإيموجي والميكروفون في الصف السفلي. اضغط عليه لشريط صغير فيه كل الأدوات",
+"Turn off Keys Below the Keyboard to use it: one ⋮ key then holds the globe, emoji, mic and more": "أوقف «المفاتيح أسفل لوحة المفاتيح» لاستخدامه: يجمع مفتاح ⋮ واحد الكرة الأرضية والإيموجي والميكروفون والمزيد",
+"Next Keyboard": "لوحة المفاتيح التالية",
+"Paste": "لصق",
+"In the ⋮ Tools key (Keys Below the Keyboard is off)": "في مفتاح الأدوات ⋮ (خيار «المفاتيح أسفل لوحة المفاتيح» متوقف)"
 }

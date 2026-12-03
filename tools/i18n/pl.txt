@@ -602,3 +602,9 @@ Wąska
 Szeryfowa
 Stałej szerokości
 Swobodna
+Klawisz narzędzi (⋮)
+Jeden klawisz ⋮ zamiast globusa, emoji i mikrofonu w dolnym rzędzie. Dotknij go, by otworzyć mały pasek ze wszystkimi narzędziami
+Wyłącz „Klawisze pod klawiaturą”, aby go używać: jeden klawisz ⋮ zbierze globus, emoji, mikrofon i więcej
+Następna klawiatura
+Wklej
+W klawiszu narzędzi ⋮ („Klawisze pod klawiaturą” są wyłączone)

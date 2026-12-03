@@ -602,3 +602,9 @@ Smal
 Serif
 Monospace
 Informeel
+Gereedschapstoets (⋮)
+Eén ⋮-toets in plaats van wereldbol, emoji en microfoon in de onderste rij. Tik erop voor een kleine balk met alle tools
+Zet ‘Toetsen onder het toetsenbord’ uit om hem te gebruiken: één ⋮-toets bevat dan wereldbol, emoji, microfoon en meer
+Volgend toetsenbord
+Plakken
+In de ⋮-gereedschapstoets (‘Toetsen onder het toetsenbord’ staat uit)

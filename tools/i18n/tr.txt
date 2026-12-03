@@ -602,3 +602,9 @@ Dar
 Serif
 Eş aralıklı
 Gündelik
+Araçlar Tuşu (⋮)
+Alt sırada küre, emoji ve mikrofon yerine tek bir ⋮ tuşu. Tüm araçların olduğu küçük bir çubuk için dokunun
+Kullanmak için “Klavyenin Altındaki Tuşlar”ı kapatın: tek bir ⋮ tuşu küreyi, emojiyi, mikrofonu ve fazlasını toplar
+Sonraki Klavye
+Yapıştır
+⋮ Araçlar tuşunda (“Klavyenin Altındaki Tuşlar” kapalı)

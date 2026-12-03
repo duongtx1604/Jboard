@@ -57,6 +57,8 @@ class KeyboardLayout(
     var barShowsMic: Boolean = true
     /** The mic slot is the Translate key (Settings › Translate Button). */
     var micIsTranslate: Boolean = false
+    /** The mic slot is the ⋮ Tools key (Settings › Tools Key). */
+    var micIsTools: Boolean = false
 
     /** Show the "⋯" (Split / Full) button in the bar. */
     var barShowsLayoutMenu: Boolean = false

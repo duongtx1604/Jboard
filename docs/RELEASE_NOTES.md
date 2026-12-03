@@ -16,6 +16,7 @@
 - **Key Font**: Default, Light, Medium, Bold, Condensed, Serif, Monospace or Casual, with a live preview. You can also **import your own .ttf / .otf font**, and delete it again. A file that isn't a usable font gets a clear message.
 - **Custom vibration**: a Custom pattern with a Pulse Length slider, at the intensity you choose. iOS sounds and the iOS tick are still the default.
 - **Animation Speed**: Normal, Fast, Slow or Off.
+- **Tools Key (⋮)** (optional): with Keys Below the Keyboard off, one ⋮ key replaces the globe, emoji and mic in the bottom row. Tap it for a small glass bar with Next Keyboard, Emoji, Dictation, Translate, Clipboard, Floating Keyboard and Settings.
 - **Gboard-style symbols** (optional): ?123 and =\< pages laid out like Gboard. The iOS pages are still the default.
 
 ### Typing and gestures
@@ -28,11 +29,14 @@
 ### Translate
 - **Translate From**: Automatic (the language you're typing) or a fixed language. **Translate To** follows your App Language.
 - **Translate Button** (optional): the mic key becomes a Translate key.
+- **Paste in Translate**: one tap puts copied text in the Translate card.
+- **Long text**: a whole paragraph or more translates in full. The translation shows up to 4 lines and scrolls.
 
 ### Liquid Glass
 - **Settings redesigned**: a row of glass capsules under the title jumps to each section. iOS 26-style glass switches stretch into a lens while held, and rows grey slightly when held instead of rippling.
 - **The word bubble** (the magnifier above the text you're editing, and the one in the prediction bar) is now a fully rounded glass capsule.
-- Sheets and dialogs are near-opaque glass, so nothing behind them shows through the text. Screen readers now read every button in them.
+- Sheets, menus and dialogs are near-opaque glass, so nothing behind them shows through the text. Screen readers now read every button in them.
+- The keyboard preview in Settings shows your key font, your Layout Editor arrangement and your bottom-row choice.
 
 ### Fixes
 - **Emoji Key in Keyboard** did the opposite of what it said when you had 2 or more keyboards. Fixed, and the toggle explains when it can't apply.

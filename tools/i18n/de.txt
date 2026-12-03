@@ -602,3 +602,9 @@ Schmal
 Serif
 Monospace
 Locker
+Werkzeugtaste (⋮)
+Eine ⋮-Taste statt Globus, Emoji und Mikrofon in der unteren Reihe. Tippe darauf für eine kleine Leiste mit allen Werkzeugen
+Schalte „Tasten unter der Tastatur“ aus, um sie zu nutzen: Eine ⋮-Taste enthält dann Globus, Emoji, Mikrofon und mehr
+Nächste Tastatur
+Einfügen
+In der ⋮-Werkzeugtaste („Tasten unter der Tastatur“ ist aus)

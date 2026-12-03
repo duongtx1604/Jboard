@@ -68,6 +68,8 @@ class V160Shots {
     private fun composeShot(name: String, content: @Composable () -> Unit) {
         val a = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
         a.setContent { IOSSettingsTheme { GlassBackdrop(true); content() } }
+        // Let the sheet's fade-in finish (frame by frame), whatever ran before.
+        repeat(20) { shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(50)) }
         save(name, draw(a.window.decorView))
     }
 
@@ -221,5 +223,124 @@ class V160Shots {
                 confirmText = "Use Setup", dismissText = "Cancel")) {}
         }
     }
+
+    @Test fun customKeyFonts() {
+        org.iosclone.keyboard.view.Motion.fontDir = org.iosclone.keyboard.settings.CustomFonts.dir(ctx)
+        val bytes = javaClass.classLoader!!.getResourceAsStream("testfonts/Gloock-Regular.ttf")!!.readBytes()
+        val f = (org.iosclone.keyboard.settings.CustomFonts.importBytes(ctx, bytes, "Gloock-Regular.ttf") as org.iosclone.keyboard.settings.CustomFonts.Result.Ok).font
+        val opts = org.iosclone.keyboard.view.Motion.FONTS.map { (id, n) -> org.iosclone.keyboard.settings.ui.FontOption(id, n, org.iosclone.keyboard.view.Motion.typefaceFor(id), false) } +
+            org.iosclone.keyboard.settings.ui.FontOption(f.id, f.name, org.iosclone.keyboard.settings.CustomFonts.load(f.file)!!, true)
+        composeShot("key_font_picker") { org.iosclone.keyboard.settings.ui.KeyFontSheet(opts.takeLast(5), f.id, {}, {}, {}, {}) }
+        composeShot("key_font_bad_file") {
+            IOSAlertDialog(IOSAlertSpec(title = "Couldn't Use This Font",
+                message = "That font doesn't have the letters the keys need (it may be a symbol or icon font).", confirmText = "OK")) {}
+        }
+        // The keyboard drawn in the imported font.
+        val h = TypingHarness { themeMode = org.iosclone.keyboard.theme.ThemeMode.DARK; keyFont = f.id }
+        h.service.onModeChange(KeyboardMode.LOWERCASE); h.settle()
+        save("keyboard_custom_font", Bitmap.createBitmap(h.root.width, h.root.height, Bitmap.Config.ARGB_8888).also { h.root.draw(Canvas(it)) })
+    }
+
+    /** Each keyboard shot starts from default settings. */
+    private fun resetPrefs() = ctx.getSharedPreferences("ios_keyboard_prefs", android.content.Context.MODE_PRIVATE).edit().clear().commit()
+
+    private fun shot(h: TypingHarness) = Bitmap.createBitmap(h.root.width, h.root.height, Bitmap.Config.ARGB_8888).also { h.root.draw(Canvas(it)) }
+
+    /** Keyboard features: Gboard-style ?123, the globe quick menu, the Translate key, emoji search. */
+    @Test fun keyboardFeatures() {
+        val dark = org.iosclone.keyboard.theme.ThemeMode.DARK
+        val g = TypingHarness { themeMode = dark; gboardSymbols = true }
+        g.service.onModeChange(KeyboardMode.NUMERIC); g.settle()
+        save("gboard_symbols_123", shot(g))
+        g.tapKey(g.keyOf(org.iosclone.keyboard.layout.KeyType.SWITCH_SYMBOL)); g.settle()
+        save("gboard_symbols_page2", shot(g))
+
+        org.iosclone.keyboard.view.IOSContextMenu.dismissAll()
+        resetPrefs()
+        val m = TypingHarness { themeMode = dark; translationEnabled = true; keysBelowKeyboard = false
+            enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.SPANISH) }
+        m.service.onModeChange(KeyboardMode.LOWERCASE); m.settle()
+        val globe = m.keyOf(org.iosclone.keyboard.layout.KeyType.GLOBE)
+        m.gesture(globe, emptyList(), holdMs = 700); m.settle()
+        val menu = org.iosclone.keyboard.view.IOSContextMenu.lastForTest()!!.popupForTest()!!
+        val bmp = shot(m)
+        val content = menu.contentView
+        val kLoc = IntArray(2); m.keyboard.getLocationInWindow(kLoc)
+        val rLoc = IntArray(2); m.root.getLocationInWindow(rLoc)
+        val d = ctx.resources.displayMetrics.density
+        content.measure(View.MeasureSpec.makeMeasureSpec(menu.width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(menu.height, View.MeasureSpec.EXACTLY))
+        content.layout(0, 0, menu.width, menu.height)
+        val x = (kLoc[0] - rLoc[0] + globe.bounds.left).coerceAtLeast(8 * d)
+        val y = (kLoc[1] - rLoc[1] + globe.bounds.top - menu.height - 8 * d).coerceAtLeast(8 * d)
+        // Room above the keyboard for the whole menu, like the app behind it.
+        val top = (menu.height - (kLoc[1] - rLoc[1] + globe.bounds.top) + 16 * d).coerceAtLeast(0f)
+        val out = Bitmap.createBitmap(bmp.width, bmp.height + top.toInt(), Bitmap.Config.ARGB_8888)
+        Canvas(out).apply { drawColor(0xFF000000.toInt()); drawBitmap(bmp, 0f, top, null); save(); translate(x, kLoc[1] - rLoc[1] + globe.bounds.top - menu.height - 8 * d + top); content.draw(this); restore() }
+        save("globe_quick_menu", out)
+        menu.dismiss()
+
+        resetPrefs()
+        val t = TypingHarness { themeMode = dark; translationEnabled = true; translateKey = true; dictationEnabled = false; keysBelowKeyboard = false }
+        t.service.onModeChange(KeyboardMode.LOWERCASE); t.settle()
+        assertTrue(t.keyboard.layout!!.micIsTranslate)
+        save("translate_key", shot(t))
+
+        resetPrefs()
+        val e = TypingHarness { themeMode = dark }
+        e.service.onModeChange(KeyboardMode.LOWERCASE); e.settle()
+        e.service.onEmojiPickerRequested(); e.settle()
+        save("emoji_keyboard", shot(e))
+        e.service.emojiPickerForTest()!!.onSearchRequested!!.invoke(); e.settle()
+        for (c in "heart") e.service.onText(c.toString(), -1f, -1f); e.settle()
+        save("emoji_search", shot(e))
+    }
+
+
+    /** The ⋮ Tools key and its glass bar; Translate with Paste and a long translation. */
+    @Test fun toolsKeyAndLongTranslate() {
+        val dark = org.iosclone.keyboard.theme.ThemeMode.DARK
+        val h = TypingHarness { themeMode = dark; toolsKey = true; keysBelowKeyboard = false; translationEnabled = true; dictationEnabled = true
+            enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.SPANISH) }
+        h.service.onModeChange(KeyboardMode.LOWERCASE); h.settle()
+        save("tools_key", shot(h))
+        val key = h.keyOf(org.iosclone.keyboard.layout.KeyType.DICTATION)
+        h.tapKey(key); h.settle()
+        val popup = org.iosclone.keyboard.view.ToolsBar.lastForTest()!!.popupForTest()!!
+        val content = popup.contentView
+        content.measure(View.MeasureSpec.makeMeasureSpec(popup.width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(popup.height, View.MeasureSpec.EXACTLY))
+        content.layout(0, 0, popup.width, popup.height)
+        content.scaleX = 1f; content.scaleY = 1f; content.alpha = 1f
+        val kLoc = IntArray(2); h.keyboard.getLocationInWindow(kLoc)
+        val rLoc = IntArray(2); h.root.getLocationInWindow(rLoc)
+        val d = ctx.resources.displayMetrics.density
+        // Room above the keyboard for the bar, like the app behind it.
+        val extra = (popup.height - (kLoc[1] - rLoc[1] + key.bounds.top) + 24 * d).coerceAtLeast(0f).toInt()
+        val base = shot(h)
+        val out = Bitmap.createBitmap(base.width, base.height + extra, Bitmap.Config.ARGB_8888)
+        Canvas(out).apply {
+            drawColor(0xFF000000.toInt()); drawBitmap(base, 0f, extra.toFloat(), null)
+            val x = (kLoc[0] - rLoc[0] + key.bounds.centerX() - popup.width / 2f).coerceAtLeast(6 * d)
+            val y = extra + kLoc[1] - rLoc[1] + key.bounds.top - popup.height - 6 * d
+            save(); translate(x, y); content.draw(this); restore()
+        }
+        save("tools_bar", out)
+        org.iosclone.keyboard.view.ToolsBar.dismissAll()
+
+        resetPrefs()
+        val t = TypingHarness { themeMode = dark; translationEnabled = true; translationSourceLang = "es"; translationTargetLang = "en" }
+        t.service.translator = object : org.iosclone.keyboard.translate.KeyboardTranslator {
+            override suspend fun prepare(from: String, to: String) {}
+            override suspend fun translate(text: String, from: String, to: String) =
+                "Last summer we traveled through northern Spain for three weeks. We visited small villages in the mountains, we ate at family restaurants and met many friendly people. Every morning we walked on the beach before breakfast."
+        }
+        t.service.onModeChange(KeyboardMode.LOWERCASE); t.settle()
+        val cm = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        cm.setPrimaryClip(android.content.ClipData.newPlainText("t", "El verano pasado viajamos por el norte de España durante tres semanas."))
+        t.service.startTranslate(); t.settle()
+        save("translate_paste", shot(t))
+        t.service.translatePanelForTest()!!.onPaste!!.invoke(); t.settle(); t.settle()
+        save("translate_long_text", shot(t))
+    }
+
 }
 

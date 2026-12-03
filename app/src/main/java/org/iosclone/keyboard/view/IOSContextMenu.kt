@@ -41,7 +41,7 @@ class IOSContextMenu(
 
     /** Builds the card (also used directly by screenshot tests). */
     fun buildContent(): LinearLayout {
-        val panelColor = if (theme.isDark) 0xF22C2C2E.toInt() else 0xF7FFFFFF.toInt()
+        val panelColor = if (theme.isDark) 0xFC2C2C2E.toInt() else 0xFCFFFFFF.toInt()
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             background = GradientDrawable().apply {

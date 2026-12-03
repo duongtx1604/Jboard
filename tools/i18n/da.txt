@@ -602,3 +602,9 @@ Smal
 Serif
 Monospace
 Uformel
+Værktøjstast (⋮)
+Én ⋮-tast i stedet for globus, emoji og mikrofon i nederste række. Tryk på den for en lille bjælke med alle værktøjer
+Slå “Taster under tastaturet” fra for at bruge den: én ⋮-tast rummer så globus, emoji, mikrofon og mere
+Næste tastatur
+Indsæt
+I værktøjstasten ⋮ (“Taster under tastaturet” er slået fra)

@@ -149,7 +149,9 @@ fun SectionJumpBar(chips: List<SectionChip>, jumps: SectionJumps, scroll: androi
                     .border(0.6.dp, if (on) Color.Transparent else glassEdge(dark).copy(alpha = if (dark) 0.14f else 0.8f), RoundedCornerShape(50))
                     .testTag("jump_" + c.header)
                     .clickable(interactionSource = src, indication = null) {
-                        offsetOf(c)?.let { y -> scope.launch { scroll.animateScrollTo((y - with(density) { 4.dp.roundToPx() }).coerceAtLeast(0), tween(520)) } }
+                        // The first chip goes all the way up (App Language and Setup sit above it).
+                        if (i == 0) scope.launch { scroll.animateScrollTo(0, tween(520)) }
+                        else offsetOf(c)?.let { y -> scope.launch { scroll.animateScrollTo((y - with(density) { 4.dp.roundToPx() }).coerceAtLeast(0), tween(520)) } }
                     }
                     .padding(horizontal = 14.dp, vertical = 7.dp)
             ) { Text(tr(c.label), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = fg, maxLines = 1) }

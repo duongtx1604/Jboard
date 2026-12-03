@@ -602,3 +602,9 @@ Condensato
 Serif
 Monospazio
 Informale
+Tasto Strumenti (⋮)
+Un tasto ⋮ al posto di globo, emoji e microfono nella riga in basso. Toccalo per una piccola barra con tutti gli strumenti
+Disattiva «Tasti sotto la tastiera» per usarlo: un tasto ⋮ raccoglie globo, emoji, microfono e altro
+Tastiera successiva
+Incolla
+Nel tasto Strumenti ⋮ («Tasti sotto la tastiera» è disattivato)

@@ -303,8 +303,8 @@ data class IOSAlertSpec(
     val onConfirm: (String) -> Unit = {}
 )
 
-private val IOSSheetBackgroundDark = Color(0xE62C2C2E)
-private val IOSSheetBackgroundLight = Color(0xE6F9F9FB)
+private val IOSSheetBackgroundDark = Color(0xFA2C2C2E)
+private val IOSSheetBackgroundLight = Color(0xFAF9F9FB)
 
 @Composable
 private fun Modifier.noRippleClickable(onClick: () -> Unit): Modifier = this.clickable(
@@ -423,7 +423,7 @@ fun IOSActionSheet(spec: IOSActionSheetSpec, onDismiss: () -> Unit) = CompactDia
 fun IOSAlertDialog(spec: IOSAlertSpec, onDismiss: () -> Unit) = CompactDialogText {
     var input by remember(spec) { mutableStateOf(spec.inputInitial ?: "") }
     val dark = isSystemInDarkTheme()
-    val cardBg = if (dark) Color(0xF22C2C2E) else Color(0xF2F2F2F2)
+    val cardBg = if (dark) Color(0xFC2C2C2E) else Color(0xFCF2F2F2)
     val textColor = if (dark) IOSDarkText else IOSLightText
     val accent = glassAccent(dark)
     val separator = if (dark) IOSDarkSeparator else IOSLightSeparator

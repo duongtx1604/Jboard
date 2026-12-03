@@ -602,3 +602,9 @@ Condensada
 Serif
 Monoespaciada
 Informal
+Tecla de herramientas (⋮)
+Una tecla ⋮ en lugar del globo, el emoji y el micrófono en la fila inferior. Tócala para ver una pequeña barra con todas las herramientas
+Desactiva «Teclas bajo el teclado» para usarla: una tecla ⋮ reunirá el globo, el emoji, el micrófono y más
+Siguiente teclado
+Pegar
+En la tecla de herramientas ⋮ («Teclas bajo el teclado» está desactivado)

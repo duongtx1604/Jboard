@@ -602,5 +602,11 @@
 "Condensed": "Узкий",
 "Serif": "С засечками",
 "Monospace": "Моноширинный",
-"Casual": "Рукописный"
+"Casual": "Рукописный",
+"Tools Key (⋮)": "Клавиша инструментов (⋮)",
+"One ⋮ key instead of the globe, emoji and mic in the bottom row. Tap it for a small bar with every tool": "Одна клавиша ⋮ вместо глобуса, эмодзи и микрофона в нижнем ряду. Нажмите её, чтобы открыть небольшую панель со всеми инструментами",
+"Turn off Keys Below the Keyboard to use it: one ⋮ key then holds the globe, emoji, mic and more": "Отключите «Клавиши под клавиатурой», чтобы использовать её: одна клавиша ⋮ соберёт глобус, эмодзи, микрофон и другое",
+"Next Keyboard": "Следующая клавиатура",
+"Paste": "Вставить",
+"In the ⋮ Tools key (Keys Below the Keyboard is off)": "В клавише инструментов ⋮ («Клавиши под клавиатурой» выключены)"
 }

@@ -602,5 +602,11 @@
 "Condensed": "Condensada",
 "Serif": "Serif",
 "Monospace": "Monoespaciada",
-"Casual": "Informal"
+"Casual": "Informal",
+"Tools Key (⋮)": "Tecla de herramientas (⋮)",
+"One ⋮ key instead of the globe, emoji and mic in the bottom row. Tap it for a small bar with every tool": "Una tecla ⋮ en lugar del globo, el emoji y el micrófono en la fila inferior. Tócala para ver una pequeña barra con todas las herramientas",
+"Turn off Keys Below the Keyboard to use it: one ⋮ key then holds the globe, emoji, mic and more": "Desactiva «Teclas bajo el teclado» para usarla: una tecla ⋮ reunirá el globo, el emoji, el micrófono y más",
+"Next Keyboard": "Siguiente teclado",
+"Paste": "Pegar",
+"In the ⋮ Tools key (Keys Below the Keyboard is off)": "En la tecla de herramientas ⋮ («Teclas bajo el teclado» está desactivado)"
 }

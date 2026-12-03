@@ -602,5 +602,11 @@
 "Condensed": "Smal",
 "Serif": "Serif",
 "Monospace": "Monospace",
-"Casual": "Uformel"
+"Casual": "Uformel",
+"Tools Key (⋮)": "Værktøjstast (⋮)",
+"One ⋮ key instead of the globe, emoji and mic in the bottom row. Tap it for a small bar with every tool": "Én ⋮-tast i stedet for globus, emoji og mikrofon i nederste række. Tryk på den for en lille bjælke med alle værktøjer",
+"Turn off Keys Below the Keyboard to use it: one ⋮ key then holds the globe, emoji, mic and more": "Slå “Taster under tastaturet” fra for at bruge den: én ⋮-tast rummer så globus, emoji, mikrofon og mere",
+"Next Keyboard": "Næste tastatur",
+"Paste": "Indsæt",
+"In the ⋮ Tools key (Keys Below the Keyboard is off)": "I værktøjstasten ⋮ (“Taster under tastaturet” er slået fra)"
 }

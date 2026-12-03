@@ -602,5 +602,11 @@
 "Condensed": "Smal",
 "Serif": "Serif",
 "Monospace": "Monospace",
-"Casual": "Lekfull"
+"Casual": "Lekfull",
+"Tools Key (⋮)": "Verktygstangent (⋮)",
+"One ⋮ key instead of the globe, emoji and mic in the bottom row. Tap it for a small bar with every tool": "En ⋮-tangent i stället för jordglob, emoji och mikrofon i nedersta raden. Tryck på den för ett litet fält med alla verktyg",
+"Turn off Keys Below the Keyboard to use it: one ⋮ key then holds the globe, emoji, mic and more": "Stäng av ”Tangenter under tangentbordet” för att använda den: en ⋮-tangent rymmer då jordglob, emoji, mikrofon och mer",
+"Next Keyboard": "Nästa tangentbord",
+"Paste": "Klistra in",
+"In the ⋮ Tools key (Keys Below the Keyboard is off)": "I verktygstangenten ⋮ (”Tangenter under tangentbordet” är av)"
 }

@@ -64,6 +64,9 @@ val TintPalette = listOf(
  * Live keyboard preview (the real key renderer, not a picture). In [pickMode] a tap
  * selects a key for the per-key editor instead of typing.
  */
+/** View tag key for the arrangement the preview last drew. */
+private val R_ROWS = "preview_rows".hashCode() or 0x7F000000
+
 @Composable
 fun KeyboardPreview(
     prefs: KeyboardPreferences,
@@ -113,11 +116,31 @@ fun KeyboardPreview(
             kv.onKeyPicked = if (pickMode) { k -> onKeyPicked(org.iosclone.keyboard.theme.KeyIds.idFor(k)) } else null
             // Mirror the Size & Position settings (read sizeKey so Compose re-runs this block).
             sizeKey.hashCode()
+            // The key font (built-in or imported) as the keyboard draws it.
+            org.iosclone.keyboard.view.Motion.fontDir = org.iosclone.keyboard.settings.CustomFonts.dir(frame.context)
+            org.iosclone.keyboard.view.Motion.apply(prefs.animationSpeed, prefs.keyFont)
+            kv.invalidate()
+            // Your own arrangement from the Layout Editor (English keyboard), as the keyboard shows it.
+            val rows = prefs.customLetterRows(LanguageLayout.QWERTY)?.takeIf { KeyboardLayoutFactory.isValidArrangement(LanguageLayout.QWERTY, it) }
+            // The bottom row as the keyboard builds it: keys below or in the row, or the ⋮ Tools key.
+            val below = prefs.keysBelowKeyboard
+            val tools = prefs.toolsKey && !below
+            val spec = listOf(rows, below, tools, prefs.emojiKeyInRow)
+            if (frame.getTag(R_ROWS) != spec) {
+                frame.setTag(R_ROWS, spec)
+                kv.layout = KeyboardLayoutFactory.createLayout(LanguageLayout.QWERTY, KeyboardMode.LOWERCASE, customRows = rows,
+                    emojiInRow = !tools && (prefs.emojiKeyInRow || !below), dictationInRow = tools || (!below && prefs.dictationEnabled)).apply {
+                    barLeftKey = if (!below) null else if (prefs.emojiKeyInRow) null else KeyType.EMOJI
+                    micIsTools = tools
+                    if (!below) barHeightDp = 0f
+                    originalKeySize = prefs.originalKeySize
+                }
+            }
             kv.layout?.let { l ->
                 l.widthFraction = prefs.keyboardWidthPercent / 100f
                 l.horizontalBias = prefs.keyboardHorizontalBias / 100f
                 l.oneHandedMode = prefs.oneHandedMode
-                l.barShowsMic = prefs.dictationEnabled
+                l.barShowsMic = prefs.dictationEnabled && prefs.keysBelowKeyboard
                 kv.layout = l
             }
             kv.refreshSize()

@@ -602,3 +602,9 @@ Smal
 Serif
 Monospace
 Lekfull
+Verktygstangent (⋮)
+En ⋮-tangent i stället för jordglob, emoji och mikrofon i nedersta raden. Tryck på den för ett litet fält med alla verktyg
+Stäng av ”Tangenter under tangentbordet” för att använda den: en ⋮-tangent rymmer då jordglob, emoji, mikrofon och mer
+Nästa tangentbord
+Klistra in
+I verktygstangenten ⋮ (”Tangenter under tangentbordet” är av)

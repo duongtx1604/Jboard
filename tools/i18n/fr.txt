@@ -602,3 +602,9 @@ Condensé
 Serif
 Chasse fixe
 Décontracté
+Touche Outils (⋮)
+Une touche ⋮ à la place du globe, des emoji et du micro dans la rangée du bas. Touchez-la pour une petite barre avec tous les outils
+Désactivez « Touches sous le clavier » pour l’utiliser : une touche ⋮ regroupe alors le globe, les emoji, le micro et plus
+Clavier suivant
+Coller
+Dans la touche Outils ⋮ (« Touches sous le clavier » est désactivé)

@@ -68,6 +68,13 @@ fun KeyFontSheet(
     var shown by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { shown = true }
     val appear by animateFloatAsState(if (shown) 1f else 0f, tween(240), label = "fonts")
+    val listScroll = rememberScrollState()
+    // A newly imported font goes to the end of the list: glide down to it.
+    var knownCount by remember { mutableStateOf(fonts.size) }
+    LaunchedEffect(fonts.size) {
+        if (fonts.size > knownCount) { kotlinx.coroutines.delay(60); listScroll.animateScrollTo(listScroll.maxValue) }
+        knownCount = fonts.size
+    }
     Box(
         Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f * appear))
             .tapOutsideToClose { onDone() }
@@ -90,7 +97,7 @@ fun KeyFontSheet(
             Column(
                 Modifier.clip(RoundedCornerShape(18.dp)).background(glassCapsule(dark))
                     .heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.52f).dp)
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(listScroll)
                     .testTag("fontList")
             ) {
                 fonts.forEachIndexed { i, f ->

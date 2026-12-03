@@ -94,8 +94,17 @@ class MlKitTranslator : KeyboardTranslator {
         client(from, to).downloadModelIfNeeded(DownloadConditions.Builder().build()).await()
     }
 
-    override suspend fun translate(text: String, from: String, to: String): String =
-        if (text.isBlank() || from == to) text else client(from, to).translate(text).await()
+    override suspend fun translate(text: String, from: String, to: String): String {
+        if (text.isBlank() || from == to) return text
+        val c = client(from, to)
+        // Long text goes sentence by sentence (the on-device model is tuned for short
+        // input and can drop the end of a long paragraph); spacing and line breaks are kept.
+        val out = StringBuilder()
+        for ((piece, gap) in TranslateChunks.split(text)) {
+            out.append(if (piece.isBlank()) piece else c.translate(piece).await()).append(gap)
+        }
+        return out.toString()
+    }
 
     override fun close() = synchronized(clients) { clients.values.forEach { it.close() }; clients.clear() }
 }
@@ -104,4 +113,45 @@ private suspend fun <T> Task<T>.await(): T = suspendCancellableCoroutine { cont 
     addOnSuccessListener { cont.resume(it) }
     addOnFailureListener { cont.resumeWithException(it) }
     addOnCanceledListener { cont.cancel() }
+}
+
+/** Splits text for translation: pieces of whole sentences, each with the spacing that followed it. */
+object TranslateChunks {
+    const val MAX_CHARS = 400
+    /** After . ! ? … (spaces), or any line break with the spaces around it. */
+    private val GAP = Regex("""(?<=[.!?…])[ \t]+|[ \t]*\n\s*""")
+
+    fun split(text: String): List<Pair<String, String>> {
+        if (text.length <= MAX_CHARS && '\n' !in text) return listOf(text to "")
+        // Sentences with the gap after each (the last one's gap is the text's own ending).
+        val sentences = ArrayList<Pair<String, String>>()
+        var start = 0
+        for (m in GAP.findAll(text)) {
+            sentences += text.substring(start, m.range.first) to m.value
+            start = m.range.last + 1
+        }
+        sentences += text.substring(start) to ""
+        // A sentence over the limit is cut at spaces.
+        val pieces = ArrayList<Pair<String, String>>()
+        for ((body, gap) in sentences) {
+            var rest = body
+            while (rest.length > MAX_CHARS) {
+                val cut = rest.lastIndexOf(' ', MAX_CHARS).takeIf { it > 0 } ?: MAX_CHARS
+                pieces += rest.substring(0, cut) to " "
+                rest = rest.substring(cut).trimStart()
+            }
+            pieces += rest to gap
+        }
+        // Group sentences into chunks up to the limit; a line break always ends a chunk.
+        val out = ArrayList<Pair<String, String>>()
+        val cur = StringBuilder(); var curGap = ""
+        for ((body, gap) in pieces) {
+            if (cur.isNotEmpty() && cur.length + curGap.length + body.length > MAX_CHARS) { out += cur.toString() to curGap; cur.setLength(0); curGap = "" }
+            if (cur.isNotEmpty()) cur.append(curGap)
+            cur.append(body); curGap = gap
+            if ('\n' in gap) { out += cur.toString() to curGap; cur.setLength(0); curGap = "" }
+        }
+        if (cur.isNotEmpty() || curGap.isNotEmpty()) out += cur.toString() to curGap
+        return out
+    }
 }

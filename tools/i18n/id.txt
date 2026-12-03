@@ -602,3 +602,9 @@ Rapat
 Serif
 Monospace
 Santai
+Tombol Alat (⋮)
+Satu tombol ⋮ sebagai ganti globe, emoji, dan mikrofon di baris bawah. Ketuk untuk bilah kecil berisi semua alat
+Matikan Tombol di Bawah Keyboard untuk memakainya: satu tombol ⋮ lalu memuat globe, emoji, mikrofon, dan lainnya
+Keyboard Berikutnya
+Tempel
+Di Tombol Alat ⋮ (Tombol di Bawah Keyboard nonaktif)

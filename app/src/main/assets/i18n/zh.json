@@ -602,5 +602,11 @@
 "Condensed": "窄体",
 "Serif": "衬线",
 "Monospace": "等宽",
-"Casual": "休闲"
+"Casual": "休闲",
+"Tools Key (⋮)": "工具键（⋮）",
+"One ⋮ key instead of the globe, emoji and mic in the bottom row. Tap it for a small bar with every tool": "底行用一个 ⋮ 键代替地球、表情和麦克风。轻点即可打开包含所有工具的小工具栏",
+"Turn off Keys Below the Keyboard to use it: one ⋮ key then holds the globe, emoji, mic and more": "关闭“键盘下方的按键”后可用：一个 ⋮ 键即可收纳地球、表情、麦克风等",
+"Next Keyboard": "下一个键盘",
+"Paste": "粘贴",
+"In the ⋮ Tools key (Keys Below the Keyboard is off)": "在 ⋮ 工具键中（“键盘下方的按键”已关闭）"
 }

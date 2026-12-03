@@ -41,6 +41,10 @@ class TranslatePanelView(context: Context, private var theme: ThemeColors) : Lin
     var onSwap: (() -> Unit)? = null
     var onPickLanguage: ((target: Boolean, anchor: View) -> Unit)? = null
     var onInsert: ((String) -> Unit)? = null
+    /** Paste (shown while nothing is typed): the service fills the card from the clipboard. */
+    var onPaste: (() -> Unit)? = null
+    /** Whether the clipboard has text to paste (checked each time the card redraws). */
+    var canPaste: () -> Boolean = { false }
 
     private val ui = GlassUi(context, theme)
     private val header = LinearLayout(context)
@@ -53,6 +57,8 @@ class TranslatePanelView(context: Context, private var theme: ThemeColors) : Lin
     private val spinner = ProgressBar(context, null, android.R.attr.progressBarStyleSmall)
     private val insertBtn = ImageView(context)
     private val divider = View(context)
+    private val pastePill = TextView(context)
+    private val resultScroll = android.widget.ScrollView(context)
 
     private val source = StringBuilder()
     private var from = "en"
@@ -65,6 +71,9 @@ class TranslatePanelView(context: Context, private var theme: ThemeColors) : Lin
 
     val sourceText: String get() = source.toString()
     val translationText: String get() = translation
+    /** Lines the translation takes (tests). */
+    fun resultTextForTest(): CharSequence = resultTv.text
+    fun pasteShownForTest() = pastePill.visibility == View.VISIBLE
 
     init {
         orientation = VERTICAL
@@ -82,6 +91,14 @@ class TranslatePanelView(context: Context, private var theme: ThemeColors) : Lin
         })
         header.addView(toPill)
         header.addView(View(context), LayoutParams(0, 1, 1f))
+        pastePill.apply {
+            text = tr("Paste"); textSize = 14f; gravity = Gravity.CENTER
+            setPadding(ui.dp(12f), 0, ui.dp(12f), 0)
+            contentDescription = tr("Paste")
+            tag = "paste"
+            setOnClickListener { onPaste?.invoke() }
+        }
+        header.addView(pastePill, LayoutParams(LayoutParams.WRAP_CONTENT, ui.dp(30f)).apply { marginEnd = ui.dp(8f) })
         addView(header, LayoutParams(LayoutParams.MATCH_PARENT, ui.dp(34f)))
 
         card.orientation = HORIZONTAL
@@ -97,8 +114,10 @@ class TranslatePanelView(context: Context, private var theme: ThemeColors) : Lin
         resultRow.gravity = Gravity.CENTER_VERTICAL
         spinner.layoutParams = LayoutParams(ui.dp(15f), ui.dp(15f)).apply { marginEnd = ui.dp(8f) }
         resultRow.addView(spinner)
-        resultTv.apply { textSize = 16f; maxLines = 1; ellipsize = TextUtils.TruncateAt.START; includeFontPadding = false; typeface = ui.semibold }
-        resultRow.addView(resultTv, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        // Long translations wrap to 4 lines and scroll inside the card.
+        resultTv.apply { textSize = 16f; includeFontPadding = false; typeface = ui.semibold }
+        resultScroll.apply { isVerticalScrollBarEnabled = true; isFillViewport = false; addView(resultTv) }
+        resultRow.addView(resultScroll, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
         texts.addView(resultRow)
         card.addView(texts, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
         insertBtn.apply {
@@ -154,6 +173,8 @@ class TranslatePanelView(context: Context, private var theme: ThemeColors) : Lin
                 GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.WHITE) })
         }
         spinner.indeterminateTintList = ColorStateList.valueOf(t.textSecondary)
+        pastePill.setTextColor(t.textPrimary); pastePill.typeface = ui.semibold
+        pastePill.background = RippleDrawable(ColorStateList.valueOf(ui.pressColor()), ui.rounded(ui.cardColor(), 15f, ui.hairline()), null)
         setLanguages(from, to)
     }
 
@@ -191,6 +212,13 @@ class TranslatePanelView(context: Context, private var theme: ThemeColors) : Lin
             translation.isBlank() -> { resultTv.text = TranslateLanguages.name(to); resultTv.setTextColor(theme.textSecondary); resultTv.typeface = ui.regular; resultTv.textSize = 16f }
             else -> { resultTv.text = translation; resultTv.setTextColor(theme.accentBlue); resultTv.typeface = ui.semibold; resultTv.textSize = 16f }
         }
+        // At most 4 lines of translation; more scrolls.
+        resultTv.post {
+            val lines = resultTv.lineCount.coerceIn(1, 4)
+            val h = resultTv.lineHeight * lines + resultTv.paddingTop + resultTv.paddingBottom
+            if (resultScroll.layoutParams.height != h) { resultScroll.layoutParams.height = h; resultScroll.requestLayout() }
+        }
+        pastePill.visibility = if (source.isEmpty() && canPaste()) View.VISIBLE else View.GONE
         val ready = translation.isNotBlank() && state == State.READY
         insertBtn.setImageDrawable(ui.icon("ic_arrow_up"))
         insertBtn.setColorFilter(if (ready) theme.returnKeyText else theme.textSecondary)

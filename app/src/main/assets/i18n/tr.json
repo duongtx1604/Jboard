@@ -602,5 +602,11 @@
 "Condensed": "Dar",
 "Serif": "Serif",
 "Monospace": "Eş aralıklı",
-"Casual": "Gündelik"
+"Casual": "Gündelik",
+"Tools Key (⋮)": "Araçlar Tuşu (⋮)",
+"One ⋮ key instead of the globe, emoji and mic in the bottom row. Tap it for a small bar with every tool": "Alt sırada küre, emoji ve mikrofon yerine tek bir ⋮ tuşu. Tüm araçların olduğu küçük bir çubuk için dokunun",
+"Turn off Keys Below the Keyboard to use it: one ⋮ key then holds the globe, emoji, mic and more": "Kullanmak için “Klavyenin Altındaki Tuşlar”ı kapatın: tek bir ⋮ tuşu küreyi, emojiyi, mikrofonu ve fazlasını toplar",
+"Next Keyboard": "Sonraki Klavye",
+"Paste": "Yapıştır",
+"In the ⋮ Tools key (Keys Below the Keyboard is off)": "⋮ Araçlar tuşunda (“Klavyenin Altındaki Tuşlar” kapalı)"
 }
