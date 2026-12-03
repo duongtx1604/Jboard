@@ -475,3 +475,4 @@ Consenti a iOS Keyboard di installare aggiornamenti, poi torna qui. L'aggiorname
 Aggiorna
 Consenti
 Android classico
+Già nella riga inferiore (Tasti sotto la tastiera è disattivato)

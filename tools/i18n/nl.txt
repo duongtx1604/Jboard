@@ -475,3 +475,4 @@ Sta iOS Keyboard toe updates te installeren en kom dan terug. De update gaat van
 Bijwerken
 Toestaan
 Klassiek Android
+Staat al in de onderste rij (Toetsen onder het toetsenbord staat uit)

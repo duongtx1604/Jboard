@@ -475,5 +475,6 @@
 "Allow iOS Keyboard to install updates, then come back. The update continues by itself.": "Разрешите iOS Keyboard устанавливать обновления и вернитесь. Обновление продолжится само.",
 "Update": "Обновить",
 "Allow": "Разрешить",
-"Classic Android": "Классический Android"
+"Classic Android": "Классический Android",
+"Already in the bottom row (Keys Below the Keyboard is off)": "Уже в нижнем ряду (Клавиши под клавиатурой выключены)"
 }

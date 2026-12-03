@@ -100,10 +100,11 @@ fun IOSSettingsToggleRow(
     subtitle: String? = null,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
-    showDivider: Boolean = true
+    showDivider: Boolean = true,
+    enabled: Boolean = true
 ) {
     val dark = isSystemInDarkTheme()
-    val primaryText = if (dark) IOSDarkText else IOSLightText
+    val primaryText = (if (dark) IOSDarkText else IOSLightText).let { if (enabled) it else it.copy(alpha = 0.38f) }
     val secondaryText = if (dark) IOSDarkTextSecondary else IOSLightTextSecondary
     val separatorColor = if (dark) IOSDarkSeparator else IOSLightSeparator
 
@@ -112,7 +113,7 @@ fun IOSSettingsToggleRow(
             modifier = Modifier
                 .fillMaxWidth()
                 // The whole row flips the switch (a bigger target than the switch alone).
-                .toggleable(value = checked, role = androidx.compose.ui.semantics.Role.Switch, onValueChange = onCheckedChange)
+                .toggleable(value = checked, enabled = enabled, role = androidx.compose.ui.semantics.Role.Switch, onValueChange = onCheckedChange)
                 .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -130,6 +131,7 @@ fun IOSSettingsToggleRow(
             Switch(
                 checked = checked,
                 onCheckedChange = null,
+                enabled = enabled,
                 colors = SwitchDefaults.colors(
                     checkedThumbColor = Color.White,
                     checkedTrackColor = if (dark) Color(0xFF8E8E93) else Color(0xFF3A3A3C),

@@ -227,10 +227,23 @@ class KeyboardPreferences(context: Context) {
         get() = prefs.getBoolean("show_mic_key", true)
         set(value) = prefs.edit().putBoolean("show_mic_key", value).apply()
 
-    /** Emoji key next to 123 in the bottom row instead of the bar under the keys. */
+    /**
+     * Emoji key next to 123 in the bottom row instead of the bar under the keys. Until the user
+     * picks, it follows iOS: in the row with two or more keyboards (the globe takes the corner),
+     * under the keys with one.
+     */
     var emojiKeyInRow: Boolean
-        get() = prefs.getBoolean("emoji_key_in_row", false)
-        set(value) = prefs.edit().putBoolean("emoji_key_in_row", value).apply()
+        get() {
+            // 1.5.8 and before always put it in the row with 2+ keyboards, whatever this said:
+            // forget a value saved then, so nobody's keyboard changes on update.
+            if (!prefs.getBoolean("emoji_row_v160", false)) {
+                val e = prefs.edit().putBoolean("emoji_row_v160", true)
+                if (enabledLanguages.size > 1) e.remove("emoji_key_in_row")
+                e.apply()
+            }
+            return if (prefs.contains("emoji_key_in_row")) prefs.getBoolean("emoji_key_in_row", false) else enabledLanguages.size > 1
+        }
+        set(value) = prefs.edit().putBoolean("emoji_row_v160", true).putBoolean("emoji_key_in_row", value).apply()
 
     /** Key size as in 1.5.6 and before: narrower keys with more space between them. */
     var originalKeySize: Boolean

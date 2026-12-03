@@ -475,5 +475,6 @@
 "Allow iOS Keyboard to install updates, then come back. The update continues by itself.": "Autorisez iOS Keyboard à installer des mises à jour, puis revenez. La mise à jour continuera toute seule.",
 "Update": "Mettre à jour",
 "Allow": "Autoriser",
-"Classic Android": "Android classique"
+"Classic Android": "Android classique",
+"Already in the bottom row (Keys Below the Keyboard is off)": "Déjà dans la rangée du bas (Touches sous le clavier est désactivé)"
 }

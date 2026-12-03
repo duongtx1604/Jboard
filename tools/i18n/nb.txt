@@ -475,3 +475,4 @@ Tillat iOS Keyboard å installere oppdateringer, og kom så tilbake. Oppdatering
 Oppdater
 Tillat
 Klassisk Android
+Allerede i nederste rad (Taster under tastaturet er av)

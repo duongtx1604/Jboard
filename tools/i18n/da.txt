@@ -475,3 +475,4 @@ Tillad iOS Keyboard at installere opdateringer, og kom så tilbage. Opdateringen
 Opdater
 Tillad
 Klassisk Android
+Allerede i nederste række (Taster under tastaturet er slået fra)

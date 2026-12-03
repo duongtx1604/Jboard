@@ -475,5 +475,6 @@
 "Allow iOS Keyboard to install updates, then come back. The update continues by itself.": "Tillad iOS Keyboard at installere opdateringer, og kom så tilbage. Opdateringen fortsætter af sig selv.",
 "Update": "Opdater",
 "Allow": "Tillad",
-"Classic Android": "Klassisk Android"
+"Classic Android": "Klassisk Android",
+"Already in the bottom row (Keys Below the Keyboard is off)": "Allerede i nederste række (Taster under tastaturet er slået fra)"
 }

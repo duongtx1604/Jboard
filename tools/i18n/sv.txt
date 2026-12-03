@@ -475,3 +475,4 @@ Tillåt iOS Keyboard att installera uppdateringar och kom sedan tillbaka. Uppdat
 Uppdatera
 Tillåt
 Klassisk Android
+Redan i nedersta raden (Tangenter under tangentbordet är av)

@@ -475,3 +475,4 @@ iOS Keyboard'un güncelleme yüklemesine izin verin, sonra geri dönün. Güncel
 Güncelle
 İzin Ver
 Klasik Android
+Zaten alt sırada (Klavyenin Altındaki Tuşlar kapalı)

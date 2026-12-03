@@ -475,3 +475,4 @@ Autorisez iOS Keyboard à installer des mises à jour, puis revenez. La mise à 
 Mettre à jour
 Autoriser
 Android classique
+Déjà dans la rangée du bas (Touches sous le clavier est désactivé)

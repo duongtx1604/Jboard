@@ -475,5 +475,6 @@
 "Allow iOS Keyboard to install updates, then come back. The update continues by itself.": "iOS Keyboard'un güncelleme yüklemesine izin verin, sonra geri dönün. Güncelleme kendiliğinden devam eder.",
 "Update": "Güncelle",
 "Allow": "İzin Ver",
-"Classic Android": "Klasik Android"
+"Classic Android": "Klasik Android",
+"Already in the bottom row (Keys Below the Keyboard is off)": "Zaten alt sırada (Klavyenin Altındaki Tuşlar kapalı)"
 }

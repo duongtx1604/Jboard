@@ -67,6 +67,7 @@ class TypingHarness(inputType: Int = EditorInfo.TYPE_CLASS_TEXT or EditorInfo.TY
         return null
     }
 
+    fun <T : View> find(cls: Class<T>): T? = findOf(cls)
     val keyboard get() = findOf(IOSKeyboardView::class.java)!!
     val strip get() = findOf(SuggestionStripView::class.java)!!
     val text get() = field.text.toString()

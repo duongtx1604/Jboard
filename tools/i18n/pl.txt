@@ -475,3 +475,4 @@ Zezwól iOS Keyboard na instalowanie aktualizacji, a potem wróć. Aktualizacja 
 Aktualizuj
 Zezwól
 Klasyczny Android
+Już w dolnym rzędzie (Klawisze pod klawiaturą są wyłączone)

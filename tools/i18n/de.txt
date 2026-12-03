@@ -475,3 +475,4 @@ Erlaube iOS Keyboard, Updates zu installieren, und komm dann zurück. Das Update
 Aktualisieren
 Erlauben
 Klassisches Android
+Bereits in der unteren Reihe (Tasten unter der Tastatur ist aus)

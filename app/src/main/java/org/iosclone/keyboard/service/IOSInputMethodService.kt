@@ -1099,6 +1099,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         val shortLand = isShortLandscape()
         val wide = isWideScreen()
         val split = wide && preferences.splitKeyboard
+        val emojiInRowPref = preferences.emojiKeyInRow
         val layout = KeyboardLayoutFactory.createLayout(
             language = currentLanguage,
             mode = currentMode,
@@ -1112,9 +1113,10 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             showNumberRow = preferences.showNumberRow,
             showPeriodKey = preferences.showPeriodKey,
             showCommaKey = preferences.showCommaKey,
-            emojiInRow = multi || shortLand || preferences.emojiKeyInRow || !preferences.keysBelowKeyboard,
+            emojiInRow = shortLand || emojiInRowPref || !preferences.keysBelowKeyboard,
             dictationInRow = (shortLand || !preferences.keysBelowKeyboard) && preferences.dictationEnabled && preferences.showMicKey,
-            globeInRow = multi && !preferences.keysBelowKeyboard && !shortLand,
+            // 2+ keyboards with the emoji key under the keys: the globe moves next to 123.
+            globeInRow = multi && !shortLand && (!preferences.keysBelowKeyboard || !emojiInRowPref),
             numberHints = preferences.longPressNumbers,
             split = split,
             remap = preferences.keyRemap,
@@ -1125,9 +1127,8 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             barHeightDp = if (shortLand) 0f else 32f + 14f * preferences.spaceBelowPercent / 100f
             barLeftKey = when {
                 !preferences.keysBelowKeyboard -> null
-                multi -> KeyType.GLOBE
                 // Emoji moved into the row: the globe keeps the corner (one keyboard: it opens the menu).
-                preferences.emojiKeyInRow -> KeyType.GLOBE
+                emojiInRowPref -> KeyType.GLOBE
                 else -> KeyType.EMOJI
             }
             barShowsMic = preferences.dictationEnabled && preferences.showMicKey && preferences.keysBelowKeyboard
@@ -1313,6 +1314,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     private fun showEmojiPicker() {
         val picker = ensureEmojiPicker()
         picker.setRecents(preferences.recentEmojis.take(32))
+        picker.showGlobe = preferences.enabledLanguages.size > 1
         picker.showFromStart()
         showPanel(picker)
     }

@@ -88,6 +88,10 @@ class EmojiPickerView @JvmOverloads constructor(
     var showMic = true
         set(v) { field = v; micIconView.visibility = if (v) View.VISIBLE else View.INVISIBLE }
 
+    /** iOS: with one keyboard the globe would just repeat ABC, so only ABC is shown. */
+    var showGlobe: Boolean = true
+        set(v) { field = v; globeIconView.visibility = if (v) View.VISIBLE else View.INVISIBLE }
+
     init {
         EmojiData.init(context)
         orientation = VERTICAL

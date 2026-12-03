@@ -475,3 +475,4 @@ Permite que iOS Keyboard instale actualizaciones y vuelve. La actualización seg
 Actualizar
 Permitir
 Android clásico
+Ya está en la fila inferior (Teclas debajo del teclado está desactivado)

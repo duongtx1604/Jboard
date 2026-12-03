@@ -475,5 +475,6 @@
 "Allow iOS Keyboard to install updates, then come back. The update continues by itself.": "Zezwól iOS Keyboard na instalowanie aktualizacji, a potem wróć. Aktualizacja będzie kontynuowana sama.",
 "Update": "Aktualizuj",
 "Allow": "Zezwól",
-"Classic Android": "Klasyczny Android"
+"Classic Android": "Klasyczny Android",
+"Already in the bottom row (Keys Below the Keyboard is off)": "Już w dolnym rzędzie (Klawisze pod klawiaturą są wyłączone)"
 }

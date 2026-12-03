@@ -475,5 +475,6 @@
 "Allow iOS Keyboard to install updates, then come back. The update continues by itself.": "iOS Keyboard가 업데이트를 설치하도록 허용한 다음 돌아오세요. 업데이트는 자동으로 계속됩니다.",
 "Update": "업데이트",
 "Allow": "허용",
-"Classic Android": "클래식 Android"
+"Classic Android": "클래식 Android",
+"Already in the bottom row (Keys Below the Keyboard is off)": "이미 맨 아래 줄에 있음(키보드 아래 키가 꺼져 있음)"
 }

@@ -475,3 +475,4 @@ Permita que o iOS Keyboard instale atualizações e volte. A atualização conti
 Atualizar
 Permitir
 Android clássico
+Já está na linha inferior (Teclas abaixo do teclado está desativado)

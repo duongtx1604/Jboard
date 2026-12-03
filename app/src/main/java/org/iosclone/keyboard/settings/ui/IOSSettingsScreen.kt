@@ -991,8 +991,10 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
                 )
                 IOSSettingsToggleRow(
                     title = "Emoji Key in Keyboard",
-                    subtitle = "Next to 123 in the bottom row instead of below the keys",
-                    checked = emojiKeyInRow,
+                    subtitle = if (keysBelow) "Next to 123 in the bottom row instead of below the keys"
+                        else "Already in the bottom row (Keys Below the Keyboard is off)",
+                    enabled = keysBelow,
+                    checked = emojiKeyInRow || !keysBelow,
                     onCheckedChange = {
                         emojiKeyInRow = it
                         prefs.emojiKeyInRow = it
