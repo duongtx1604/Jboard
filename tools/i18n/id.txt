@@ -551,3 +551,38 @@ Layanan AI tidak bisa menjawab sekarang. Coba lagi, atau gunakan alat di perangk
 Font emoji
 Pengubah kata
 Koreksi otomatis dan prediksi
+Bukan tautan pengaturan
+Salin tautan pengaturan iOS Keyboard yang lengkap (diawali ioskeyboard://setup), lalu coba lagi.
+Gunakan pengaturan ini?
+Pengaturan: {0} · Gambar tombol: {1} · Tata letak sendiri: {2}\n\nTampilan dan tata letak keyboard Anda akan diganti. Kata, kunci AI, dan papan klip Anda tetap seperti semula.
+Gunakan
+Pengaturan diimpor
+Keyboard sudah memakainya. Buka keyboard untuk melihatnya.
+Urungkan
+Emoji iOS 26.4
+Bagikan Pengaturan
+Editor Tata Letak
+Seret tombol untuk menatanya, atau pilih Colemak, Dvorak, dan lainnya
+Standar
+Bagikan Pengaturan Saya
+Tema, tata letak, gambar tombol, dan suara Anda dalam satu tautan
+Impor Pengaturan
+Gunakan tautan pengaturan yang dikirim seseorang
+Tempel tautan pengaturan:
+Impor
+Pengaturan iOS Keyboard
+Tautan disalin
+Pengaturan iOS Keyboard saya. Buka tautan ini di ponsel yang memakai iOS Keyboard untuk menggunakannya:
+Satu tautan berisi tampilan dan tata letak keyboard Anda. Siapa pun yang memakai iOS Keyboard bisa membukanya dan memakai pengaturan yang sama.
+Pengaturan: {0} (tata letak, baris, suara, getaran, font, ukuran)
+Tata letak sendiri: {0}
+Gambar tombol: {0}
+Tidak pernah disertakan: kunci API, kata yang dipelajari, papan klip, penggantian teks
+Tahan sebuah tombol lalu seret ke tombol lain untuk menukarnya. Perubahan langsung berlaku.
+Tata Letak Siap Pakai
+Atur Ulang
+Salin Tautan
+Bagikan…
+Tema dan warna sendiri
+Tema (tampilan iOS)
+Menghemat data seluler (pembaruan sekitar ~20 MB)

@@ -551,3 +551,38 @@ Der KI-Dienst konnte gerade nicht antworten. Versuche es erneut oder nutze die T
 Emoji-Schrift
 Wortumwandler
 Autokorrektur und Vorschläge
+Kein Setup-Link
+Kopiere einen vollständigen iOS Keyboard Setup-Link (er beginnt mit ioskeyboard://setup) und versuche es erneut.
+Dieses Setup verwenden?
+Einstellungen: {0} · Tastenbilder: {1} · Eigene Layouts: {2}\n\nAussehen und Layout deiner Tastatur werden ersetzt. Deine Wörter, KI-Schlüssel und die Zwischenablage bleiben unverändert.
+Setup verwenden
+Setup importiert
+Die Tastatur nutzt es jetzt. Öffne die Tastatur, um es zu sehen.
+Rückgängig
+iOS 26.4 Emojis
+Setup teilen
+Layout-Editor
+Tasten per Ziehen anordnen oder Colemak, Dvorak und mehr wählen
+Standard
+Mein Setup teilen
+Dein Design, Layout, Tastenbilder und Töne als ein Link
+Setup importieren
+Einen Setup-Link verwenden, den dir jemand geschickt hat
+Füge den Setup-Link ein:
+Importieren
+iOS Keyboard Setup
+Link kopiert
+Mein iOS Keyboard Setup. Öffne diesen Link auf einem Telefon mit iOS Keyboard, um es zu verwenden:
+Ein Link mit Aussehen und Layout deiner Tastatur. Jeder mit iOS Keyboard kann ihn öffnen und dasselbe Setup nutzen.
+Einstellungen: {0} (Layout, Reihen, Töne, Haptik, Schriften, Größe)
+Eigene Layouts: {0}
+Tastenbilder: {0}
+Nie enthalten: API-Schlüssel, gelernte Wörter, Zwischenablage, Textersetzungen
+Halte eine Taste und zieh sie auf eine andere, um sie zu tauschen. Änderungen gelten sofort.
+Fertige Layouts
+Zurücksetzen
+Link kopieren
+Teilen…
+Eigenes Design und Farben
+Design (iOS-Look)
+Spart mobile Daten (Updates sind ~20 MB groß)

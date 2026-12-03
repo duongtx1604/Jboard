@@ -551,3 +551,38 @@ Il servizio IA non ha potuto rispondere. Riprova o usa gli strumenti sul disposi
 Font emoji
 Convertitore di parole
 Correzione e suggerimenti
+Non è un link di configurazione
+Copia un link di configurazione di iOS Keyboard completo (inizia con ioskeyboard://setup) e riprova.
+Usare questa configurazione?
+Impostazioni: {0} · Immagini tasti: {1} · Layout personali: {2}\n\nAspetto e layout della tastiera vengono sostituiti. Parole, chiavi IA e appunti restano invariati.
+Usa configurazione
+Configurazione importata
+La tastiera la usa ora. Apri la tastiera per vederla.
+Annulla
+Emoji iOS 26.4
+Condividi configurazione
+Editor del layout
+Trascina i tasti per riordinarli o scegli Colemak, Dvorak e altri
+Standard
+Condividi la mia configurazione
+Tema, layout, immagini dei tasti e suoni in un unico link
+Importa una configurazione
+Usa un link di configurazione che ti hanno inviato
+Incolla il link di configurazione:
+Importa
+Configurazione di iOS Keyboard
+Link copiato
+La mia configurazione di iOS Keyboard. Apri questo link su un telefono con iOS Keyboard per usarla:
+Un link con aspetto e layout della tua tastiera. Chiunque abbia iOS Keyboard può aprirlo e usare la stessa configurazione.
+Impostazioni: {0} (layout, righe, suoni, vibrazione, font, dimensioni)
+Layout personali: {0}
+Immagini tasti: {0}
+Mai inclusi: chiavi API, parole apprese, appunti, sostituzioni di testo
+Tieni premuto un tasto e trascinalo su un altro per scambiarli. Le modifiche valgono subito.
+Layout pronti
+Ripristina
+Copia link
+Condividi…
+Tema e colori personali
+Tema (stile iOS)
+Risparmia dati mobili (gli aggiornamenti pesano ~20 MB)

@@ -58,7 +58,7 @@ class UpdateJobService : JobService() {
         if (!prefs.autoUpdateEnabled) return false
         work = scope.launch {
             try {
-                val info = AppUpdateChecker.checkBlocking(AppUpdateChecker.currentVersionName(this@UpdateJobService))
+                val info = AppUpdateChecker.checkBlocking(AppUpdateChecker.currentVersionName(this@UpdateJobService), AppUpdateChecker.isDebugBuild(this@UpdateJobService))
                 val url = info.apkDownloadUrl
                 if (info.hasUpdate && url != null) {
                     val apk = AppUpdateChecker.downloadApk(this@UpdateJobService, url)

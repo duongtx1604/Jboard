@@ -551,3 +551,38 @@ Le service IA n’a pas pu répondre. Réessayez ou utilisez les outils sur l’
 Police d’emojis
 Convertisseur de mots
 Correction et prédictions
+Pas un lien de configuration
+Copiez un lien de configuration iOS Keyboard complet (il commence par ioskeyboard://setup) et réessayez.
+Utiliser cette configuration ?
+Réglages : {0} · Images de touches : {1} · Dispositions perso : {2}\n\nL’apparence et la disposition du clavier sont remplacées. Vos mots, clés IA et presse-papiers restent inchangés.
+Utiliser
+Configuration importée
+Le clavier l’utilise maintenant. Ouvrez le clavier pour la voir.
+Annuler
+Emojis iOS 26.4
+Partager la configuration
+Éditeur de disposition
+Glissez les touches pour les réorganiser, ou choisissez Colemak, Dvorak et plus
+Standard
+Partager ma configuration
+Votre thème, disposition, images de touches et sons en un lien
+Importer une configuration
+Utiliser un lien de configuration qu’on vous a envoyé
+Collez le lien de configuration :
+Importer
+Configuration iOS Keyboard
+Lien copié
+Ma configuration iOS Keyboard. Ouvrez ce lien sur un téléphone avec iOS Keyboard pour l’utiliser :
+Un lien avec l’apparence et la disposition de votre clavier. Toute personne ayant iOS Keyboard peut l’ouvrir et utiliser la même configuration.
+Réglages : {0} (disposition, rangées, sons, vibrations, polices, taille)
+Dispositions perso : {0}
+Images de touches : {0}
+Jamais inclus : clés API, mots appris, presse-papiers, remplacements de texte
+Maintenez une touche et glissez-la sur une autre pour les échanger. Les changements s’appliquent tout de suite.
+Dispositions prêtes
+Réinitialiser
+Copier le lien
+Partager…
+Thème et couleurs perso
+Thème (style iOS)
+Économise les données mobiles (les mises à jour font ~20 Mo)

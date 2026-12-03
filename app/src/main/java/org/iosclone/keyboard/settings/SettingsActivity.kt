@@ -24,6 +24,7 @@ class SettingsActivity : ComponentActivity() {
         preferences.setUpKeyboardLanguageOnce()
         FirstRun.restoreAfterUpdate(this, preferences)
         if (intent?.getBooleanExtra("apply_ios_emoji", false) == true) org.iosclone.keyboard.settings.ui.IosEmojiStart.pending = true
+        sharedSetupFrom(intent)?.let { org.iosclone.keyboard.settings.ui.SharedSetupStart.pendingCode = it }
         UpdateJobService.sync(this)
         if (preferences.autoUpdateEnabled) requestNotificationPermissionIfNeeded()
 
@@ -61,6 +62,14 @@ class SettingsActivity : ComponentActivity() {
         super.onNewIntent(intent)
         // From the keyboard while Settings was open: run the flow now (recreate keeps it simple).
         if (intent.getBooleanExtra("apply_ios_emoji", false)) { org.iosclone.keyboard.settings.ui.IosEmojiStart.pending = true; recreate() }
+        sharedSetupFrom(intent)?.let { org.iosclone.keyboard.settings.ui.SharedSetupStart.pendingCode = it; recreate() }
+    }
+
+    /** A setup link opened (ioskeyboard://setup?d=…) or a message with one shared to the app. */
+    private fun sharedSetupFrom(intent: android.content.Intent?): String? = when (intent?.action) {
+        android.content.Intent.ACTION_VIEW -> ShareSetup.findCode(intent.dataString)
+        android.content.Intent.ACTION_SEND -> ShareSetup.findCode(intent.getStringExtra(android.content.Intent.EXTRA_TEXT))
+        else -> null
     }
 
     private fun setupChoices(): List<org.iosclone.keyboard.settings.ui.SetupChoice> {

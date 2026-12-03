@@ -367,6 +367,15 @@ class KeyboardPreferences(context: Context) {
         } catch (_: Exception) { emptyMap() }
         set(value) = prefs.edit().putString("key_remap", org.json.JSONObject(value.filterValues { it.isNotBlank() }).toString()).apply()
 
+    /** Layout Editor: your own letter arrangement for a keyboard (rows of letters), or null for the standard one. */
+    fun customLetterRows(language: org.iosclone.keyboard.layout.LanguageLayout): List<String>? =
+        prefs.getString("layout_rows_" + language.name, null)?.split('|')?.takeIf { it.isNotEmpty() }
+
+    fun setCustomLetterRows(language: org.iosclone.keyboard.layout.LanguageLayout, rows: List<String>?) {
+        if (rows == null) prefs.edit().remove("layout_rows_" + language.name).apply()
+        else prefs.edit().putString("layout_rows_" + language.name, rows.joinToString("|")).apply()
+    }
+
     /** Your own row of symbols at the top of the #+= page (up to 10). */
     var customSymbols: String
         get() = prefs.getString("custom_symbols", "") ?: ""

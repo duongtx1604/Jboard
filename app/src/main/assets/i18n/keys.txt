@@ -551,3 +551,38 @@ The AI service couldn’t answer right now. Try again, or use the on-device tool
 Emoji font
 Word converter
 Autocorrect and predictions
+Not a Setup Link
+Copy a whole iOS Keyboard setup link (it starts with ioskeyboard://setup) and try again.
+Use This Setup?
+Settings: {0} · Key pictures: {1} · Custom layouts: {2}\n\nYour keyboard's look and layout are replaced. Your words, AI keys and clipboard stay as they are.
+Use Setup
+Setup Imported
+The keyboard uses it now. Open the keyboard to see it.
+Undo
+iOS 26.4 Emojis
+Share Setup
+Layout Editor
+Drag keys to rearrange them, or pick Colemak, Dvorak and more
+Standard
+Share My Setup
+Your theme, layout, key pictures and sounds as one link
+Import a Setup
+Use a setup link someone sent you
+Paste the setup link:
+Import
+iOS Keyboard setup
+Link copied
+My iOS Keyboard setup. Open this link on a phone with iOS Keyboard to use it:
+One link with your keyboard's look and layout. Anyone with iOS Keyboard can open it and use the same setup.
+Settings: {0} (layout, rows, sounds, haptics, fonts, size)
+Custom layouts: {0}
+Key pictures: {0}
+Never included: API keys, learned words, clipboard, text replacements
+Hold a key and drag it onto another to swap them. Changes are used right away.
+Ready-Made Layouts
+Reset
+Copy Link
+Share…
+Custom theme and colours
+Theme (iOS look)
+Saves mobile data (updates are ~20 MB)

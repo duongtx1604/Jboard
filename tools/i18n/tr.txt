@@ -551,3 +551,38 @@ Yapay zekâ hizmeti şu anda yanıt veremedi. Tekrar deneyin veya cihazdaki ara�
 Emoji yazı tipi
 Sözcük dönüştürücü
 Otomatik düzeltme ve öneriler
+Kurulum bağlantısı değil
+Tam bir iOS Keyboard kurulum bağlantısı kopyalayın (ioskeyboard://setup ile başlar) ve tekrar deneyin.
+Bu kurulum kullanılsın mı?
+Ayarlar: {0} · Tuş resimleri: {1} · Özel düzenler: {2}\n\nKlavyenizin görünümü ve düzeni değiştirilir. Sözcükleriniz, yapay zekâ anahtarlarınız ve panonuz olduğu gibi kalır.
+Kurulumu Kullan
+Kurulum içe aktarıldı
+Klavye artık bunu kullanıyor. Görmek için klavyeyi açın.
+Geri Al
+iOS 26.4 Emojileri
+Kurulumu Paylaş
+Düzen Düzenleyici
+Tuşları sürükleyerek yerleştirin veya Colemak, Dvorak ve diğerlerini seçin
+Standart
+Kurulumumu Paylaş
+Temanız, düzeniniz, tuş resimleriniz ve sesleriniz tek bağlantıda
+Kurulum İçe Aktar
+Size gönderilen bir kurulum bağlantısını kullanın
+Kurulum bağlantısını yapıştırın:
+İçe Aktar
+iOS Keyboard kurulumu
+Bağlantı kopyalandı
+iOS Keyboard kurulumum. Kullanmak için bu bağlantıyı iOS Keyboard yüklü bir telefonda açın:
+Klavyenizin görünümü ve düzeni tek bağlantıda. iOS Keyboard kullanan herkes açıp aynı kurulumu kullanabilir.
+Ayarlar: {0} (düzen, sıralar, sesler, titreşim, yazı tipleri, boyut)
+Özel düzenler: {0}
+Tuş resimleri: {0}
+Asla dahil edilmez: API anahtarları, öğrenilen sözcükler, pano, metin değiştirmeleri
+Bir tuşu basılı tutup başka bir tuşun üstüne sürükleyerek yerlerini değiştirin. Değişiklikler hemen geçerli olur.
+Hazır Düzenler
+Sıfırla
+Bağlantıyı Kopyala
+Paylaş…
+Özel tema ve renkler
+Tema (iOS görünümü)
+Mobil veriden tasarruf eder (güncellemeler ~20 MB)

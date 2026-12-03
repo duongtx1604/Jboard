@@ -551,3 +551,38 @@ De AI-dienst kon nu niet antwoorden. Probeer het opnieuw of gebruik de tools op 
 Emoji-lettertype
 Woordomzetter
 Autocorrectie en voorspellingen
+Geen setuplink
+Kopieer een volledige iOS Keyboard-setuplink (begint met ioskeyboard://setup) en probeer het opnieuw.
+Deze setup gebruiken?
+Instellingen: {0} · Toetsafbeeldingen: {1} · Eigen indelingen: {2}\n\nHet uiterlijk en de indeling van je toetsenbord worden vervangen. Je woorden, AI-sleutels en klembord blijven zoals ze zijn.
+Setup gebruiken
+Setup geïmporteerd
+Het toetsenbord gebruikt hem nu. Open het toetsenbord om hem te zien.
+Ongedaan maken
+iOS 26.4-emoji
+Setup delen
+Indelingseditor
+Sleep toetsen om ze te verplaatsen, of kies Colemak, Dvorak en meer
+Standaard
+Mijn setup delen
+Je thema, indeling, toetsafbeeldingen en geluiden in één link
+Een setup importeren
+Gebruik een setuplink die iemand je stuurde
+Plak de setuplink:
+Importeren
+iOS Keyboard-setup
+Link gekopieerd
+Mijn iOS Keyboard-setup. Open deze link op een telefoon met iOS Keyboard om hem te gebruiken:
+Eén link met het uiterlijk en de indeling van je toetsenbord. Iedereen met iOS Keyboard kan hem openen en dezelfde setup gebruiken.
+Instellingen: {0} (indeling, rijen, geluiden, trillingen, lettertypen, grootte)
+Eigen indelingen: {0}
+Toetsafbeeldingen: {0}
+Nooit inbegrepen: API-sleutels, geleerde woorden, klembord, tekstvervangingen
+Houd een toets vast en sleep hem op een andere om ze te wisselen. Wijzigingen gelden meteen.
+Kant-en-klare indelingen
+Herstellen
+Link kopiëren
+Delen…
+Eigen thema en kleuren
+Thema (iOS-look)
+Bespaart mobiele data (updates zijn ~20 MB)

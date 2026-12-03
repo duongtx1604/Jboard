@@ -40,6 +40,12 @@ object AppUpdateChecker {
     private const val TAG = "AppUpdateChecker"
     private const val GITHUB_LATEST_RELEASE_URL =
         "https://api.github.com/repos/qxmcu/ios-keyboard-android/releases/latest"
+    /** Debug builds also look at test pre-releases (newest first). */
+    private const val GITHUB_RELEASES_URL =
+        "https://api.github.com/repos/qxmcu/ios-keyboard-android/releases?per_page=15"
+
+    /** The debug build (separate app, ".debug"): it updates only from debug APKs. */
+    fun isDebugBuild(context: Context): Boolean = context.packageName.endsWith(".debug")
     const val RELEASES_PAGE_URL = "https://github.com/qxmcu/ios-keyboard-android/releases/latest"
 
     data class UpdateInfo(
@@ -61,11 +67,12 @@ object AppUpdateChecker {
     fun check(
         currentVersion: String,
         onResult: (UpdateInfo) -> Unit,
-        onError: (String) -> Unit
+        onError: (String) -> Unit,
+        debug: Boolean = false
     ) {
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                val info = checkBlocking(currentVersion)
+                val info = checkBlocking(currentVersion, debug)
                 withContext(Dispatchers.Main) { onResult(info) }
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) {
@@ -77,8 +84,8 @@ object AppUpdateChecker {
 
     /** Synchronous check; call from a background thread. */
     @Throws(IOException::class)
-    fun checkBlocking(currentVersion: String): UpdateInfo {
-        val conn = (URL(GITHUB_LATEST_RELEASE_URL).openConnection() as HttpURLConnection).apply {
+    fun checkBlocking(currentVersion: String, debug: Boolean = false): UpdateInfo {
+        val conn = (URL(if (debug) GITHUB_RELEASES_URL else GITHUB_LATEST_RELEASE_URL).openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             connectTimeout = 15000
             readTimeout = 15000
@@ -90,13 +97,28 @@ object AppUpdateChecker {
                 throw IOException("Server returned response code ${conn.responseCode}")
             }
             val response = conn.inputStream.bufferedReader().use { it.readText() }
-            return parseRelease(response, currentVersion)
+            return if (debug) parseDebugReleases(response, currentVersion) else parseRelease(response, currentVersion)
         } finally {
             conn.disconnect()
         }
     }
 
-    fun parseRelease(json: String, currentVersion: String): UpdateInfo {
+    /**
+     * Debug builds: the newest release (test pre-releases included) that has a debug APK.
+     * Releases without one are skipped; nothing found means no update.
+     */
+    fun parseDebugReleases(json: String, currentVersion: String): UpdateInfo {
+        val arr = org.json.JSONArray(json)
+        for (i in 0 until arr.length()) {
+            val rel = arr.getJSONObject(i)
+            if (rel.optBoolean("draft")) continue
+            val info = parseRelease(rel.toString(), currentVersion, debug = true)
+            if (info.apkDownloadUrl != null) return info
+        }
+        return UpdateInfo(hasUpdate = false, latestVersion = "v$currentVersion", releaseNotes = "", apkDownloadUrl = null, apkSizeBytes = 0L)
+    }
+
+    fun parseRelease(json: String, currentVersion: String, debug: Boolean = false): UpdateInfo {
         val obj = JSONObject(json)
         val tagName = obj.optString("tag_name", "").trim()
         val cleanTag = tagName.removePrefix("v").trim()
@@ -111,7 +133,7 @@ object AppUpdateChecker {
             list += asset.optString("name", "") to url
             sizes[url] = asset.optLong("size", 0L)
         }
-        val picked = pickApk(list, android.os.Build.SUPPORTED_ABIS ?: emptyArray())
+        val picked = pickApk(list, android.os.Build.SUPPORTED_ABIS ?: emptyArray(), debug)
         return UpdateInfo(
             hasUpdate = compareVersions(cleanTag, currentVersion) > 0,
             latestVersion = if (tagName.isNotEmpty()) tagName else "v$cleanTag",
@@ -125,9 +147,12 @@ object AppUpdateChecker {
      * The APK for this phone: the release build for its CPU ("…-arm64.apk" / "…-armv7.apk"),
      * else a universal release APK, else any APK.
      */
-    fun pickApk(assets: List<Pair<String, String>>, abis: Array<String>): String? {
-        val apks = assets.filter { it.first.endsWith(".apk", ignoreCase = true) }
-        val release = apks.filter { !it.first.contains("debug", ignoreCase = true) }
+    fun pickApk(assets: List<Pair<String, String>>, abis: Array<String>, debug: Boolean = false): String? {
+        val all = assets.filter { it.first.endsWith(".apk", ignoreCase = true) }
+        // A debug build installs only debug APKs and the normal app only normal ones (they're
+        // different apps on the phone: the wrong one would install as a second keyboard).
+        val apks = all.filter { it.first.contains("debug", ignoreCase = true) == debug }
+        val release = apks
         val tag = when {
             abis.any { it == "arm64-v8a" } -> "arm64"
             abis.any { it.startsWith("armeabi") } -> "armv7"

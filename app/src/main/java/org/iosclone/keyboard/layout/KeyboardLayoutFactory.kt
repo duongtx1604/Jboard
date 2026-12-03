@@ -90,15 +90,16 @@ object KeyboardLayoutFactory {
         numberHints: Boolean = false,
         remap: Map<String, String> = emptyMap(),
         customSymbols: String = "",
-        gboardSymbols: Boolean = false
+        gboardSymbols: Boolean = false,
+        customRows: List<String>? = null
     ): KeyboardLayout {
         val bottom = BottomRowSpec(showPeriodKey, emojiInRow, dictationInRow, split, globeInRow, showCommaKey)
         val upper = mode == KeyboardMode.UPPERCASE || mode == KeyboardMode.CAPS_LOCK
         var rows = when (mode) {
             KeyboardMode.NUMERIC -> if (gboardSymbols) createGboardNumericRows(bottom) else createNumericRows(bottom)
             KeyboardMode.SYMBOL -> if (gboardSymbols) createGboardSymbolRows(bottom) else createSymbolRows(bottom)
-            KeyboardMode.LOWERCASE -> createAlphaRows(language, uppercase = false, showNumberRow = showNumberRow, bottom = bottom, numberHints = numberHints)
-            KeyboardMode.UPPERCASE, KeyboardMode.CAPS_LOCK -> createAlphaRows(language, uppercase = true, showNumberRow = showNumberRow, bottom = bottom, numberHints = numberHints)
+            KeyboardMode.LOWERCASE -> createAlphaRows(language, uppercase = false, showNumberRow = showNumberRow, bottom = bottom, numberHints = numberHints, customRows = customRows)
+            KeyboardMode.UPPERCASE, KeyboardMode.CAPS_LOCK -> createAlphaRows(language, uppercase = true, showNumberRow = showNumberRow, bottom = bottom, numberHints = numberHints, customRows = customRows)
         }
         // Gboard style: the letters page opens "?123".
         if (gboardSymbols) rows = rows.map { row -> row.map { if (it.keyType == KeyType.SWITCH_NUMERIC && it.label == "123") it.copy(label = "?123") else it } }
@@ -200,6 +201,19 @@ object KeyboardLayoutFactory {
             else listOf("๑๒๓๔ู๕๖๗๘๙", "๐ฎฑธํ๊ณฯญฐ", "ฤฆฏโฌ็๋ษศซ", "ฉฮฺ์ฒฬฦ")
     }
 
+    /** The standard letter rows of a keyboard (Layout Editor starts from these). */
+    fun baseLetterRows(language: LanguageLayout): List<String> = letterRows(language, shifted = false)
+
+    /** Layout Editor works on keyboards without a second Shift layer. */
+    fun isEditable(language: LanguageLayout) = language !in SHIFT_LAYER
+
+    /** Same letters as the standard rows (each exactly once), same number of rows, 1–12 keys a row. */
+    fun isValidArrangement(language: LanguageLayout, rows: List<String>): Boolean {
+        val base = letterRows(language, shifted = false)
+        if (rows.size != base.size || rows.any { it.isEmpty() || it.length > 12 }) return false
+        return rows.joinToString("").toList().sorted() == base.joinToString("").toList().sorted()
+    }
+
     /** Scripts with a real second Shift layer (labels come from [letterRows], not upper-casing). */
     private val SHIFT_LAYER = setOf(LanguageLayout.HINDI, LanguageLayout.KOREAN, LanguageLayout.THAI)
     /** No capitals and nothing for Shift to do. */
@@ -210,10 +224,11 @@ object KeyboardLayoutFactory {
         uppercase: Boolean,
         showNumberRow: Boolean,
         bottom: BottomRowSpec,
-        numberHints: Boolean = false
+        numberHints: Boolean = false,
+        customRows: List<String>? = null
     ): List<List<KeyDefinition>> {
         val layer = language in SHIFT_LAYER
-        val rowsChars = letterRows(language, shifted = uppercase && layer)
+        val rowsChars = customRows?.takeIf { !layer && isValidArrangement(language, it) } ?: letterRows(language, shifted = uppercase && layer)
         fun keyFor(c: Char): KeyDefinition {
             val charStr = if (uppercase && !layer) language.upper(c) else c.toString()
             return KeyDefinition(code = charStr[0].code, label = charStr, keyType = KeyType.CHARACTER, weight = 1.0f,

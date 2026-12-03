@@ -220,6 +220,33 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
 
     var translationEnabled by remember { mutableStateOf(prefs.translationEnabled) }
     var showDownloads by remember { mutableStateOf(false) }
+    var showLayoutEditor by remember { mutableStateOf(false) }
+    var shareSummary by remember { mutableStateOf<org.iosclone.keyboard.settings.ShareSetup.Summary?>(null) }
+    /** A setup from a link: ask first, apply, then offer Undo. */
+    fun offerImport(code: String?) {
+        val setup = code?.let { org.iosclone.keyboard.settings.ShareSetup.parse(it) }
+        if (setup == null) {
+            alertSpec = IOSAlertSpec(title = "Not a Setup Link", message = "Copy a whole iOS Keyboard setup link (it starts with ioskeyboard://setup) and try again.", confirmText = "OK")
+            return
+        }
+        val sm = org.iosclone.keyboard.settings.ShareSetup.summarize(setup)
+        alertSpec = IOSAlertSpec(
+            title = "Use This Setup?",
+            message = org.iosclone.keyboard.i18n.tr("Settings: {0} · Key pictures: {1} · Custom layouts: {2}\n\nYour keyboard's look and layout are replaced. Your words, AI keys and clipboard stay as they are.")
+                .replace("{0}", sm.settings.toString()).replace("{1}", sm.images.toString()).replace("{2}", sm.layouts.toString()),
+            confirmText = "Use Setup", dismissText = "Cancel"
+        ) {
+            val before = org.iosclone.keyboard.settings.ShareSetup.apply(context, setup)
+            appearance = appearanceStore.load()
+            alertSpec = IOSAlertSpec(
+                title = "Setup Imported",
+                message = "The keyboard uses it now. Open the keyboard to see it.",
+                confirmText = "Done", neutralText = "Undo",
+                onNeutral = { org.iosclone.keyboard.settings.ShareSetup.apply(context, before); appearance = appearanceStore.load() }
+            )
+        }
+    }
+    LaunchedEffect(Unit) { SharedSetupStart.pendingCode?.let { SharedSetupStart.pendingCode = null; offerImport(it) } }
     var downloadedItems by remember { mutableStateOf(org.iosclone.keyboard.settings.DownloadedPacks.list(context)) }
     var iosEmojiOn by remember { mutableStateOf(prefs.iosEmojiFont) }
     var emojiFontHere by remember { mutableStateOf(org.iosclone.keyboard.settings.Packs.isAvailable(context, org.iosclone.keyboard.settings.Packs.EMOJI_FONT)) }
@@ -281,7 +308,7 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
             SectionChip("Key Sounds & Haptics", "Key Sounds & Haptics"), SectionChip("Typing & Autocorrect", "Typing & Autocorrect"),
             SectionChip("Dictation", "Dictation"), SectionChip("Languages & Layouts", "Languages & Layouts"),
             SectionChip("Clipboard Manager", "Clipboard Manager"), SectionChip("Translate", "Translate"),
-            SectionChip("Emoji", "iOS 26.4 Emojis"), SectionChip("Software Update", "Software Update"),
+            SectionChip("Emoji", "iOS 26.4 Emojis"), SectionChip("Share Setup", "Share Setup"), SectionChip("Software Update", "Software Update"),
             SectionChip("About & Privacy", "About & Privacy"), SectionChip("Data Management & Uninstall", "Data Management & Uninstall")
         )
     }
@@ -1074,6 +1101,13 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
                     showDivider = true
                 )
                 IOSSettingsActionRow(
+                    title = "Layout Editor",
+                    subtitle = "Drag keys to rearrange them, or pick Colemak, Dvorak and more",
+                    trailingText = if (LanguageLayout.entries.any { prefs.customLetterRows(it) != null }) "Custom" else "Standard",
+                    onClick = { showLayoutEditor = true },
+                    showDivider = true
+                )
+                IOSSettingsActionRow(
                     title = "Downloaded Languages",
                     subtitle = "See and delete autocorrect and prediction downloads",
                     trailingText = downloadedItems.takeIf { it.isNotEmpty() }?.let { org.iosclone.keyboard.settings.DownloadedPacks.size(org.iosclone.keyboard.settings.DownloadedPacks.totalBytes(it)) },
@@ -1331,6 +1365,31 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
             }
 
             // Section 9: Software Update
+            IOSSectionHeader(title = "Share Setup")
+            IOSGroupedCard {
+                IOSSettingsActionRow(
+                    title = "Share My Setup",
+                    subtitle = "Your theme, layout, key pictures and sounds as one link",
+                    onClick = { shareSummary = org.iosclone.keyboard.settings.ShareSetup.summarize(org.iosclone.keyboard.settings.ShareSetup.exportJson(context)) }
+                )
+                IOSSettingsActionRow(
+                    title = "Import a Setup",
+                    subtitle = "Use a setup link someone sent you",
+                    onClick = {
+                        val clip = (context.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager)
+                            ?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString()
+                        val found = org.iosclone.keyboard.settings.ShareSetup.findCode(clip)
+                        if (found != null) offerImport(found)
+                        else alertSpec = IOSAlertSpec(
+                            title = "Import a Setup", message = "Paste the setup link:",
+                            inputInitial = "", inputHint = "ioskeyboard://setup?d=…",
+                            confirmText = "Import", dismissText = "Cancel"
+                        ) { v -> offerImport(org.iosclone.keyboard.settings.ShareSetup.findCode(v)) }
+                    },
+                    showDivider = false
+                )
+            }
+
             IOSSectionHeader(title = "Software Update")
             IOSGroupedCard {
                 IOSSettingsActionRow(
@@ -1347,6 +1406,7 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
                         updateSubtitle = "Checking for releases…"
                         AppUpdateChecker.check(
                             currentVersion = currentVersion,
+                            debug = AppUpdateChecker.isDebugBuild(context),
                             onResult = { info ->
                                 isCheckingUpdate = false
                                 val version = info.latestVersion
@@ -1437,7 +1497,7 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
                 if (autoUpdate) {
                     IOSSettingsToggleRow(
                         title = "Download on Wi-Fi Only",
-                        subtitle = "Saves mobile data (updates are ~40 MB)",
+                        subtitle = "Saves mobile data (updates are ~20 MB)",
                         checked = autoUpdateWifiOnly,
                         onCheckedChange = {
                             autoUpdateWifiOnly = it
@@ -1606,6 +1666,25 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
                 }
             )
         }
+        shareSummary?.let { sm ->
+            ShareSetupSheet(
+                summary = sm,
+                onCopy = {
+                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                    cm.setPrimaryClip(android.content.ClipData.newPlainText("iOS Keyboard setup", org.iosclone.keyboard.settings.ShareSetup.exportLink(context)))
+                    Toast.makeText(context, org.iosclone.keyboard.i18n.tr("Link copied"), Toast.LENGTH_SHORT).show()
+                },
+                onShare = {
+                    val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
+                        .putExtra(android.content.Intent.EXTRA_TEXT, org.iosclone.keyboard.settings.ShareSetup.shareText(context))
+                    try { context.startActivity(android.content.Intent.createChooser(send, org.iosclone.keyboard.i18n.tr("Share My Setup")).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) {}
+                },
+                onDone = { shareSummary = null }
+            )
+        }
+        if (showLayoutEditor) {
+            LayoutEditorSheet(prefs, appearance) { showLayoutEditor = false }
+        }
         if (showDownloads) {
             DownloadedLanguagesSheet(
                 items = downloadedItems,
@@ -1658,7 +1737,8 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
             IOSActionSheet(spec) { sheetSpec = null }
         }
         alertSpec?.let { spec ->
-            IOSAlertDialog(spec) { alertSpec = null }
+            // Only close this alert: a button may already have opened the next one.
+            IOSAlertDialog(spec) { if (alertSpec === spec) alertSpec = null }
         }
     }
     }

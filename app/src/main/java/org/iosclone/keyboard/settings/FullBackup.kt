@@ -28,6 +28,8 @@ object FullBackup {
     private const val TAG = "FullBackup"
     const val FILE_NAME = "iOSKeyboard-backup.json"
     private val PREF_FILES = listOf("ios_keyboard_prefs", "ios_text_replacements", "ios_keyboard_learning")
+    /** API keys never leave the phone, in backups or anywhere else. */
+    val SECRETS = setOf("gemini_api_key", "custom_ai_key")
 
     fun export(context: Context): JSONObject {
         val root = JSONObject()
@@ -39,7 +41,7 @@ object FullBackup {
         for (name in PREF_FILES) {
             val entries = JSONObject()
             for ((k, v) in context.getSharedPreferences(name, Context.MODE_PRIVATE).all) {
-                if (k == "gemini_api_key") continue // secrets stay on the device
+                if (k in SECRETS) continue // secrets stay on the device (the backup sits in public Downloads)
                 val typed = JSONObject()
                 when (v) {
                     is Boolean -> typed.put("b", v)

@@ -551,3 +551,38 @@ AI-tjenesten kunne ikke svare nå. Prøv igjen, eller bruk verktøyene på enhet
 Emoji-skrift
 Ordomformer
 Autokorrektur og forslag
+Ikke en oppsettlenke
+Kopier en hel iOS Keyboard-oppsettlenke (den starter med ioskeyboard://setup), og prøv igjen.
+Bruke dette oppsettet?
+Innstillinger: {0} · Tastebilder: {1} · Egne oppsett: {2}\n\nUtseendet og oppsettet på tastaturet erstattes. Ordene dine, AI-nøkler og utklippstavlen forblir som de er.
+Bruk oppsett
+Oppsett importert
+Tastaturet bruker det nå. Åpne tastaturet for å se det.
+Angre
+iOS 26.4-emojier
+Del oppsett
+Oppsettredigering
+Dra taster for å flytte dem, eller velg Colemak, Dvorak og mer
+Standard
+Del oppsettet mitt
+Temaet, oppsettet, tastebildene og lydene dine i én lenke
+Importer et oppsett
+Bruk en oppsettlenke noen har sendt deg
+Lim inn oppsettlenken:
+Importer
+iOS Keyboard-oppsett
+Lenken er kopiert
+Oppsettet mitt for iOS Keyboard. Åpne lenken på en telefon med iOS Keyboard for å bruke det:
+Én lenke med tastaturets utseende og oppsett. Alle med iOS Keyboard kan åpne den og bruke det samme oppsettet.
+Innstillinger: {0} (oppsett, rader, lyder, haptikk, skrifter, størrelse)
+Egne oppsett: {0}
+Tastebilder: {0}
+Aldri med: API-nøkler, lærte ord, utklippstavle, teksterstatninger
+Hold en tast og dra den til en annen for å bytte dem. Endringer gjelder med en gang.
+Ferdige oppsett
+Tilbakestill
+Kopier lenke
+Del…
+Eget tema og egne farger
+Tema (iOS-stil)
+Sparer mobildata (oppdateringer er ~20 MB)

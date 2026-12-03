@@ -79,6 +79,83 @@ class IOSKeyboardView @JvmOverloads constructor(
     var highlightedKeyId: String? = null
         set(value) { field = value; invalidate() }
 
+    /**
+     * Layout Editor (preview only): hold a letter and drag it onto another; on release the
+     * two are swapped by this callback. The dragged letter floats under the finger in a
+     * glass bubble and the key it would land on is outlined.
+     */
+    var onKeySwap: ((KeyDefinition, KeyDefinition) -> Unit)? = null
+    private var dragKey: KeyDefinition? = null
+    private var dragTarget: KeyDefinition? = null
+    private var dragX = 0f
+    private var dragY = 0f
+    private val dragGlass = GlassBubble(resources.displayMetrics.density)
+    private val dragText = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
+    private val dragRing = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val dragDim = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val dragRect = RectF()
+
+    /** Tests: the letter being dragged and where it would land. */
+    val dragForTest: Pair<String?, String?> get() = dragKey?.label to dragTarget?.label
+
+    private fun dragEdit(event: MotionEvent): Boolean {
+        val l = layout ?: return false
+        fun letterAt(x: Float, y: Float) = l.findKeyAt(x, y)?.takeIf { it.keyType == KeyType.CHARACTER && it.label.isNotBlank() }
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                dragKey = letterAt(event.x, event.y) ?: return false
+                dragTarget = null; dragX = event.x; dragY = event.y
+                parent?.requestDisallowInterceptTouchEvent(true)
+                performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+                invalidate()
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (dragKey == null) return false
+                dragX = event.x; dragY = event.y
+                val t = letterAt(event.x, event.y)?.takeIf { it !== dragKey }
+                if (t !== dragTarget) { dragTarget = t; if (t != null) performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK) }
+                invalidate()
+            }
+            MotionEvent.ACTION_UP -> {
+                val a = dragKey; val b = dragTarget
+                dragKey = null; dragTarget = null
+                parent?.requestDisallowInterceptTouchEvent(false)
+                if (a != null && b != null) onKeySwap?.invoke(a, b)
+                invalidate()
+            }
+            MotionEvent.ACTION_CANCEL -> { dragKey = null; dragTarget = null; invalidate() }
+        }
+        return true
+    }
+
+    override fun onDrawForeground(canvas: Canvas) {
+        super.onDrawForeground(canvas)
+        val k = dragKey ?: return
+        val l = layout ?: return
+        val d = density
+        val t = currentTheme
+        val radius = (l.rowHeight * 0.205f).coerceIn(6f * d, 11f * d)
+        // The key it came from turns into an empty slot.
+        dragDim.color = org.iosclone.keyboard.theme.ColorMath.withAlpha(t.keyboardBackground or 0xFF000000.toInt(), 0xD9)
+        canvas.drawRoundRect(k.bounds, radius, radius, dragDim)
+        dragTarget?.let { tk ->
+            dragRing.color = t.accentBlue; dragRing.strokeWidth = 2.5f * d
+            dragRect.set(tk.bounds); dragRect.inset(-1.5f * d, -1.5f * d)
+            canvas.drawRoundRect(dragRect, radius + 1.5f * d, radius + 1.5f * d, dragRing)
+        }
+        // The letter, lifted into a glass bubble above the finger.
+        val size = k.bounds.height() * 1.25f
+        val cx = dragX.coerceIn(size / 2f, width - size / 2f)
+        val cy = (dragY - k.bounds.height() * 0.95f).coerceAtLeast(size / 2f)
+        dragRect.set(cx - size / 2f, cy - size / 2f, cx + size / 2f, cy + size / 2f)
+        dragGlass.draw(canvas, dragRect, t)
+        dragText.color = t.textPrimary
+        dragText.textSize = size * 0.5f
+        dragText.typeface = Motion.keyTypeface
+        val fm = dragText.fontMetrics
+        canvas.drawText(k.label, cx, cy - (fm.ascent + fm.descent) / 2f, dragText)
+    }
+
     /** Mic in the bar is drawn on a dark disc while dictation runs (iOS). */
     var dictationActive: Boolean = false
         set(value) { if (field != value) { field = value; invalidate() } }
@@ -683,6 +760,7 @@ class IOSKeyboardView @JvmOverloads constructor(
      */
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (previewMode && onKeySwap != null) return dragEdit(event)
         fun single(action: Int, index: Int): Boolean {
             val ev = MotionEvent.obtain(event.downTime, event.eventTime, action, event.getX(index), event.getY(index), event.metaState)
             return try { onSingleTouch(ev) } finally { ev.recycle() }

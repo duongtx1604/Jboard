@@ -181,5 +181,45 @@ class V160Shots {
             }
         }
     }
+
+    @Test fun layoutEditorAndShare() {
+        val prefs = org.iosclone.keyboard.settings.KeyboardPreferences(ctx)
+        prefs.themeMode = org.iosclone.keyboard.theme.ThemeMode.DARK
+        prefs.setCustomLetterRows(LanguageLayout.QWERTY, org.iosclone.keyboard.layout.LayoutPresets.forLanguage(LanguageLayout.QWERTY).first { it.name == "Colemak" }.rows)
+        composeShot("layout_editor") { org.iosclone.keyboard.settings.ui.LayoutEditorSheet(prefs, org.iosclone.keyboard.theme.AppearanceConfig()) {} }
+
+        // A letter being dragged onto another, on the real keyboard view.
+        val theme = org.iosclone.keyboard.theme.ThemeEngine.apply(org.iosclone.keyboard.theme.ThemeColors.Dark, org.iosclone.keyboard.theme.AppearanceConfig())
+        val kv = org.iosclone.keyboard.view.IOSKeyboardView(ctx).apply {
+            previewMode = true; preferences = prefs; applyTheme(theme)
+            layout = org.iosclone.keyboard.layout.KeyboardLayoutFactory.createLayout(LanguageLayout.QWERTY, KeyboardMode.LOWERCASE,
+                customRows = prefs.customLetterRows(LanguageLayout.QWERTY)).apply { barLeftKey = org.iosclone.keyboard.layout.KeyType.EMOJI }
+            onKeySwap = { _, _ -> }
+        }
+        val w = (393 * ctx.resources.displayMetrics.density).toInt()
+        val frame = android.widget.FrameLayout(ctx).apply {
+            background = org.iosclone.keyboard.service.LiquidGlassPanelDrawable(ctx.resources.displayMetrics.density).apply { fillColor = theme.keyboardBackground; highlightColor = theme.panelHighlight }
+            addView(kv, android.widget.FrameLayout.LayoutParams(-1, -2))
+        }
+        frame.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        frame.layout(0, 0, w, frame.measuredHeight)
+        val keys = kv.layout!!.rows.flatten()
+        val from = keys.first { it.label == "f" }.bounds; val to = keys.first { it.label == "e" }.bounds
+        kv.dispatchTouchEvent(android.view.MotionEvent.obtain(0, 0, android.view.MotionEvent.ACTION_DOWN, from.centerX(), from.centerY(), 0))
+        kv.dispatchTouchEvent(android.view.MotionEvent.obtain(0, 60, android.view.MotionEvent.ACTION_MOVE, to.centerX() + 6, to.centerY() - 4, 0))
+        val top = (70 * ctx.resources.displayMetrics.density).toInt()
+        val bmp = Bitmap.createBitmap(w, frame.measuredHeight + top, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp); c.drawColor(0xFF000000.toInt()); c.translate(0f, top.toFloat()); frame.draw(c)
+        save("layout_editor_dragging", bmp)
+
+        composeShot("share_setup") {
+            org.iosclone.keyboard.settings.ui.ShareSetupSheet(org.iosclone.keyboard.settings.ShareSetup.Summary(46, 3, 1, true), {}, {}, {})
+        }
+        composeShot("import_setup") {
+            IOSAlertDialog(IOSAlertSpec(title = "Use This Setup?",
+                message = "Settings: 46 · Key pictures: 3 · Custom layouts: 1\n\nYour keyboard's look and layout are replaced. Your words, AI keys and clipboard stay as they are.",
+                confirmText = "Use Setup", dismissText = "Cancel")) {}
+        }
+    }
 }
 

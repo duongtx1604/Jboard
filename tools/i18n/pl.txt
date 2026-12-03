@@ -551,3 +551,38 @@ Usługa AI nie mogła teraz odpowiedzieć. Spróbuj ponownie lub użyj narzędzi
 Czcionka emoji
 Konwerter słów
 Autokorekta i podpowiedzi
+To nie jest link konfiguracji
+Skopiuj cały link konfiguracji iOS Keyboard (zaczyna się od ioskeyboard://setup) i spróbuj ponownie.
+Użyć tej konfiguracji?
+Ustawienia: {0} · Obrazy klawiszy: {1} · Własne układy: {2}\n\nWygląd i układ klawiatury zostaną zastąpione. Twoje słowa, klucze AI i schowek pozostaną bez zmian.
+Użyj konfiguracji
+Zaimportowano konfigurację
+Klawiatura już jej używa. Otwórz klawiaturę, aby ją zobaczyć.
+Cofnij
+Emoji iOS 26.4
+Udostępnij konfigurację
+Edytor układu
+Przeciągaj klawisze, aby je przestawić, albo wybierz Colemak, Dvorak i inne
+Standardowy
+Udostępnij moją konfigurację
+Motyw, układ, obrazy klawiszy i dźwięki w jednym linku
+Importuj konfigurację
+Użyj linku konfiguracji, który ktoś Ci wysłał
+Wklej link konfiguracji:
+Importuj
+Konfiguracja iOS Keyboard
+Skopiowano link
+Moja konfiguracja iOS Keyboard. Otwórz ten link na telefonie z iOS Keyboard, aby jej użyć:
+Jeden link z wyglądem i układem Twojej klawiatury. Każdy, kto ma iOS Keyboard, może go otworzyć i użyć tej samej konfiguracji.
+Ustawienia: {0} (układ, rzędy, dźwięki, wibracje, czcionki, rozmiar)
+Własne układy: {0}
+Obrazy klawiszy: {0}
+Nigdy nie zawiera: kluczy API, nauczonych słów, schowka, zamian tekstu
+Przytrzymaj klawisz i przeciągnij go na inny, aby je zamienić. Zmiany działają od razu.
+Gotowe układy
+Resetuj
+Kopiuj link
+Udostępnij…
+Własny motyw i kolory
+Motyw (wygląd iOS)
+Oszczędza dane komórkowe (aktualizacje mają ~20 MB)

@@ -551,3 +551,38 @@ O serviço de IA não conseguiu responder. Tente de novo ou use as ferramentas d
 Tipo de letra de emojis
 Conversor de palavras
 Correção e previsões
+Não é um link de configuração
+Copie um link de configuração do iOS Keyboard completo (começa por ioskeyboard://setup) e tente de novo.
+Usar esta configuração?
+Definições: {0} · Imagens de teclas: {1} · Esquemas próprios: {2}\n\nO aspeto e o esquema do teclado são substituídos. As suas palavras, chaves de IA e área de transferência ficam como estão.
+Usar configuração
+Configuração importada
+O teclado já a usa. Abra o teclado para a ver.
+Anular
+Emojis do iOS 26.4
+Partilhar configuração
+Editor de esquema
+Arraste teclas para as reorganizar ou escolha Colemak, Dvorak e mais
+Padrão
+Partilhar a minha configuração
+O seu tema, esquema, imagens de teclas e sons num só link
+Importar uma configuração
+Usar um link de configuração que lhe enviaram
+Cole o link de configuração:
+Importar
+Configuração do iOS Keyboard
+Link copiado
+A minha configuração do iOS Keyboard. Abra este link num telemóvel com o iOS Keyboard para a usar:
+Um link com o aspeto e o esquema do seu teclado. Qualquer pessoa com o iOS Keyboard pode abri-lo e usar a mesma configuração.
+Definições: {0} (esquema, filas, sons, vibração, tipos de letra, tamanho)
+Esquemas próprios: {0}
+Imagens de teclas: {0}
+Nunca incluído: chaves de API, palavras aprendidas, área de transferência, substituições de texto
+Mantenha uma tecla e arraste-a para outra para as trocar. As alterações aplicam-se logo.
+Esquemas prontos
+Repor
+Copiar link
+Partilhar…
+Tema e cores próprios
+Tema (aspeto iOS)
+Economiza dados móveis (as atualizações têm ~20 MB)

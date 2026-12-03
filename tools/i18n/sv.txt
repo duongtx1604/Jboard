@@ -551,3 +551,38 @@ AI-tjänsten kunde inte svara just nu. Försök igen eller använd verktygen på
 Emojitypsnitt
 Ordomvandlare
 Autokorrigering och förslag
+Ingen inställningslänk
+Kopiera en hel inställningslänk för iOS Keyboard (den börjar med ioskeyboard://setup) och försök igen.
+Använda de här inställningarna?
+Inställningar: {0} · Tangentbilder: {1} · Egna layouter: {2}\n\nTangentbordets utseende och layout ersätts. Dina ord, AI-nycklar och urklipp förblir som de är.
+Använd
+Inställningar importerade
+Tangentbordet använder dem nu. Öppna tangentbordet för att se dem.
+Ångra
+iOS 26.4-emojier
+Dela inställningar
+Layoutredigerare
+Dra tangenter för att flytta dem, eller välj Colemak, Dvorak med flera
+Standard
+Dela mina inställningar
+Ditt tema, din layout, tangentbilder och ljud i en länk
+Importera inställningar
+Använd en inställningslänk som någon skickat
+Klistra in inställningslänken:
+Importera
+Inställningar för iOS Keyboard
+Länken kopierades
+Mina inställningar för iOS Keyboard. Öppna länken på en telefon med iOS Keyboard för att använda dem:
+En länk med tangentbordets utseende och layout. Alla med iOS Keyboard kan öppna den och använda samma inställningar.
+Inställningar: {0} (layout, rader, ljud, haptik, typsnitt, storlek)
+Egna layouter: {0}
+Tangentbilder: {0}
+Ingår aldrig: API-nycklar, inlärda ord, urklipp, textersättningar
+Håll en tangent och dra den till en annan för att byta plats på dem. Ändringar gäller direkt.
+Färdiga layouter
+Återställ
+Kopiera länk
+Dela…
+Eget tema och egna färger
+Tema (iOS-stil)
+Sparar mobildata (uppdateringar är ~20 MB)

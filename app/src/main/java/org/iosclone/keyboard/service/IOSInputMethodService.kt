@@ -1169,7 +1169,8 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             split = split,
             remap = preferences.keyRemap,
             customSymbols = preferences.customSymbols,
-            gboardSymbols = preferences.gboardSymbols
+            gboardSymbols = preferences.gboardSymbols,
+            customRows = preferences.customLetterRows(currentLanguage)
         ).apply {
             // Space Below the Keys also tightens the bar of icons under the keys (46 → 32 dp;
             // the icons shrink with it).
