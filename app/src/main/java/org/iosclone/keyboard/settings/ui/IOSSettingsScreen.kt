@@ -210,7 +210,7 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
                     options = list + "Type a model name…",
                     selectedIndex = list.indexOf(current)
                 ) { which -> if (which < list.size) onPick(list[which]) else typeIt(null) }
-            }.onFailure { e -> typeIt(e.message ?: "Something went wrong.") }
+            }.onFailure { e -> typeIt(org.iosclone.keyboard.writingtools.AiErrors.message(e)) }
         }
     }
     var aiPreset by remember { mutableStateOf(org.iosclone.keyboard.writingtools.AiPresets.byId(prefs.aiPreset)) }
@@ -219,6 +219,8 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
     var clipboardAutoSuggest by remember { mutableStateOf(prefs.clipboardAutoSuggest) }
 
     var translationEnabled by remember { mutableStateOf(prefs.translationEnabled) }
+    var showDownloads by remember { mutableStateOf(false) }
+    var downloadedItems by remember { mutableStateOf(org.iosclone.keyboard.settings.DownloadedPacks.list(context)) }
     var iosEmojiOn by remember { mutableStateOf(prefs.iosEmojiFont) }
     var emojiFontHere by remember { mutableStateOf(org.iosclone.keyboard.settings.Packs.isAvailable(context, org.iosclone.keyboard.settings.Packs.EMOJI_FONT)) }
     var emojiFontBusy by remember { mutableStateOf(org.iosclone.keyboard.settings.Packs.isDownloading(org.iosclone.keyboard.settings.Packs.EMOJI_FONT)) }
@@ -1055,6 +1057,13 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
                     onClick = { showLanguagePicker = true },
                     showDivider = true
                 )
+                IOSSettingsActionRow(
+                    title = "Downloaded Languages",
+                    subtitle = "See and delete autocorrect and prediction downloads",
+                    trailingText = downloadedItems.takeIf { it.isNotEmpty() }?.let { org.iosclone.keyboard.settings.DownloadedPacks.size(org.iosclone.keyboard.settings.DownloadedPacks.totalBytes(it)) },
+                    onClick = { downloadedItems = org.iosclone.keyboard.settings.DownloadedPacks.list(context); showDownloads = true },
+                    showDivider = true
+                )
                 IOSSettingsToggleRow(
                     title = "Multilingual Typing",
                     subtitle = "Type in any of your keyboards' languages without switching",
@@ -1579,6 +1588,30 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
                     if (prefs.activeLanguage !in list) prefs.activeLanguage = list.first()
                     showLanguagePicker = false
                 }
+            )
+        }
+        if (showDownloads) {
+            DownloadedLanguagesSheet(
+                items = downloadedItems,
+                onDelete = { item ->
+                    val name = item.language?.shortName ?: org.iosclone.keyboard.i18n.tr("iOS Emoji")
+                    val inUse = item.language != null && item.language in enabledLanguages
+                    alertSpec = IOSAlertSpec(
+                        title = org.iosclone.keyboard.i18n.tr("Delete {0}?").replace("{0}", name),
+                        message = when {
+                            item.isEmojiFont -> "The keyboard goes back to your phone's own emoji. You can download the iOS emoji again any time."
+                            inUse -> "{0} stays in your keyboards. Its autocorrect and predictions download again the next time you switch to it."
+                            else -> "Frees {0}. It downloads again if you add this language back."
+                        }.let { org.iosclone.keyboard.i18n.tr(it) }
+                            .replace("{0}", if (inUse) name else org.iosclone.keyboard.settings.DownloadedPacks.size(item.bytes)),
+                        confirmText = "Delete", dismissText = "Cancel", destructive = true
+                    ) {
+                        org.iosclone.keyboard.settings.DownloadedPacks.delete(context, item)
+                        if (item.isEmojiFont) { iosEmojiOn = false; emojiFontHere = false }
+                        downloadedItems = org.iosclone.keyboard.settings.DownloadedPacks.list(context)
+                    }
+                },
+                onDone = { showDownloads = false }
             )
         }
         updateState?.let { st ->

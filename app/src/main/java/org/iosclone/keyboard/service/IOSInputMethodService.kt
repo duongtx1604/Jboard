@@ -2481,7 +2481,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         if (missing.isEmpty()) { if (o.isShowing) o.hide(); return }
         rootLayout?.let { sizeLanguageOverlay(it) }
         o.applyTheme(currentTheme)
-        o.showDownloading(language.localName, missing.sumOf { org.iosclone.keyboard.settings.Packs.sizeMb(this, it) })
+        o.showDownloading(language.shortName, missing.sumOf { org.iosclone.keyboard.settings.Packs.sizeMb(this, it) })
         var left = missing.size
         var ok = true
         for (p in missing) org.iosclone.keyboard.settings.Packs.download(this, p) { done ->
@@ -2494,7 +2494,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
                 jaDict = null; zhDict = null
                 dictionaryEngine.reloadLanguage(language)
                 updateKeyboardLayout()
-            } else o.showFailed(language.localName, languageBeforeDownload?.localName)
+            } else o.showFailed(language.shortName, languageBeforeDownload?.shortName)
         }
     }
 

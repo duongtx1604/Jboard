@@ -528,3 +528,26 @@ Mengunduh {0}…
 Tidak dapat mengunduh {0}
 Periksa koneksi Anda lalu coba lagi.
 Gunakan {0}
+Bahasa yang Diunduh
+Lihat dan hapus unduhan koreksi otomatis dan prediksi
+Hapus {0}?
+Keyboard kembali memakai emoji bawaan ponsel. Anda bisa mengunduh emoji iOS lagi kapan saja.
+{0} tetap ada di keyboard Anda. Koreksi otomatis dan prediksinya diunduh lagi saat Anda beralih ke bahasa ini.
+Mengosongkan {0}. Diunduh lagi jika Anda menambahkan bahasa ini kembali.
+Belum ada yang diunduh. Bahasa Inggris sudah tersedia; bahasa lain diunduh saat Anda beralih ke bahasa itu.
+{0} di ponsel ini. Bahasa Inggris sudah tersedia dan tetap ada.
+Siapkan kunci AI dulu (Pengaturan Keyboard › Alat Menulis), atau gunakan alat di perangkat.
+Kunci AI Anda ditolak. Periksa di Pengaturan Keyboard › Alat Menulis.
+Layanan AI sedang sibuk untuk kunci Anda. Coba lagi dalam satu menit.
+Kunci AI Anda tidak punya saldo atau kuota lagi. Periksa paket Anda di penyedia.
+Model AI itu sudah tidak tersedia. Pilih model lain di Pengaturan Keyboard.
+Layanan AI sedang bermasalah. Coba lagi sebentar lagi.
+Layanan AI terlalu lama menjawab. Coba lagi.
+Tidak bisa membuat koneksi aman ke layanan AI. Periksa alamat dan jaringan Anda.
+Layanan AI menolak menjawab teks ini. Coba ubah kalimatnya, atau gunakan alat di perangkat.
+Tidak ada teks yang kembali. Coba lagi.
+Tidak bisa menjangkau layanan AI. Periksa alamat dan koneksi Anda.
+Layanan AI tidak bisa menjawab sekarang. Coba lagi, atau gunakan alat di perangkat.
+Font emoji
+Pengubah kata
+Koreksi otomatis dan prediksi

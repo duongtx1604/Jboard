@@ -528,3 +528,26 @@ Baixando {0}…
 Não foi possível baixar {0}
 Verifique sua conexão e tente de novo.
 Usar {0}
+Idiomas transferidos
+Ver e apagar as transferências de correção e previsões
+Apagar {0}?
+O teclado volta aos emojis do telemóvel. Pode transferir os emojis do iOS de novo a qualquer momento.
+{0} continua nos seus teclados. A correção e as previsões voltam a ser transferidas na próxima vez que mudar para ele.
+Liberta {0}. Volta a ser transferido se adicionar este idioma outra vez.
+Ainda nada transferido. O inglês vem incluído; os outros idiomas são transferidos quando muda para eles.
+{0} neste telemóvel. O inglês vem incluído e fica.
+Configure primeiro uma chave de IA (Definições do teclado › Ferramentas de escrita) ou use as ferramentas do dispositivo.
+A sua chave de IA foi recusada. Verifique-a em Definições do teclado › Ferramentas de escrita.
+O serviço de IA está ocupado com a sua chave. Tente de novo dentro de um minuto.
+A sua chave de IA não tem crédito nem quota. Verifique o seu plano com o fornecedor.
+Esse modelo de IA já não está disponível. Escolha outro nas Definições do teclado.
+O serviço de IA está com problemas. Tente de novo daqui a pouco.
+O serviço de IA demorou demasiado a responder. Tente de novo.
+Não foi possível criar uma ligação segura ao serviço de IA. Verifique o endereço e a rede.
+O serviço de IA recusou responder a este texto. Tente reformular ou use as ferramentas do dispositivo.
+Não veio texto. Tente de novo.
+Não foi possível contactar o serviço de IA. Verifique o endereço e a ligação.
+O serviço de IA não conseguiu responder. Tente de novo ou use as ferramentas do dispositivo.
+Tipo de letra de emojis
+Conversor de palavras
+Correção e previsões

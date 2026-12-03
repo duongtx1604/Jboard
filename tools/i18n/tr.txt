@@ -528,3 +528,26 @@ Atla
 {0} indirilemedi
 Bağlantınızı kontrol edip tekrar deneyin.
 {0} kullan
+İndirilen Diller
+Otomatik düzeltme ve öneri indirmelerini görün ve silin
+{0} silinsin mi?
+Klavye telefonunuzun kendi emojilerine döner. iOS emojilerini istediğiniz zaman yeniden indirebilirsiniz.
+{0} klavyelerinizde kalır. Otomatik düzeltme ve öneriler, ona bir sonraki geçişinizde yeniden indirilir.
+{0} yer açar. Bu dili tekrar eklerseniz yeniden indirilir.
+Henüz bir şey indirilmedi. İngilizce yerleşiktir; diğer diller onlara geçtiğinizde indirilir.
+Bu telefonda {0}. İngilizce yerleşiktir ve kalır.
+Önce bir yapay zekâ anahtarı ayarlayın (Klavye Ayarları › Yazma Araçları) veya cihazdaki araçları kullanın.
+Yapay zekâ anahtarınız reddedildi. Klavye Ayarları › Yazma Araçları’ndan kontrol edin.
+Yapay zekâ hizmeti şu anda anahtarınız için meşgul. Bir dakika sonra tekrar deneyin.
+Yapay zekâ anahtarınızda kredi veya kota kalmadı. Sağlayıcıdaki planınızı kontrol edin.
+Bu yapay zekâ modeli artık yok. Klavye Ayarları’ndan başka bir model seçin.
+Yapay zekâ hizmeti şu anda sorun yaşıyor. Birazdan tekrar deneyin.
+Yapay zekâ hizmetinin yanıtı çok uzun sürdü. Tekrar deneyin.
+Yapay zekâ hizmetine güvenli bağlantı kurulamadı. Adresi ve ağınızı kontrol edin.
+Yapay zekâ hizmeti bu metne yanıt vermedi. Yeniden ifade etmeyi deneyin veya cihazdaki araçları kullanın.
+Metin gelmedi. Tekrar deneyin.
+Yapay zekâ hizmetine ulaşılamadı. Adresi ve bağlantınızı kontrol edin.
+Yapay zekâ hizmeti şu anda yanıt veremedi. Tekrar deneyin veya cihazdaki araçları kullanın.
+Emoji yazı tipi
+Sözcük dönüştürücü
+Otomatik düzeltme ve öneriler

@@ -528,3 +528,26 @@ Download di {0}…
 Impossibile scaricare {0}
 Controlla la connessione e riprova.
 Usa {0}
+Lingue scaricate
+Vedi ed elimina i download di correzione e suggerimenti
+Eliminare {0}?
+La tastiera torna alle emoji del telefono. Puoi scaricare di nuovo le emoji iOS quando vuoi.
+{0} resta tra le tue tastiere. Correzione e suggerimenti verranno riscaricati la prossima volta che passi a questa lingua.
+Libera {0}. Verrà riscaricato se aggiungi di nuovo questa lingua.
+Ancora nessun download. L’inglese è incluso; le altre lingue si scaricano quando passi a esse.
+{0} su questo telefono. L’inglese è incluso e resta.
+Configura prima una chiave IA (Impostazioni tastiera › Strumenti di scrittura) o usa gli strumenti sul dispositivo.
+La tua chiave IA è stata rifiutata. Controllala in Impostazioni tastiera › Strumenti di scrittura.
+Il servizio IA è occupato con la tua chiave. Riprova tra un minuto.
+La tua chiave IA non ha più credito o quota. Controlla il piano con il fornitore.
+Quel modello IA non è più disponibile. Scegline un altro nelle Impostazioni tastiera.
+Il servizio IA ha problemi in questo momento. Riprova tra poco.
+Il servizio IA ha impiegato troppo a rispondere. Riprova.
+Impossibile stabilire una connessione sicura con il servizio IA. Controlla l’indirizzo e la rete.
+Il servizio IA non ha voluto rispondere a questo testo. Prova a riformularlo o usa gli strumenti sul dispositivo.
+Nessun testo ricevuto. Riprova.
+Impossibile raggiungere il servizio IA. Controlla l’indirizzo e la connessione.
+Il servizio IA non ha potuto rispondere. Riprova o usa gli strumenti sul dispositivo.
+Font emoji
+Convertitore di parole
+Correzione e suggerimenti

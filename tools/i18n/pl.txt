@@ -528,3 +528,26 @@ Pobieranie: {0}…
 Nie udało się pobrać: {0}
 Sprawdź połączenie i spróbuj ponownie.
 Użyj: {0}
+Pobrane języki
+Zobacz i usuń pobrane dane autokorekty i podpowiedzi
+Usunąć {0}?
+Klawiatura wróci do emoji telefonu. Emoji iOS możesz pobrać ponownie w każdej chwili.
+{0} zostaje na liście klawiatur. Autokorekta i podpowiedzi pobiorą się ponownie, gdy następnym razem na niego przełączysz.
+Zwalnia {0}. Pobierze się ponownie, jeśli znów dodasz ten język.
+Nic jeszcze nie pobrano. Angielski jest wbudowany; inne języki pobierają się po przełączeniu na nie.
+{0} na tym telefonie. Angielski jest wbudowany i zostaje.
+Najpierw skonfiguruj klucz AI (Ustawienia klawiatury › Narzędzia pisania) lub użyj narzędzi na urządzeniu.
+Twój klucz AI został odrzucony. Sprawdź go w Ustawieniach klawiatury › Narzędzia pisania.
+Usługa AI jest teraz zajęta dla Twojego klucza. Spróbuj ponownie za minutę.
+Na Twoim kluczu AI skończyły się środki lub limit. Sprawdź plan u dostawcy.
+Ten model AI nie jest już dostępny. Wybierz inny model w Ustawieniach klawiatury.
+Usługa AI ma teraz problemy. Spróbuj ponownie za chwilę.
+Usługa AI zbyt długo nie odpowiadała. Spróbuj ponownie.
+Nie udało się nawiązać bezpiecznego połączenia z usługą AI. Sprawdź adres i sieć.
+Usługa AI odmówiła odpowiedzi na ten tekst. Spróbuj go przeformułować lub użyj narzędzi na urządzeniu.
+Nie otrzymano tekstu. Spróbuj ponownie.
+Nie można połączyć się z usługą AI. Sprawdź adres i połączenie.
+Usługa AI nie mogła teraz odpowiedzieć. Spróbuj ponownie lub użyj narzędzi na urządzeniu.
+Czcionka emoji
+Konwerter słów
+Autokorekta i podpowiedzi

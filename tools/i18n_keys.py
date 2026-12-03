@@ -53,7 +53,21 @@ extra = ["Writing Tools", "Proofread", "Rewrite", "Friendly", "Professional", "C
          "OpenAI", "Groq", "OpenRouter", "Mistral", "Ollama (on your computer)", "LM Studio (on your computer)", "Other (OpenAI-compatible)",
          "Ollama", "LM Studio", "Other",
          "The key was rejected (HTTP {0}). Check it and try again.", "The service didn't list any models.", "Set the server address first.",
-         "Later", "Update", "Allow", "Try Again"]
+         "Later", "Update", "Allow", "Try Again",
+         "You’re offline. Connect to the internet, or use the on-device tools.",
+         "Set up an AI key first (Keyboard Settings › Writing Tools), or use the on-device tools.",
+         "Your AI key was rejected. Check it in Keyboard Settings › Writing Tools.",
+         "The AI service is busy with your key right now. Try again in a minute.",
+         "Your AI key has no credit or quota left. Check your plan with the provider.",
+         "That AI model isn’t available any more. Pick another model in Keyboard Settings.",
+         "The AI service is having trouble right now. Try again in a moment.",
+         "The AI service took too long to answer. Try again.",
+         "Couldn’t make a secure connection to the AI service. Check the address and your network.",
+         "The AI service declined to answer this text. Try rewording it, or use the on-device tools.",
+         "No text came back. Try again.",
+         "Couldn’t reach the AI service. Check the address and your connection.",
+         "The AI service couldn’t answer right now. Try again, or use the on-device tools.",
+         "Emoji font", "Word converter", "Autocorrect and predictions", "iOS Emoji", "Delete {0}?"]
 for e in extra: add(e, force=True)
 out = ROOT / "app/src/main/assets/i18n/keys.txt"
 out.parent.mkdir(parents=True, exist_ok=True)

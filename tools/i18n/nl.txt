@@ -528,3 +528,26 @@ Overslaan
 Kon {0} niet downloaden
 Controleer je verbinding en probeer opnieuw.
 {0} gebruiken
+Gedownloade talen
+Downloads voor autocorrectie en voorspellingen bekijken en verwijderen
+{0} verwijderen?
+Het toetsenbord gebruikt weer de emoji van je telefoon. Je kunt de iOS-emoji altijd opnieuw downloaden.
+{0} blijft in je toetsenborden. Autocorrectie en voorspellingen worden opnieuw gedownload als je er weer naar overschakelt.
+Maakt {0} vrij. Wordt opnieuw gedownload als je deze taal weer toevoegt.
+Nog niets gedownload. Engels is ingebouwd; andere talen worden gedownload als je ernaar overschakelt.
+{0} op deze telefoon. Engels is ingebouwd en blijft.
+Stel eerst een AI-sleutel in (Toetsenbordinstellingen › Schrijfhulp) of gebruik de tools op het apparaat.
+Je AI-sleutel is geweigerd. Controleer hem bij Toetsenbordinstellingen › Schrijfhulp.
+De AI-dienst is nu druk met je sleutel. Probeer het over een minuut opnieuw.
+Je AI-sleutel heeft geen tegoed of quotum meer. Controleer je abonnement bij de aanbieder.
+Dat AI-model is niet meer beschikbaar. Kies een ander model in de Toetsenbordinstellingen.
+De AI-dienst heeft nu problemen. Probeer het zo opnieuw.
+De AI-dienst deed er te lang over. Probeer het opnieuw.
+Geen beveiligde verbinding met de AI-dienst mogelijk. Controleer het adres en je netwerk.
+De AI-dienst wilde deze tekst niet beantwoorden. Formuleer het anders of gebruik de tools op het apparaat.
+Er kwam geen tekst terug. Probeer het opnieuw.
+Kan de AI-dienst niet bereiken. Controleer het adres en je verbinding.
+De AI-dienst kon nu niet antwoorden. Probeer het opnieuw of gebruik de tools op het apparaat.
+Emoji-lettertype
+Woordomzetter
+Autocorrectie en voorspellingen

@@ -142,7 +142,10 @@ object Packs {
         return false
     }
 
-    fun delete(context: Context, path: String) { local(context, path).delete() }
+    fun delete(context: Context, path: String) { local(context, path).delete(); File(dir(context), "$path.part").delete() }
+
+    /** Size of the downloaded copy on this phone (0 when not downloaded; bundled files don't count). */
+    fun localBytes(context: Context, path: String): Long = local(context, path).takeIf { it.isFile }?.length() ?: 0L
 
     private fun sha256(b: ByteArray) = MessageDigest.getInstance("SHA-256").digest(b).joinToString("") { "%02x".format(it) }
 }

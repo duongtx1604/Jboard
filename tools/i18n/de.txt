@@ -528,3 +528,26 @@ Autokorrektur für deine Sprachen
 {0} konnte nicht geladen werden
 Prüfe deine Verbindung und versuche es erneut.
 {0} verwenden
+Geladene Sprachen
+Downloads für Autokorrektur und Vorschläge ansehen und löschen
+{0} löschen?
+Die Tastatur nutzt wieder die Emojis deines Telefons. Du kannst die iOS-Emojis jederzeit erneut laden.
+{0} bleibt in deinen Tastaturen. Autokorrektur und Vorschläge werden beim nächsten Wechsel erneut geladen.
+Gibt {0} frei. Wird erneut geladen, wenn du diese Sprache wieder hinzufügst.
+Noch nichts geladen. Englisch ist integriert; andere Sprachen werden geladen, wenn du zu ihnen wechselst.
+{0} auf diesem Telefon. Englisch ist integriert und bleibt.
+Richte zuerst einen KI-Schlüssel ein (Tastatur-Einstellungen › Schreibtools) oder nutze die Tools auf dem Gerät.
+Dein KI-Schlüssel wurde abgelehnt. Prüfe ihn in Tastatur-Einstellungen › Schreibtools.
+Der KI-Dienst ist mit deinem Schlüssel gerade ausgelastet. Versuche es in einer Minute erneut.
+Dein KI-Schlüssel hat kein Guthaben oder Kontingent mehr. Prüfe deinen Tarif beim Anbieter.
+Dieses KI-Modell ist nicht mehr verfügbar. Wähle ein anderes Modell in den Tastatur-Einstellungen.
+Der KI-Dienst hat gerade Probleme. Versuche es gleich noch einmal.
+Der KI-Dienst hat zu lange gebraucht. Versuche es erneut.
+Keine sichere Verbindung zum KI-Dienst möglich. Prüfe die Adresse und dein Netzwerk.
+Der KI-Dienst wollte diesen Text nicht beantworten. Formuliere ihn um oder nutze die Tools auf dem Gerät.
+Es kam kein Text zurück. Versuche es erneut.
+KI-Dienst nicht erreichbar. Prüfe die Adresse und deine Verbindung.
+Der KI-Dienst konnte gerade nicht antworten. Versuche es erneut oder nutze die Tools auf dem Gerät.
+Emoji-Schrift
+Wortumwandler
+Autokorrektur und Vorschläge

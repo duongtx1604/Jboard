@@ -528,3 +528,26 @@ Henter {0}…
 Kunne ikke hente {0}
 Tjek forbindelsen, og prøv igen.
 Brug {0}
+Hentede sprog
+Se og slet downloads til autokorrektur og forslag
+Slet {0}?
+Tastaturet går tilbage til telefonens egne emojis. Du kan hente iOS-emojierne igen når som helst.
+{0} bliver i dine tastaturer. Autokorrektur og forslag hentes igen, næste gang du skifter til det.
+Frigør {0}. Hentes igen, hvis du tilføjer sproget igen.
+Intet hentet endnu. Engelsk er indbygget; andre sprog hentes, når du skifter til dem.
+{0} på denne telefon. Engelsk er indbygget og bliver.
+Opsæt først en AI-nøgle (Tastaturindstillinger › Skriveværktøjer) eller brug værktøjerne på enheden.
+Din AI-nøgle blev afvist. Tjek den i Tastaturindstillinger › Skriveværktøjer.
+AI-tjenesten er optaget med din nøgle lige nu. Prøv igen om et minut.
+Din AI-nøgle har ingen kredit eller kvote tilbage. Tjek dit abonnement hos udbyderen.
+Den AI-model findes ikke længere. Vælg en anden model i Tastaturindstillinger.
+AI-tjenesten har problemer lige nu. Prøv igen om lidt.
+AI-tjenesten var for længe om at svare. Prøv igen.
+Kunne ikke oprette en sikker forbindelse til AI-tjenesten. Tjek adressen og netværket.
+AI-tjenesten ville ikke svare på denne tekst. Omformulér den eller brug værktøjerne på enheden.
+Der kom ingen tekst tilbage. Prøv igen.
+Kunne ikke nå AI-tjenesten. Tjek adressen og forbindelsen.
+AI-tjenesten kunne ikke svare lige nu. Prøv igen eller brug værktøjerne på enheden.
+Emoji-skrifttype
+Ordkonverter
+Autokorrektur og forslag

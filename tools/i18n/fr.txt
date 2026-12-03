@@ -528,3 +528,26 @@ Téléchargement de {0}…
 Impossible de télécharger {0}
 Vérifiez votre connexion et réessayez.
 Utiliser {0}
+Langues téléchargées
+Voir et supprimer les téléchargements de correction et de prédictions
+Supprimer {0} ?
+Le clavier reprend les emojis de votre téléphone. Vous pouvez retélécharger les emojis iOS à tout moment.
+{0} reste dans vos claviers. Sa correction et ses prédictions seront retéléchargées la prochaine fois que vous y passerez.
+Libère {0}. Sera retéléchargé si vous rajoutez cette langue.
+Rien de téléchargé pour l’instant. L’anglais est intégré ; les autres langues se téléchargent quand vous y passez.
+{0} sur ce téléphone. L’anglais est intégré et reste.
+Configurez d’abord une clé IA (Réglages du clavier › Outils d’écriture) ou utilisez les outils sur l’appareil.
+Votre clé IA a été refusée. Vérifiez-la dans Réglages du clavier › Outils d’écriture.
+Le service IA est saturé avec votre clé pour le moment. Réessayez dans une minute.
+Votre clé IA n’a plus de crédit ni de quota. Vérifiez votre forfait auprès du fournisseur.
+Ce modèle IA n’est plus disponible. Choisissez un autre modèle dans les Réglages du clavier.
+Le service IA rencontre des problèmes. Réessayez dans un instant.
+Le service IA a mis trop de temps à répondre. Réessayez.
+Impossible d’établir une connexion sécurisée avec le service IA. Vérifiez l’adresse et votre réseau.
+Le service IA a refusé de répondre à ce texte. Reformulez-le ou utilisez les outils sur l’appareil.
+Aucun texte reçu. Réessayez.
+Impossible de joindre le service IA. Vérifiez l’adresse et votre connexion.
+Le service IA n’a pas pu répondre. Réessayez ou utilisez les outils sur l’appareil.
+Police d’emojis
+Convertisseur de mots
+Correction et prédictions

@@ -66,6 +66,7 @@ class GeminiWritingToolsClient(private val context: Context) {
         }
 
         val prompt = buildPrompt(task, text, instruction)
+        try {
         // Google retires dated model names regularly; the "-latest" aliases keep working.
         val models = (listOf(model) + FALLBACK_MODELS).filter { it.isNotBlank() }.distinct()
         var last: Exception? = null
@@ -80,6 +81,11 @@ class GeminiWritingToolsClient(private val context: Context) {
         }
         Log.e(tag, "Gemini API call failed", last)
         Result.failure(last ?: RuntimeException("Gemini request failed"))
+        } catch (e: Throwable) {
+            // Anything unexpected (bad JSON, odd network errors) is still a clean failure.
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            Result.failure(e)
+        }
     }
 
     /**
@@ -102,7 +108,8 @@ class GeminiWritingToolsClient(private val context: Context) {
             Result.failure(NoInternetException("Couldn't reach $baseUrl. Check the address and that the server is running."))
         } catch (e: java.net.UnknownHostException) {
             Result.failure(NoInternetException("Couldn't reach $baseUrl. Check the address and your connection."))
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             Result.failure(e)
         }
     }

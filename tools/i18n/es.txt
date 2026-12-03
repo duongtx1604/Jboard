@@ -528,3 +528,26 @@ Descargando {0}…
 No se pudo descargar {0}
 Revisa tu conexión e inténtalo de nuevo.
 Usar {0}
+Idiomas descargados
+Ver y eliminar las descargas de autocorrección y predicciones
+¿Eliminar {0}?
+El teclado vuelve a los emojis de tu teléfono. Puedes volver a descargar los emojis de iOS cuando quieras.
+{0} sigue en tus teclados. Su autocorrección y predicciones se descargarán de nuevo la próxima vez que cambies a él.
+Libera {0}. Se descargará de nuevo si vuelves a añadir este idioma.
+Aún no hay nada descargado. El inglés viene incluido; los demás idiomas se descargan al cambiar a ellos.
+{0} en este teléfono. El inglés viene incluido y se queda.
+Configura primero una clave de IA (Ajustes del teclado › Herramientas de escritura) o usa las herramientas del dispositivo.
+Tu clave de IA fue rechazada. Revísala en Ajustes del teclado › Herramientas de escritura.
+El servicio de IA está ocupado con tu clave ahora mismo. Inténtalo de nuevo en un minuto.
+Tu clave de IA no tiene saldo ni cuota. Revisa tu plan con el proveedor.
+Ese modelo de IA ya no está disponible. Elige otro modelo en los Ajustes del teclado.
+El servicio de IA tiene problemas ahora mismo. Inténtalo de nuevo en un momento.
+El servicio de IA tardó demasiado en responder. Inténtalo de nuevo.
+No se pudo establecer una conexión segura con el servicio de IA. Revisa la dirección y tu red.
+El servicio de IA no quiso responder a este texto. Prueba a reformularlo o usa las herramientas del dispositivo.
+No se recibió texto. Inténtalo de nuevo.
+No se pudo conectar con el servicio de IA. Revisa la dirección y tu conexión.
+El servicio de IA no pudo responder ahora. Inténtalo de nuevo o usa las herramientas del dispositivo.
+Fuente de emojis
+Conversor de palabras
+Autocorrección y predicciones

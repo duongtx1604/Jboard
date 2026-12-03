@@ -377,12 +377,18 @@ class WritingToolsPanelView @JvmOverloads constructor(
         body.addView(box, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
     }
 
-    private fun friendly(e: Throwable): String = when {
-        e is GeminiWritingToolsClient.NoInternetException -> "You’re offline. Connect to the internet, or use the on-device tools."
-        e.message?.contains("Invalid Gemini API Key") == true -> "Your Gemini API key was rejected. Check it in Keyboard Settings › Gemini API Key."
-        e.message?.contains("429") == true -> "Gemini is rate-limiting your key right now. Try again in a minute."
-        else -> e.message?.take(140) ?: "Something went wrong."
+    /** Tests / screenshots: the error card for [e] after [tool]. */
+    fun showErrorForTest(tool: Tool, e: Throwable) { lastTool = tool; showError(e) }
+
+    /** Tests: every text on the panel right now. */
+    fun textsForTest(): List<String> {
+        val out = ArrayList<String>()
+        fun walk(v: android.view.View) { if (v is android.widget.TextView) out += v.text.toString(); if (v is android.view.ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i)) }
+        walk(this); return out
     }
+
+    /** Never a raw HTTP body: every AI error becomes a short message (AiErrors). */
+    private fun friendly(e: Throwable): String = AiErrors.message(e)
 
     // ---------------------------------------------------------------- setup
 

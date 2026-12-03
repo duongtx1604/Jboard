@@ -45,6 +45,9 @@ enum class LanguageLayout(val displayName: String, val localeCode: String) {
         }
     }
 
+    /** [localName] without the layout ("German (Deutsch)"), for cards and lists where the layout doesn't matter. */
+    val shortName: String get() = localName.substringBefore(" – ")
+
     /** Latin-alphabet languages typed on a QWERTY-style keyboard (multilingual typing mixes these). */
     val isLatin: Boolean get() = this !in setOf(CYRILLIC, UKRAINIAN, ARABIC, HINDI, CHINESE_PINYIN, JAPANESE, KOREAN, THAI)
 

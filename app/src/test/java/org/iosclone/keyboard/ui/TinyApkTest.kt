@@ -11,6 +11,11 @@ import org.iosclone.keyboard.layout.LanguageLayout
 import org.iosclone.keyboard.settings.FirstRun
 import org.iosclone.keyboard.settings.KeyboardPreferences
 import org.iosclone.keyboard.settings.Packs
+import org.iosclone.keyboard.settings.DownloadedPacks
+import org.iosclone.keyboard.dictionary.DictionaryEngine
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onLast
 import org.iosclone.keyboard.settings.ui.IOSSettingsScreen
 import org.iosclone.keyboard.settings.ui.IOSSettingsTheme
 import org.iosclone.keyboard.settings.ui.SetupChoice
@@ -213,5 +218,58 @@ class TinyApkTest {
         compose.waitForIdle()
         assertTrue(prefs.iosEmojiFont)
         waitFor("font downloaded from Settings") { Packs.file(ctx, Packs.EMOJI_FONT) != null }
+    }
+
+    @Test fun settings_downloadedLanguages_listAndDeleteWithConfirm() {
+        val prefs = KeyboardPreferences(ctx)
+        prefs.enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.QWERTZ)
+        for (p in DictionaryEngine.packsFor(LanguageLayout.QWERTZ) + DictionaryEngine.packsFor(LanguageLayout.SPANISH) + Packs.EMOJI_FONT)
+            assertTrue(p, Packs.downloadNow(ctx, p))
+        prefs.iosEmojiFont = true
+        val items = DownloadedPacks.list(ctx)
+        assertEquals(listOf(LanguageLayout.SPANISH, LanguageLayout.QWERTZ, null), items.map { it.language })
+        assertTrue("English is built in, never listed", items.none { it.language == LanguageLayout.QWERTY })
+        org.iosclone.keyboard.i18n.I18n.load(ctx, "en")
+        compose.setContent { IOSSettingsTheme { IOSSettingsScreen(prefs) } }
+        compose.waitForIdle()
+        compose.onNodeWithText("Downloaded Languages").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText(LanguageLayout.QWERTZ.shortName).assertExists()
+        compose.onNodeWithText(LanguageLayout.SPANISH.shortName).assertExists()
+        // Delete German: asks first, Cancel keeps it.
+        compose.onNodeWithTag("delete_QWERTZ").performClick(); compose.waitForIdle()
+        compose.onNodeWithText("Delete ${LanguageLayout.QWERTZ.shortName}?").assertExists()
+        compose.onNodeWithText("Cancel").performClick(); compose.waitForIdle()
+        assertNotNull("Cancel keeps it", Packs.file(ctx, "dictionaries/de_words.txt"))
+        compose.onNodeWithTag("delete_QWERTZ").performClick(); compose.waitForIdle()
+        compose.onAllNodesWithText("Delete").onLast().performClick(); compose.waitForIdle()
+        assertNull(Packs.file(ctx, "dictionaries/de_words.txt"))
+        assertNull(Packs.file(ctx, "dictionaries/de_ngrams.txt"))
+        assertNotNull("other languages stay", Packs.file(ctx, "dictionaries/es_words.txt"))
+        compose.onNodeWithText(LanguageLayout.QWERTZ.shortName).assertDoesNotExist()
+        assertEquals("German stays a keyboard", listOf(LanguageLayout.QWERTY, LanguageLayout.QWERTZ), prefs.enabledLanguages)
+        // The emoji font: deleting it switches iOS emoji off (so it doesn't come back by itself).
+        compose.onNodeWithTag("delete_emoji").performClick(); compose.waitForIdle()
+        compose.onAllNodesWithText("Delete").onLast().performClick(); compose.waitForIdle()
+        assertNull(Packs.file(ctx, Packs.EMOJI_FONT))
+        assertFalse(prefs.iosEmojiFont)
+        compose.onNodeWithText("Done").performClick(); compose.waitForIdle()
+        compose.onNodeWithTag("delete_SPANISH").assertDoesNotExist()
+    }
+
+    @Test fun deletedLanguageInUse_downloadsAgainBehindTheCard() {
+        for (p in DictionaryEngine.packsFor(LanguageLayout.QWERTZ)) assertTrue(Packs.downloadNow(ctx, p))
+        fetched.clear()
+        DownloadedPacks.delete(ctx, DownloadedPacks.list(ctx).single())
+        assertTrue(DownloadedPacks.list(ctx).isEmpty())
+        val h = TypingHarness { enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.QWERTZ) }
+        h.service.onModeChange(KeyboardMode.LOWERCASE); h.settle()
+        h.tapKey(h.keyboard.layout!!.barLeftKeyDefinition); h.settle()
+        val o = h.service.languageOverlayForTest()!!
+        waitFor("downloads again and opens") { !o.isShowing && fetched.toSet() == DictionaryEngine.packsFor(LanguageLayout.QWERTZ).toSet() }
+        waitFor("German loaded") { h.service.dictionaryReadyForTest() }
+        h.settle()
+        h.tapType("danke "); h.idle(200)
+        assertTrue(h.text, h.text.lowercase().endsWith("danke "))
     }
 }

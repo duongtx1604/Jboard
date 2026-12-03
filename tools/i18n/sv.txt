@@ -528,3 +528,26 @@ Laddar ned {0} …
 Kunde inte ladda ned {0}
 Kontrollera anslutningen och försök igen.
 Använd {0}
+Hämtade språk
+Visa och radera hämtningar för autokorrigering och förslag
+Radera {0}?
+Tangentbordet går tillbaka till telefonens egna emojier. Du kan hämta iOS-emojierna igen när du vill.
+{0} finns kvar bland dina tangentbord. Autokorrigering och förslag hämtas igen nästa gång du byter till det.
+Frigör {0}. Hämtas igen om du lägger till språket på nytt.
+Inget hämtat än. Engelska är inbyggt; andra språk hämtas när du byter till dem.
+{0} på den här telefonen. Engelska är inbyggt och finns kvar.
+Ställ först in en AI-nyckel (Tangentbordsinställningar › Skrivverktyg) eller använd verktygen på enheten.
+Din AI-nyckel nekades. Kontrollera den i Tangentbordsinställningar › Skrivverktyg.
+AI-tjänsten är upptagen med din nyckel just nu. Försök igen om en minut.
+Din AI-nyckel har ingen kredit eller kvot kvar. Kontrollera ditt abonnemang hos leverantören.
+Den AI-modellen finns inte längre. Välj en annan modell i Tangentbordsinställningar.
+AI-tjänsten har problem just nu. Försök igen om en stund.
+AI-tjänsten tog för lång tid att svara. Försök igen.
+Kunde inte skapa en säker anslutning till AI-tjänsten. Kontrollera adressen och nätverket.
+AI-tjänsten ville inte svara på den här texten. Formulera om den eller använd verktygen på enheten.
+Ingen text kom tillbaka. Försök igen.
+Kunde inte nå AI-tjänsten. Kontrollera adressen och anslutningen.
+AI-tjänsten kunde inte svara just nu. Försök igen eller använd verktygen på enheten.
+Emojitypsnitt
+Ordomvandlare
+Autokorrigering och förslag
