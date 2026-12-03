@@ -29,6 +29,7 @@ class ToolsAndTranslateTest {
     @Before fun clean() {
         ctx.getSharedPreferences("ios_keyboard_prefs", 0).edit().clear().commit()
         ToolsBar.dismissAll()
+        ToolsBar.savedFraction = null
     }
     @After fun close() = ToolsBar.dismissAll()
 
@@ -87,6 +88,50 @@ class ToolsAndTranslateTest {
 
         tapTool("Emoji")
         assertTrue("emoji page open", h.service.emojiPickerForTest()?.visibility == View.VISIBLE)
+    }
+
+    /** 1.6.1: the bar is a horizontal row inside the keyboard (it covered WhatsApp's text field), and it can be dragged. */
+    @Test fun toolsBar_horizontal_insideKeyboard_draggable() {
+        val h = TypingHarness {
+            toolsKey = true; keysBelowKeyboard = false; translationEnabled = true; dictationEnabled = true
+            enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.SPANISH)
+        }
+        h.service.onModeChange(KeyboardMode.LOWERCASE); h.settle()
+        h.tapKey(h.keyOf(KeyType.DICTATION)); h.settle()
+        val bar = ToolsBar.lastForTest()!!
+        val p = bar.popupForTest()!!
+        assertTrue("wider than tall: ${p.width}x${p.height}", p.width > p.height * 3)
+        val r = IntArray(2); h.root.getLocationInWindow(r)
+        fun inside() {
+            val (x, y) = bar.positionForTest()
+            assertTrue("x=$x w=${p.width} root=${r[0]}+${h.root.width}", x >= r[0] && x + p.width <= r[0] + h.root.width)
+            assertTrue("y=$y h=${p.height} root=${r[1]}+${h.root.height}", y >= r[1] && y + p.height <= r[1] + h.root.height)
+        }
+        inside()
+        // Starts at the top of the keyboard, over the prediction bar.
+        assertTrue(bar.positionForTest().second - r[1] < h.strip.height)
+        // Every icon fits (none cut off).
+        val content = p.contentView as android.view.ViewGroup
+        assertEquals(7, content.childCount)
+        // Drag: it moves, stays inside the keyboard, and opens there next time.
+        val before = bar.positionForTest()
+        bar.dragBy(0, 10_000); inside()
+        assertTrue(bar.positionForTest().second > before.second)
+        bar.dragBy(-10_000, 0); inside()
+        val moved = bar.positionForTest()
+        ToolsBar.dismissAll()
+        h.tapKey(h.keyOf(KeyType.DICTATION)); h.settle()
+        assertEquals(moved, ToolsBar.lastForTest()!!.positionForTest())
+        // A real finger drag on the bar moves it too, and taps still reach the icons.
+        val b2 = ToolsBar.lastForTest()!!
+        val c2 = b2.popupForTest()!!.contentView
+        val start = b2.positionForTest()
+        fun ev(a: Int, x: Float, y: Float) = android.view.MotionEvent.obtain(0, 0, a, x, y, 0).also { it.setLocation(x, y) }
+        c2.dispatchTouchEvent(ev(android.view.MotionEvent.ACTION_DOWN, 20f, 20f))
+        for (i in 1..10) c2.dispatchTouchEvent(ev(android.view.MotionEvent.ACTION_MOVE, 20f + i * 10, 20f - i * 10))
+        c2.dispatchTouchEvent(ev(android.view.MotionEvent.ACTION_UP, 120f, -80f))
+        assertTrue("dragged ${start} -> ${b2.positionForTest()}", b2.positionForTest() != start)
+        assertTrue("a drag doesn't open a tool", b2.isShowing)
     }
 
     @Test fun translate_pasteFillsTheCard() {

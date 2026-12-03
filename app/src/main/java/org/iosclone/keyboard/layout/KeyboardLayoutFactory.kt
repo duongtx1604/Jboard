@@ -331,10 +331,12 @@ object KeyboardLayoutFactory {
     }
 
     /** Optional Gboard-style ?123 page (Settings › Layout): 1–0 / @#₹_&-+()/ / =\< *"':;!? ⌫. */
+    // Like Gboard, its pages always keep "," and "." next to the space bar: they have no other
+    // period key, so the Period Key setting (letters page) must not take it away here.
     private fun createGboardNumericRows(bottom: BottomRowSpec): List<List<KeyDefinition>> {
         val row3 = listOf(KeyDefinition(code = -3, label = "=\\<", keyType = KeyType.SWITCH_SYMBOL, weight = 1.4f)) +
             charRow("*\"':;!?") + KeyDefinition(code = -5, label = "⌫", keyType = KeyType.DELETE, weight = 1.4f)
-        val row4 = bottomRow(KeyDefinition(code = -1, label = "ABC", keyType = KeyType.SWITCH_ALPHA, weight = 1.35f), bottom.copy(comma = false))
+        val row4 = bottomRow(KeyDefinition(code = -1, label = "ABC", keyType = KeyType.SWITCH_ALPHA, weight = 1.35f), bottom.copy(comma = true, period = true))
         return listOf(charRow("1234567890"), charRow("@#₹_&-+()/"), row3, row4)
     }
 
@@ -342,7 +344,7 @@ object KeyboardLayoutFactory {
     private fun createGboardSymbolRows(bottom: BottomRowSpec): List<List<KeyDefinition>> {
         val row3 = listOf(KeyDefinition(code = -2, label = "?123", keyType = KeyType.SWITCH_NUMERIC, weight = 1.4f)) +
             charRow("%©®™✓[]", accents = false) + KeyDefinition(code = -5, label = "⌫", keyType = KeyType.DELETE, weight = 1.4f)
-        val row4 = bottomRow(KeyDefinition(code = -1, label = "ABC", keyType = KeyType.SWITCH_ALPHA, weight = 1.35f), bottom.copy(comma = false))
+        val row4 = bottomRow(KeyDefinition(code = -1, label = "ABC", keyType = KeyType.SWITCH_ALPHA, weight = 1.35f), bottom.copy(comma = true, period = true))
         return listOf(charRow("~`|•√π÷×§Δ", accents = false), charRow("€¥\$¢^°={}\\", accents = false), row3, row4)
     }
 }

@@ -38,8 +38,8 @@ android {
         applicationId = "org.iosclone.keyboard"
         minSdk = 26
         targetSdk = 35
-        versionCode = 23
-        versionName = "1.6.0"
+        versionCode = 24
+        versionName = "1.6.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -130,6 +130,9 @@ android {
             it.systemProperty("packs.dir", rootProject.file("packs").absolutePath)
             for (k in listOf("glide.tune", "glide.report", "ac.report", "ac.tune", "pred.report", "pred.tune", "showcase.dir", "ml.report")) System.getProperty(k)?.let { v -> it.systemProperty(k, v) }
             it.maxHeapSize = "6g"
+            // A fresh test JVM every 30 test classes: Robolectric keeps memory across classes,
+            // and one JVM for the whole suite ran out of heap near the end.
+            it.setForkEvery(30)
             // Robolectric's Android runtime comes from Gradle (cached, retried) instead of
             // being downloaded by Robolectric at test time, which flaked in CI.
             it.dependsOn(copyRobolectricJars)

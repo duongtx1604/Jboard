@@ -2576,7 +2576,8 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         if (preferences.clipboardHistoryEnabled) bar.tool("ic_clipboard", tr("Clipboard")) { showClipboardDrawer() }
         if (!isWideScreen()) bar.tool("ic_float", tr(if (preferences.floatingKeyboard) "Dock Keyboard" else "Floating Keyboard")) { toggleFloating() }
         bar.tool("ic_settings", tr("Keyboard Settings…")) { openSettings() }
-        bar.show(kv, key.bounds.left, key.bounds.top, key.bounds.right)
+        // Inside the keyboard (over the prediction bar), never over the app's text field.
+        bar.show(rootLayout?.takeIf { it.width > 0 } ?: kv)
     }
 
     private fun toggleFloating() {

@@ -1,22 +1,29 @@
 package org.iosclone.keyboard.view
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Color
+import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.PopupWindow
 import org.iosclone.keyboard.theme.ColorMath
 import org.iosclone.keyboard.theme.ThemeColors
+import kotlin.math.abs
 
 /**
- * Tools bar (1.6.0): the ⋮ key's small vertical glass capsule. One round icon per tool
- * (next keyboard, emoji, dictation, translate, clipboard, floating keyboard, settings);
- * a tap closes the bar and opens that tool. It springs up from the key.
+ * Tools bar (1.6.0, horizontal since 1.6.1): the ⋮ key's glass capsule. One round icon per
+ * tool (next keyboard, emoji, dictation, translate, clipboard, floating keyboard, settings),
+ * spaced out in a row over the prediction bar. It always stays inside the keyboard, so it
+ * never covers the app's text field, and it can be dragged anywhere within the keyboard
+ * (it remembers where). A tap on an icon closes the bar and opens that tool.
  */
 class ToolsBar(private val context: Context, private val theme: ThemeColors) {
     data class Tool(val icon: String, val description: String, val action: () -> Unit)
@@ -31,31 +38,47 @@ class ToolsBar(private val context: Context, private val theme: ThemeColors) {
     fun dismiss() = popup?.dismiss()
     fun descriptionsForTest(): List<String> = tools.map { it.description }
     fun popupForTest(): PopupWindow? = popup
+    /** Where the bar is, in the window (tests). */
+    fun positionForTest(): Pair<Int, Int> = shownX to shownY
 
-    /** Builds the capsule (also used by screenshot tests). */
-    fun buildContent(): LinearLayout {
-        val root = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
+    private var shownX = 0
+    private var shownY = 0
+    /** Inside this rectangle (window coordinates) the bar is placed and dragged. */
+    private val area = Rect()
+
+    /** Button size for [availableWidth] px: 46dp, smaller on narrow screens so all of them fit. */
+    private fun buttonPx(availableWidth: Int): Int {
+        val pad = (12 * d).toInt()
+        val gap = (8 * d).toInt()
+        val fit = if (availableWidth <= 0 || tools.isEmpty()) Int.MAX_VALUE else (availableWidth - pad - gap * tools.size) / tools.size
+        return minOf((46 * d).toInt(), fit).coerceAtLeast((32 * d).toInt())
+    }
+
+    /** Builds the capsule (also used by screenshot tests). [availableWidth] = room it may use. */
+    fun buildContent(availableWidth: Int = 0): LinearLayout {
+        val size = buttonPx(availableWidth)
+        val root = DragLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
             background = GradientDrawable().apply {
                 setColor(if (theme.isDark) 0xFC2C2C2E.toInt() else 0xFCFFFFFF.toInt())
-                cornerRadius = 30f * d
+                cornerRadius = 40f * d
                 setStroke(maxOf(1, (0.7f * d).toInt()), if (theme.isDark) 0x29FFFFFF else 0x14000000)
             }
             elevation = 18f * d
             val p = (6 * d).toInt()
             setPadding(p, p, p, p)
         }
-        for (t in tools) root.addView(button(t))
+        for (t in tools) root.addView(button(t, size))
         return root
     }
 
-    private fun button(t: Tool): View = ImageView(context).apply {
-        layoutParams = LinearLayout.LayoutParams((46 * d).toInt(), (46 * d).toInt()).apply { val m = (2 * d).toInt(); setMargins(0, m, 0, m) }
+    private fun button(t: Tool, size: Int): View = ImageView(context).apply {
+        layoutParams = LinearLayout.LayoutParams(size, size).apply { val m = (4 * d).toInt(); setMargins(m, 0, m, 0) }
         val id = context.resources.getIdentifier(t.icon, "drawable", context.packageName)
         if (id != 0) setImageResource(id)
         scaleType = ImageView.ScaleType.CENTER_INSIDE
-        val p = (12 * d).toInt()
+        val p = (size * 0.26f).toInt()
         setPadding(p, p, p, p)
         setColorFilter(theme.textPrimary)
         contentDescription = t.description
@@ -66,12 +89,19 @@ class ToolsBar(private val context: Context, private val theme: ThemeColors) {
         setOnClickListener { popup?.dismiss(); t.action() }
     }
 
-    /** Shows the bar above the key at ([keyLeft], [keyTop])–([keyRight]) in [anchorView], right-aligned with it. */
-    fun show(anchorView: View, keyLeft: Float, keyTop: Float, keyRight: Float) {
-        if (anchorView.windowToken == null || tools.isEmpty()) return
-        val content = buildContent()
+    /**
+     * Shows the bar inside [bounds] (the whole keyboard, prediction bar included): centred at
+     * its top, over the prediction bar, or where the user last dragged it.
+     */
+    fun show(bounds: View) {
+        if (bounds.windowToken == null || tools.isEmpty() || bounds.width <= 0) return
+        val loc = IntArray(2)
+        bounds.getLocationInWindow(loc)
+        val margin = (6 * d).toInt()
+        area.set(loc[0] + margin, loc[1] + margin, loc[0] + bounds.width - margin, loc[1] + bounds.height - margin)
+        val content = buildContent(area.width())
         content.measure(View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
-        val w = content.measuredWidth; val h = content.measuredHeight
+        val w = minOf(content.measuredWidth, area.width()); val h = content.measuredHeight
         // Never focusable: focus would leave the app's text field and Android would hide the keyboard.
         popup = PopupWindow(content, w, h, false).apply {
             isFocusable = false
@@ -81,27 +111,75 @@ class ToolsBar(private val context: Context, private val theme: ThemeColors) {
             isClippingEnabled = false
             setOnDismissListener { open.remove(this@ToolsBar) }
         }
-        val loc = IntArray(2)
-        anchorView.getLocationInWindow(loc)
-        val margin = (6 * d).toInt()
-        val keyCenter = (keyLeft + keyRight) / 2f
-        val x = (loc[0] + keyCenter - w / 2f).toInt().coerceIn(loc[0] + margin, loc[0] + anchorView.width - w - margin)
-        val y = (loc[1] + keyTop.toInt() - h - margin).coerceAtLeast(margin)
+        val defX = area.left + (area.width() - w) / 2
+        val defY = area.top
+        val x = clampX((if (savedFraction != null) area.left + (savedFraction!!.first * (area.width() - w)).toInt() else defX), w)
+        val y = clampY((if (savedFraction != null) area.top + (savedFraction!!.second * (area.height() - h).coerceAtLeast(0)).toInt() else defY), h)
+        shownX = x; shownY = y
         try {
-            popup?.showAtLocation(anchorView, Gravity.NO_GRAVITY, x, y)
+            popup?.showAtLocation(bounds, Gravity.NO_GRAVITY, x, y)
             open.add(this)
-            // Spring up from the key, like iOS menus.
-            content.pivotX = w / 2f; content.pivotY = h.toFloat()
-            content.scaleX = 0.6f; content.scaleY = 0.6f; content.alpha = 0f
+            content.pivotX = w / 2f; content.pivotY = h / 2f
+            content.scaleX = 0.8f; content.scaleY = 0.8f; content.alpha = 0f
             content.animate().scaleX(1f).scaleY(1f).alpha(1f)
-                .setDuration(if (Motion.speed == 0f) 0L else (220f / Motion.speed).toLong().coerceAtMost(400L))
-                .setInterpolator(android.view.animation.OvershootInterpolator(1.2f)).start()
+                .setDuration(if (Motion.speed == 0f) 0L else (200f / Motion.speed).toLong().coerceAtMost(400L))
+                .setInterpolator(android.view.animation.OvershootInterpolator(1.1f)).start()
         } catch (_: Exception) {
+        }
+    }
+
+    private fun clampX(x: Int, w: Int) = if (area.width() <= w) area.left else x.coerceIn(area.left, area.right - w)
+    private fun clampY(y: Int, h: Int) = if (area.height() <= h) area.top else y.coerceIn(area.top, area.bottom - h)
+
+    /** Moves the bar by ([dx], [dy]) px, kept inside the keyboard, and remembers where. */
+    fun dragBy(dx: Int, dy: Int) {
+        val p = popup ?: return
+        val w = p.width; val h = p.height
+        shownX = clampX(shownX + dx, w); shownY = clampY(shownY + dy, h)
+        try { p.update(shownX, shownY, -1, -1) } catch (_: Exception) {}
+        val fx = if (area.width() > w) (shownX - area.left).toFloat() / (area.width() - w) else 0.5f
+        val fy = if (area.height() > h) (shownY - area.top).toFloat() / (area.height() - h) else 0f
+        savedFraction = fx to fy
+    }
+
+    /** Drags the whole bar once a finger has moved past the touch slop (taps still reach the icons). */
+    private inner class DragLayout(context: Context) : LinearLayout(context) {
+        private val slop = ViewConfiguration.get(context).scaledTouchSlop
+        private var downX = 0f; private var downY = 0f
+        private var lastX = 0f; private var lastY = 0f
+        private var dragging = false
+
+        override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_DOWN -> { downX = ev.rawX; downY = ev.rawY; lastX = downX; lastY = downY; dragging = false }
+                MotionEvent.ACTION_MOVE -> if (!dragging && (abs(ev.rawX - downX) > slop || abs(ev.rawY - downY) > slop)) {
+                    dragging = true; lastX = ev.rawX; lastY = ev.rawY
+                }
+            }
+            return dragging
+        }
+
+        @SuppressLint("ClickableViewAccessibility")
+        override fun onTouchEvent(ev: MotionEvent): Boolean {
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_DOWN -> { downX = ev.rawX; downY = ev.rawY; lastX = downX; lastY = downY; return true }
+                MotionEvent.ACTION_MOVE -> {
+                    if (!dragging && (abs(ev.rawX - downX) > slop || abs(ev.rawY - downY) > slop)) dragging = true
+                    if (dragging) {
+                        dragBy((ev.rawX - lastX).toInt(), (ev.rawY - lastY).toInt())
+                        lastX += (ev.rawX - lastX).toInt(); lastY += (ev.rawY - lastY).toInt()
+                    }
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> dragging = false
+            }
+            return true
         }
     }
 
     companion object {
         private val open = java.util.Collections.newSetFromMap(java.util.WeakHashMap<ToolsBar, Boolean>())
+        /** Where the user dragged the bar: 0..1 across and down the keyboard (null = centred at the top). */
+        @JvmStatic var savedFraction: Pair<Float, Float>? = null
         fun dismissAll() { for (b in open.toList()) try { b.popup?.dismiss() } catch (_: Exception) {}; open.clear() }
         fun lastForTest(): ToolsBar? = open.lastOrNull()
     }

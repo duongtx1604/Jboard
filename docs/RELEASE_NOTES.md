@@ -1,3 +1,9 @@
+## What's new in 1.6.1
+
+### Fixes
+- **Tools bar (⋮)**: it's now a row of icons inside the keyboard, over the prediction bar, so it never covers the text you're typing in (it hid WhatsApp's message box). Drag it anywhere on the keyboard and it opens there next time.
+- **Full stop on Gboard-style symbols**: with Period Key off, the ?123 and =\< pages had no full stop at all. Like Gboard, they now always have "," and "." next to the space bar. The iOS pages are unchanged.
+
 ## What's new in 1.6.0
 
 ### Updating

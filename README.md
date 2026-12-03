@@ -149,8 +149,8 @@ Tint any key, give it a picture, change what it types, add your own long-press c
 | --- | --- | --- |
 | ![](marketing/screenshots/v1.6.0/tools_key.png) | ![](marketing/screenshots/v1.6.0/tools_bar.png) | ![](marketing/screenshots/v1.6.0/gboard_symbols_123.png) |
 
-- **Tools Key** (optional): with Keys Below the Keyboard off, one ⋮ key replaces the globe, emoji and mic. Tap it for a small glass bar with Next Keyboard, Emoji, Dictation, Translate, Clipboard, Floating Keyboard and Settings.
-- **Gboard-Style Symbols** (optional): the ?123 and =\< pages laid out like Gboard. The iOS pages stay the default.
+- **Tools Key** (optional): with Keys Below the Keyboard off, one ⋮ key replaces the globe, emoji and mic. Tap it for a glass row with Next Keyboard, Emoji, Dictation, Translate, Clipboard, Floating Keyboard and Settings. The row opens over the prediction bar and stays inside the keyboard, so it never covers the box you're typing in. Drag it anywhere on the keyboard and it opens there next time.
+- **Gboard-Style Symbols** (optional): the ?123 and =\< pages laid out like Gboard, with "," and "." always next to the space bar (whatever the Period Key setting). The iOS pages stay the default.
 
 ### Sound, vibration and typing animation
 | Pick your sound, vibration and animation | Bounce animation | Blue accents |
@@ -196,7 +196,7 @@ Settings › Software Update checks GitHub. When there's a new version, a small 
 | Select text | Hold the space bar, rest a second finger on the keys, and drag |
 | Undo / redo | Swipe left / right across the prediction bar (turn on in Settings › Typing & Autocorrect) |
 | Move selected text | Select it, then hold the space bar and slide (turn on Drag Selected Text) |
-| One key for everything | Turn off Keys Below the Keyboard, then turn on Tools Key (⋮) and tap it |
+| One key for everything | Turn off Keys Below the Keyboard, then turn on Tools Key (⋮) and tap it. Drag the row to move it |
 | Rearrange letters | Settings › Languages & Layouts › Layout Editor: hold a letter and drag it onto another |
 | Share your look | Settings › Share My Setup › Copy Link. Opening a link shows what's in it before anything changes |
 | Re-centre a one-handed keyboard | Tap the empty side with the arrow |

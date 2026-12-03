@@ -304,25 +304,18 @@ class V160Shots {
         h.service.onModeChange(KeyboardMode.LOWERCASE); h.settle()
         save("tools_key", shot(h))
         val key = h.keyOf(org.iosclone.keyboard.layout.KeyType.DICTATION)
+        org.iosclone.keyboard.view.ToolsBar.savedFraction = null
         h.tapKey(key); h.settle()
         val popup = org.iosclone.keyboard.view.ToolsBar.lastForTest()!!.popupForTest()!!
         val content = popup.contentView
         content.measure(View.MeasureSpec.makeMeasureSpec(popup.width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(popup.height, View.MeasureSpec.EXACTLY))
         content.layout(0, 0, popup.width, popup.height)
         content.scaleX = 1f; content.scaleY = 1f; content.alpha = 1f
-        val kLoc = IntArray(2); h.keyboard.getLocationInWindow(kLoc)
+        // The bar sits inside the keyboard (over the prediction bar): draw it where it is.
         val rLoc = IntArray(2); h.root.getLocationInWindow(rLoc)
-        val d = ctx.resources.displayMetrics.density
-        // Room above the keyboard for the bar, like the app behind it.
-        val extra = (popup.height - (kLoc[1] - rLoc[1] + key.bounds.top) + 24 * d).coerceAtLeast(0f).toInt()
-        val base = shot(h)
-        val out = Bitmap.createBitmap(base.width, base.height + extra, Bitmap.Config.ARGB_8888)
-        Canvas(out).apply {
-            drawColor(0xFF000000.toInt()); drawBitmap(base, 0f, extra.toFloat(), null)
-            val x = (kLoc[0] - rLoc[0] + key.bounds.centerX() - popup.width / 2f).coerceAtLeast(6 * d)
-            val y = extra + kLoc[1] - rLoc[1] + key.bounds.top - popup.height - 6 * d
-            save(); translate(x, y); content.draw(this); restore()
-        }
+        val (px, py) = org.iosclone.keyboard.view.ToolsBar.lastForTest()!!.positionForTest()
+        val out = shot(h).copy(Bitmap.Config.ARGB_8888, true)
+        Canvas(out).apply { save(); translate((px - rLoc[0]).toFloat(), (py - rLoc[1]).toFloat()); content.draw(this); restore() }
         save("tools_bar", out)
         org.iosclone.keyboard.view.ToolsBar.dismissAll()
 
