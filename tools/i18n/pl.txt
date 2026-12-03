@@ -586,3 +586,19 @@ Udostępnij…
 Własny motyw i kolory
 Motyw (wygląd iOS)
 Oszczędza dane komórkowe (aktualizacje mają ~20 MB)
+Nie można użyć tej czcionki
+Ten plik nie jest czcionką, której Android może użyć. Wybierz plik .ttf lub .otf.
+Ta czcionka ma ponad 10 MB. Wybierz mniejszy plik.
+Tej czcionce brakuje liter potrzebnych klawiszom (może to czcionka symboli lub ikon).
+Nie udało się otworzyć pliku. Najpierw zapisz go na telefonie, a potem zaimportuj ponownie.
+Klawisze wracają do domyślnej czcionki.
+Czcionka klawiszy: {0}
+Zaimportowana czcionka jest za duża na link; pojawi się jako domyślna
+Litery na klawiszach. Możesz też zaimportować własną czcionkę .ttf lub .otf.
+Importuj czcionkę…
+Średnia
+Pogrubiona
+Wąska
+Szeryfowa
+Stałej szerokości
+Swobodna

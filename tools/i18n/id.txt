@@ -586,3 +586,19 @@ Bagikan…
 Tema dan warna sendiri
 Tema (tampilan iOS)
 Menghemat data seluler (pembaruan sekitar ~20 MB)
+Font ini tidak bisa dipakai
+File itu bukan font yang bisa dipakai Android. Pilih file .ttf atau .otf.
+Font itu lebih dari 10 MB. Pilih file yang lebih kecil.
+Font itu tidak memiliki huruf yang diperlukan tombol (mungkin font simbol atau ikon).
+Tidak bisa membuka file itu. Simpan dulu di ponsel, lalu impor lagi.
+Tombol kembali memakai font Default.
+Font tombol: {0}
+Font impor Anda terlalu besar untuk tautan; akan tampil sebagai Default
+Huruf pada tombol. Anda juga bisa mengimpor font .ttf atau .otf sendiri.
+Impor Font…
+Sedang
+Tebal
+Rapat
+Serif
+Monospace
+Santai

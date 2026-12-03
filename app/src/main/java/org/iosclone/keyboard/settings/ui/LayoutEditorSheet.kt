@@ -82,7 +82,7 @@ fun LayoutEditorSheet(prefs: KeyboardPreferences, config: AppearanceConfig, onDo
 
     Box(
         Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f * appear))
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onDone() }
+            .tapOutsideToClose { onDone() }
     ) {
         Column(
             Modifier.align(Alignment.BottomCenter).systemBarsPadding()
@@ -91,7 +91,7 @@ fun LayoutEditorSheet(prefs: KeyboardPreferences, config: AppearanceConfig, onDo
                 .clip(RoundedCornerShape(28.dp))
                 .background(glassCard(dark).copy(alpha = if (dark) 0.98f else 0.985f))
                 .border(0.8.dp, glassEdge(dark), RoundedCornerShape(28.dp))
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
+                .keepTapsInside()
                 .padding(vertical = 20.dp)
         ) {
             Column(Modifier.padding(horizontal = 20.dp)) {

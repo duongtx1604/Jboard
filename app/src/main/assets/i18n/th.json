@@ -586,5 +586,21 @@
 "Share…": "แชร์…",
 "Custom theme and colours": "ธีมและสีของคุณเอง",
 "Theme (iOS look)": "ธีม (แบบ iOS)",
-"Saves mobile data (updates are ~20 MB)": "ประหยัดข้อมูลมือถือ (อัปเดตประมาณ ~20 MB)"
+"Saves mobile data (updates are ~20 MB)": "ประหยัดข้อมูลมือถือ (อัปเดตประมาณ ~20 MB)",
+"Couldn't Use This Font": "ใช้ฟอนต์นี้ไม่ได้",
+"That file isn't a font Android can use. Pick a .ttf or .otf font file.": "ไฟล์นี้ไม่ใช่ฟอนต์ที่ Android ใช้ได้ เลือกไฟล์ .ttf หรือ .otf",
+"That font is over 10 MB. Pick a smaller font file.": "ฟอนต์นี้ใหญ่กว่า 10 MB เลือกไฟล์ที่เล็กกว่า",
+"That font doesn't have the letters the keys need (it may be a symbol or icon font).": "ฟอนต์นี้ไม่มีตัวอักษรที่ปุ่มต้องใช้ (อาจเป็นฟอนต์สัญลักษณ์หรือไอคอน)",
+"Couldn't open that file. Try saving it to your phone first, then import it again.": "เปิดไฟล์ไม่ได้ บันทึกลงโทรศัพท์ก่อน แล้วนำเข้าอีกครั้ง",
+"The keys go back to the Default font.": "ปุ่มจะกลับไปใช้ฟอนต์ค่าเริ่มต้น",
+"Key font: {0}": "ฟอนต์ปุ่ม: {0}",
+"Your imported key font is too big for a link; it shows as Default": "ฟอนต์ที่นำเข้าใหญ่เกินกว่าจะใส่ในลิงก์ จะแสดงเป็นค่าเริ่มต้น",
+"The lettering on the keys. Import your own .ttf or .otf font too.": "ตัวอักษรบนปุ่ม นำเข้าฟอนต์ .ttf หรือ .otf ของคุณเองได้ด้วย",
+"Import Font…": "นำเข้าฟอนต์…",
+"Medium": "กลาง",
+"Bold": "หนา",
+"Condensed": "แคบ",
+"Serif": "มีเชิง",
+"Monospace": "ความกว้างเท่ากัน",
+"Casual": "ลำลอง"
 }

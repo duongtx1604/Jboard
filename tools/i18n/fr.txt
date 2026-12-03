@@ -586,3 +586,19 @@ Partager…
 Thème et couleurs perso
 Thème (style iOS)
 Économise les données mobiles (les mises à jour font ~20 Mo)
+Police inutilisable
+Ce fichier n’est pas une police utilisable par Android. Choisissez un fichier .ttf ou .otf.
+Cette police dépasse 10 Mo. Choisissez un fichier plus petit.
+Cette police n’a pas les lettres dont les touches ont besoin (police de symboles ou d’icônes ?).
+Impossible d’ouvrir ce fichier. Enregistrez-le d’abord sur le téléphone, puis importez-le à nouveau.
+Les touches reprennent la police par défaut.
+Police des touches : {0}
+Votre police importée est trop lourde pour un lien ; elle apparaît comme Par défaut
+Les lettres des touches. Vous pouvez aussi importer votre police .ttf ou .otf.
+Importer une police…
+Moyen
+Gras
+Condensé
+Serif
+Chasse fixe
+Décontracté

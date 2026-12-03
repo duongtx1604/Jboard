@@ -586,3 +586,19 @@ Teilen…
 Eigenes Design und Farben
 Design (iOS-Look)
 Spart mobile Daten (Updates sind ~20 MB groß)
+Schrift nicht verwendbar
+Diese Datei ist keine Schrift, die Android nutzen kann. Wähle eine .ttf- oder .otf-Datei.
+Diese Schrift ist größer als 10 MB. Wähle eine kleinere Datei.
+Dieser Schrift fehlen die Buchstaben für die Tasten (vielleicht eine Symbol- oder Icon-Schrift).
+Die Datei konnte nicht geöffnet werden. Speichere sie zuerst auf dem Telefon und importiere sie dann erneut.
+Die Tasten nutzen wieder die Standardschrift.
+Tastenschrift: {0}
+Deine importierte Tastenschrift ist zu groß für einen Link; sie erscheint als Standard
+Die Beschriftung der Tasten. Du kannst auch eigene .ttf- oder .otf-Schriften importieren.
+Schrift importieren…
+Mittel
+Fett
+Schmal
+Serif
+Monospace
+Locker

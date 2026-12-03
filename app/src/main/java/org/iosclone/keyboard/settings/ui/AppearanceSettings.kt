@@ -296,10 +296,7 @@ fun IOSMultiSelectSheet(title: String, options: List<String>, selected: Set<Int>
         modifier = Modifier
             .fillMaxSize()
             .background(Color.Black.copy(alpha = 0.45f))
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null
-            ) { onDone(picked) },
+            .tapOutsideToClose { onDone(picked) },
         contentAlignment = Alignment.BottomCenter
     ) {
         Column(
@@ -310,10 +307,7 @@ fun IOSMultiSelectSheet(title: String, options: List<String>, selected: Set<Int>
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(14.dp))
                 .background(if (dark) IOSDarkCardBackground else IOSLightCardBackground)
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null
-                ) { }
+                .keepTapsInside()
         ) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold,

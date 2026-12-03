@@ -586,5 +586,21 @@
 "Share…": "Partilhar…",
 "Custom theme and colours": "Tema e cores próprios",
 "Theme (iOS look)": "Tema (aspeto iOS)",
-"Saves mobile data (updates are ~20 MB)": "Economiza dados móveis (as atualizações têm ~20 MB)"
+"Saves mobile data (updates are ~20 MB)": "Economiza dados móveis (as atualizações têm ~20 MB)",
+"Couldn't Use This Font": "Não é possível usar este tipo de letra",
+"That file isn't a font Android can use. Pick a .ttf or .otf font file.": "Esse ficheiro não é um tipo de letra que o Android possa usar. Escolha um ficheiro .ttf ou .otf.",
+"That font is over 10 MB. Pick a smaller font file.": "Esse tipo de letra tem mais de 10 MB. Escolha um ficheiro mais pequeno.",
+"That font doesn't have the letters the keys need (it may be a symbol or icon font).": "Esse tipo de letra não tem as letras de que as teclas precisam (pode ser de símbolos ou ícones).",
+"Couldn't open that file. Try saving it to your phone first, then import it again.": "Não foi possível abrir o ficheiro. Guarde-o primeiro no telemóvel e importe-o de novo.",
+"The keys go back to the Default font.": "As teclas voltam ao tipo de letra predefinido.",
+"Key font: {0}": "Tipo de letra das teclas: {0}",
+"Your imported key font is too big for a link; it shows as Default": "O tipo de letra importado é grande demais para um link; aparece como Predefinido",
+"The lettering on the keys. Import your own .ttf or .otf font too.": "As letras nas teclas. Também pode importar o seu tipo de letra .ttf ou .otf.",
+"Import Font…": "Importar tipo de letra…",
+"Medium": "Médio",
+"Bold": "Negrito",
+"Condensed": "Condensado",
+"Serif": "Serif",
+"Monospace": "Monoespaçado",
+"Casual": "Informal"
 }

@@ -586,5 +586,21 @@
 "Share…": "Partager…",
 "Custom theme and colours": "Thème et couleurs perso",
 "Theme (iOS look)": "Thème (style iOS)",
-"Saves mobile data (updates are ~20 MB)": "Économise les données mobiles (les mises à jour font ~20 Mo)"
+"Saves mobile data (updates are ~20 MB)": "Économise les données mobiles (les mises à jour font ~20 Mo)",
+"Couldn't Use This Font": "Police inutilisable",
+"That file isn't a font Android can use. Pick a .ttf or .otf font file.": "Ce fichier n’est pas une police utilisable par Android. Choisissez un fichier .ttf ou .otf.",
+"That font is over 10 MB. Pick a smaller font file.": "Cette police dépasse 10 Mo. Choisissez un fichier plus petit.",
+"That font doesn't have the letters the keys need (it may be a symbol or icon font).": "Cette police n’a pas les lettres dont les touches ont besoin (police de symboles ou d’icônes ?).",
+"Couldn't open that file. Try saving it to your phone first, then import it again.": "Impossible d’ouvrir ce fichier. Enregistrez-le d’abord sur le téléphone, puis importez-le à nouveau.",
+"The keys go back to the Default font.": "Les touches reprennent la police par défaut.",
+"Key font: {0}": "Police des touches : {0}",
+"Your imported key font is too big for a link; it shows as Default": "Votre police importée est trop lourde pour un lien ; elle apparaît comme Par défaut",
+"The lettering on the keys. Import your own .ttf or .otf font too.": "Les lettres des touches. Vous pouvez aussi importer votre police .ttf ou .otf.",
+"Import Font…": "Importer une police…",
+"Medium": "Moyen",
+"Bold": "Gras",
+"Condensed": "Condensé",
+"Serif": "Serif",
+"Monospace": "Chasse fixe",
+"Casual": "Décontracté"
 }

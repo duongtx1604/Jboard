@@ -48,7 +48,8 @@ object ShareSetup {
     private fun typeOf(key: String): Char? = KEYS[key] ?: if (key.startsWith(LAYOUT_PREFIX) &&
         org.iosclone.keyboard.layout.LanguageLayout.entries.any { LAYOUT_PREFIX + it.name == key }) 's' else null
 
-    data class Summary(val settings: Int, val images: Int, val layouts: Int, val customLook: Boolean)
+    data class Summary(val settings: Int, val images: Int, val layouts: Int, val customLook: Boolean,
+                       val font: String? = null, val fontTooBig: Boolean = false)
 
     // ------------------------------------------------------------------ export
 
@@ -74,6 +75,18 @@ object ShareSetup {
             shrink(File(path))?.let { images.put(id, Base64.encodeToString(it, Base64.NO_WRAP)) }
         }
         if (images.length() > 0) out.put("img", images)
+        // An imported key font travels along when it's small enough; otherwise the link
+        // says Default (and Share My Setup tells the user).
+        val font = prefs.getString("key_font", null)
+        if (font != null && font.startsWith(CustomFonts.PREFIX)) {
+            val f = CustomFonts.fileFor(context, font)
+            if (f != null && f.length() <= CustomFonts.MAX_SHARE_BYTES) {
+                out.put("font", JSONObject().put("name", f.name).put("data", Base64.encodeToString(f.readBytes(), Base64.NO_WRAP)))
+            } else {
+                values.put("key_font", "system")
+                out.put("fontTooBig", f != null)
+            }
+        }
         return out
     }
 
@@ -138,8 +151,10 @@ object ShareSetup {
     fun summarize(setup: JSONObject): Summary {
         val p = setup.optJSONObject("p") ?: JSONObject()
         val keys = p.keys().asSequence().filter { typeOf(it) != null }.toList()
+        val font = setup.optJSONObject("font")?.optString("name")?.substringBeforeLast('.')
         return Summary(keys.size, setup.optJSONObject("img")?.length() ?: 0,
-            keys.count { it.startsWith(LAYOUT_PREFIX) }, p.optBoolean("appearance_custom"))
+            keys.count { it.startsWith(LAYOUT_PREFIX) }, p.optBoolean("appearance_custom"),
+            font, setup.optBoolean("fontTooBig"))
     }
 
     /** Applies a checked setup; returns the setup it replaced (for Undo). */
@@ -185,6 +200,12 @@ object ShareSetup {
                                 if (org.iosclone.keyboard.layout.KeyboardLayoutFactory.isValidArrangement(lang, rows)) edit.putString(k, v)
                             }
                             k == "key_remap" -> edit.putString(k, JSONObject(v).toString())
+                            k == "key_font" && v.startsWith(CustomFonts.PREFIX) -> {
+                                // The font comes from this link (checked like an import), else Default.
+                                val fo = setup.optJSONObject("font")
+                                val r = fo?.let { CustomFonts.importBytes(context, Base64.decode(it.getString("data"), Base64.NO_WRAP), it.optString("name")) }
+                                edit.putString(k, (r as? CustomFonts.Result.Ok)?.font?.id ?: "system")
+                            }
                             else -> edit.putString(k, v)
                         }
                     }

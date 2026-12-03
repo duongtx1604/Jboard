@@ -586,3 +586,19 @@ Partilhar…
 Tema e cores próprios
 Tema (aspeto iOS)
 Economiza dados móveis (as atualizações têm ~20 MB)
+Não é possível usar este tipo de letra
+Esse ficheiro não é um tipo de letra que o Android possa usar. Escolha um ficheiro .ttf ou .otf.
+Esse tipo de letra tem mais de 10 MB. Escolha um ficheiro mais pequeno.
+Esse tipo de letra não tem as letras de que as teclas precisam (pode ser de símbolos ou ícones).
+Não foi possível abrir o ficheiro. Guarde-o primeiro no telemóvel e importe-o de novo.
+As teclas voltam ao tipo de letra predefinido.
+Tipo de letra das teclas: {0}
+O tipo de letra importado é grande demais para um link; aparece como Predefinido
+As letras nas teclas. Também pode importar o seu tipo de letra .ttf ou .otf.
+Importar tipo de letra…
+Médio
+Negrito
+Condensado
+Serif
+Monoespaçado
+Informal

@@ -586,5 +586,21 @@
 "Share…": "Поделиться…",
 "Custom theme and colours": "Своя тема и цвета",
 "Theme (iOS look)": "Тема (как в iOS)",
-"Saves mobile data (updates are ~20 MB)": "Экономит мобильный трафик (обновления ~20 МБ)"
+"Saves mobile data (updates are ~20 MB)": "Экономит мобильный трафик (обновления ~20 МБ)",
+"Couldn't Use This Font": "Не удаётся использовать шрифт",
+"That file isn't a font Android can use. Pick a .ttf or .otf font file.": "Этот файл не является шрифтом, который может использовать Android. Выберите файл .ttf или .otf.",
+"That font is over 10 MB. Pick a smaller font file.": "Шрифт больше 10 МБ. Выберите файл поменьше.",
+"That font doesn't have the letters the keys need (it may be a symbol or icon font).": "В шрифте нет букв, нужных для клавиш (возможно, это шрифт символов или значков).",
+"Couldn't open that file. Try saving it to your phone first, then import it again.": "Не удалось открыть файл. Сначала сохраните его на телефоне, затем импортируйте снова.",
+"The keys go back to the Default font.": "Клавиши вернутся к стандартному шрифту.",
+"Key font: {0}": "Шрифт клавиш: {0}",
+"Your imported key font is too big for a link; it shows as Default": "Импортированный шрифт слишком велик для ссылки; он будет показан как стандартный",
+"The lettering on the keys. Import your own .ttf or .otf font too.": "Надписи на клавишах. Можно импортировать и свой шрифт .ttf или .otf.",
+"Import Font…": "Импортировать шрифт…",
+"Medium": "Средний",
+"Bold": "Жирный",
+"Condensed": "Узкий",
+"Serif": "С засечками",
+"Monospace": "Моноширинный",
+"Casual": "Рукописный"
 }

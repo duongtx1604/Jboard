@@ -586,3 +586,19 @@ Dela…
 Eget tema och egna färger
 Tema (iOS-stil)
 Sparar mobildata (uppdateringar är ~20 MB)
+Typsnittet går inte att använda
+Filen är inget typsnitt som Android kan använda. Välj en .ttf- eller .otf-fil.
+Typsnittet är större än 10 MB. Välj en mindre fil.
+Typsnittet saknar bokstäverna som tangenterna behöver (kanske ett symbol- eller ikontypsnitt).
+Kunde inte öppna filen. Spara den på telefonen först och importera den igen.
+Tangenterna går tillbaka till standardtypsnittet.
+Tangenttypsnitt: {0}
+Ditt importerade typsnitt är för stort för en länk; det visas som Standard
+Texten på tangenterna. Du kan också importera ett eget .ttf- eller .otf-typsnitt.
+Importera typsnitt…
+Medium
+Fet
+Smal
+Serif
+Monospace
+Lekfull

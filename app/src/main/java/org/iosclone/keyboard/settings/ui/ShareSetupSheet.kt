@@ -55,7 +55,7 @@ fun ShareSetupSheet(summary: ShareSetup.Summary, onCopy: () -> Unit, onShare: ()
     val appear by animateFloatAsState(if (shown) 1f else 0f, tween(240), label = "share")
     Box(
         Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f * appear))
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onDone() }
+            .tapOutsideToClose { onDone() }
     ) {
         Column(
             Modifier.align(Alignment.BottomCenter).systemBarsPadding()
@@ -64,7 +64,7 @@ fun ShareSetupSheet(summary: ShareSetup.Summary, onCopy: () -> Unit, onShare: ()
                 .clip(RoundedCornerShape(28.dp))
                 .background(glassCard(dark).copy(alpha = if (dark) 0.98f else 0.985f))
                 .border(0.8.dp, glassEdge(dark), RoundedCornerShape(28.dp))
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
+                .keepTapsInside()
                 .padding(20.dp)
         ) {
             Text(tr("Share My Setup"), fontSize = 22.sp, fontWeight = FontWeight.Bold, color = text)
@@ -77,6 +77,8 @@ fun ShareSetupSheet(summary: ShareSetup.Summary, onCopy: () -> Unit, onShare: ()
                 Line(true, tr("Settings: {0} (layout, rows, sounds, haptics, fonts, size)").replace("{0}", summary.settings.toString()), text)
                 if (summary.layouts > 0) Line(true, tr("Custom layouts: {0}").replace("{0}", summary.layouts.toString()), text)
                 if (summary.images > 0) Line(true, tr("Key pictures: {0}").replace("{0}", summary.images.toString()), text)
+                summary.font?.let { Line(true, tr("Key font: {0}").replace("{0}", it), text) }
+                if (summary.fontTooBig) Line(false, tr("Your imported key font is too big for a link; it shows as Default"), sub)
                 Line(false, tr("Never included: API keys, learned words, clipboard, text replacements"), sub)
             }
             Spacer(Modifier.height(16.dp))

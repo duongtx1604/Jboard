@@ -81,13 +81,13 @@ fun UpdateSheet(state: UpdateState, onUpdate: () -> Unit, onLater: () -> Unit, o
 
     Box(
         Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f))
-            .clickable(interactionSource = tapOutside, indication = null) { if (!busy) onLater() }
+            .tapOutsideToClose { if (!busy) onLater() }
     ) {
         Column(
             Modifier.align(Alignment.BottomCenter).systemBarsPadding()
                 .padding(horizontal = 12.dp, vertical = 12.dp).widthIn(max = 400.dp).fillMaxWidth()
                 .clip(RoundedCornerShape(24.dp)).background(card)
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
+                .keepTapsInside()
                 .padding(18.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {

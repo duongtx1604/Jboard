@@ -586,5 +586,21 @@
 "Share…": "शेयर करें…",
 "Custom theme and colours": "अपनी थीम और रंग",
 "Theme (iOS look)": "थीम (iOS जैसा)",
-"Saves mobile data (updates are ~20 MB)": "मोबाइल डेटा बचाता है (अपडेट ~20 MB के हैं)"
+"Saves mobile data (updates are ~20 MB)": "मोबाइल डेटा बचाता है (अपडेट ~20 MB के हैं)",
+"Couldn't Use This Font": "यह फ़ॉन्ट इस्तेमाल नहीं हो सकता",
+"That file isn't a font Android can use. Pick a .ttf or .otf font file.": "यह फ़ाइल ऐसा फ़ॉन्ट नहीं है जिसे Android इस्तेमाल कर सके। .ttf या .otf फ़ाइल चुनें।",
+"That font is over 10 MB. Pick a smaller font file.": "यह फ़ॉन्ट 10 MB से बड़ा है। छोटी फ़ाइल चुनें।",
+"That font doesn't have the letters the keys need (it may be a symbol or icon font).": "इस फ़ॉन्ट में कुंजियों के लिए ज़रूरी अक्षर नहीं हैं (शायद यह चिह्न या आइकन फ़ॉन्ट है)।",
+"Couldn't open that file. Try saving it to your phone first, then import it again.": "फ़ाइल नहीं खुल सकी। पहले इसे फ़ोन में सेव करें, फिर दोबारा इम्पोर्ट करें।",
+"The keys go back to the Default font.": "कुंजियाँ डिफ़ॉल्ट फ़ॉन्ट पर लौट आएँगी।",
+"Key font: {0}": "कुंजी फ़ॉन्ट: {0}",
+"Your imported key font is too big for a link; it shows as Default": "आपका इम्पोर्ट किया फ़ॉन्ट लिंक के लिए बहुत बड़ा है; यह डिफ़ॉल्ट दिखेगा",
+"The lettering on the keys. Import your own .ttf or .otf font too.": "कुंजियों पर लिखावट। आप अपना .ttf या .otf फ़ॉन्ट भी इम्पोर्ट कर सकते हैं।",
+"Import Font…": "फ़ॉन्ट इम्पोर्ट करें…",
+"Medium": "मध्यम",
+"Bold": "बोल्ड",
+"Condensed": "संकरा",
+"Serif": "सेरिफ़",
+"Monospace": "मोनोस्पेस",
+"Casual": "कैज़ुअल"
 }

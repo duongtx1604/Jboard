@@ -586,5 +586,21 @@
 "Share…": "공유…",
 "Custom theme and colours": "사용자 테마와 색상",
 "Theme (iOS look)": "테마(iOS 스타일)",
-"Saves mobile data (updates are ~20 MB)": "모바일 데이터를 아낍니다 (업데이트는 ~20MB)"
+"Saves mobile data (updates are ~20 MB)": "모바일 데이터를 아낍니다 (업데이트는 ~20MB)",
+"Couldn't Use This Font": "이 글꼴을 사용할 수 없습니다",
+"That file isn't a font Android can use. Pick a .ttf or .otf font file.": "이 파일은 Android에서 사용할 수 있는 글꼴이 아닙니다. .ttf 또는 .otf 파일을 선택하세요.",
+"That font is over 10 MB. Pick a smaller font file.": "이 글꼴은 10MB가 넘습니다. 더 작은 파일을 선택하세요.",
+"That font doesn't have the letters the keys need (it may be a symbol or icon font).": "이 글꼴에는 키에 필요한 글자가 없습니다(기호나 아이콘 글꼴일 수 있습니다).",
+"Couldn't open that file. Try saving it to your phone first, then import it again.": "파일을 열 수 없습니다. 먼저 휴대폰에 저장한 뒤 다시 가져오세요.",
+"The keys go back to the Default font.": "키가 기본 글꼴로 돌아갑니다.",
+"Key font: {0}": "키 글꼴: {0}",
+"Your imported key font is too big for a link; it shows as Default": "가져온 키 글꼴이 링크에 넣기에 너무 커서 기본으로 표시됩니다",
+"The lettering on the keys. Import your own .ttf or .otf font too.": "키에 표시되는 글자입니다. 직접 .ttf 또는 .otf 글꼴을 가져올 수도 있습니다.",
+"Import Font…": "글꼴 가져오기…",
+"Medium": "중간",
+"Bold": "굵게",
+"Condensed": "좁게",
+"Serif": "세리프",
+"Monospace": "고정폭",
+"Casual": "캐주얼"
 }

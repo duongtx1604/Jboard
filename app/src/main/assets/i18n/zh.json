@@ -586,5 +586,21 @@
 "Share…": "分享…",
 "Custom theme and colours": "自定义主题和颜色",
 "Theme (iOS look)": "主题（iOS 风格）",
-"Saves mobile data (updates are ~20 MB)": "节省移动数据（更新约 20 MB）"
+"Saves mobile data (updates are ~20 MB)": "节省移动数据（更新约 20 MB）",
+"Couldn't Use This Font": "无法使用此字体",
+"That file isn't a font Android can use. Pick a .ttf or .otf font file.": "该文件不是 Android 可用的字体。请选择 .ttf 或 .otf 文件。",
+"That font is over 10 MB. Pick a smaller font file.": "该字体超过 10 MB。请选择较小的文件。",
+"That font doesn't have the letters the keys need (it may be a symbol or icon font).": "该字体缺少按键需要的字母（可能是符号或图标字体）。",
+"Couldn't open that file. Try saving it to your phone first, then import it again.": "无法打开该文件。请先保存到手机，再重新导入。",
+"The keys go back to the Default font.": "按键将恢复为默认字体。",
+"Key font: {0}": "按键字体：{0}",
+"Your imported key font is too big for a link; it shows as Default": "你导入的按键字体太大，无法放入链接；将显示为默认",
+"The lettering on the keys. Import your own .ttf or .otf font too.": "按键上的文字。也可以导入你自己的 .ttf 或 .otf 字体。",
+"Import Font…": "导入字体…",
+"Medium": "中等",
+"Bold": "粗体",
+"Condensed": "窄体",
+"Serif": "衬线",
+"Monospace": "等宽",
+"Casual": "休闲"
 }

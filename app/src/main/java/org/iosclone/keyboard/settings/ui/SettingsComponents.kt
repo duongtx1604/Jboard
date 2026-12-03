@@ -330,7 +330,7 @@ fun IOSActionSheet(spec: IOSActionSheetSpec, onDismiss: () -> Unit) = CompactDia
         modifier = Modifier
             .fillMaxSize()
             .background(Color.Black.copy(alpha = 0.45f))
-            .clickable(interactionSource = sheetInteraction, indication = null) { onDismiss() }
+            .tapOutsideToClose { onDismiss() }
     ) {
         Column(
             modifier = Modifier
@@ -434,7 +434,7 @@ fun IOSAlertDialog(spec: IOSAlertSpec, onDismiss: () -> Unit) = CompactDialogTex
         modifier = Modifier
             .fillMaxSize()
             .background(Color.Black.copy(alpha = 0.4f))
-            .clickable(interactionSource = alertInteraction, indication = null) { onDismiss() }
+            .tapOutsideToClose { onDismiss() }
     ) {
         // iOS alerts are a fixed 270pt card, at most ~70% of the screen tall.
         Column(
@@ -447,7 +447,7 @@ fun IOSAlertDialog(spec: IOSAlertSpec, onDismiss: () -> Unit) = CompactDialogTex
                 .fillMaxHeight(0.75f, keepShort = true)
                 .clip(RoundedCornerShape(14.dp))
                 .background(cardBg)
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { }
+                .keepTapsInside()
         ) {
           // Title, message and field scroll inside the card; the buttons always stay visible.
           Column(

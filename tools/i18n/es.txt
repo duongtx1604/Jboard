@@ -586,3 +586,19 @@ Compartir…
 Tema y colores propios
 Tema (aspecto iOS)
 Ahorra datos móviles (las actualizaciones ocupan ~20 MB)
+No se puede usar esta fuente
+Ese archivo no es una fuente que Android pueda usar. Elige un archivo .ttf u .otf.
+Esa fuente pesa más de 10 MB. Elige un archivo más pequeño.
+A esa fuente le faltan las letras que necesitan las teclas (puede ser una fuente de símbolos o iconos).
+No se pudo abrir el archivo. Guárdalo primero en el teléfono y vuelve a importarlo.
+Las teclas vuelven a la fuente predeterminada.
+Fuente de las teclas: {0}
+Tu fuente importada es demasiado grande para un enlace; aparece como predeterminada
+Las letras de las teclas. También puedes importar tu propia fuente .ttf u .otf.
+Importar fuente…
+Media
+Negrita
+Condensada
+Serif
+Monoespaciada
+Informal

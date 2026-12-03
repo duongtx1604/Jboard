@@ -31,7 +31,23 @@ object Motion {
         "condensed" to "Condensed", "serif" to "Serif", "mono" to "Monospace", "rounded" to "Casual"
     )
 
-    fun typefaceFor(choice: String): Typeface = when (choice) {
+    /** Where imported key fonts live (set by the keyboard and Settings). */
+    @Volatile var fontDir: java.io.File? = null
+    private val customCache = HashMap<String, Typeface>()
+
+    fun typefaceFor(choice: String): Typeface = when {
+        choice.startsWith("custom:") -> custom(choice) ?: Typeface.create("sans-serif", Typeface.NORMAL)
+        else -> builtIn(choice)
+    }
+
+    /** An imported font; null when its file is gone or unreadable (the default is used then). */
+    private fun custom(choice: String): Typeface? = synchronized(customCache) {
+        val f = fontDir?.let { java.io.File(it, java.io.File(choice.removePrefix("custom:")).name) }?.takeIf { it.isFile } ?: return null
+        val key = f.absolutePath + ":" + f.length()
+        customCache[key] ?: org.iosclone.keyboard.settings.CustomFonts.load(f)?.also { customCache[key] = it }
+    }
+
+    private fun builtIn(choice: String): Typeface = when (choice) {
         "light" -> Typeface.create("sans-serif-light", Typeface.NORMAL)
         "medium" -> Typeface.create("sans-serif-medium", Typeface.NORMAL)
         "bold" -> Typeface.create("sans-serif", Typeface.BOLD)
@@ -44,6 +60,7 @@ object Motion {
 
     fun apply(animation: String, font: String) {
         speed = speedFor(animation)
-        if (font != fontChoice) { fontChoice = font; keyTypeface = typefaceFor(font) }
+        // Custom fonts are looked up each time (the file may have been deleted).
+        if (font != fontChoice || font.startsWith("custom:")) { fontChoice = font; keyTypeface = typefaceFor(font) }
     }
 }

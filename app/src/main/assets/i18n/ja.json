@@ -586,5 +586,21 @@
 "Share…": "共有…",
 "Custom theme and colours": "カスタムテーマと色",
 "Theme (iOS look)": "テーマ（iOS風）",
-"Saves mobile data (updates are ~20 MB)": "モバイルデータを節約します（アップデートは約 20 MB）"
+"Saves mobile data (updates are ~20 MB)": "モバイルデータを節約します（アップデートは約 20 MB）",
+"Couldn't Use This Font": "このフォントは使えません",
+"That file isn't a font Android can use. Pick a .ttf or .otf font file.": "このファイルは Android で使えるフォントではありません。.ttf か .otf のファイルを選んでください。",
+"That font is over 10 MB. Pick a smaller font file.": "このフォントは 10 MB を超えています。小さいファイルを選んでください。",
+"That font doesn't have the letters the keys need (it may be a symbol or icon font).": "このフォントにはキーに必要な文字がありません（記号やアイコンのフォントかもしれません）。",
+"Couldn't open that file. Try saving it to your phone first, then import it again.": "ファイルを開けませんでした。いったん端末に保存してから、もう一度読み込んでください。",
+"The keys go back to the Default font.": "キーはデフォルトのフォントに戻ります。",
+"Key font: {0}": "キーのフォント：{0}",
+"Your imported key font is too big for a link; it shows as Default": "読み込んだフォントはリンクに入れるには大きすぎるため、デフォルトとして表示されます",
+"The lettering on the keys. Import your own .ttf or .otf font too.": "キーの文字。自分の .ttf / .otf フォントも読み込めます。",
+"Import Font…": "フォントを読み込む…",
+"Medium": "ミディアム",
+"Bold": "太字",
+"Condensed": "細幅",
+"Serif": "セリフ",
+"Monospace": "等幅",
+"Casual": "カジュアル"
 }

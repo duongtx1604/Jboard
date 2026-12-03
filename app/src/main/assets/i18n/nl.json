@@ -586,5 +586,21 @@
 "Share…": "Delen…",
 "Custom theme and colours": "Eigen thema en kleuren",
 "Theme (iOS look)": "Thema (iOS-look)",
-"Saves mobile data (updates are ~20 MB)": "Bespaart mobiele data (updates zijn ~20 MB)"
+"Saves mobile data (updates are ~20 MB)": "Bespaart mobiele data (updates zijn ~20 MB)",
+"Couldn't Use This Font": "Lettertype niet bruikbaar",
+"That file isn't a font Android can use. Pick a .ttf or .otf font file.": "Dat bestand is geen lettertype dat Android kan gebruiken. Kies een .ttf- of .otf-bestand.",
+"That font is over 10 MB. Pick a smaller font file.": "Dat lettertype is groter dan 10 MB. Kies een kleiner bestand.",
+"That font doesn't have the letters the keys need (it may be a symbol or icon font).": "Dat lettertype mist de letters die de toetsen nodig hebben (misschien een symbool- of iconenlettertype).",
+"Couldn't open that file. Try saving it to your phone first, then import it again.": "Kan het bestand niet openen. Sla het eerst op je telefoon op en importeer het opnieuw.",
+"The keys go back to the Default font.": "De toetsen gebruiken weer het standaardlettertype.",
+"Key font: {0}": "Toetslettertype: {0}",
+"Your imported key font is too big for a link; it shows as Default": "Je geïmporteerde lettertype is te groot voor een link; het verschijnt als Standaard",
+"The lettering on the keys. Import your own .ttf or .otf font too.": "De letters op de toetsen. Je kunt ook je eigen .ttf- of .otf-lettertype importeren.",
+"Import Font…": "Lettertype importeren…",
+"Medium": "Normaal",
+"Bold": "Vet",
+"Condensed": "Smal",
+"Serif": "Serif",
+"Monospace": "Monospace",
+"Casual": "Informeel"
 }

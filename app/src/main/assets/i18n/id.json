@@ -586,5 +586,21 @@
 "Share…": "Bagikan…",
 "Custom theme and colours": "Tema dan warna sendiri",
 "Theme (iOS look)": "Tema (tampilan iOS)",
-"Saves mobile data (updates are ~20 MB)": "Menghemat data seluler (pembaruan sekitar ~20 MB)"
+"Saves mobile data (updates are ~20 MB)": "Menghemat data seluler (pembaruan sekitar ~20 MB)",
+"Couldn't Use This Font": "Font ini tidak bisa dipakai",
+"That file isn't a font Android can use. Pick a .ttf or .otf font file.": "File itu bukan font yang bisa dipakai Android. Pilih file .ttf atau .otf.",
+"That font is over 10 MB. Pick a smaller font file.": "Font itu lebih dari 10 MB. Pilih file yang lebih kecil.",
+"That font doesn't have the letters the keys need (it may be a symbol or icon font).": "Font itu tidak memiliki huruf yang diperlukan tombol (mungkin font simbol atau ikon).",
+"Couldn't open that file. Try saving it to your phone first, then import it again.": "Tidak bisa membuka file itu. Simpan dulu di ponsel, lalu impor lagi.",
+"The keys go back to the Default font.": "Tombol kembali memakai font Default.",
+"Key font: {0}": "Font tombol: {0}",
+"Your imported key font is too big for a link; it shows as Default": "Font impor Anda terlalu besar untuk tautan; akan tampil sebagai Default",
+"The lettering on the keys. Import your own .ttf or .otf font too.": "Huruf pada tombol. Anda juga bisa mengimpor font .ttf atau .otf sendiri.",
+"Import Font…": "Impor Font…",
+"Medium": "Sedang",
+"Bold": "Tebal",
+"Condensed": "Rapat",
+"Serif": "Serif",
+"Monospace": "Monospace",
+"Casual": "Santai"
 }

@@ -7,6 +7,9 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.hasTestTag
 import org.iosclone.keyboard.settings.KeyboardPreferences
@@ -67,4 +70,20 @@ class SettingsGlassTest {
         assertEquals(before, prefs.translateKey)
         assertTrue(true)
     }
+
+    /** Sheets: a tap on the dimmed area closes, a tap on the card doesn't; controls inside stay separate for screen readers. */
+    @Test fun sheets_tapOutsideCloses_insideStays_controlsReachable() {
+        val prefs = KeyboardPreferences(ctx)
+        compose.setContent { IOSSettingsTheme { IOSSettingsScreen(prefs) } }
+        compose.waitForIdle()
+        compose.onNodeWithText("Key Font").performScrollTo().performClick(); compose.waitForIdle()
+        // Each font row is its own control (not merged into one big button).
+        compose.onNodeWithTag("font_serif").assertIsDisplayed()
+        compose.onNodeWithTag("fontList").assertExists()
+        compose.onNodeWithText("The lettering on the keys. Import your own .ttf or .otf font too.").performClick(); compose.waitForIdle()
+        compose.onNodeWithTag("fontList").assertExists()
+        compose.onRoot().performTouchInput { click(androidx.compose.ui.geometry.Offset(width / 2f, 40f)) }; compose.waitForIdle()
+        compose.onNodeWithTag("fontList").assertDoesNotExist()
+    }
 }
+

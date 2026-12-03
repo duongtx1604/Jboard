@@ -586,5 +586,21 @@
 "Share…": "Поділитися…",
 "Custom theme and colours": "Власна тема й кольори",
 "Theme (iOS look)": "Тема (як в iOS)",
-"Saves mobile data (updates are ~20 MB)": "Заощаджує мобільний трафік (оновлення ~20 МБ)"
+"Saves mobile data (updates are ~20 MB)": "Заощаджує мобільний трафік (оновлення ~20 МБ)",
+"Couldn't Use This Font": "Не вдається використати шрифт",
+"That file isn't a font Android can use. Pick a .ttf or .otf font file.": "Цей файл не є шрифтом, який може використати Android. Виберіть файл .ttf або .otf.",
+"That font is over 10 MB. Pick a smaller font file.": "Шрифт більший за 10 МБ. Виберіть менший файл.",
+"That font doesn't have the letters the keys need (it may be a symbol or icon font).": "У шрифті немає літер, потрібних для клавіш (можливо, це шрифт символів чи значків).",
+"Couldn't open that file. Try saving it to your phone first, then import it again.": "Не вдалося відкрити файл. Спершу збережіть його на телефоні, потім імпортуйте знову.",
+"The keys go back to the Default font.": "Клавіші повернуться до стандартного шрифту.",
+"Key font: {0}": "Шрифт клавіш: {0}",
+"Your imported key font is too big for a link; it shows as Default": "Імпортований шрифт завеликий для посилання; він показуватиметься як стандартний",
+"The lettering on the keys. Import your own .ttf or .otf font too.": "Написи на клавішах. Можна імпортувати й свій шрифт .ttf або .otf.",
+"Import Font…": "Імпортувати шрифт…",
+"Medium": "Середній",
+"Bold": "Жирний",
+"Condensed": "Вузький",
+"Serif": "З зарубками",
+"Monospace": "Моноширинний",
+"Casual": "Рукописний"
 }

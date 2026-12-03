@@ -69,7 +69,7 @@ fun SetupSheet(
                 .clip(RoundedCornerShape(28.dp))
                 .background(glassCard(dark).copy(alpha = if (dark) 0.98f else 0.985f))
                 .border(0.8.dp, glassEdge(dark), RoundedCornerShape(28.dp))
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
+                .keepTapsInside()
                 .padding(20.dp)
         ) {
             androidx.compose.material3.Text(tr("Set Up iOS Keyboard"), fontSize = 22.sp, fontWeight = FontWeight.Bold, color = text)

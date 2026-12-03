@@ -7,6 +7,8 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -155,3 +157,12 @@ fun SectionJumpBar(chips: List<SectionChip>, jumps: SectionJumps, scroll: androi
     }
 }
 
+
+/**
+ * Sheets: a tap on the dimmed backdrop closes; taps on the card stay in it. Done with
+ * pointer input (not clickable) so screen readers still see every control inside.
+ */
+fun Modifier.tapOutsideToClose(onClose: () -> Unit): Modifier =
+    this.pointerInput(onClose) { detectTapGestures(onTap = { onClose() }) }
+
+fun Modifier.keepTapsInside(): Modifier = this.pointerInput(Unit) { detectTapGestures { } }

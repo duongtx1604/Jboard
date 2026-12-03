@@ -586,5 +586,21 @@
 "Share…": "Dela…",
 "Custom theme and colours": "Eget tema och egna färger",
 "Theme (iOS look)": "Tema (iOS-stil)",
-"Saves mobile data (updates are ~20 MB)": "Sparar mobildata (uppdateringar är ~20 MB)"
+"Saves mobile data (updates are ~20 MB)": "Sparar mobildata (uppdateringar är ~20 MB)",
+"Couldn't Use This Font": "Typsnittet går inte att använda",
+"That file isn't a font Android can use. Pick a .ttf or .otf font file.": "Filen är inget typsnitt som Android kan använda. Välj en .ttf- eller .otf-fil.",
+"That font is over 10 MB. Pick a smaller font file.": "Typsnittet är större än 10 MB. Välj en mindre fil.",
+"That font doesn't have the letters the keys need (it may be a symbol or icon font).": "Typsnittet saknar bokstäverna som tangenterna behöver (kanske ett symbol- eller ikontypsnitt).",
+"Couldn't open that file. Try saving it to your phone first, then import it again.": "Kunde inte öppna filen. Spara den på telefonen först och importera den igen.",
+"The keys go back to the Default font.": "Tangenterna går tillbaka till standardtypsnittet.",
+"Key font: {0}": "Tangenttypsnitt: {0}",
+"Your imported key font is too big for a link; it shows as Default": "Ditt importerade typsnitt är för stort för en länk; det visas som Standard",
+"The lettering on the keys. Import your own .ttf or .otf font too.": "Texten på tangenterna. Du kan också importera ett eget .ttf- eller .otf-typsnitt.",
+"Import Font…": "Importera typsnitt…",
+"Medium": "Medium",
+"Bold": "Fet",
+"Condensed": "Smal",
+"Serif": "Serif",
+"Monospace": "Monospace",
+"Casual": "Lekfull"
 }

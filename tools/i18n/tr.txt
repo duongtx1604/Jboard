@@ -586,3 +586,19 @@ Paylaş…
 Özel tema ve renkler
 Tema (iOS görünümü)
 Mobil veriden tasarruf eder (güncellemeler ~20 MB)
+Bu yazı tipi kullanılamıyor
+Bu dosya Android’in kullanabileceği bir yazı tipi değil. Bir .ttf veya .otf dosyası seçin.
+Bu yazı tipi 10 MB’tan büyük. Daha küçük bir dosya seçin.
+Bu yazı tipinde tuşların gerektirdiği harfler yok (simge veya ikon yazı tipi olabilir).
+Dosya açılamadı. Önce telefona kaydedin, sonra tekrar içe aktarın.
+Tuşlar varsayılan yazı tipine döner.
+Tuş yazı tipi: {0}
+İçe aktardığınız yazı tipi bağlantı için çok büyük; Varsayılan olarak görünür
+Tuşlardaki yazılar. Kendi .ttf veya .otf yazı tipinizi de içe aktarabilirsiniz.
+Yazı Tipi İçe Aktar…
+Orta
+Kalın
+Dar
+Serif
+Eş aralıklı
+Gündelik

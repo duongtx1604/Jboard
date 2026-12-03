@@ -586,5 +586,21 @@
 "Share…": "Del…",
 "Custom theme and colours": "Eget tema og egne farger",
 "Theme (iOS look)": "Tema (iOS-stil)",
-"Saves mobile data (updates are ~20 MB)": "Sparer mobildata (oppdateringer er ~20 MB)"
+"Saves mobile data (updates are ~20 MB)": "Sparer mobildata (oppdateringer er ~20 MB)",
+"Couldn't Use This Font": "Skriften kan ikke brukes",
+"That file isn't a font Android can use. Pick a .ttf or .otf font file.": "Filen er ikke en skrift Android kan bruke. Velg en .ttf- eller .otf-fil.",
+"That font is over 10 MB. Pick a smaller font file.": "Skriften er over 10 MB. Velg en mindre fil.",
+"That font doesn't have the letters the keys need (it may be a symbol or icon font).": "Skriften mangler bokstavene tastene trenger (kanskje en symbol- eller ikonskrift).",
+"Couldn't open that file. Try saving it to your phone first, then import it again.": "Kunne ikke åpne filen. Lagre den på telefonen først, og importer den på nytt.",
+"The keys go back to the Default font.": "Tastene går tilbake til standardskriften.",
+"Key font: {0}": "Tasteskrift: {0}",
+"Your imported key font is too big for a link; it shows as Default": "Den importerte skriften er for stor for en lenke; den vises som Standard",
+"The lettering on the keys. Import your own .ttf or .otf font too.": "Bokstavene på tastene. Du kan også importere din egen .ttf- eller .otf-skrift.",
+"Import Font…": "Importer skrift…",
+"Medium": "Medium",
+"Bold": "Fet",
+"Condensed": "Smal",
+"Serif": "Serif",
+"Monospace": "Monospace",
+"Casual": "Uformell"
 }

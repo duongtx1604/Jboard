@@ -586,5 +586,21 @@
 "Share…": "مشاركة…",
 "Custom theme and colours": "سمة وألوان مخصصة",
 "Theme (iOS look)": "السمة (مظهر iOS)",
-"Saves mobile data (updates are ~20 MB)": "يوفّر بيانات الجوال (حجم التحديثات ~20 ميغابايت)"
+"Saves mobile data (updates are ~20 MB)": "يوفّر بيانات الجوال (حجم التحديثات ~20 ميغابايت)",
+"Couldn't Use This Font": "تعذّر استخدام هذا الخط",
+"That file isn't a font Android can use. Pick a .ttf or .otf font file.": "هذا الملف ليس خطاً يمكن لنظام Android استخدامه. اختر ملف .ttf أو .otf.",
+"That font is over 10 MB. Pick a smaller font file.": "حجم هذا الخط أكبر من 10 ميغابايت. اختر ملفاً أصغر.",
+"That font doesn't have the letters the keys need (it may be a symbol or icon font).": "لا يحتوي هذا الخط على الحروف التي تحتاجها المفاتيح (قد يكون خط رموز أو أيقونات).",
+"Couldn't open that file. Try saving it to your phone first, then import it again.": "تعذّر فتح الملف. احفظه على هاتفك أولاً ثم استورده مرة أخرى.",
+"The keys go back to the Default font.": "ستعود المفاتيح إلى الخط الافتراضي.",
+"Key font: {0}": "خط المفاتيح: {0}",
+"Your imported key font is too big for a link; it shows as Default": "الخط المستورد كبير جداً على الرابط؛ سيظهر كالخط الافتراضي",
+"The lettering on the keys. Import your own .ttf or .otf font too.": "الكتابة على المفاتيح. يمكنك أيضاً استيراد خط .ttf أو .otf خاص بك.",
+"Import Font…": "استيراد خط…",
+"Medium": "متوسط",
+"Bold": "عريض",
+"Condensed": "مضغوط",
+"Serif": "مذيل",
+"Monospace": "ثابت العرض",
+"Casual": "غير رسمي"
 }

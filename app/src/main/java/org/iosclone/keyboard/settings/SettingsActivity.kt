@@ -18,6 +18,7 @@ class SettingsActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         preferences = KeyboardPreferences(this)
+        org.iosclone.keyboard.view.Motion.fontDir = CustomFonts.dir(this)
         // Before anything writes settings: new install or update (tiny APK, 1.6.0).
         FirstRun.decide(this, preferences)
         org.iosclone.keyboard.i18n.I18n.init(this)

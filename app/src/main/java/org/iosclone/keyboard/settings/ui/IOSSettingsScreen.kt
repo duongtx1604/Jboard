@@ -184,6 +184,33 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
     var learnedCount by remember { mutableStateOf(org.iosclone.keyboard.dictionary.UserDictionaryDb.getInstance(context).learnedWordCount()) }
     var sheetSpec by remember { mutableStateOf<IOSActionSheetSpec?>(null) }
     var alertSpec by remember { mutableStateOf<IOSAlertSpec?>(null) }
+    var showFontSheet by remember { mutableStateOf(false) }
+    var fontListTick by remember { mutableStateOf(0) }
+    fun fontOptions(): List<FontOption> =
+        org.iosclone.keyboard.view.Motion.FONTS.map { (id, name) -> FontOption(id, name, org.iosclone.keyboard.view.Motion.typefaceFor(id), false) } +
+            org.iosclone.keyboard.settings.CustomFonts.list(context).mapNotNull { f ->
+                org.iosclone.keyboard.settings.CustomFonts.load(f.file)?.let { FontOption(f.id, f.name, it, true) }
+            }
+    fun fontName(id: String): String = org.iosclone.keyboard.view.Motion.FONTS[id]
+        ?: org.iosclone.keyboard.settings.CustomFonts.fileFor(context, id)?.let { org.iosclone.keyboard.settings.CustomFonts.displayName(it) } ?: "Default"
+    val fontLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        when (val r = org.iosclone.keyboard.settings.CustomFonts.import(context, uri)) {
+            is org.iosclone.keyboard.settings.CustomFonts.Result.Ok -> { fontChoice = r.font.id; prefs.keyFont = r.font.id; fontListTick++ }
+            is org.iosclone.keyboard.settings.CustomFonts.Result.Failed -> alertSpec = IOSAlertSpec(
+                title = "Couldn't Use This Font",
+                message = when (r.problem) {
+                    org.iosclone.keyboard.settings.CustomFonts.Problem.NOT_A_FONT -> "That file isn't a font Android can use. Pick a .ttf or .otf font file."
+                    org.iosclone.keyboard.settings.CustomFonts.Problem.TOO_BIG -> "That font is over 10 MB. Pick a smaller font file."
+                    org.iosclone.keyboard.settings.CustomFonts.Problem.NO_LETTERS -> "That font doesn't have the letters the keys need (it may be a symbol or icon font)."
+                    org.iosclone.keyboard.settings.CustomFonts.Problem.UNREADABLE -> "Couldn't open that file. Try saving it to your phone first, then import it again."
+                },
+                confirmText = "OK"
+            )
+        }
+    }
     var geminiModelName by remember { mutableStateOf(prefs.geminiModel) }
     val modelScope = androidx.compose.runtime.rememberCoroutineScope()
     var loadingModels by remember { mutableStateOf<String?>(null) }
@@ -667,16 +694,9 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
                 IOSSettingsActionRow(
                     title = "Key Font",
                     subtitle = "The lettering on the keys",
-                    trailingText = org.iosclone.keyboard.view.Motion.FONTS[fontChoice] ?: "Default",
+                    trailingText = fontName(fontChoice),
                     showDivider = false,
-                    onClick = {
-                        val keys = org.iosclone.keyboard.view.Motion.FONTS.keys.toList()
-                        sheetSpec = IOSActionSheetSpec(
-                            title = "Key Font",
-                            options = keys.map { org.iosclone.keyboard.view.Motion.FONTS[it]!! },
-                            selectedIndex = keys.indexOf(fontChoice)
-                        ) { which -> fontChoice = keys[which]; prefs.keyFont = fontChoice }
-                    }
+                    onClick = { showFontSheet = true }
                 )
             }
 
@@ -1664,6 +1684,27 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
                     if (prefs.activeLanguage !in list) prefs.activeLanguage = list.first()
                     showLanguagePicker = false
                 }
+            )
+        }
+        if (showFontSheet) {
+            val opts = remember(fontListTick) { fontOptions() }
+            KeyFontSheet(
+                fonts = opts,
+                selected = fontChoice.takeIf { c -> opts.any { it.id == c } } ?: "system",
+                onPick = { f -> fontChoice = f.id; prefs.keyFont = f.id },
+                onDelete = { f ->
+                    alertSpec = IOSAlertSpec(
+                        title = org.iosclone.keyboard.i18n.tr("Delete {0}?").replace("{0}", f.name),
+                        message = if (f.id == fontChoice) "The keys go back to the Default font." else null,
+                        confirmText = "Delete", dismissText = "Cancel", destructive = true
+                    ) {
+                        org.iosclone.keyboard.settings.CustomFonts.list(context).firstOrNull { it.id == f.id }?.let { org.iosclone.keyboard.settings.CustomFonts.delete(context, it) }
+                        if (fontChoice == f.id) { fontChoice = "system"; prefs.keyFont = "system" }
+                        fontListTick++
+                    }
+                },
+                onImport = { fontLauncher.launch(arrayOf("font/ttf", "font/otf", "font/sfnt", "application/x-font-ttf", "application/x-font-otf", "application/font-sfnt", "application/vnd.ms-opentype", "application/octet-stream")) },
+                onDone = { showFontSheet = false }
             )
         }
         shareSummary?.let { sm ->

@@ -586,3 +586,19 @@ Delen…
 Eigen thema en kleuren
 Thema (iOS-look)
 Bespaart mobiele data (updates zijn ~20 MB)
+Lettertype niet bruikbaar
+Dat bestand is geen lettertype dat Android kan gebruiken. Kies een .ttf- of .otf-bestand.
+Dat lettertype is groter dan 10 MB. Kies een kleiner bestand.
+Dat lettertype mist de letters die de toetsen nodig hebben (misschien een symbool- of iconenlettertype).
+Kan het bestand niet openen. Sla het eerst op je telefoon op en importeer het opnieuw.
+De toetsen gebruiken weer het standaardlettertype.
+Toetslettertype: {0}
+Je geïmporteerde lettertype is te groot voor een link; het verschijnt als Standaard
+De letters op de toetsen. Je kunt ook je eigen .ttf- of .otf-lettertype importeren.
+Lettertype importeren…
+Normaal
+Vet
+Smal
+Serif
+Monospace
+Informeel

@@ -586,3 +586,19 @@ Condividi…
 Tema e colori personali
 Tema (stile iOS)
 Risparmia dati mobili (gli aggiornamenti pesano ~20 MB)
+Impossibile usare questo font
+Questo file non è un font utilizzabile da Android. Scegli un file .ttf o .otf.
+Questo font supera i 10 MB. Scegli un file più piccolo.
+A questo font mancano le lettere che servono ai tasti (forse è un font di simboli o icone).
+Impossibile aprire il file. Salvalo prima sul telefono, poi importalo di nuovo.
+I tasti tornano al font predefinito.
+Font dei tasti: {0}
+Il font importato è troppo grande per un link; appare come predefinito
+Le lettere sui tasti. Puoi anche importare il tuo font .ttf o .otf.
+Importa font…
+Medio
+Grassetto
+Condensato
+Serif
+Monospazio
+Informale

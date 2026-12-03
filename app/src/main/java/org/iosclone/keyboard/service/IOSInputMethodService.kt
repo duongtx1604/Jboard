@@ -174,6 +174,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     override fun onCreate() {
         super.onCreate()
         running = java.lang.ref.WeakReference(this)
+        org.iosclone.keyboard.view.Motion.fontDir = org.iosclone.keyboard.settings.CustomFonts.dir(this)
         preferences = KeyboardPreferences(this)
         org.iosclone.keyboard.settings.FirstRun.decide(this, preferences)
         themeResolver = KeyboardTheme(this)

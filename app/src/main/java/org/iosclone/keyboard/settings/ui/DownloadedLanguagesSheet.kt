@@ -66,7 +66,7 @@ fun DownloadedLanguagesSheet(
 
     Box(
         Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f * appear))
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onDone() }
+            .tapOutsideToClose { onDone() }
     ) {
         Column(
             Modifier.align(Alignment.BottomCenter).systemBarsPadding()
@@ -75,7 +75,7 @@ fun DownloadedLanguagesSheet(
                 .clip(RoundedCornerShape(28.dp))
                 .background(glassCard(dark).copy(alpha = if (dark) 0.98f else 0.985f))
                 .border(0.8.dp, glassEdge(dark), RoundedCornerShape(28.dp))
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
+                .keepTapsInside()
                 .padding(20.dp)
                 .animateContentSize()
         ) {

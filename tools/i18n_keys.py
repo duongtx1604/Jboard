@@ -68,7 +68,8 @@ extra = ["Writing Tools", "Proofread", "Rewrite", "Friendly", "Professional", "C
          "Couldn’t reach the AI service. Check the address and your connection.",
          "The AI service couldn’t answer right now. Try again, or use the on-device tools.",
          "Emoji font", "Word converter", "Autocorrect and predictions", "iOS Emoji", "Delete {0}?",
-         "Reset", "Copy Link", "Share…", "Custom theme and colours", "Theme (iOS look)"]
+         "Reset", "Copy Link", "Share…", "Custom theme and colours", "Theme (iOS look)", "Import Font…",
+         "Default", "Light", "Medium", "Bold", "Condensed", "Serif", "Monospace", "Casual"]
 for e in extra: add(e, force=True)
 out = ROOT / "app/src/main/assets/i18n/keys.txt"
 out.parent.mkdir(parents=True, exist_ok=True)

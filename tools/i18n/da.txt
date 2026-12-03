@@ -586,3 +586,19 @@ Del…
 Eget tema og egne farver
 Tema (iOS-look)
 Sparer mobildata (opdateringer fylder ~20 MB)
+Skrifttypen kan ikke bruges
+Filen er ikke en skrifttype, Android kan bruge. Vælg en .ttf- eller .otf-fil.
+Skrifttypen er over 10 MB. Vælg en mindre fil.
+Skrifttypen mangler de bogstaver, tasterne skal bruge (måske en symbol- eller ikonskrifttype).
+Kunne ikke åbne filen. Gem den på telefonen først, og importér den igen.
+Tasterne går tilbage til standardskrifttypen.
+Tastskrifttype: {0}
+Din importerede skrifttype er for stor til et link; den vises som Standard
+Bogstaverne på tasterne. Du kan også importere din egen .ttf- eller .otf-skrifttype.
+Importér skrifttype…
+Medium
+Fed
+Smal
+Serif
+Monospace
+Uformel

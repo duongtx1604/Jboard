@@ -586,5 +586,21 @@
 "Share…": "Paylaş…",
 "Custom theme and colours": "Özel tema ve renkler",
 "Theme (iOS look)": "Tema (iOS görünümü)",
-"Saves mobile data (updates are ~20 MB)": "Mobil veriden tasarruf eder (güncellemeler ~20 MB)"
+"Saves mobile data (updates are ~20 MB)": "Mobil veriden tasarruf eder (güncellemeler ~20 MB)",
+"Couldn't Use This Font": "Bu yazı tipi kullanılamıyor",
+"That file isn't a font Android can use. Pick a .ttf or .otf font file.": "Bu dosya Android’in kullanabileceği bir yazı tipi değil. Bir .ttf veya .otf dosyası seçin.",
+"That font is over 10 MB. Pick a smaller font file.": "Bu yazı tipi 10 MB’tan büyük. Daha küçük bir dosya seçin.",
+"That font doesn't have the letters the keys need (it may be a symbol or icon font).": "Bu yazı tipinde tuşların gerektirdiği harfler yok (simge veya ikon yazı tipi olabilir).",
+"Couldn't open that file. Try saving it to your phone first, then import it again.": "Dosya açılamadı. Önce telefona kaydedin, sonra tekrar içe aktarın.",
+"The keys go back to the Default font.": "Tuşlar varsayılan yazı tipine döner.",
+"Key font: {0}": "Tuş yazı tipi: {0}",
+"Your imported key font is too big for a link; it shows as Default": "İçe aktardığınız yazı tipi bağlantı için çok büyük; Varsayılan olarak görünür",
+"The lettering on the keys. Import your own .ttf or .otf font too.": "Tuşlardaki yazılar. Kendi .ttf veya .otf yazı tipinizi de içe aktarabilirsiniz.",
+"Import Font…": "Yazı Tipi İçe Aktar…",
+"Medium": "Orta",
+"Bold": "Kalın",
+"Condensed": "Dar",
+"Serif": "Serif",
+"Monospace": "Eş aralıklı",
+"Casual": "Gündelik"
 }
