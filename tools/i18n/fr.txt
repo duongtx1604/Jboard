@@ -492,3 +492,8 @@ Glisser le texte sélectionné
 Texte sélectionné : maintenez la barre d’espace et glissez pour le déplacer (sans copier). Posez un second doigt pour sélectionner
 Personnalisé
 Durée de l’impulsion
+Traduire depuis
+Automatique (la langue dans laquelle vous tapez)
+Comme la langue de l’app
+Bouton Traduire
+Remplacer la touche micro par une touche Traduire

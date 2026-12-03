@@ -492,5 +492,10 @@
 "Drag Selected Text": "선택한 텍스트 끌기",
 "With text selected, hold the space bar and slide to move it (no copy or cut). Rest a second finger to select": "텍스트를 선택한 상태로 스페이스 바를 길게 눌러 밀면 이동(복사·잘라내기 없음). 두 번째 손가락을 대면 선택",
 "Custom": "사용자 지정",
-"Pulse Length": "진동 길이"
+"Pulse Length": "진동 길이",
+"Translate From": "원본 언어",
+"Automatic (the language you type in)": "자동(입력 중인 언어)",
+"Same as App Language": "앱 언어와 동일",
+"Translate Button": "번역 버튼",
+"Replace the mic key with a Translate key": "마이크 키를 번역 키로 바꾸기"
 }

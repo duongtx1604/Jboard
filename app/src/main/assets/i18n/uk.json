@@ -492,5 +492,10 @@
 "Drag Selected Text": "Перетягування виділеного тексту",
 "With text selected, hold the space bar and slide to move it (no copy or cut). Rest a second finger to select": "Виділивши текст, утримуйте пробіл і ведіть, щоб перемістити його (без копіювання). Покладіть другий палець, щоб виділяти",
 "Custom": "Власний",
-"Pulse Length": "Тривалість імпульсу"
+"Pulse Length": "Тривалість імпульсу",
+"Translate From": "Перекладати з",
+"Automatic (the language you type in)": "Автоматично (мова, якою ви пишете)",
+"Same as App Language": "Як мова застосунку",
+"Translate Button": "Кнопка перекладу",
+"Replace the mic key with a Translate key": "Замінити клавішу мікрофона клавішею перекладу"
 }

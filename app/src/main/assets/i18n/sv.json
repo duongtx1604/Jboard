@@ -492,5 +492,10 @@
 "Drag Selected Text": "Dra markerad text",
 "With text selected, hold the space bar and slide to move it (no copy or cut). Rest a second finger to select": "Med text markerad: håll mellanslag och dra för att flytta den (ingen kopiering). Vila ett andra finger för att markera",
 "Custom": "Anpassad",
-"Pulse Length": "Pulslängd"
+"Pulse Length": "Pulslängd",
+"Translate From": "Översätt från",
+"Automatic (the language you type in)": "Automatiskt (språket du skriver på)",
+"Same as App Language": "Samma som appspråk",
+"Translate Button": "Översätt-knapp",
+"Replace the mic key with a Translate key": "Ersätt mikrofontangenten med en Översätt-tangent"
 }

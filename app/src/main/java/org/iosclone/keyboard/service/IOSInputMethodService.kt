@@ -1148,7 +1148,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             showPeriodKey = preferences.showPeriodKey,
             showCommaKey = preferences.showCommaKey,
             emojiInRow = shortLand || emojiInRowPref || !preferences.keysBelowKeyboard,
-            dictationInRow = (shortLand || !preferences.keysBelowKeyboard) && preferences.dictationEnabled && preferences.showMicKey,
+            dictationInRow = (shortLand || !preferences.keysBelowKeyboard) && micSlotShown(),
             // 2+ keyboards with the emoji key under the keys: the globe moves next to 123.
             globeInRow = multi && !shortLand && (!preferences.keysBelowKeyboard || !emojiInRowPref),
             numberHints = preferences.longPressNumbers,
@@ -1166,7 +1166,8 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
                 emojiInRowPref -> KeyType.GLOBE
                 else -> KeyType.EMOJI
             }
-            barShowsMic = preferences.dictationEnabled && preferences.showMicKey && preferences.keysBelowKeyboard
+            barShowsMic = micSlotShown() && preferences.keysBelowKeyboard
+            micIsTranslate = translateKeyOn()
             barShowsLayoutMenu = wide
             // Nothing left in the bar under the keys (emoji key moved in, mic hidden): collapse it.
             if (!shortLand && barLeftKey == null && !barShowsMic && !wide) barHeightDp = 14f * preferences.spaceBelowPercent / 100f
@@ -1479,7 +1480,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
                 keyboardView?.post { refreshAutoCapitalization(); updateNextWordPredictions() }
             }
 
-            KeyType.DICTATION -> toggleDictation()
+            KeyType.DICTATION -> if (translateKeyOn()) { if (translateActive) endTranslate() else startTranslate() } else toggleDictation()
 
             else -> {}
         }
@@ -2432,6 +2433,10 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     fun tapSuggestionForTest(word: String) = commitCandidate(word)
     fun translatePanelForTest() = translatePanel
 
+    /** Settings › Translate Button: the mic key opens Translate instead. */
+    private fun translateKeyOn() = preferences.translateKey && preferences.translationEnabled
+    private fun micSlotShown() = translateKeyOn() || (preferences.dictationEnabled && preferences.showMicKey)
+
     /** Translate mode (keyboard menu › Translate): a glass card replaces the prediction bar while in use. */
     fun startTranslate() {
         if (!preferences.translationEnabled) return
@@ -2450,10 +2455,10 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         panel.applyTheme(currentTheme)
         // Start from the app language (App Language in Settings), whichever it is; with
         // the app in English, from the language the keyboard is typing in.
-        val from = org.iosclone.keyboard.translate.TranslateLanguages.startLanguage(
+        val global = preferences.appLanguage.takeIf { it != "system" }?.let { org.iosclone.keyboard.i18n.I18n.resolve(it) }
+        val (from, to) = org.iosclone.keyboard.translate.TranslateLanguages.defaults(
+            preferences.translationSourceLang, preferences.translationTargetChoice, global,
             org.iosclone.keyboard.i18n.I18n.current, currentLanguage.localeCode)
-        var to = preferences.translationTargetLang
-        if (to == from) to = if (from == "en") "es" else "en"
         setTranslateLanguages(from, to)
         suggestionStripView?.visibility = View.GONE
         panel.visibility = View.VISIBLE

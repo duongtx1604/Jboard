@@ -492,5 +492,10 @@
 "Drag Selected Text": "Seret Teks Terpilih",
 "With text selected, hold the space bar and slide to move it (no copy or cut). Rest a second finger to select": "Dengan teks terpilih, tahan spasi dan geser untuk memindahkannya (tanpa salin/potong). Letakkan jari kedua untuk memilih",
 "Custom": "Kustom",
-"Pulse Length": "Durasi Denyut"
+"Pulse Length": "Durasi Denyut",
+"Translate From": "Terjemahkan Dari",
+"Automatic (the language you type in)": "Otomatis (bahasa yang Anda ketik)",
+"Same as App Language": "Sama dengan Bahasa Aplikasi",
+"Translate Button": "Tombol Terjemahkan",
+"Replace the mic key with a Translate key": "Ganti tombol mikrofon dengan tombol Terjemahkan"
 }

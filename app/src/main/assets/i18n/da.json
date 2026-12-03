@@ -492,5 +492,10 @@
 "Drag Selected Text": "Træk markeret tekst",
 "With text selected, hold the space bar and slide to move it (no copy or cut). Rest a second finger to select": "Med tekst markeret: hold mellemrumstasten og glid for at flytte den (ingen kopiering). Hvil en anden finger for at markere",
 "Custom": "Tilpasset",
-"Pulse Length": "Pulslængde"
+"Pulse Length": "Pulslængde",
+"Translate From": "Oversæt fra",
+"Automatic (the language you type in)": "Automatisk (det sprog, du skriver på)",
+"Same as App Language": "Samme som appsprog",
+"Translate Button": "Oversæt-knap",
+"Replace the mic key with a Translate key": "Erstat mikrofontasten med en Oversæt-tast"
 }

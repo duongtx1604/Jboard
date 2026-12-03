@@ -492,5 +492,10 @@
 "Drag Selected Text": "Arrastar texto selecionado",
 "With text selected, hold the space bar and slide to move it (no copy or cut). Rest a second finger to select": "Com texto selecionado, segure a barra de espaço e deslize para movê-lo (sem copiar). Apoie um segundo dedo para selecionar",
 "Custom": "Personalizado",
-"Pulse Length": "Duração do pulso"
+"Pulse Length": "Duração do pulso",
+"Translate From": "Traduzir de",
+"Automatic (the language you type in)": "Automático (o idioma em que você digita)",
+"Same as App Language": "Igual ao idioma do app",
+"Translate Button": "Botão Traduzir",
+"Replace the mic key with a Translate key": "Substituir a tecla do microfone por uma tecla Traduzir"
 }

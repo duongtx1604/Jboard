@@ -492,5 +492,10 @@
 "Drag Selected Text": "拖动所选文本",
 "With text selected, hold the space bar and slide to move it (no copy or cut). Rest a second finger to select": "选中文本后，按住空格键滑动即可移动（不复制或剪切）。放上第二根手指可选择文本",
 "Custom": "自定义",
-"Pulse Length": "振动时长"
+"Pulse Length": "振动时长",
+"Translate From": "翻译自",
+"Automatic (the language you type in)": "自动（您输入的语言）",
+"Same as App Language": "与应用语言相同",
+"Translate Button": "翻译按钮",
+"Replace the mic key with a Translate key": "将麦克风键换成翻译键"
 }

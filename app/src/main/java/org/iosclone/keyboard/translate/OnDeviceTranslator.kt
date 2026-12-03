@@ -42,6 +42,31 @@ object TranslateLanguages {
         return if (app != "en" && app in codes) app else fromLocale(keyboardLocale).takeIf { it in codes } ?: "en"
     }
 
+    /**
+     * Where Translate starts (1.6.0). [sourcePref]: "auto" or a code. [targetPref]: a code,
+     * "app" (follow the App Language) or null when never chosen. [globalLanguage]: the App
+     * Language code when the user set one (null = following the phone).
+     * With a global language: From = the language being typed, To = the global language
+     * (and it follows when the App Language changes). Otherwise as before: From = app or
+     * keyboard language, To = the saved choice (Spanish if none).
+     */
+    fun defaults(sourcePref: String, targetPref: String?, globalLanguage: String?, appUi: String, keyboardLocale: String): Pair<String, String> {
+        val global = globalLanguage?.let { fromLocale(it) }?.takeIf { it in codes }
+        val keyboard = fromLocale(keyboardLocale).takeIf { it in codes } ?: "en"
+        val from = when {
+            sourcePref != "auto" && sourcePref in codes -> sourcePref
+            global != null -> keyboard
+            else -> startLanguage(appUi, keyboardLocale)
+        }
+        var to = when {
+            targetPref == null -> global ?: "es"
+            targetPref == "app" -> global ?: fromLocale(appUi).takeIf { it != "en" && it in codes } ?: "es"
+            else -> targetPref
+        }
+        if (to == from) to = if (from == "en") (global?.takeIf { it != "en" } ?: "es") else "en"
+        return from to to
+    }
+
     /** The keyboard's locale ("pt_BR", "nb_NO") → a Translate code ("pt", "no"). */
     fun fromLocale(locale: String): String = when (val c = locale.substringBefore('_').substringBefore('-').lowercase()) {
         "nb", "nn" -> "no"

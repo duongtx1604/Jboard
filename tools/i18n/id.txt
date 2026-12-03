@@ -492,3 +492,8 @@ Seret Teks Terpilih
 Dengan teks terpilih, tahan spasi dan geser untuk memindahkannya (tanpa salin/potong). Letakkan jari kedua untuk memilih
 Kustom
 Durasi Denyut
+Terjemahkan Dari
+Otomatis (bahasa yang Anda ketik)
+Sama dengan Bahasa Aplikasi
+Tombol Terjemahkan
+Ganti tombol mikrofon dengan tombol Terjemahkan

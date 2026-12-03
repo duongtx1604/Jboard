@@ -492,5 +492,10 @@
 "Drag Selected Text": "ลากข้อความที่เลือก",
 "With text selected, hold the space bar and slide to move it (no copy or cut). Rest a second finger to select": "เมื่อเลือกข้อความ ให้กดค้างแป้นเว้นวรรคแล้วเลื่อนเพื่อย้าย (ไม่คัดลอกหรือตัด) วางนิ้วที่สองเพื่อเลือก",
 "Custom": "กำหนดเอง",
-"Pulse Length": "ความยาวการสั่น"
+"Pulse Length": "ความยาวการสั่น",
+"Translate From": "แปลจาก",
+"Automatic (the language you type in)": "อัตโนมัติ (ภาษาที่คุณพิมพ์)",
+"Same as App Language": "เหมือนภาษาของแอป",
+"Translate Button": "ปุ่มแปล",
+"Replace the mic key with a Translate key": "แทนปุ่มไมค์ด้วยปุ่มแปล"
 }

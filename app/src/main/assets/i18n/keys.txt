@@ -492,3 +492,8 @@ Drag Selected Text
 With text selected, hold the space bar and slide to move it (no copy or cut). Rest a second finger to select
 Custom
 Pulse Length
+Translate From
+Automatic (the language you type in)
+Same as App Language
+Translate Button
+Replace the mic key with a Translate key

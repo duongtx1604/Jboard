@@ -492,5 +492,10 @@
 "Drag Selected Text": "Перетаскивание выделенного текста",
 "With text selected, hold the space bar and slide to move it (no copy or cut). Rest a second finger to select": "Выделив текст, удерживайте пробел и ведите, чтобы переместить его (без копирования). Положите второй палец, чтобы выделять",
 "Custom": "Свой",
-"Pulse Length": "Длина импульса"
+"Pulse Length": "Длина импульса",
+"Translate From": "Перевод с",
+"Automatic (the language you type in)": "Автоматически (язык, на котором вы печатаете)",
+"Same as App Language": "Как язык приложения",
+"Translate Button": "Кнопка перевода",
+"Replace the mic key with a Translate key": "Заменить клавишу микрофона клавишей перевода"
 }

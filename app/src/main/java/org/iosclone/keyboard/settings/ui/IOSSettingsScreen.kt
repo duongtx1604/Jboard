@@ -215,7 +215,9 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
     var clipboardAutoSuggest by remember { mutableStateOf(prefs.clipboardAutoSuggest) }
 
     var translationEnabled by remember { mutableStateOf(prefs.translationEnabled) }
-    var targetLanguage by remember { mutableStateOf(prefs.translationTargetLang) }
+    var targetLanguage by remember { mutableStateOf(prefs.translationTargetChoice ?: if (prefs.appLanguage != "system") "app" else "es") }
+    var sourceLanguage by remember { mutableStateOf(prefs.translationSourceLang) }
+    var translateKey by remember { mutableStateOf(prefs.translateKey) }
 
     // iOS-style action sheets & alerts (replace the old system AlertDialogs)
 
@@ -1132,20 +1134,42 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
                     }
                 )
                 IOSSettingsActionRow(
-                    title = "Translate To",
-                    trailingText = org.iosclone.keyboard.translate.TranslateLanguages.name(targetLanguage),
+                    title = "Translate From",
+                    trailingText = if (sourceLanguage == "auto") "Automatic" else org.iosclone.keyboard.translate.TranslateLanguages.name(sourceLanguage),
                     onClick = {
-                        val codes = org.iosclone.keyboard.translate.TranslateLanguages.codes
+                        val codes = listOf("auto") + org.iosclone.keyboard.translate.TranslateLanguages.codes
+                        sheetSpec = IOSActionSheetSpec(
+                            title = "Translate From",
+                            options = codes.map { if (it == "auto") "Automatic (the language you type in)" else org.iosclone.keyboard.translate.TranslateLanguages.name(it) },
+                            selectedIndex = codes.indexOf(sourceLanguage).coerceAtLeast(0)
+                        ) { which ->
+                            sourceLanguage = codes[which]
+                            prefs.translationSourceLang = codes[which]
+                        }
+                    }
+                )
+                IOSSettingsActionRow(
+                    title = "Translate To",
+                    trailingText = if (targetLanguage == "app") "Same as App Language" else org.iosclone.keyboard.translate.TranslateLanguages.name(targetLanguage),
+                    onClick = {
+                        val codes = listOf("app") + org.iosclone.keyboard.translate.TranslateLanguages.codes
                         sheetSpec = IOSActionSheetSpec(
                             title = "Translate To",
-                            options = codes.map { org.iosclone.keyboard.translate.TranslateLanguages.name(it) },
+                            options = codes.map { if (it == "app") "Same as App Language" else org.iosclone.keyboard.translate.TranslateLanguages.name(it) },
                             selectedIndex = codes.indexOf(targetLanguage).coerceAtLeast(0)
                         ) { which ->
                             targetLanguage = codes[which]
                             prefs.translationTargetLang = codes[which]
                         }
-                    },
-                    showDivider = false
+                    }
+                )
+                IOSSettingsToggleRow(
+                    title = "Translate Button",
+                    subtitle = "Replace the mic key with a Translate key",
+                    checked = translateKey,
+                    enabled = translationEnabled,
+                    showDivider = false,
+                    onCheckedChange = { translateKey = it; prefs.translateKey = it }
                 )
             }
 

@@ -492,5 +492,10 @@
 "Drag Selected Text": "Geselecteerde tekst slepen",
 "With text selected, hold the space bar and slide to move it (no copy or cut). Rest a second finger to select": "Met tekst geselecteerd: houd de spatiebalk vast en schuif om te verplaatsen (geen kopiëren). Leg een tweede vinger neer om te selecteren",
 "Custom": "Aangepast",
-"Pulse Length": "Pulslengte"
+"Pulse Length": "Pulslengte",
+"Translate From": "Vertalen uit",
+"Automatic (the language you type in)": "Automatisch (de taal waarin je typt)",
+"Same as App Language": "Zelfde als app-taal",
+"Translate Button": "Vertaalknop",
+"Replace the mic key with a Translate key": "Vervang de microfoontoets door een vertaaltoets"
 }

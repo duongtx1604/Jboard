@@ -492,5 +492,10 @@
 "Drag Selected Text": "Markierten Text ziehen",
 "With text selected, hold the space bar and slide to move it (no copy or cut). Rest a second finger to select": "Bei markiertem Text Leertaste halten und gleiten, um ihn zu verschieben (ohne Kopieren). Zweiten Finger auflegen zum Markieren",
 "Custom": "Eigene",
-"Pulse Length": "Impulslänge"
+"Pulse Length": "Impulslänge",
+"Translate From": "Übersetzen aus",
+"Automatic (the language you type in)": "Automatisch (die Sprache, in der du tippst)",
+"Same as App Language": "Wie App-Sprache",
+"Translate Button": "Übersetzen-Taste",
+"Replace the mic key with a Translate key": "Mikrofontaste durch eine Übersetzen-Taste ersetzen"
 }

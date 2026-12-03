@@ -224,7 +224,7 @@ class IOSKeyboardView @JvmOverloads constructor(
         isHapticFeedbackEnabled = true
         setBackgroundColor(Color.TRANSPARENT)
         for (name in listOf(
-            "ic_shift", "ic_shift_filled", "ic_shift_caps", "ic_backspace", "ic_globe", "ic_dictation",
+            "ic_shift", "ic_shift_filled", "ic_shift_caps", "ic_backspace", "ic_globe", "ic_dictation", "ic_translate",
             "ic_emoji", "ic_return", "ic_chevron_right", "ic_more"
         )) {
             val id = context.resources.getIdentifier(name, "drawable", context.packageName)
@@ -458,7 +458,7 @@ class IOSKeyboardView @JvmOverloads constructor(
             KeyType.DELETE -> drawIcon(canvas, "ic_backspace", b.centerX(), b.centerY(), iconSize, fg)
             KeyType.GLOBE -> drawIcon(canvas, "ic_globe", b.centerX(), b.centerY(), iconSize, fg)
             KeyType.EMOJI -> drawIcon(canvas, "ic_emoji", b.centerX(), b.centerY(), iconSize * 1.02f, fg)
-            KeyType.DICTATION -> drawIcon(canvas, "ic_dictation", b.centerX(), b.centerY(), iconSize, fg)
+            KeyType.DICTATION -> drawIcon(canvas, if (l.micIsTranslate) "ic_translate" else "ic_dictation", b.centerX(), b.centerY(), iconSize, fg)
             KeyType.RETURN -> {
                 if (retLabel == "return" || l.returnKeyLabel == "↵") {
                     drawIcon(canvas, "ic_return", b.centerX(), b.centerY(), iconSize, fg)
@@ -567,7 +567,7 @@ class IOSKeyboardView @JvmOverloads constructor(
                 drawIcon(canvas, "ic_dictation", b.centerX(), b.centerY(), 24f * d * k, t.dictationActiveIcon)
             } else {
                 val pressed = pressedKey === l.dictationKeyDefinition
-                drawIcon(canvas, "ic_dictation", b.centerX(), b.centerY(), 26f * d * k, if (pressed) t.textSecondary else t.bottomIcon)
+                drawIcon(canvas, if (l.micIsTranslate) "ic_translate" else "ic_dictation", b.centerX(), b.centerY(), 26f * d * k, if (pressed) t.textSecondary else t.bottomIcon)
             }
         }
         if (!l.layoutMenuButtonBounds.isEmpty) {

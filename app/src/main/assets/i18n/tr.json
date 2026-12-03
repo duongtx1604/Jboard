@@ -492,5 +492,10 @@
 "Drag Selected Text": "Seçili Metni Sürükle",
 "With text selected, hold the space bar and slide to move it (no copy or cut). Rest a second finger to select": "Metin seçiliyken boşluk tuşuna basılı tutup kaydırarak taşıyın (kopyalama yok). Seçmek için ikinci parmağı koyun",
 "Custom": "Özel",
-"Pulse Length": "Titreşim Süresi"
+"Pulse Length": "Titreşim Süresi",
+"Translate From": "Şu Dilden Çevir",
+"Automatic (the language you type in)": "Otomatik (yazdığınız dil)",
+"Same as App Language": "Uygulama Diliyle Aynı",
+"Translate Button": "Çeviri Düğmesi",
+"Replace the mic key with a Translate key": "Mikrofon tuşunu Çeviri tuşuyla değiştir"
 }

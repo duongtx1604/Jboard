@@ -492,3 +492,8 @@ Dra markerad text
 Med text markerad: håll mellanslag och dra för att flytta den (ingen kopiering). Vila ett andra finger för att markera
 Anpassad
 Pulslängd
+Översätt från
+Automatiskt (språket du skriver på)
+Samma som appspråk
+Översätt-knapp
+Ersätt mikrofontangenten med en Översätt-tangent

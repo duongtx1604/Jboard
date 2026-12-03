@@ -83,3 +83,35 @@ class QuickMenuAndLayoutTest {
         assertEquals(0.6f, Motion.speedFor("slow")); assertEquals(1f, Motion.speedFor("normal"))
     }
 }
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], qualifiers = "w393dp-h852dp-xxhdpi")
+class TranslateKeyTest {
+    @Before fun clean() {
+        RuntimeEnvironment.getApplication().getSharedPreferences("ios_keyboard_prefs", 0).edit().clear().commit()
+    }
+
+    @Test fun offByDefault_micStaysMic() {
+        val h = TypingHarness { translationEnabled = true; dictationEnabled = true }
+        h.service.onModeChange(KeyboardMode.LOWERCASE); h.settle()
+        assertEquals(false, h.keyboard.layout!!.micIsTranslate)
+    }
+
+    @Test fun translateKey_replacesMic_andOpensTranslate() {
+        val h = TypingHarness { translationEnabled = true; translateKey = true; dictationEnabled = false; keysBelowKeyboard = false }
+        h.service.onModeChange(KeyboardMode.LOWERCASE); h.settle()
+        val l = h.keyboard.layout!!
+        assertTrue(l.micIsTranslate)
+        val key = h.keyOf(KeyType.DICTATION)
+        h.tapKey(key); h.settle()
+        assertEquals(android.view.View.VISIBLE, h.service.translatePanelForTest()?.visibility)
+        h.tapKey(h.keyOf(KeyType.DICTATION)); h.settle()
+        assertTrue(h.service.translatePanelForTest()?.visibility != android.view.View.VISIBLE)
+    }
+
+    @Test fun translateKey_needsTranslateOn() {
+        val h = TypingHarness { translationEnabled = false; translateKey = true; dictationEnabled = true }
+        h.service.onModeChange(KeyboardMode.LOWERCASE); h.settle()
+        assertEquals(false, h.keyboard.layout!!.micIsTranslate)
+    }
+}

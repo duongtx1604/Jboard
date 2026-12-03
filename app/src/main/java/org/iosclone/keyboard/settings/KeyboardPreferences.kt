@@ -107,6 +107,19 @@ class KeyboardPreferences(context: Context) {
         get() = prefs.getString("translation_target_lang", "es") ?: "es"
         set(value) = prefs.edit().putString("translation_target_lang", value).apply()
 
+    /** The saved Translate To: a code, "app" (follow App Language), or null if never chosen. */
+    val translationTargetChoice: String? get() = prefs.getString("translation_target_lang", null)
+
+    /** Translate From: "auto" (the language being typed) or a code. */
+    var translationSourceLang: String
+        get() = prefs.getString("translation_source_lang", "auto") ?: "auto"
+        set(value) = prefs.edit().putString("translation_source_lang", value).apply()
+
+    /** The mic key becomes a Translate key (Translate on). Off = iOS. */
+    var translateKey: Boolean
+        get() = prefs.getBoolean("translate_key", false)
+        set(value) = prefs.edit().putBoolean("translate_key", value).apply()
+
     var writingToolsEnabled: Boolean
         get() = prefs.getBoolean("writing_tools_enabled", true)
         set(value) = prefs.edit().putBoolean("writing_tools_enabled", value).apply()

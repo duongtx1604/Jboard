@@ -492,3 +492,8 @@ Geselecteerde tekst slepen
 Met tekst geselecteerd: houd de spatiebalk vast en schuif om te verplaatsen (geen kopiëren). Leg een tweede vinger neer om te selecteren
 Aangepast
 Pulslengte
+Vertalen uit
+Automatisch (de taal waarin je typt)
+Zelfde als app-taal
+Vertaalknop
+Vervang de microfoontoets door een vertaaltoets

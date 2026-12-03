@@ -492,5 +492,10 @@
 "Drag Selected Text": "Dra markert tekst",
 "With text selected, hold the space bar and slide to move it (no copy or cut). Rest a second finger to select": "Med tekst markert: hold mellomromstasten og skyv for å flytte den (ingen kopiering). Hvil en finger til for å markere",
 "Custom": "Egendefinert",
-"Pulse Length": "Pulslengde"
+"Pulse Length": "Pulslengde",
+"Translate From": "Oversett fra",
+"Automatic (the language you type in)": "Automatisk (språket du skriver på)",
+"Same as App Language": "Samme som appspråk",
+"Translate Button": "Oversett-knapp",
+"Replace the mic key with a Translate key": "Erstatt mikrofontasten med en Oversett-tast"
 }

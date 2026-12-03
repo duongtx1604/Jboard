@@ -55,6 +55,8 @@ class KeyboardLayout(
 
     /** Show the dictation mic at the bottom-right of the bar. */
     var barShowsMic: Boolean = true
+    /** The mic slot is the Translate key (Settings › Translate Button). */
+    var micIsTranslate: Boolean = false
 
     /** Show the "⋯" (Split / Full) button in the bar. */
     var barShowsLayoutMenu: Boolean = false

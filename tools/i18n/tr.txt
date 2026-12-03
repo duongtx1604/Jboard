@@ -492,3 +492,8 @@ Seçili Metni Sürükle
 Metin seçiliyken boşluk tuşuna basılı tutup kaydırarak taşıyın (kopyalama yok). Seçmek için ikinci parmağı koyun
 Özel
 Titreşim Süresi
+Şu Dilden Çevir
+Otomatik (yazdığınız dil)
+Uygulama Diliyle Aynı
+Çeviri Düğmesi
+Mikrofon tuşunu Çeviri tuşuyla değiştir

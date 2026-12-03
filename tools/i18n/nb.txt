@@ -492,3 +492,8 @@ Dra markert tekst
 Med tekst markert: hold mellomromstasten og skyv for å flytte den (ingen kopiering). Hvil en finger til for å markere
 Egendefinert
 Pulslengde
+Oversett fra
+Automatisk (språket du skriver på)
+Samme som appspråk
+Oversett-knapp
+Erstatt mikrofontasten med en Oversett-tast

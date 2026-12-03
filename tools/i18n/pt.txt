@@ -492,3 +492,8 @@ Arrastar texto selecionado
 Com texto selecionado, segure a barra de espaço e deslize para movê-lo (sem copiar). Apoie um segundo dedo para selecionar
 Personalizado
 Duração do pulso
+Traduzir de
+Automático (o idioma em que você digita)
+Igual ao idioma do app
+Botão Traduzir
+Substituir a tecla do microfone por uma tecla Traduzir

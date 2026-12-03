@@ -492,5 +492,10 @@
 "Drag Selected Text": "चयनित टेक्स्ट खींचें",
 "With text selected, hold the space bar and slide to move it (no copy or cut). Rest a second finger to select": "टेक्स्ट चुना हो तो स्पेस बार दबाए रखें और खिसकाएँ (कॉपी या कट नहीं)। चुनने के लिए दूसरी उँगली रखें",
 "Custom": "कस्टम",
-"Pulse Length": "पल्स अवधि"
+"Pulse Length": "पल्स अवधि",
+"Translate From": "इससे अनुवाद करें",
+"Automatic (the language you type in)": "स्वचालित (जिस भाषा में आप टाइप करते हैं)",
+"Same as App Language": "ऐप की भाषा के समान",
+"Translate Button": "अनुवाद बटन",
+"Replace the mic key with a Translate key": "माइक कुंजी को अनुवाद कुंजी से बदलें"
 }

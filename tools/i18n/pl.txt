@@ -492,3 +492,8 @@ Przeciąganie zaznaczonego tekstu
 Przy zaznaczonym tekście przytrzymaj spację i przesuń, aby go przenieść (bez kopiowania). Połóż drugi palec, aby zaznaczać
 Własny
 Długość impulsu
+Tłumacz z
+Automatycznie (język, w którym piszesz)
+Jak język aplikacji
+Przycisk Tłumacz
+Zastąp klawisz mikrofonu klawiszem Tłumacz

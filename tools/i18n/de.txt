@@ -492,3 +492,8 @@ Markierten Text ziehen
 Bei markiertem Text Leertaste halten und gleiten, um ihn zu verschieben (ohne Kopieren). Zweiten Finger auflegen zum Markieren
 Eigene
 Impulslänge
+Übersetzen aus
+Automatisch (die Sprache, in der du tippst)
+Wie App-Sprache
+Übersetzen-Taste
+Mikrofontaste durch eine Übersetzen-Taste ersetzen

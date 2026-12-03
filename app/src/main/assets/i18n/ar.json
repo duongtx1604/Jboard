@@ -492,5 +492,10 @@
 "Drag Selected Text": "سحب النص المحدد",
 "With text selected, hold the space bar and slide to move it (no copy or cut). Rest a second finger to select": "مع تحديد نص، اضغط مطولاً على المسافة ومرّر لنقله (دون نسخ أو قص). ضع إصبعاً ثانياً للتحديد",
 "Custom": "مخصص",
-"Pulse Length": "مدة النبضة"
+"Pulse Length": "مدة النبضة",
+"Translate From": "الترجمة من",
+"Automatic (the language you type in)": "تلقائي (اللغة التي تكتب بها)",
+"Same as App Language": "نفس لغة التطبيق",
+"Translate Button": "زر الترجمة",
+"Replace the mic key with a Translate key": "استبدال مفتاح الميكروفون بمفتاح ترجمة"
 }

@@ -492,3 +492,8 @@ Træk markeret tekst
 Med tekst markeret: hold mellemrumstasten og glid for at flytte den (ingen kopiering). Hvil en anden finger for at markere
 Tilpasset
 Pulslængde
+Oversæt fra
+Automatisk (det sprog, du skriver på)
+Samme som appsprog
+Oversæt-knap
+Erstat mikrofontasten med en Oversæt-tast

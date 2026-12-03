@@ -492,3 +492,8 @@ Trascina testo selezionato
 Con testo selezionato, tieni premuto lo spazio e scorri per spostarlo (senza copiare). Appoggia un secondo dito per selezionare
 Personalizzato
 Durata impulso
+Traduci da
+Automatico (la lingua in cui scrivi)
+Come la lingua dell’app
+Pulsante Traduci
+Sostituisci il tasto microfono con un tasto Traduci
