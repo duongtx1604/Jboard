@@ -476,3 +476,13 @@ Atualizar
 Permitir
 Android clássico
 Já está na linha inferior (Teclas abaixo do teclado está desativado)
+Normal (iOS)
+Rápida
+Lenta
+Velocidade da animação
+A rapidez com que teclas, pop-ups e menus animam
+Fonte das teclas
+As letras nas teclas
+Padrão
+Símbolos estilo Gboard
+Páginas de números e símbolos como no Gboard em vez do iOS

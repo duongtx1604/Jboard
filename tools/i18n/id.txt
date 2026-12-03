@@ -476,3 +476,13 @@ Perbarui
 Izinkan
 Android klasik
 Sudah ada di baris bawah (Tombol di Bawah Papan Ketik nonaktif)
+Normal (iOS)
+Cepat
+Lambat
+Kecepatan Animasi
+Seberapa cepat tombol, pop-up, dan menu beranimasi
+Font Tombol
+Huruf pada tombol
+Default
+Simbol Gaya Gboard
+Halaman angka dan simbol seperti Gboard, bukan iOS

@@ -476,3 +476,13 @@ Bijwerken
 Toestaan
 Klassiek Android
 Staat al in de onderste rij (Toetsen onder het toetsenbord staat uit)
+Normaal (iOS)
+Snel
+Langzaam
+Animatiesnelheid
+Hoe snel toetsen, pop-ups en menu’s animeren
+Toetslettertype
+De letters op de toetsen
+Standaard
+Symbolen in Gboard-stijl
+Cijfer- en symboolpagina’s zoals Gboard in plaats van iOS

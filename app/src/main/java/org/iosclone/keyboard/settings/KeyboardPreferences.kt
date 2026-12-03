@@ -270,10 +270,25 @@ class KeyboardPreferences(context: Context) {
         get() = prefs.getString("key_press_animation", "ios") ?: "ios"
         set(value) = prefs.edit().putString("key_press_animation", value).apply()
 
+    /** off / slow / normal (iOS) / fast. */
+    var animationSpeed: String
+        get() = prefs.getString("animation_speed", "normal") ?: "normal"
+        set(value) = prefs.edit().putString("animation_speed", value).apply()
+
+    /** Key label font: system (iOS-like default), light, medium, bold, condensed, serif, mono, rounded. */
+    var keyFont: String
+        get() = prefs.getString("key_font", "system") ?: "system"
+        set(value) = prefs.edit().putString("key_font", value).apply()
+
     /** A comma key left of the space bar (letters page). */
     var showCommaKey: Boolean
         get() = prefs.getBoolean("show_comma_key", false)
         set(value) = prefs.edit().putBoolean("show_comma_key", value).apply()
+
+    /** Gboard-style ?123 / =\< pages instead of the iOS 123 / #+= ones. Off = iOS. */
+    var gboardSymbols: Boolean
+        get() = prefs.getBoolean("gboard_symbols", false)
+        set(value) = prefs.edit().putBoolean("gboard_symbols", value).apply()
 
     var showPeriodKey: Boolean
         get() = prefs.getBoolean("show_period_key", false)

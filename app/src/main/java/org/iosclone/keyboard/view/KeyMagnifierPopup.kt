@@ -33,7 +33,7 @@ class KeyMagnifierPopup {
     }
 
     /** Still easing in (the host keeps redrawing until it's done). */
-    fun isAnimating(): Boolean = activeKey != null && android.os.SystemClock.uptimeMillis() - pressStartTime < APPEAR_MS
+    fun isAnimating(): Boolean = activeKey != null && Motion.progressMs(android.os.SystemClock.uptimeMillis() - pressStartTime) < APPEAR_MS
 
     /**
      * The iOS letter preview: a rounded bubble that flows into the key through smooth
@@ -65,7 +65,7 @@ class KeyMagnifierPopup {
         val neck = b.top + b.height() * 0.24f
 
         // Ease-out over APPEAR_MS: from 92% size and 55% opacity to full.
-        val t = (if (activeKey === key) ((android.os.SystemClock.uptimeMillis() - pressStartTime).toFloat() / APPEAR_MS) else 1f).coerceIn(0f, 1f)
+        val t = (if (activeKey === key) (Motion.progressMs(android.os.SystemClock.uptimeMillis() - pressStartTime).toFloat() / APPEAR_MS) else 1f).coerceIn(0f, 1f)
         val e = 1f - (1f - t) * (1f - t) * (1f - t)
         val scale = 0.92f + 0.08f * e
         val alpha = 0.55f + 0.45f * e
@@ -112,7 +112,7 @@ class KeyMagnifierPopup {
         textPaint.textSize = b.height() * 0.64f
         textPaint.typeface = if (org.iosclone.keyboard.emoji.EmojiTextView.isEmoji(key.label))
             org.iosclone.keyboard.emoji.EmojiTextView.loadedTypeface() ?: Typeface.DEFAULT
-            else Typeface.create("sans-serif", Typeface.NORMAL)
+            else Motion.keyTypeface
         val fm = textPaint.fontMetrics
         val cy = (top + shoulder) / 2f + 1f * d
         canvas.drawText(key.label, (left + right) / 2f, cy - (fm.ascent + fm.descent) / 2f, textPaint)

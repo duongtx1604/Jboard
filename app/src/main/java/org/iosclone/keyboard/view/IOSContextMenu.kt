@@ -140,6 +140,7 @@ class IOSContextMenu(
 
     /** The popup itself, for tests. */
     fun popupForTest(): PopupWindow? = popup
+    fun titlesForTest(): List<String> = items.map { it.title }
 
     companion object {
         private val open = java.util.Collections.newSetFromMap(java.util.WeakHashMap<IOSContextMenu, Boolean>())

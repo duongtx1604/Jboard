@@ -136,7 +136,6 @@ class IOSKeyboardView @JvmOverloads constructor(
 
     private val shadowRect = RectF()
     private val tmpRect = RectF()
-    private val regularTypeface = Typeface.create("sans-serif", Typeface.NORMAL)
     private val tagTypeface = Typeface.create("sans-serif-condensed", Typeface.NORMAL)
 
     // Caches
@@ -177,7 +176,7 @@ class IOSKeyboardView @JvmOverloads constructor(
     fun keyScaleForTest(key: KeyDefinition): Float {
         if (preferences.keyPressAnimation != "bounce") return 1f
         if (key === pressedKey) return BOUNCE_DOWN
-        val since = android.os.SystemClock.uptimeMillis() - (released[key] ?: return 1f)
+        val since = Motion.progressMs(android.os.SystemClock.uptimeMillis() - (released[key] ?: return 1f))
         return if (since < 320) (1f - (1f - BOUNCE_DOWN) * kotlin.math.exp(-16f * since / 1000f) * kotlin.math.cos(26f * since / 1000f)) else 1f
     }
     private var isGliding = false
@@ -328,7 +327,7 @@ class IOSKeyboardView @JvmOverloads constructor(
             if (anim == "ios" || anim == "classic" || key.keyType == KeyType.SPACE && isTrackpadMode) {
                 drawKey(canvas, l, key, pressed, radius, d); continue
             }
-            val sinceRelease = released[key]?.let { now - it } ?: Long.MAX_VALUE
+            val sinceRelease = released[key]?.let { Motion.progressMs(now - it) } ?: Long.MAX_VALUE
             val b = key.bounds
             if (anim == "glow") {
                 val a = when { key === cur -> 1f; sinceRelease < 260 -> 1f - sinceRelease / 260f; else -> 0f }
@@ -534,7 +533,7 @@ class IOSKeyboardView @JvmOverloads constructor(
         textPaint.textSize = size
         // Emoji on a key (remapped key, Your Symbols row) use the iOS emoji font like the picker.
         textPaint.typeface = if (org.iosclone.keyboard.emoji.EmojiTextView.isEmoji(text))
-            org.iosclone.keyboard.emoji.EmojiTextView.getBundledTypeface(context) ?: regularTypeface else regularTypeface
+            org.iosclone.keyboard.emoji.EmojiTextView.getBundledTypeface(context) ?: Motion.keyTypeface else Motion.keyTypeface
         val fm = textPaint.fontMetrics
         canvas.drawText(text, b.centerX(), b.centerY() - (fm.ascent + fm.descent) / 2f - lift, textPaint)
     }

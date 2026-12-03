@@ -476,5 +476,15 @@
 "Update": "Mettre à jour",
 "Allow": "Autoriser",
 "Classic Android": "Android classique",
-"Already in the bottom row (Keys Below the Keyboard is off)": "Déjà dans la rangée du bas (Touches sous le clavier est désactivé)"
+"Already in the bottom row (Keys Below the Keyboard is off)": "Déjà dans la rangée du bas (Touches sous le clavier est désactivé)",
+"Normal (iOS)": "Normale (iOS)",
+"Fast": "Rapide",
+"Slow": "Lente",
+"Animation Speed": "Vitesse des animations",
+"How fast keys, popups and menus animate": "Vitesse d’animation des touches, bulles et menus",
+"Key Font": "Police des touches",
+"The lettering on the keys": "Le lettrage des touches",
+"Default": "Par défaut",
+"Gboard-Style Symbols": "Symboles style Gboard",
+"Number and symbol pages laid out like Gboard instead of iOS": "Pages de chiffres et symboles comme Gboard au lieu d’iOS"
 }

@@ -476,5 +476,15 @@
 "Update": "업데이트",
 "Allow": "허용",
 "Classic Android": "클래식 Android",
-"Already in the bottom row (Keys Below the Keyboard is off)": "이미 맨 아래 줄에 있음(키보드 아래 키가 꺼져 있음)"
+"Already in the bottom row (Keys Below the Keyboard is off)": "이미 맨 아래 줄에 있음(키보드 아래 키가 꺼져 있음)",
+"Normal (iOS)": "보통(iOS)",
+"Fast": "빠르게",
+"Slow": "느리게",
+"Animation Speed": "애니메이션 속도",
+"How fast keys, popups and menus animate": "키, 팝업, 메뉴가 움직이는 속도",
+"Key Font": "키 글꼴",
+"The lettering on the keys": "키에 표시되는 글자",
+"Default": "기본값",
+"Gboard-Style Symbols": "Gboard 스타일 기호",
+"Number and symbol pages laid out like Gboard instead of iOS": "숫자 및 기호 페이지를 iOS 대신 Gboard처럼 배치"
 }

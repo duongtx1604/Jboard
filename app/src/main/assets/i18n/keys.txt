@@ -476,3 +476,13 @@ Update
 Allow
 Classic Android
 Already in the bottom row (Keys Below the Keyboard is off)
+Normal (iOS)
+Fast
+Slow
+Animation Speed
+How fast keys, popups and menus animate
+Key Font
+The lettering on the keys
+Default
+Gboard-Style Symbols
+Number and symbol pages laid out like Gboard instead of iOS

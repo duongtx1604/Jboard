@@ -476,5 +476,15 @@
 "Update": "更新",
 "Allow": "允许",
 "Classic Android": "经典 Android",
-"Already in the bottom row (Keys Below the Keyboard is off)": "已在底部一行（“键盘下方的按键”已关闭）"
+"Already in the bottom row (Keys Below the Keyboard is off)": "已在底部一行（“键盘下方的按键”已关闭）",
+"Normal (iOS)": "标准（iOS）",
+"Fast": "快",
+"Slow": "慢",
+"Animation Speed": "动画速度",
+"How fast keys, popups and menus animate": "按键、弹出框和菜单的动画快慢",
+"Key Font": "按键字体",
+"The lettering on the keys": "按键上的文字",
+"Default": "默认",
+"Gboard-Style Symbols": "Gboard 风格符号",
+"Number and symbol pages laid out like Gboard instead of iOS": "数字和符号页面采用 Gboard 布局而非 iOS"
 }

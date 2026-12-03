@@ -476,5 +476,15 @@
 "Update": "Perbarui",
 "Allow": "Izinkan",
 "Classic Android": "Android klasik",
-"Already in the bottom row (Keys Below the Keyboard is off)": "Sudah ada di baris bawah (Tombol di Bawah Papan Ketik nonaktif)"
+"Already in the bottom row (Keys Below the Keyboard is off)": "Sudah ada di baris bawah (Tombol di Bawah Papan Ketik nonaktif)",
+"Normal (iOS)": "Normal (iOS)",
+"Fast": "Cepat",
+"Slow": "Lambat",
+"Animation Speed": "Kecepatan Animasi",
+"How fast keys, popups and menus animate": "Seberapa cepat tombol, pop-up, dan menu beranimasi",
+"Key Font": "Font Tombol",
+"The lettering on the keys": "Huruf pada tombol",
+"Default": "Default",
+"Gboard-Style Symbols": "Simbol Gaya Gboard",
+"Number and symbol pages laid out like Gboard instead of iOS": "Halaman angka dan simbol seperti Gboard, bukan iOS"
 }

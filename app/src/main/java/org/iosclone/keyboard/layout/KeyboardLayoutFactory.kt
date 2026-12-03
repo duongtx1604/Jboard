@@ -89,16 +89,19 @@ object KeyboardLayoutFactory {
         globeInRow: Boolean = false,
         numberHints: Boolean = false,
         remap: Map<String, String> = emptyMap(),
-        customSymbols: String = ""
+        customSymbols: String = "",
+        gboardSymbols: Boolean = false
     ): KeyboardLayout {
         val bottom = BottomRowSpec(showPeriodKey, emojiInRow, dictationInRow, split, globeInRow, showCommaKey)
         val upper = mode == KeyboardMode.UPPERCASE || mode == KeyboardMode.CAPS_LOCK
         var rows = when (mode) {
-            KeyboardMode.NUMERIC -> createNumericRows(bottom)
-            KeyboardMode.SYMBOL -> createSymbolRows(bottom)
+            KeyboardMode.NUMERIC -> if (gboardSymbols) createGboardNumericRows(bottom) else createNumericRows(bottom)
+            KeyboardMode.SYMBOL -> if (gboardSymbols) createGboardSymbolRows(bottom) else createSymbolRows(bottom)
             KeyboardMode.LOWERCASE -> createAlphaRows(language, uppercase = false, showNumberRow = showNumberRow, bottom = bottom, numberHints = numberHints)
             KeyboardMode.UPPERCASE, KeyboardMode.CAPS_LOCK -> createAlphaRows(language, uppercase = true, showNumberRow = showNumberRow, bottom = bottom, numberHints = numberHints)
         }
+        // Gboard style: the letters page opens "?123".
+        if (gboardSymbols) rows = rows.map { row -> row.map { if (it.keyType == KeyType.SWITCH_NUMERIC && it.label == "123") it.copy(label = "?123") else it } }
         // The user's own symbols row on the #+= page.
         val mine = symbolList(customSymbols)
         if (mode == KeyboardMode.SYMBOL && mine.isNotEmpty())
@@ -296,5 +299,35 @@ object KeyboardLayoutFactory {
         val row4Keys = bottomRow(KeyDefinition(code = -1, label = "ABC", keyType = KeyType.SWITCH_ALPHA, weight = 1.35f), bottom.copy(comma = false))
 
         return listOf(row1, row2, row3Keys, row4Keys)
+    }
+
+    private fun charRow(chars: String, accents: Boolean = true): List<KeyDefinition> {
+        val out = ArrayList<KeyDefinition>()
+        val it = java.text.BreakIterator.getCharacterInstance().apply { setText(chars) }
+        var start = it.first()
+        var end = it.next()
+        while (end != java.text.BreakIterator.DONE) {
+            val c = chars.substring(start, end)
+            if (c != " ") out += KeyDefinition(code = c.codePointAt(0), label = c, keyType = KeyType.CHARACTER, weight = 1.0f,
+                accents = if (accents) ACCENTS_MAP[c[0]] ?: emptyList() else emptyList())
+            start = end; end = it.next()
+        }
+        return out
+    }
+
+    /** Optional Gboard-style ?123 page (Settings › Layout): 1–0 / @#₹_&-+()/ / =\< *"':;!? ⌫. */
+    private fun createGboardNumericRows(bottom: BottomRowSpec): List<List<KeyDefinition>> {
+        val row3 = listOf(KeyDefinition(code = -3, label = "=\\<", keyType = KeyType.SWITCH_SYMBOL, weight = 1.4f)) +
+            charRow("*\"':;!?") + KeyDefinition(code = -5, label = "⌫", keyType = KeyType.DELETE, weight = 1.4f)
+        val row4 = bottomRow(KeyDefinition(code = -1, label = "ABC", keyType = KeyType.SWITCH_ALPHA, weight = 1.35f), bottom.copy(comma = false))
+        return listOf(charRow("1234567890"), charRow("@#₹_&-+()/"), row3, row4)
+    }
+
+    /** Gboard-style second page: ~`|•√π÷×§Δ / €¥$¢^°={}\\ / ?123 %©®™✓[] ⌫. */
+    private fun createGboardSymbolRows(bottom: BottomRowSpec): List<List<KeyDefinition>> {
+        val row3 = listOf(KeyDefinition(code = -2, label = "?123", keyType = KeyType.SWITCH_NUMERIC, weight = 1.4f)) +
+            charRow("%©®™✓[]", accents = false) + KeyDefinition(code = -5, label = "⌫", keyType = KeyType.DELETE, weight = 1.4f)
+        val row4 = bottomRow(KeyDefinition(code = -1, label = "ABC", keyType = KeyType.SWITCH_ALPHA, weight = 1.35f), bottom.copy(comma = false))
+        return listOf(charRow("~`|•√π÷×§Δ", accents = false), charRow("€¥\$¢^°={}\\", accents = false), row3, row4)
     }
 }

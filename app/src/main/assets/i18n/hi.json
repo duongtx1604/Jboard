@@ -476,5 +476,15 @@
 "Update": "अपडेट करें",
 "Allow": "अनुमति दें",
 "Classic Android": "क्लासिक Android",
-"Already in the bottom row (Keys Below the Keyboard is off)": "पहले से नीचे की पंक्ति में है (कीबोर्ड के नीचे कुंजियाँ बंद है)"
+"Already in the bottom row (Keys Below the Keyboard is off)": "पहले से नीचे की पंक्ति में है (कीबोर्ड के नीचे कुंजियाँ बंद है)",
+"Normal (iOS)": "सामान्य (iOS)",
+"Fast": "तेज़",
+"Slow": "धीमा",
+"Animation Speed": "एनिमेशन गति",
+"How fast keys, popups and menus animate": "कुंजियाँ, पॉपअप और मेनू कितनी तेज़ी से एनिमेट होते हैं",
+"Key Font": "कुंजी फ़ॉन्ट",
+"The lettering on the keys": "कुंजियों पर अक्षर",
+"Default": "डिफ़ॉल्ट",
+"Gboard-Style Symbols": "Gboard-शैली के चिह्न",
+"Number and symbol pages laid out like Gboard instead of iOS": "संख्या और चिह्न पेज iOS के बजाय Gboard जैसे"
 }

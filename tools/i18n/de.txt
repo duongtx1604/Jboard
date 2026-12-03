@@ -476,3 +476,13 @@ Aktualisieren
 Erlauben
 Klassisches Android
 Bereits in der unteren Reihe (Tasten unter der Tastatur ist aus)
+Normal (iOS)
+Schnell
+Langsam
+Animationstempo
+Wie schnell Tasten, Pop-ups und Menüs animiert werden
+Tastenschrift
+Die Beschriftung der Tasten
+Standard
+Symbole im Gboard-Stil
+Zahlen- und Symbolseiten wie bei Gboard statt iOS

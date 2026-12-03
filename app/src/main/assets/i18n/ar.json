@@ -476,5 +476,15 @@
 "Update": "تحديث",
 "Allow": "سماح",
 "Classic Android": "أندرويد الكلاسيكي",
-"Already in the bottom row (Keys Below the Keyboard is off)": "موجود بالفعل في الصف السفلي (المفاتيح أسفل لوحة المفاتيح متوقفة)"
+"Already in the bottom row (Keys Below the Keyboard is off)": "موجود بالفعل في الصف السفلي (المفاتيح أسفل لوحة المفاتيح متوقفة)",
+"Normal (iOS)": "عادي (iOS)",
+"Fast": "سريع",
+"Slow": "بطيء",
+"Animation Speed": "سرعة الحركة",
+"How fast keys, popups and menus animate": "مدى سرعة حركة المفاتيح والنوافذ والقوائم",
+"Key Font": "خط المفاتيح",
+"The lettering on the keys": "الكتابة على المفاتيح",
+"Default": "افتراضي",
+"Gboard-Style Symbols": "رموز بنمط Gboard",
+"Number and symbol pages laid out like Gboard instead of iOS": "صفحات الأرقام والرموز مرتبة مثل Gboard بدلاً من iOS"
 }

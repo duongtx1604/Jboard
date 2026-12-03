@@ -476,3 +476,13 @@ Mettre à jour
 Autoriser
 Android classique
 Déjà dans la rangée du bas (Touches sous le clavier est désactivé)
+Normale (iOS)
+Rapide
+Lente
+Vitesse des animations
+Vitesse d’animation des touches, bulles et menus
+Police des touches
+Le lettrage des touches
+Par défaut
+Symboles style Gboard
+Pages de chiffres et symboles comme Gboard au lieu d’iOS

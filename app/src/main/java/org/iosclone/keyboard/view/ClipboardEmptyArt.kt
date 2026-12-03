@@ -36,10 +36,10 @@ class ClipboardEmptyArt(context: Context, private var theme: ThemeColors) : View
         super.onAttachedToWindow()
         if (played) return
         played = true
-        if (!android.animation.ValueAnimator.areAnimatorsEnabled()) return
+        if (!android.animation.ValueAnimator.areAnimatorsEnabled() || Motion.speed <= 0f) return
         progress = 0f
         val a = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 420
+            duration = Motion.durationMs(420)
             interpolator = PathInterpolator(0.2f, 0.9f, 0.25f, 1f)
             addUpdateListener { progress = it.animatedValue as Float; invalidate() }
         }

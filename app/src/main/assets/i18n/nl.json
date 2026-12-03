@@ -476,5 +476,15 @@
 "Update": "Bijwerken",
 "Allow": "Toestaan",
 "Classic Android": "Klassiek Android",
-"Already in the bottom row (Keys Below the Keyboard is off)": "Staat al in de onderste rij (Toetsen onder het toetsenbord staat uit)"
+"Already in the bottom row (Keys Below the Keyboard is off)": "Staat al in de onderste rij (Toetsen onder het toetsenbord staat uit)",
+"Normal (iOS)": "Normaal (iOS)",
+"Fast": "Snel",
+"Slow": "Langzaam",
+"Animation Speed": "Animatiesnelheid",
+"How fast keys, popups and menus animate": "Hoe snel toetsen, pop-ups en menu’s animeren",
+"Key Font": "Toetslettertype",
+"The lettering on the keys": "De letters op de toetsen",
+"Default": "Standaard",
+"Gboard-Style Symbols": "Symbolen in Gboard-stijl",
+"Number and symbol pages laid out like Gboard instead of iOS": "Cijfer- en symboolpagina’s zoals Gboard in plaats van iOS"
 }

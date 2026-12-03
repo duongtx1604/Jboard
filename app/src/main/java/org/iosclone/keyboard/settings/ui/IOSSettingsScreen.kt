@@ -130,6 +130,7 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
 
     var showNumberRow by remember { mutableStateOf(prefs.showNumberRow) }
     var showPeriodKey by remember { mutableStateOf(prefs.showPeriodKey) }
+    var gboardSymbols by remember { mutableStateOf(prefs.gboardSymbols) }
     var showCommaKey by remember { mutableStateOf(prefs.showCommaKey) }
     var showMicKey by remember { mutableStateOf(prefs.showMicKey) }
     var multilingual by remember { mutableStateOf(prefs.multilingualTyping) }
@@ -165,10 +166,13 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
     var soundPackChoice by remember { mutableStateOf(prefs.soundPack) }
     var hapticPatternChoice by remember { mutableStateOf(prefs.hapticPattern) }
     var animationChoice by remember { mutableStateOf(prefs.keyPressAnimation) }
+    var speedChoice by remember { mutableStateOf(prefs.animationSpeed) }
+    var fontChoice by remember { mutableStateOf(prefs.keyFont) }
     val previewFeedback = remember { org.iosclone.keyboard.audio.AudioHapticFeedback(context) }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { previewFeedback.release() } }
     val soundPackNames = remember { linkedMapOf("ios" to "iOS", "soft" to "Soft", "typewriter" to "Typewriter", "mechanical" to "Mechanical", "bubble" to "Bubble") }
     val hapticPatternNames = remember { linkedMapOf("ios" to "iOS Tick", "crisp" to "Crisp", "soft" to "Soft", "strong" to "Strong", "double" to "Double Tap") }
+    val speedNames = remember { linkedMapOf("normal" to "Normal (iOS)", "fast" to "Fast", "slow" to "Slow", "off" to "Off") }
     val animationNames = remember { linkedMapOf("ios" to "iOS (Letter Preview)", "bounce" to "Bounce", "glow" to "Glow", "classic" to "Classic Android") }
     var learnedCount by remember { mutableStateOf(org.iosclone.keyboard.dictionary.UserDictionaryDb.getInstance(context).learnedWordCount()) }
     var sheetSpec by remember { mutableStateOf<IOSActionSheetSpec?>(null) }
@@ -521,7 +525,6 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
                     title = "Typing Animation",
                     subtitle = "What a key does when you tap it",
                     trailingText = animationNames[animationChoice] ?: "iOS",
-                    showDivider = false,
                     onClick = {
                         val keys = animationNames.keys.toList()
                         sheetSpec = IOSActionSheetSpec(
@@ -529,6 +532,33 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
                             options = keys.map { animationNames[it]!! },
                             selectedIndex = keys.indexOf(animationChoice)
                         ) { which -> animationChoice = keys[which]; prefs.keyPressAnimation = animationChoice }
+                    }
+                )
+                IOSSettingsActionRow(
+                    title = "Animation Speed",
+                    subtitle = "How fast keys, popups and menus animate",
+                    trailingText = speedNames[speedChoice] ?: "Normal (iOS)",
+                    onClick = {
+                        val keys = speedNames.keys.toList()
+                        sheetSpec = IOSActionSheetSpec(
+                            title = "Animation Speed",
+                            options = keys.map { speedNames[it]!! },
+                            selectedIndex = keys.indexOf(speedChoice)
+                        ) { which -> speedChoice = keys[which]; prefs.animationSpeed = speedChoice }
+                    }
+                )
+                IOSSettingsActionRow(
+                    title = "Key Font",
+                    subtitle = "The lettering on the keys",
+                    trailingText = org.iosclone.keyboard.view.Motion.FONTS[fontChoice] ?: "Default",
+                    showDivider = false,
+                    onClick = {
+                        val keys = org.iosclone.keyboard.view.Motion.FONTS.keys.toList()
+                        sheetSpec = IOSActionSheetSpec(
+                            title = "Key Font",
+                            options = keys.map { org.iosclone.keyboard.view.Motion.FONTS[it]!! },
+                            selectedIndex = keys.indexOf(fontChoice)
+                        ) { which -> fontChoice = keys[which]; prefs.keyFont = fontChoice }
                     }
                 )
             }
@@ -976,6 +1006,12 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
                         showPeriodKey = it
                         prefs.showPeriodKey = it
                     }
+                )
+                IOSSettingsToggleRow(
+                    title = "Gboard-Style Symbols",
+                    subtitle = "Number and symbol pages laid out like Gboard instead of iOS",
+                    checked = gboardSymbols,
+                    onCheckedChange = { gboardSymbols = it; prefs.gboardSymbols = it }
                 )
                 IOSSettingsToggleRow(
                     title = "Keys Below the Keyboard",

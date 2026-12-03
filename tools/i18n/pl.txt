@@ -476,3 +476,13 @@ Aktualizuj
 Zezwól
 Klasyczny Android
 Już w dolnym rzędzie (Klawisze pod klawiaturą są wyłączone)
+Normalna (iOS)
+Szybka
+Wolna
+Szybkość animacji
+Jak szybko animują się klawisze, dymki i menu
+Czcionka klawiszy
+Napisy na klawiszach
+Domyślna
+Symbole w stylu Gboard
+Strony cyfr i symboli jak w Gboard zamiast iOS

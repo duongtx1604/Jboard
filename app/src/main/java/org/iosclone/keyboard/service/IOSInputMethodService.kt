@@ -1100,6 +1100,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         val wide = isWideScreen()
         val split = wide && preferences.splitKeyboard
         val emojiInRowPref = preferences.emojiKeyInRow
+        org.iosclone.keyboard.view.Motion.apply(preferences.animationSpeed, preferences.keyFont)
         val layout = KeyboardLayoutFactory.createLayout(
             language = currentLanguage,
             mode = currentMode,
@@ -1120,7 +1121,8 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             numberHints = preferences.longPressNumbers,
             split = split,
             remap = preferences.keyRemap,
-            customSymbols = preferences.customSymbols
+            customSymbols = preferences.customSymbols,
+            gboardSymbols = preferences.gboardSymbols
         ).apply {
             // Space Below the Keys also tightens the bar of icons under the keys (46 → 32 dp;
             // the icons shrink with it).

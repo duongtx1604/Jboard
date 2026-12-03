@@ -476,5 +476,15 @@
 "Update": "アップデート",
 "Allow": "許可",
 "Classic Android": "クラシック Android",
-"Already in the bottom row (Keys Below the Keyboard is off)": "すでに最下段にあります（「キーボードの下のキー」がオフ）"
+"Already in the bottom row (Keys Below the Keyboard is off)": "すでに最下段にあります（「キーボードの下のキー」がオフ）",
+"Normal (iOS)": "標準（iOS）",
+"Fast": "速い",
+"Slow": "遅い",
+"Animation Speed": "アニメーション速度",
+"How fast keys, popups and menus animate": "キー、ポップアップ、メニューのアニメーションの速さ",
+"Key Font": "キーのフォント",
+"The lettering on the keys": "キーの文字",
+"Default": "デフォルト",
+"Gboard-Style Symbols": "Gboard風の記号",
+"Number and symbol pages laid out like Gboard instead of iOS": "数字・記号ページをiOSではなくGboard風に配置"
 }

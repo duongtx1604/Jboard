@@ -476,5 +476,15 @@
 "Update": "Opdater",
 "Allow": "Tillad",
 "Classic Android": "Klassisk Android",
-"Already in the bottom row (Keys Below the Keyboard is off)": "Allerede i nederste række (Taster under tastaturet er slået fra)"
+"Already in the bottom row (Keys Below the Keyboard is off)": "Allerede i nederste række (Taster under tastaturet er slået fra)",
+"Normal (iOS)": "Normal (iOS)",
+"Fast": "Hurtig",
+"Slow": "Langsom",
+"Animation Speed": "Animationshastighed",
+"How fast keys, popups and menus animate": "Hvor hurtigt taster, pop op-vinduer og menuer animeres",
+"Key Font": "Tastskrifttype",
+"The lettering on the keys": "Skriften på tasterne",
+"Default": "Standard",
+"Gboard-Style Symbols": "Symboler i Gboard-stil",
+"Number and symbol pages laid out like Gboard instead of iOS": "Tal- og symbolsider som i Gboard i stedet for iOS"
 }

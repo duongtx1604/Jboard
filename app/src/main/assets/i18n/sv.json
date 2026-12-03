@@ -476,5 +476,15 @@
 "Update": "Uppdatera",
 "Allow": "Tillåt",
 "Classic Android": "Klassisk Android",
-"Already in the bottom row (Keys Below the Keyboard is off)": "Redan i nedersta raden (Tangenter under tangentbordet är av)"
+"Already in the bottom row (Keys Below the Keyboard is off)": "Redan i nedersta raden (Tangenter under tangentbordet är av)",
+"Normal (iOS)": "Normal (iOS)",
+"Fast": "Snabb",
+"Slow": "Långsam",
+"Animation Speed": "Animationshastighet",
+"How fast keys, popups and menus animate": "Hur snabbt tangenter, popuper och menyer animeras",
+"Key Font": "Tangentteckensnitt",
+"The lettering on the keys": "Texten på tangenterna",
+"Default": "Standard",
+"Gboard-Style Symbols": "Symboler i Gboard-stil",
+"Number and symbol pages laid out like Gboard instead of iOS": "Siffer- och symbolsidor som i Gboard i stället för iOS"
 }

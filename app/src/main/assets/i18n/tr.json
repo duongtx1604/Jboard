@@ -476,5 +476,15 @@
 "Update": "Güncelle",
 "Allow": "İzin Ver",
 "Classic Android": "Klasik Android",
-"Already in the bottom row (Keys Below the Keyboard is off)": "Zaten alt sırada (Klavyenin Altındaki Tuşlar kapalı)"
+"Already in the bottom row (Keys Below the Keyboard is off)": "Zaten alt sırada (Klavyenin Altındaki Tuşlar kapalı)",
+"Normal (iOS)": "Normal (iOS)",
+"Fast": "Hızlı",
+"Slow": "Yavaş",
+"Animation Speed": "Animasyon Hızı",
+"How fast keys, popups and menus animate": "Tuşların, açılır pencerelerin ve menülerin animasyon hızı",
+"Key Font": "Tuş Yazı Tipi",
+"The lettering on the keys": "Tuşların üzerindeki yazı",
+"Default": "Varsayılan",
+"Gboard-Style Symbols": "Gboard Tarzı Semboller",
+"Number and symbol pages laid out like Gboard instead of iOS": "Sayı ve sembol sayfaları iOS yerine Gboard gibi"
 }

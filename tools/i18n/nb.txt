@@ -476,3 +476,13 @@ Oppdater
 Tillat
 Klassisk Android
 Allerede i nederste rad (Taster under tastaturet er av)
+Normal (iOS)
+Rask
+Sakte
+Animasjonshastighet
+Hvor raskt taster, popuper og menyer animeres
+Tastskrift
+Skriften på tastene
+Standard
+Symboler i Gboard-stil
+Tall- og symbolsider som i Gboard i stedet for iOS

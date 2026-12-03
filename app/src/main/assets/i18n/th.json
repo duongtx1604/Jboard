@@ -476,5 +476,15 @@
 "Update": "อัปเดต",
 "Allow": "อนุญาต",
 "Classic Android": "Android แบบคลาสสิก",
-"Already in the bottom row (Keys Below the Keyboard is off)": "อยู่ในแถวล่างแล้ว (ปุ่มใต้แป้นพิมพ์ปิดอยู่)"
+"Already in the bottom row (Keys Below the Keyboard is off)": "อยู่ในแถวล่างแล้ว (ปุ่มใต้แป้นพิมพ์ปิดอยู่)",
+"Normal (iOS)": "ปกติ (iOS)",
+"Fast": "เร็ว",
+"Slow": "ช้า",
+"Animation Speed": "ความเร็วภาพเคลื่อนไหว",
+"How fast keys, popups and menus animate": "ความเร็วในการเคลื่อนไหวของปุ่ม ป๊อปอัป และเมนู",
+"Key Font": "แบบอักษรของปุ่ม",
+"The lettering on the keys": "ตัวอักษรบนปุ่ม",
+"Default": "ค่าเริ่มต้น",
+"Gboard-Style Symbols": "สัญลักษณ์แบบ Gboard",
+"Number and symbol pages laid out like Gboard instead of iOS": "หน้าตัวเลขและสัญลักษณ์แบบ Gboard แทน iOS"
 }

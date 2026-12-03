@@ -476,5 +476,15 @@
 "Update": "Обновить",
 "Allow": "Разрешить",
 "Classic Android": "Классический Android",
-"Already in the bottom row (Keys Below the Keyboard is off)": "Уже в нижнем ряду (Клавиши под клавиатурой выключены)"
+"Already in the bottom row (Keys Below the Keyboard is off)": "Уже в нижнем ряду (Клавиши под клавиатурой выключены)",
+"Normal (iOS)": "Обычная (iOS)",
+"Fast": "Быстрая",
+"Slow": "Медленная",
+"Animation Speed": "Скорость анимации",
+"How fast keys, popups and menus animate": "Как быстро анимируются клавиши, подсказки и меню",
+"Key Font": "Шрифт клавиш",
+"The lettering on the keys": "Надписи на клавишах",
+"Default": "По умолчанию",
+"Gboard-Style Symbols": "Символы в стиле Gboard",
+"Number and symbol pages laid out like Gboard instead of iOS": "Страницы цифр и символов как в Gboard вместо iOS"
 }

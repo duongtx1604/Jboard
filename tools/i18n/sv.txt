@@ -476,3 +476,13 @@ Uppdatera
 Tillåt
 Klassisk Android
 Redan i nedersta raden (Tangenter under tangentbordet är av)
+Normal (iOS)
+Snabb
+Långsam
+Animationshastighet
+Hur snabbt tangenter, popuper och menyer animeras
+Tangentteckensnitt
+Texten på tangenterna
+Standard
+Symboler i Gboard-stil
+Siffer- och symbolsidor som i Gboard i stället för iOS

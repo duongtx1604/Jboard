@@ -476,3 +476,13 @@ Aggiorna
 Consenti
 Android classico
 Già nella riga inferiore (Tasti sotto la tastiera è disattivato)
+Normale (iOS)
+Veloce
+Lenta
+Velocità animazioni
+Quanto velocemente si animano tasti, popup e menu
+Font dei tasti
+Le scritte sui tasti
+Predefinito
+Simboli stile Gboard
+Pagine di numeri e simboli come Gboard invece di iOS

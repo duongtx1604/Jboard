@@ -476,3 +476,13 @@ Güncelle
 İzin Ver
 Klasik Android
 Zaten alt sırada (Klavyenin Altındaki Tuşlar kapalı)
+Normal (iOS)
+Hızlı
+Yavaş
+Animasyon Hızı
+Tuşların, açılır pencerelerin ve menülerin animasyon hızı
+Tuş Yazı Tipi
+Tuşların üzerindeki yazı
+Varsayılan
+Gboard Tarzı Semboller
+Sayı ve sembol sayfaları iOS yerine Gboard gibi

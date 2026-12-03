@@ -476,5 +476,15 @@
 "Update": "Actualizar",
 "Allow": "Permitir",
 "Classic Android": "Android clásico",
-"Already in the bottom row (Keys Below the Keyboard is off)": "Ya está en la fila inferior (Teclas debajo del teclado está desactivado)"
+"Already in the bottom row (Keys Below the Keyboard is off)": "Ya está en la fila inferior (Teclas debajo del teclado está desactivado)",
+"Normal (iOS)": "Normal (iOS)",
+"Fast": "Rápida",
+"Slow": "Lenta",
+"Animation Speed": "Velocidad de animación",
+"How fast keys, popups and menus animate": "Lo rápido que se animan teclas, ventanas y menús",
+"Key Font": "Fuente de las teclas",
+"The lettering on the keys": "Las letras de las teclas",
+"Default": "Predeterminada",
+"Gboard-Style Symbols": "Símbolos estilo Gboard",
+"Number and symbol pages laid out like Gboard instead of iOS": "Páginas de números y símbolos como en Gboard en lugar de iOS"
 }
