@@ -490,5 +490,7 @@
 "Swipe to Undo and Redo": "Przesuń, aby cofnąć i ponowić",
 "Swipe left across the prediction bar to undo, right to redo": "Przesuń w lewo po pasku podpowiedzi, aby cofnąć, w prawo, aby ponowić",
 "Drag Selected Text": "Przeciąganie zaznaczonego tekstu",
-"With text selected, hold the space bar and slide to move it (no copy or cut). Rest a second finger to select": "Przy zaznaczonym tekście przytrzymaj spację i przesuń, aby go przenieść (bez kopiowania). Połóż drugi palec, aby zaznaczać"
+"With text selected, hold the space bar and slide to move it (no copy or cut). Rest a second finger to select": "Przy zaznaczonym tekście przytrzymaj spację i przesuń, aby go przenieść (bez kopiowania). Połóż drugi palec, aby zaznaczać",
+"Custom": "Własny",
+"Pulse Length": "Długość impulsu"
 }

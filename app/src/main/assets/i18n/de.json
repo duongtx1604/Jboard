@@ -490,5 +490,7 @@
 "Swipe to Undo and Redo": "Wischen zum Widerrufen und Wiederholen",
 "Swipe left across the prediction bar to undo, right to redo": "Über die Vorschlagsleiste nach links wischen zum Widerrufen, nach rechts zum Wiederholen",
 "Drag Selected Text": "Markierten Text ziehen",
-"With text selected, hold the space bar and slide to move it (no copy or cut). Rest a second finger to select": "Bei markiertem Text Leertaste halten und gleiten, um ihn zu verschieben (ohne Kopieren). Zweiten Finger auflegen zum Markieren"
+"With text selected, hold the space bar and slide to move it (no copy or cut). Rest a second finger to select": "Bei markiertem Text Leertaste halten und gleiten, um ihn zu verschieben (ohne Kopieren). Zweiten Finger auflegen zum Markieren",
+"Custom": "Eigene",
+"Pulse Length": "Impulslänge"
 }

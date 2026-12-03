@@ -490,5 +490,7 @@
 "Swipe to Undo and Redo": "Sveip for å angre og gjøre om",
 "Swipe left across the prediction bar to undo, right to redo": "Sveip til venstre over forslagslinjen for å angre, til høyre for å gjøre om",
 "Drag Selected Text": "Dra markert tekst",
-"With text selected, hold the space bar and slide to move it (no copy or cut). Rest a second finger to select": "Med tekst markert: hold mellomromstasten og skyv for å flytte den (ingen kopiering). Hvil en finger til for å markere"
+"With text selected, hold the space bar and slide to move it (no copy or cut). Rest a second finger to select": "Med tekst markert: hold mellomromstasten og skyv for å flytte den (ingen kopiering). Hvil en finger til for å markere",
+"Custom": "Egendefinert",
+"Pulse Length": "Pulslengde"
 }

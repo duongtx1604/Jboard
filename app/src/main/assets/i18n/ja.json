@@ -490,5 +490,7 @@
 "Swipe to Undo and Redo": "スワイプで取り消し/やり直し",
 "Swipe left across the prediction bar to undo, right to redo": "予測バーを左にスワイプで取り消し、右でやり直し",
 "Drag Selected Text": "選択したテキストをドラッグ",
-"With text selected, hold the space bar and slide to move it (no copy or cut). Rest a second finger to select": "テキスト選択中にスペースバーを長押しして動かすと移動（コピーやカットなし）。2本目の指を置くと選択"
+"With text selected, hold the space bar and slide to move it (no copy or cut). Rest a second finger to select": "テキスト選択中にスペースバーを長押しして動かすと移動（コピーやカットなし）。2本目の指を置くと選択",
+"Custom": "カスタム",
+"Pulse Length": "パルスの長さ"
 }

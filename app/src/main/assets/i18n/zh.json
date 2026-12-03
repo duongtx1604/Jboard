@@ -490,5 +490,7 @@
 "Swipe to Undo and Redo": "滑动撤销和重做",
 "Swipe left across the prediction bar to undo, right to redo": "在预测栏上向左滑动撤销，向右滑动重做",
 "Drag Selected Text": "拖动所选文本",
-"With text selected, hold the space bar and slide to move it (no copy or cut). Rest a second finger to select": "选中文本后，按住空格键滑动即可移动（不复制或剪切）。放上第二根手指可选择文本"
+"With text selected, hold the space bar and slide to move it (no copy or cut). Rest a second finger to select": "选中文本后，按住空格键滑动即可移动（不复制或剪切）。放上第二根手指可选择文本",
+"Custom": "自定义",
+"Pulse Length": "振动时长"
 }

@@ -490,3 +490,5 @@ Svep för att ångra och gör om
 Svep åt vänster över förslagsfältet för att ångra, åt höger för att göra om
 Dra markerad text
 Med text markerad: håll mellanslag och dra för att flytta den (ingen kopiering). Vila ett andra finger för att markera
+Anpassad
+Pulslängd

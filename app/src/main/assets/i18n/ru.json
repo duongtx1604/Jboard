@@ -490,5 +490,7 @@
 "Swipe to Undo and Redo": "Отмена и повтор свайпом",
 "Swipe left across the prediction bar to undo, right to redo": "Свайп влево по панели подсказок — отменить, вправо — повторить",
 "Drag Selected Text": "Перетаскивание выделенного текста",
-"With text selected, hold the space bar and slide to move it (no copy or cut). Rest a second finger to select": "Выделив текст, удерживайте пробел и ведите, чтобы переместить его (без копирования). Положите второй палец, чтобы выделять"
+"With text selected, hold the space bar and slide to move it (no copy or cut). Rest a second finger to select": "Выделив текст, удерживайте пробел и ведите, чтобы переместить его (без копирования). Положите второй палец, чтобы выделять",
+"Custom": "Свой",
+"Pulse Length": "Длина импульса"
 }

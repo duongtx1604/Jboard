@@ -490,5 +490,7 @@
 "Swipe to Undo and Redo": "اسحب للتراجع والإعادة",
 "Swipe left across the prediction bar to undo, right to redo": "اسحب لليسار على شريط التوقعات للتراجع، ولليمين للإعادة",
 "Drag Selected Text": "سحب النص المحدد",
-"With text selected, hold the space bar and slide to move it (no copy or cut). Rest a second finger to select": "مع تحديد نص، اضغط مطولاً على المسافة ومرّر لنقله (دون نسخ أو قص). ضع إصبعاً ثانياً للتحديد"
+"With text selected, hold the space bar and slide to move it (no copy or cut). Rest a second finger to select": "مع تحديد نص، اضغط مطولاً على المسافة ومرّر لنقله (دون نسخ أو قص). ضع إصبعاً ثانياً للتحديد",
+"Custom": "مخصص",
+"Pulse Length": "مدة النبضة"
 }

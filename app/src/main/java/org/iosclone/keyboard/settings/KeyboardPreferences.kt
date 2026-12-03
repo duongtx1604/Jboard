@@ -265,6 +265,11 @@ class KeyboardPreferences(context: Context) {
         get() = prefs.getString("haptic_pattern", "ios") ?: "ios"
         set(value) = prefs.edit().putString("haptic_pattern", value).apply()
 
+    /** Vibration Pattern "Custom": pulse length, 4–60 ms. */
+    var hapticCustomMs: Int
+        get() = prefs.getInt("haptic_custom_ms", 14)
+        set(value) = prefs.edit().putInt("haptic_custom_ms", value.coerceIn(4, 60)).apply()
+
     /** What a key does when pressed: "ios" (letter preview only), "bounce" or "glow". */
     var keyPressAnimation: String
         get() = prefs.getString("key_press_animation", "ios") ?: "ios"

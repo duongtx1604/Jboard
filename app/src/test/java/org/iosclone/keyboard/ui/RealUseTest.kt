@@ -217,6 +217,26 @@ class KeyboardTouchTest {
         assertTrue("patterns feel different: $seen", seen.values.toSet().size >= 4)
     }
 
+    /** 1.6.0: Custom pattern = the pulse length the user set, longer for ⌫ / space / return. */
+    @Test fun customVibrationPattern_usesPulseLength() {
+        val ctx = org.robolectric.RuntimeEnvironment.getApplication()
+        @Suppress("DEPRECATION")
+        val vib = ctx.getSystemService(android.content.Context.VIBRATOR_SERVICE) as android.os.Vibrator
+        val shadow = org.robolectric.Shadows.shadowOf(vib)
+        for (ms in listOf(8, 30)) {
+            val h = TypingHarness { hapticsEnabled = true; hapticsIntensity = 70; hapticPattern = "custom"; hapticCustomMs = ms }
+            h.service.onModeChange(KeyboardMode.LOWERCASE); h.settle()
+            h.tapKey(h.keyLabeled("a"))
+            assertEquals("letter pulse", ms.toLong(), shadow.milliseconds)
+            h.tapKey(h.keyOf(org.iosclone.keyboard.layout.KeyType.SPACE))
+            assertEquals("space pulse", (ms * 1.3f).toInt().toLong(), shadow.milliseconds)
+        }
+        // Default stays iOS.
+        org.robolectric.RuntimeEnvironment.getApplication().getSharedPreferences("ios_keyboard_prefs", 0).edit().clear().commit()
+        assertEquals("ios", org.iosclone.keyboard.settings.KeyboardPreferences(ctx).hapticPattern)
+        assertEquals("ios", org.iosclone.keyboard.settings.KeyboardPreferences(ctx).soundPack)
+    }
+
     @Test fun bounceAndGlowAnimations() {
         val h = TypingHarness { keyPressAnimation = "bounce" }
         h.service.onModeChange(KeyboardMode.LOWERCASE); h.settle()

@@ -87,6 +87,7 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
     var soundVolume by remember { mutableIntStateOf(prefs.soundVolume) }
     var hapticsEnabled by remember { mutableStateOf(prefs.hapticsEnabled) }
     var hapticsIntensity by remember { mutableIntStateOf(prefs.hapticsIntensity) }
+    var hapticCustomMs by remember { mutableIntStateOf(prefs.hapticCustomMs) }
 
     var autocorrect by remember { mutableStateOf(prefs.autocorrectEnabled) }
     var autoCapitalization by remember { mutableStateOf(prefs.autoCapitalizationEnabled) }
@@ -173,7 +174,7 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
     val previewFeedback = remember { org.iosclone.keyboard.audio.AudioHapticFeedback(context) }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { previewFeedback.release() } }
     val soundPackNames = remember { linkedMapOf("ios" to "iOS", "soft" to "Soft", "typewriter" to "Typewriter", "mechanical" to "Mechanical", "bubble" to "Bubble") }
-    val hapticPatternNames = remember { linkedMapOf("ios" to "iOS Tick", "crisp" to "Crisp", "soft" to "Soft", "strong" to "Strong", "double" to "Double Tap") }
+    val hapticPatternNames = remember { linkedMapOf("ios" to "iOS Tick", "crisp" to "Crisp", "soft" to "Soft", "strong" to "Strong", "double" to "Double Tap", "custom" to "Custom") }
     val speedNames = remember { linkedMapOf("normal" to "Normal (iOS)", "fast" to "Fast", "slow" to "Slow", "off" to "Off") }
     val animationNames = remember { linkedMapOf("ios" to "iOS (Letter Preview)", "bounce" to "Bounce", "glow" to "Glow", "classic" to "Classic Android") }
     var learnedCount by remember { mutableStateOf(org.iosclone.keyboard.dictionary.UserDictionaryDb.getInstance(context).learnedWordCount()) }
@@ -518,10 +519,26 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
                             ) { which ->
                                 hapticPatternChoice = keys[which]; prefs.hapticPattern = hapticPatternChoice
                                 previewFeedback.hapticPattern = hapticPatternChoice
+                                previewFeedback.customPulseMs = hapticCustomMs
                                 previewFeedback.preview(sound = false, haptic = true, intensityPercent = hapticsIntensity)
                             }
                         }
                     )
+                    if (hapticPatternChoice == "custom") {
+                        IOSSettingsSliderRow(
+                            title = "Pulse Length",
+                            value = hapticCustomMs.toFloat(),
+                            valueRange = 4f..60f,
+                            onValueChange = {
+                                hapticCustomMs = it.toInt()
+                                prefs.hapticCustomMs = hapticCustomMs
+                                previewFeedback.hapticPattern = "custom"
+                                previewFeedback.customPulseMs = hapticCustomMs
+                                previewFeedback.preview(sound = false, haptic = true, intensityPercent = hapticsIntensity)
+                            },
+                            valueDisplay = "$hapticCustomMs ms"
+                        )
+                    }
                 }
                 IOSSettingsActionRow(
                     title = "Typing Animation",

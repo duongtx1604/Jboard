@@ -490,5 +490,7 @@
 "Swipe to Undo and Redo": "Deslizar para desfazer e refazer",
 "Swipe left across the prediction bar to undo, right to redo": "Deslize para a esquerda na barra de previsões para desfazer, para a direita para refazer",
 "Drag Selected Text": "Arrastar texto selecionado",
-"With text selected, hold the space bar and slide to move it (no copy or cut). Rest a second finger to select": "Com texto selecionado, segure a barra de espaço e deslize para movê-lo (sem copiar). Apoie um segundo dedo para selecionar"
+"With text selected, hold the space bar and slide to move it (no copy or cut). Rest a second finger to select": "Com texto selecionado, segure a barra de espaço e deslize para movê-lo (sem copiar). Apoie um segundo dedo para selecionar",
+"Custom": "Personalizado",
+"Pulse Length": "Duração do pulso"
 }

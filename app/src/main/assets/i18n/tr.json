@@ -490,5 +490,7 @@
 "Swipe to Undo and Redo": "Geri Al ve Yinele için Kaydır",
 "Swipe left across the prediction bar to undo, right to redo": "Geri almak için tahmin çubuğunda sola, yinelemek için sağa kaydırın",
 "Drag Selected Text": "Seçili Metni Sürükle",
-"With text selected, hold the space bar and slide to move it (no copy or cut). Rest a second finger to select": "Metin seçiliyken boşluk tuşuna basılı tutup kaydırarak taşıyın (kopyalama yok). Seçmek için ikinci parmağı koyun"
+"With text selected, hold the space bar and slide to move it (no copy or cut). Rest a second finger to select": "Metin seçiliyken boşluk tuşuna basılı tutup kaydırarak taşıyın (kopyalama yok). Seçmek için ikinci parmağı koyun",
+"Custom": "Özel",
+"Pulse Length": "Titreşim Süresi"
 }

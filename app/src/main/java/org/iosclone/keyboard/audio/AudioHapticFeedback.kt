@@ -43,6 +43,8 @@ class AudioHapticFeedback(private val context: Context) {
 
     /** "ios", "crisp", "soft", "strong" or "double". */
     var hapticPattern: String = "ios"
+    /** Vibration Pattern "Custom": pulse length in ms (Settings slider). */
+    var customPulseMs: Int = 14
 
     private fun ensurePack(name: String) {
         val res = packRes[name] ?: return
@@ -185,6 +187,8 @@ class AudioHapticFeedback(private val context: Context) {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     // Soft: an even gentler pulse than iOS's tick where the motor can do it.
                     if (hapticPattern == "soft" && vib.hasAmplitudeControl()) { vib.vibrate(oneShotFor(vib, type, scale)); return }
+                    // Custom: exactly the pulse the user set (length + intensity), no predefined effect.
+                    if (hapticPattern == "custom") { vib.vibrate(oneShotFor(vib, type, scale)); return }
                     val id = effectFor(type, scale)
                     if (effectSupported(vib, id)) { vib.vibrate(VibrationEffect.createPredefined(id)); return }
                 }
@@ -235,9 +239,16 @@ class AudioHapticFeedback(private val context: Context) {
             "crisp" -> VibrationEffect.createOneShot(8, amp(0.6f + 0.4f * scale))
             "soft" -> VibrationEffect.createOneShot(if (strongKey) 12 else 10, amp(0.12f + 0.25f * scale))
             "strong" -> VibrationEffect.createOneShot(if (strongKey) 28 else 22, amp(0.8f + 0.2f * scale))
+            "custom" -> VibrationEffect.createOneShot(customPulseForTest(type).toLong(), amp(0.15f + 0.85f * scale))
             "double" -> VibrationEffect.createWaveform(longArrayOf(0, 9, 50, 9), intArrayOf(0, amp(0.5f + 0.5f * scale), 0, amp(0.5f + 0.5f * scale)), -1)
             else -> VibrationEffect.createOneShot(if (strongKey) 14 else 12, amp(0.45f + 0.55f * scale))
         }
+    }
+
+    /** Custom pattern pulse (ms): delete / space / return a little longer, like iOS's heavier modifier tap. */
+    fun customPulseForTest(type: SoundType): Int {
+        val ms = customPulseMs.coerceIn(4, 60)
+        return if (type == SoundType.STANDARD) ms else (ms * 1.3f).toInt()
     }
 
     /** Settings: play the chosen sound / pattern once so people can hear and feel it. */

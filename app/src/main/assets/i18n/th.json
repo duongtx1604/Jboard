@@ -490,5 +490,7 @@
 "Swipe to Undo and Redo": "ปัดเพื่อเลิกทำและทำซ้ำ",
 "Swipe left across the prediction bar to undo, right to redo": "ปัดซ้ายบนแถบคำแนะนำเพื่อเลิกทำ ปัดขวาเพื่อทำซ้ำ",
 "Drag Selected Text": "ลากข้อความที่เลือก",
-"With text selected, hold the space bar and slide to move it (no copy or cut). Rest a second finger to select": "เมื่อเลือกข้อความ ให้กดค้างแป้นเว้นวรรคแล้วเลื่อนเพื่อย้าย (ไม่คัดลอกหรือตัด) วางนิ้วที่สองเพื่อเลือก"
+"With text selected, hold the space bar and slide to move it (no copy or cut). Rest a second finger to select": "เมื่อเลือกข้อความ ให้กดค้างแป้นเว้นวรรคแล้วเลื่อนเพื่อย้าย (ไม่คัดลอกหรือตัด) วางนิ้วที่สองเพื่อเลือก",
+"Custom": "กำหนดเอง",
+"Pulse Length": "ความยาวการสั่น"
 }

@@ -490,3 +490,5 @@ Sveip for å angre og gjøre om
 Sveip til venstre over forslagslinjen for å angre, til høyre for å gjøre om
 Dra markert tekst
 Med tekst markert: hold mellomromstasten og skyv for å flytte den (ingen kopiering). Hvil en finger til for å markere
+Egendefinert
+Pulslengde

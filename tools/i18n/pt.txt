@@ -490,3 +490,5 @@ Deslizar para desfazer e refazer
 Deslize para a esquerda na barra de previsões para desfazer, para a direita para refazer
 Arrastar texto selecionado
 Com texto selecionado, segure a barra de espaço e deslize para movê-lo (sem copiar). Apoie um segundo dedo para selecionar
+Personalizado
+Duração do pulso

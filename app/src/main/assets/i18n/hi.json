@@ -490,5 +490,7 @@
 "Swipe to Undo and Redo": "पूर्ववत और फिर से करने के लिए स्वाइप करें",
 "Swipe left across the prediction bar to undo, right to redo": "पूर्ववत के लिए सुझाव पट्टी पर बाएँ, फिर से करने के लिए दाएँ स्वाइप करें",
 "Drag Selected Text": "चयनित टेक्स्ट खींचें",
-"With text selected, hold the space bar and slide to move it (no copy or cut). Rest a second finger to select": "टेक्स्ट चुना हो तो स्पेस बार दबाए रखें और खिसकाएँ (कॉपी या कट नहीं)। चुनने के लिए दूसरी उँगली रखें"
+"With text selected, hold the space bar and slide to move it (no copy or cut). Rest a second finger to select": "टेक्स्ट चुना हो तो स्पेस बार दबाए रखें और खिसकाएँ (कॉपी या कट नहीं)। चुनने के लिए दूसरी उँगली रखें",
+"Custom": "कस्टम",
+"Pulse Length": "पल्स अवधि"
 }

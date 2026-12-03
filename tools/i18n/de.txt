@@ -490,3 +490,5 @@ Wischen zum Widerrufen und Wiederholen
 Über die Vorschlagsleiste nach links wischen zum Widerrufen, nach rechts zum Wiederholen
 Markierten Text ziehen
 Bei markiertem Text Leertaste halten und gleiten, um ihn zu verschieben (ohne Kopieren). Zweiten Finger auflegen zum Markieren
+Eigene
+Impulslänge

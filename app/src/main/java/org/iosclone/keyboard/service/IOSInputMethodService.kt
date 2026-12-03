@@ -163,6 +163,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         oneHandedMode = preferences.oneHandedMode
         audioHapticFeedback.soundPack = preferences.soundPack
         audioHapticFeedback.hapticPattern = preferences.hapticPattern
+        audioHapticFeedback.customPulseMs = preferences.hapticCustomMs
         updateSecondaryLanguages()
         voiceDictationEngine.autoCapitalize = preferences.dictationAutoPunctuation
         if (!preferences.dictationEnabled && voiceDictationEngine.isDictationActive) { voiceDictationEngine.stopListening(); setDictationUi(false) }
