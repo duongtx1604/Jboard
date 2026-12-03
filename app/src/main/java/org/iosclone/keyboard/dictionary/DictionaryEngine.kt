@@ -229,11 +229,13 @@ class DictionaryEngine(private val context: Context) {
             val lexicon = input.use {
                 SymSpellLexicon.load(it, maxWords = 200_000, indexedWords = 50_000, extra = user)
             }
-            val nextWords = if (fileFor(language) == "en_words.txt") {
-                try {
-                    context.assets.open("dictionaries/en_ngrams.txt").use { NextWordModel.load(it, lexicon.words) { w -> lexicon.rankOf(w) } }
-                } catch (_: Exception) { NextWordModel.EMPTY }
-            } else NextWordModel.EMPTY
+            // Next-word predictions: English built in, other languages a pack (1.6.0).
+            val ngrams = file.replace("_words.txt", "_ngrams.txt")
+            val nextWords = if (!multilingualPredictionsOff) try {
+                openDict(ngrams, reloadFor = language)?.use { NextWordModel.load(it, lexicon.words) { w -> lexicon.rankOf(w) } } ?: NextWordModel.EMPTY
+            } catch (_: Exception) { NextWordModel.EMPTY } else if (file == "en_words.txt") try {
+                context.assets.open("dictionaries/en_ngrams.txt").use { NextWordModel.load(it, lexicon.words) { w -> lexicon.rankOf(w) } }
+            } catch (_: Exception) { NextWordModel.EMPTY } else NextWordModel.EMPTY
             if (file == "en_words.txt" && properNouns.isEmpty()) try {
                 context.assets.open("dictionaries/en_proper.txt").bufferedReader().useLines { lines ->
                     for (l in lines) { val t = l.indexOf('\t'); if (t > 0) properNouns[l.substring(0, t)] = l.substring(t + 1) }
@@ -819,14 +821,19 @@ class DictionaryEngine(private val context: Context) {
             LanguageLayout.TURKISH -> "tr_words.txt"
             LanguageLayout.INDONESIAN -> "id_words.txt"
             LanguageLayout.UKRAINIAN -> "uk_words.txt"
+            LanguageLayout.ARABIC -> "ar_words.txt"
             else -> null
         }
+
+        /** Benchmarks: compare with the 1.5.8 behaviour (no predictions outside English). */
+        @Volatile var multilingualPredictionsOff = false
 
         /** Downloads a keyboard language needs (tiny APK): its word list or CJK converter. */
         fun packsFor(language: LanguageLayout): List<String> = when (language) {
             LanguageLayout.JAPANESE -> listOf("dictionaries/ja_kana.txt")
             LanguageLayout.CHINESE_PINYIN -> listOf("dictionaries/zh_pinyin.txt")
-            else -> listOfNotNull(wordListFor(language)?.takeIf { !it.startsWith("en_") }?.let { "dictionaries/$it" })
+            else -> wordListFor(language)?.takeIf { !it.startsWith("en_") }
+                ?.let { listOf("dictionaries/$it", "dictionaries/" + it.replace("_words.txt", "_ngrams.txt")) } ?: emptyList()
         }
 
 

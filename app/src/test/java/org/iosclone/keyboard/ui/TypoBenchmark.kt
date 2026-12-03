@@ -34,12 +34,13 @@ object TypoBenchmark {
 
     private fun neighbours(c: Char, keys: Map<Char, KeyCenter>, kw: Float): List<Char> {
         val k = keys[c] ?: return emptyList()
-        return keys.filter { (ch, v) -> ch != c && ch in 'a'..'z' && hypot(v.x - k.x, v.y - k.y) < kw * 1.25f }.keys.toList()
+        return keys.filter { (ch, v) -> ch != c && ch.isLetter() && hypot(v.x - k.x, v.y - k.y) < kw * 1.25f }.keys.toList()
     }
 
     class Typo(val intended: String, val typed: String, val touches: List<TouchPoint>, val kind: String)
 
-    fun makeTypo(word: String, keys: Map<Char, KeyCenter>, kw: Float, rnd: Random, allowSplit: Boolean = false, second: String? = null): Typo? {
+    fun makeTypo(word: String, keys: Map<Char, KeyCenter>, kw: Float, rnd: Random, allowSplit: Boolean = false, second: String? = null, real: Set<String>? = null): Typo? {
+        if (word.any { it !in keys }) return null
         val chars = word.toMutableList()
         // Touch points: intended key centre + noise; slips land near the border with the wrong key.
         val tx = ArrayList<Float>(); val ty = ArrayList<Float>()
@@ -98,7 +99,7 @@ object TypoBenchmark {
             }
         }
         val t = typed.toString()
-        if (t == word || t in realSet) return null // a real word: no spell checker can know
+        if (t == word || t in (real ?: realSet)) return null // a real word: no spell checker can know
         return Typo(word, t, t.indices.map { TouchPoint(t[it], tx[it], ty[it]) }, kind)
     }
 

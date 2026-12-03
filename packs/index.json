@@ -1,23 +1,55 @@
 {
+ "dictionaries/ar_ngrams.txt": {
+  "size": 881361,
+  "sha256": "b95aaac5b70201ce489016d3dccf073bca130e4e965c687fa872d69a9fb665cf"
+ },
+ "dictionaries/ar_words.txt": {
+  "size": 718103,
+  "sha256": "952cdedd955e1d3c4b8009214a258fc37c9f318e75e7c5483e02019e19a94462"
+ },
+ "dictionaries/da_ngrams.txt": {
+  "size": 585672,
+  "sha256": "b9e7e7a10f2715d2573bc9521302f7d668aedf4a41ed85520dd16bf2e9e7916e"
+ },
  "dictionaries/da_words.txt": {
   "size": 613362,
   "sha256": "89edb0c65afd5e707215b201e4783d5c2ede80e8ef02685ca25004e4d569fa23"
+ },
+ "dictionaries/de_ngrams.txt": {
+  "size": 5250522,
+  "sha256": "bbf428864cfe1a737fb89925e2d4da743a847428540bcde4de335c347fcdaea8"
  },
  "dictionaries/de_words.txt": {
   "size": 795759,
   "sha256": "2989c844dc31299de7b3e2e9e052564974ca1550a4d63209777f083f3fca072a"
  },
+ "dictionaries/es_ngrams.txt": {
+  "size": 3416601,
+  "sha256": "97527f8ab2e7ac53ad01d70f479361d8893c9d5cd252e52d84870ecefb335bae"
+ },
  "dictionaries/es_words.txt": {
   "size": 1619275,
   "sha256": "620520f4068f2ede63ea40ffb01831c5fa66110977f2e405d16b2fdd05ea937b"
+ },
+ "dictionaries/fr_ngrams.txt": {
+  "size": 4247644,
+  "sha256": "5ee97ef2794003f7d89c3c8b35546797b9e20736e32bd1f1a9bdc06383867c1d"
  },
  "dictionaries/fr_words.txt": {
   "size": 1629531,
   "sha256": "fdb8f1e45b2c34435966f8c75b7c239b23c543c15a5ee34b7055822972e1600b"
  },
+ "dictionaries/id_ngrams.txt": {
+  "size": 328694,
+  "sha256": "9c9e948ea76ff5ac0fc64d22d3fa714ba326aa3157fd8be38cfd4f104247abb4"
+ },
  "dictionaries/id_words.txt": {
   "size": 578403,
   "sha256": "1ec53f0dede2253c394659b592cd95f7f0f50bc0f9ba710240b91bdd05b478d1"
+ },
+ "dictionaries/it_ngrams.txt": {
+  "size": 4340833,
+  "sha256": "42deb78c5780d8b65f5c95bc435b9deac5c7553861546202a4cb272e456c5ccf"
  },
  "dictionaries/it_words.txt": {
   "size": 644804,
@@ -27,33 +59,65 @@
   "size": 667204,
   "sha256": "0bf5e2a31a0794bf861b9396fe23883e6bda7bfaa34265443dd413dcbd172184"
  },
+ "dictionaries/nl_ngrams.txt": {
+  "size": 1389105,
+  "sha256": "de1544ccf7ee0ccf15b795fd7ff433a0aedf62fdeacdd4b532b9e1b07c69e5a8"
+ },
  "dictionaries/nl_words.txt": {
   "size": 646627,
   "sha256": "91fd702e23d5b40d9144d9b07ec262a068286d7ab60b27d9fa933d47b705e961"
+ },
+ "dictionaries/no_ngrams.txt": {
+  "size": 229653,
+  "sha256": "8f95cfbae42d004f7736ca3ac8e83d4af3700671162527a842e83a41fdd77877"
  },
  "dictionaries/no_words.txt": {
   "size": 599574,
   "sha256": "0b4a2a1b63f6fcb46297f9dbd0bdbb6655468b24ad4757606e9e669bb23c6eaa"
  },
+ "dictionaries/pl_ngrams.txt": {
+  "size": 1297103,
+  "sha256": "a688a8463af36fe0ede8f87fcbede7cba52f9135b40a5d6e52db43473b55fb54"
+ },
  "dictionaries/pl_words.txt": {
   "size": 673806,
   "sha256": "e6de4fe9d980cde6ee89febdd9d24da863a11bb5a29dedf9f0f52bfdcf3834c6"
+ },
+ "dictionaries/pt_ngrams.txt": {
+  "size": 3371091,
+  "sha256": "079fc08f2df4e67c34d8525326f16996886880f6c6f7cc0ecd2610feabe84504"
  },
  "dictionaries/pt_words.txt": {
   "size": 650066,
   "sha256": "13b07d26f07d5bd2241bcfd4534d19635a1174e277070ce8c8965375b17afb9c"
  },
+ "dictionaries/ru_ngrams.txt": {
+  "size": 8593859,
+  "sha256": "77e5a5c2f4868ee78d6558f00a543bc0f987e3809208e6fa5a1f77e095762c4f"
+ },
  "dictionaries/ru_words.txt": {
   "size": 996545,
   "sha256": "2f28039ba8f2a11c6e568f6308537010757648dc6247abd39909b43353915823"
+ },
+ "dictionaries/sv_ngrams.txt": {
+  "size": 458879,
+  "sha256": "6814478cc6f4b0e8d73a58551f99d9675c0578931d178ec3731b5a32df610315"
  },
  "dictionaries/sv_words.txt": {
   "size": 621327,
   "sha256": "2c7ea4e5cdbdbfcc367318ce253d2285967956bf9f516b86717e66ce3b992a20"
  },
+ "dictionaries/tr_ngrams.txt": {
+  "size": 4069553,
+  "sha256": "b6b531c82881bfe5b4028a5b092ee40f337dc60b1e63b56384840d0d17dcbf47"
+ },
  "dictionaries/tr_words.txt": {
   "size": 702546,
   "sha256": "5ce4599d9f477fad6192731636531e48bc81fd2e7bb95310e4613875aa966bf0"
+ },
+ "dictionaries/uk_ngrams.txt": {
+  "size": 1416690,
+  "sha256": "c58ba5511b082d5a55554f792a32f34ce5a3194f041d429ab888567c09932670"
  },
  "dictionaries/uk_words.txt": {
   "size": 885576,
