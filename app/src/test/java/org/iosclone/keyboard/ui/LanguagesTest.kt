@@ -71,6 +71,42 @@ class LanguagesTest {
         assertTrue("$wrong", wrong.isEmpty())
     }
 
+    /** 1.6.0 cloud-phone finding: short words typed without accents stayed as typed. */
+    @Test fun missingAccentsAreAddedToShortWordsToo() {
+        val cases = listOf(
+            LanguageLayout.QWERTZ to ("fur" to "für"),
+            LanguageLayout.PORTUGUESE to ("nao" to "não"),
+            LanguageLayout.TURKISH to ("cok" to "çok"),
+            LanguageLayout.SWEDISH to ("nar" to "när")
+        )
+        val wrong = cases.mapNotNull { (lang, p) -> e(lang).fix(lang, p.first).let { if (it != p.second) "$lang ${p.first}→$it" else null } }
+        assertTrue("$wrong", wrong.isEmpty())
+        // Real words that differ only by an accent stay as typed ("que" / "qué", "este" / "esté").
+        val es = e(LanguageLayout.SPANISH)
+        for (w in listOf("que", "este", "como", "mas")) assertEquals(w, es.fix(LanguageLayout.SPANISH, w) ?: w)
+    }
+
+    @Test fun aWordKnownOnlyInYourOtherLanguageGetsItsAccents() {
+        val es = e(LanguageLayout.SPANISH)
+        es.setSecondaryLanguages(listOf(LanguageLayout.QWERTY))
+        val t = System.currentTimeMillis() + 10_000
+        while (LanguageLayout.QWERTY !in es.secondaryLanguagesForTest() && System.currentTimeMillis() < t) Thread.sleep(50)
+        assertEquals("estés", es.fix(LanguageLayout.SPANISH, "estes"))
+    }
+    private fun e(lang: LanguageLayout) = engine(lang)
+
+    /** Cloud-phone finding: right after a download the bar stayed empty; the keyboard is told when it's loaded. */
+    @Test fun loadingALanguageTellsTheKeyboard_andSentenceStartsHavePredictions() {
+        val loaded = java.util.concurrent.CopyOnWriteArrayList<LanguageLayout>()
+        val e = DictionaryEngine(ctx).apply { onLanguageLoaded = { loaded += it } }
+        e.setLanguage(LanguageLayout.QWERTZ)
+        val t = System.currentTimeMillis() + 30_000
+        while (LanguageLayout.QWERTZ !in loaded && System.currentTimeMillis() < t) Thread.sleep(50)
+        assertTrue(LanguageLayout.QWERTZ in loaded)
+        val r = e.getSuggestions("", emptyList(), true)
+        assertTrue("German sentence start: $r", r.centerCandidate.isNotBlank())
+    }
+
     @Test fun scriptsWithoutADictionaryAreNeverCorrectedIntoEnglish() {
         val e = DictionaryEngine(ctx).apply { setLanguage(LanguageLayout.JAPANESE) }
         Thread.sleep(500)

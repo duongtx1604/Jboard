@@ -45,6 +45,9 @@
 - **AI errors**: every Writing Tools failure (offline, bad key, rate limit, quota, server error and more) now shows a short, translated message instead of raw server text.
 - **Return**: no more dark flash over the keyboard on some phones, and predictions show on the new line.
 - **Privacy**: backups saved to Downloads no longer contain your own AI key.
+- **Missing accents**: short words now get them too ("fur" → "für", "nao" → "não", "cok" → "çok"), and so do words that only exist in your other keyboard's language ("estes" → "estés").
+- **Drag Selected Text**: moved words keep tidy spaces ("Hi friend there", not "Hi  friendthere").
+- **Suggestions**: they now show right after a new language finishes downloading, and after a redo that ends on a word.
 
 ## What's new in 1.5.8
 

@@ -84,6 +84,14 @@ class GestureEditTest {
         assertEquals("untouched", cm.primaryClip!!.getItemAt(0).text.toString())
     }
 
+    @Test fun dragSelectedText_aWordKeepsTidySpaces() {
+        val h = harness { dragSelectedText = true }
+        h.field.setText("Hi there friend"); h.field.setSelection(3, 8); h.idle(50)  // "there"
+        trackpad(h, dxDp = 200f, secondFinger = false)
+        assertEquals("Hi friend there", h.field.text.toString())
+        assertEquals("there", h.field.text.substring(h.field.selectionStart, h.field.selectionEnd))
+    }
+
     @Test fun dragSelectedText_offByDefault() {
         val h = harness()
         h.field.setText("one two three"); h.field.setSelection(4, 8); h.idle(50)
@@ -109,5 +117,24 @@ class GestureEditTest {
         assertTrue("undo changed '$typed' -> '${h.text}'", h.text != typed && typed.startsWith(h.text))
         swipe(120f)
         assertEquals(typed, h.text)
+    }
+
+    @Test fun redoRightAfterAWord_barShowsThatWordsSuggestions() {
+        val h = harness { swipeUndoRedo = true }
+        h.reportSelectionChanges()
+        h.tapType("good morning frien"); h.idle(200)
+        val typed = h.text
+        val strip = h.strip
+        val d = h.root.resources.displayMetrics.density
+        fun swipe(dx: Float) {
+            val y = strip.height / 2f; val x0 = strip.width / 2f
+            fun e(a: Int, x: Float) { strip.dispatchTouchEvent(MotionEvent.obtain(0, t, a, x, y, 0)); t += 16; h.idle(16) }
+            e(MotionEvent.ACTION_DOWN, x0)
+            for (i in 1..8) e(MotionEvent.ACTION_MOVE, x0 + dx * d * i / 8)
+            e(MotionEvent.ACTION_UP, x0 + dx * d); h.idle(100)
+        }
+        swipe(-120f); swipe(120f)
+        assertEquals(typed, h.text)
+        assertTrue("bar after redo: ${h.suggestions}", h.suggestions.any { it.startsWith("frien", ignoreCase = true) || it.contains("friend", true) })
     }
 }

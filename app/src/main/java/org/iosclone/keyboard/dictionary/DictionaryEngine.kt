@@ -120,6 +120,9 @@ class DictionaryEngine(private val context: Context) {
     }
 
     /** Loads [language] again (its downloaded data just arrived). */
+    /** Called (on a background thread) when a language's dictionary has finished loading. */
+    @Volatile var onLanguageLoaded: ((LanguageLayout) -> Unit)? = null
+
     fun reloadLanguage(language: LanguageLayout) {
         synchronized(lock) { if (dataLanguage == language) dataLanguage = null }
         if (language == currentLanguage) setLanguage(language)
@@ -263,6 +266,7 @@ class DictionaryEngine(private val context: Context) {
                     for ((w, f) in pending.toList()) if (f >= LEARN_AFTER && !looksLikeTypo(w)) learnLocked(w)
                 }
             }
+            if (language == currentLanguage) try { onLanguageLoaded?.invoke(language) } catch (_: Exception) {}
         } catch (e: Exception) {
             synchronized(lock) { loading.remove(language) }
             android.util.Log.e("DictionaryEngine", "Dictionary load failed", e)
@@ -405,11 +409,14 @@ class DictionaryEngine(private val context: Context) {
 
         // Typed without accents ("dziekuje", "tesekkurler"): subtitle word lists contain the
         // bare spelling too, so it looks "known". Fix it when the accented word is far more common.
-        if (known && !english && rank >= 0 && autocorrectEnabled && !ignored && lower.length >= 4) {
+        // Also short words ("fur" → "für", "nao" → "não": a much bigger margin) and words only
+        // known from the user's other keyboards ("estes" → "estés" in a Spanish sentence).
+        if (known && !english && autocorrectEnabled && !ignored && learnedCount == null && lower.length >= 3) {
             val folded = foldAccents(lower)
             if (folded == lower) {
+                val need = if (rank >= 0) lex.counts[rank] * (if (lower.length <= 3) 100 else 20) else 1000L
                 val accented = lex.lookup(lower, maxDistance = 2, limit = 20)
-                    .filter { it.term != lower && foldAccents(it.term) == lower && it.count >= lex.counts[rank] * 20 }
+                    .filter { it.term != lower && foldAccents(it.term) == lower && it.count >= need }
                     .maxByOrNull { it.count }
                 if (accented != null) {
                     val fix = applyCasing(accented.term, rawInput)

@@ -180,6 +180,11 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         themeResolver = KeyboardTheme(this)
         audioHapticFeedback = AudioHapticFeedback(this)
         dictionaryEngine = DictionaryEngine.shared(this)
+        // A language that just finished loading (e.g. right after its download): the bar was
+        // empty while it loaded, so show its predictions now if nothing is being typed.
+        dictionaryEngine.onLanguageLoaded = { lang ->
+            mainHandler.post { if (lang == currentLanguage && wordBuffer.isEmpty()) updateNextWordPredictions() }
+        }
         clipboardHelper = ClipboardManagerHelper(this)
         voiceDictationEngine = VoiceDictationEngine(this)
 
@@ -1814,6 +1819,32 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         selectAnchor = minOf(a, b); selectEnd = maxOf(a, b)
     }
 
+    /** Where the dragged text started, to tidy the spaces it leaves behind. */
+    private var dragFrom = -1
+
+    /** Dropping moved words: one space where they were, a space on each side where they land (iOS). */
+    private fun finishTextDrag() {
+        val text = dragText ?: return
+        val from = dragFrom
+        dragText = null; dragFrom = -1
+        if (from < 0) return
+        val st = fieldState() ?: return
+        val at = minOf(st.selStart, st.selEnd)
+        if (at == from || at < 0 || at + text.length > st.text.length || st.text.substring(at, at + text.length) != text) return
+        val edits = org.iosclone.keyboard.service.MoveTidy.edits(st.text, at, text.length, from)
+        if (edits.isEmpty()) return
+        val ic = currentInputConnection ?: return
+        var start = at
+        ic.beginBatchEdit()
+        for (e in edits) {
+            ic.setSelection(e.pos, e.pos + e.delete)
+            ic.commitText(e.insert, 1)
+            if (e.pos < start || (e.pos == start && e.insert.isNotEmpty())) start += e.insert.length - e.delete
+        }
+        ic.setSelection(start, start + text.length)
+        ic.endBatchEdit()
+    }
+
     /** Moves the selected text by [steps] characters without touching the clipboard. */
     private fun dragSelection(steps: Int): Boolean {
         val text = dragText ?: return false
@@ -1861,7 +1892,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             ic.setSelection(target.selStart, target.selEnd)
             ic.endBatchEdit()
             wordBuffer.clear()
-            mainHandler.postDelayed({ updateNextWordPredictions(); refreshAutoCapitalization() }, 40)
+            mainHandler.postDelayed({ reopenWordOrPredict(); refreshAutoCapitalization() }, 40)
             return
         }
         val meta = KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON or
@@ -1871,6 +1902,22 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         ic.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_Z, 0, meta))
         wordBuffer.clear()
         mainHandler.postDelayed({ updateNextWordPredictions(); refreshAutoCapitalization() }, 40)
+    }
+
+    /**
+     * After undo / redo the cursor can land right after a word: like backspacing into it,
+     * the bar shows completions and fixes for that word; otherwise next-word predictions.
+     */
+    private fun reopenWordOrPredict() {
+        val ic = currentInputConnection ?: return
+        val before = try { ic.getTextBeforeCursor(40, 0)?.toString().orEmpty() } catch (_: Exception) { "" }
+        val after = try { ic.getTextAfterCursor(1, 0)?.toString().orEmpty() } catch (_: Exception) { "" }
+        val word = before.takeLastWhile { it.isLetter() || it == '\'' }
+        if (word.isNotEmpty() && word.length <= 32 && (after.isEmpty() || !after[0].isLetter()) && !composerLanguage()) {
+            currentWordTouches.clear()
+            wordBuffer.clear(); wordBuffer.append(word)
+            updateSuggestions()
+        } else updateNextWordPredictions()
     }
 
     override fun onCursorMoved(deltaSteps: Int) {
@@ -1970,7 +2017,9 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     override fun onTrackpadStateChanged(active: Boolean) {
         monitorCursor(active)
         selectAnchor = -1; selectEnd = -1
+        if (!active) finishTextDrag()
         dragText = if (active && preferences.dragSelectedText) currentInputConnection?.getSelectedText(0)?.toString()?.takeIf { it.isNotEmpty() } else null
+        dragFrom = if (dragText != null) selectionNow()?.let { minOf(it.first, it.second) } ?: -1 else -1
         if (active) updateLoupe() else { suggestionStripView?.showLoupe(null); keyPopupOverlayView?.hideCursorLoupe() }
         if (!active) {
             wordBuffer.clear()
