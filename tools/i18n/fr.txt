@@ -486,3 +486,7 @@ Le lettrage des touches
 Par défaut
 Symboles style Gboard
 Pages de chiffres et symboles comme Gboard au lieu d’iOS
+Balayer pour annuler et rétablir
+Balayez vers la gauche sur la barre de suggestions pour annuler, vers la droite pour rétablir
+Glisser le texte sélectionné
+Texte sélectionné : maintenez la barre d’espace et glissez pour le déplacer (sans copier). Posez un second doigt pour sélectionner

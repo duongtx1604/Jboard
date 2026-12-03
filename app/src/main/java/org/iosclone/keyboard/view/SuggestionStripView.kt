@@ -37,6 +37,11 @@ class SuggestionStripView @JvmOverloads constructor(
     var onWritingToolsRequested: (() -> Unit)? = null
     var onClipboardRequested: (() -> Unit)? = null
     var onStatusTapped: (() -> Unit)? = null
+    /** Settings › Swipe Gestures: -1 = swiped left (undo), 1 = right (redo). Null = off. */
+    var onSwipe: ((Int) -> Unit)? = null
+    private var swipeDownX = 0f
+    private var swipeDownY = 0f
+    private var swiped = false
 
     var showOrb = true
         set(v) { field = v; invalidate() }
@@ -352,10 +357,27 @@ class SuggestionStripView @JvmOverloads constructor(
             MotionEvent.ACTION_DOWN -> {
                 computeRects()
                 pressed = hit(e.x, e.y)
+                swipeDownX = e.x; swipeDownY = e.y; swiped = false
                 invalidate()
-                return pressed != NONE
+                return pressed != NONE || (onSwipe != null && accentItems == null)
+            }
+            MotionEvent.ACTION_MOVE -> {
+                val dx = e.x - swipeDownX
+                if (onSwipe != null && !swiped && kotlin.math.abs(dx) > 56 * resources.displayMetrics.density &&
+                    kotlin.math.abs(dx) > 2 * kotlin.math.abs(e.y - swipeDownY)) {
+                    swiped = true
+                    pressed = NONE
+                    invalidate()
+                }
+                return true
             }
             MotionEvent.ACTION_UP -> {
+                if (swiped) {
+                    swiped = false
+                    performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
+                    onSwipe?.invoke(if (e.x < swipeDownX) -1 else 1)
+                    return true
+                }
                 val p = pressed
                 pressed = NONE
                 invalidate()

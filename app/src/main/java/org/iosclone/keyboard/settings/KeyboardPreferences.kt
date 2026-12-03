@@ -270,6 +270,16 @@ class KeyboardPreferences(context: Context) {
         get() = prefs.getString("key_press_animation", "ios") ?: "ios"
         set(value) = prefs.edit().putString("key_press_animation", value).apply()
 
+    /** Swipe left / right across the prediction bar = undo / redo. Off = iOS. */
+    var swipeUndoRedo: Boolean
+        get() = prefs.getBoolean("swipe_undo_redo", false)
+        set(value) = prefs.edit().putBoolean("swipe_undo_redo", value).apply()
+
+    /** Trackpad with text selected drags the selected text (no copy or cut). Off = iOS. */
+    var dragSelectedText: Boolean
+        get() = prefs.getBoolean("drag_selected_text", false)
+        set(value) = prefs.edit().putBoolean("drag_selected_text", value).apply()
+
     /** off / slow / normal (iOS) / fast. */
     var animationSpeed: String
         get() = prefs.getString("animation_speed", "normal") ?: "normal"

@@ -31,6 +31,35 @@ class TypingHarness(inputType: Int = EditorInfo.TYPE_CLASS_TEXT or EditorInfo.TY
     val info = EditorInfo().apply { this.inputType = inputType; imeOptions = EditorInfo.IME_ACTION_NONE }
     val ic: InputConnection
 
+    private var lastSel = 0 to 0
+    /**
+     * Like the system on a phone: tell the keyboard after each change to the field's text
+     * or cursor (onUpdateSelection). Off by default to keep older tests as they were.
+     */
+    fun reportSelectionChanges() {
+        val h = android.os.Handler(android.os.Looper.getMainLooper())
+        fun report() {
+            val e = field.text
+            val ns = field.selectionStart to field.selectionEnd
+            val cs = android.view.inputmethod.BaseInputConnection.getComposingSpanStart(e)
+            val ce = android.view.inputmethod.BaseInputConnection.getComposingSpanEnd(e)
+            val old = lastSel; lastSel = ns
+            service.onUpdateSelection(old.first, old.second, ns.first, ns.second, cs, ce)
+        }
+        field.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun afterTextChanged(s: android.text.Editable?) { h.post { report() } }
+        })
+        field.accessibilityDelegate = object : View.AccessibilityDelegate() {
+            override fun sendAccessibilityEvent(host: View, eventType: Int) {
+                if (eventType == android.view.accessibility.AccessibilityEvent.TYPE_VIEW_TEXT_SELECTION_CHANGED) h.post { report() }
+                super.sendAccessibilityEvent(host, eventType)
+            }
+        }
+        report()
+    }
+
     init {
         activity.setContentView(LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL

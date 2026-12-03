@@ -202,6 +202,9 @@ class IOSKeyboardView @JvmOverloads constructor(
     // Space-bar trackpad
     var isTrackpadMode = false
         private set
+    /** Trackpad with a second finger resting on the keys: the moving finger selects. */
+    var isTrackpadSelecting = false
+        private set
     private var trackpadLastX = 0f
     private var trackpadLastY = 0f
     private var trackpadDx = 0f
@@ -690,6 +693,13 @@ class IOSKeyboardView @JvmOverloads constructor(
                 return single(MotionEvent.ACTION_DOWN, 0)
             }
             MotionEvent.ACTION_POINTER_DOWN -> {
+                // Trackpad + a second finger held on the keys: select text (iOS).
+                if (isTrackpadMode && !isTrackpadSelecting) {
+                    isTrackpadSelecting = true
+                    longPressHaptic()
+                    actionListener?.onTrackpadSelecting(true)
+                    return true
+                }
                 // A glide, the trackpad, the accent bar or a delete swipe keep their finger.
                 if (isGliding || isTrackpadMode || accentItems != null || deleteSwipeWords > 0) return true
                 val active = event.findPointerIndex(activePointerId)
@@ -703,6 +713,12 @@ class IOSKeyboardView @JvmOverloads constructor(
                 return if (i >= 0) single(MotionEvent.ACTION_MOVE, i) else true
             }
             MotionEvent.ACTION_POINTER_UP -> {
+                // The resting finger lifts: the selection stays, moving goes back to the caret.
+                if (isTrackpadSelecting && event.getPointerId(event.actionIndex) != activePointerId) {
+                    isTrackpadSelecting = false
+                    actionListener?.onTrackpadSelecting(false)
+                    return true
+                }
                 if (event.getPointerId(event.actionIndex) == activePointerId && !pointerDone) {
                     single(MotionEvent.ACTION_UP, event.actionIndex)
                     pointerDone = true
@@ -861,6 +877,7 @@ class IOSKeyboardView @JvmOverloads constructor(
 
                 if (isTrackpadMode) {
                     isTrackpadMode = false
+                    if (isTrackpadSelecting) { isTrackpadSelecting = false; actionListener?.onTrackpadSelecting(false) }
                     pressedKey = null
                     actionListener?.onTrackpadStateChanged(false)
                     invalidate()

@@ -486,5 +486,9 @@
 "The lettering on the keys": "Napisy na klawiszach",
 "Default": "Domyślna",
 "Gboard-Style Symbols": "Symbole w stylu Gboard",
-"Number and symbol pages laid out like Gboard instead of iOS": "Strony cyfr i symboli jak w Gboard zamiast iOS"
+"Number and symbol pages laid out like Gboard instead of iOS": "Strony cyfr i symboli jak w Gboard zamiast iOS",
+"Swipe to Undo and Redo": "Przesuń, aby cofnąć i ponowić",
+"Swipe left across the prediction bar to undo, right to redo": "Przesuń w lewo po pasku podpowiedzi, aby cofnąć, w prawo, aby ponowić",
+"Drag Selected Text": "Przeciąganie zaznaczonego tekstu",
+"With text selected, hold the space bar and slide to move it (no copy or cut). Rest a second finger to select": "Przy zaznaczonym tekście przytrzymaj spację i przesuń, aby go przenieść (bez kopiowania). Połóż drugi palec, aby zaznaczać"
 }

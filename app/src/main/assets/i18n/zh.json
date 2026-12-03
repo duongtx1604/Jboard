@@ -486,5 +486,9 @@
 "The lettering on the keys": "按键上的文字",
 "Default": "默认",
 "Gboard-Style Symbols": "Gboard 风格符号",
-"Number and symbol pages laid out like Gboard instead of iOS": "数字和符号页面采用 Gboard 布局而非 iOS"
+"Number and symbol pages laid out like Gboard instead of iOS": "数字和符号页面采用 Gboard 布局而非 iOS",
+"Swipe to Undo and Redo": "滑动撤销和重做",
+"Swipe left across the prediction bar to undo, right to redo": "在预测栏上向左滑动撤销，向右滑动重做",
+"Drag Selected Text": "拖动所选文本",
+"With text selected, hold the space bar and slide to move it (no copy or cut). Rest a second finger to select": "选中文本后，按住空格键滑动即可移动（不复制或剪切）。放上第二根手指可选择文本"
 }

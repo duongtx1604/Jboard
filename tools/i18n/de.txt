@@ -486,3 +486,7 @@ Die Beschriftung der Tasten
 Standard
 Symbole im Gboard-Stil
 Zahlen- und Symbolseiten wie bei Gboard statt iOS
+Wischen zum Widerrufen und Wiederholen
+Über die Vorschlagsleiste nach links wischen zum Widerrufen, nach rechts zum Wiederholen
+Markierten Text ziehen
+Bei markiertem Text Leertaste halten und gleiten, um ihn zu verschieben (ohne Kopieren). Zweiten Finger auflegen zum Markieren

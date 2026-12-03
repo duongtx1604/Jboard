@@ -146,6 +146,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     }
 
     private fun applyNonVisualSettings() {
+        suggestionStripView?.onSwipe = if (preferences.swipeUndoRedo) { dir -> undoRedo(redo = dir > 0) } else null
         // Keep the language inside the user's keyboard list.
         val langs = preferences.enabledLanguages
         // Settings switched the keyboard language (App Language follows through to here).
@@ -525,6 +526,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
                 if (!voiceDictationEngine.isDictationActive) openSettings()
             }
             onWritingToolsRequested = { openWritingTools() }
+            onSwipe = if (preferences.swipeUndoRedo) { dir -> undoRedo(redo = dir > 0) } else null
         }
         rootLayout?.addView(suggestionStripView)
 
@@ -681,6 +683,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     }
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
+        if (!restarting) editHistory.clear()
         editingFrom = null
         // App Language changed in Settings: rebuild the keyboard's text in the new language.
         org.iosclone.keyboard.i18n.I18n.init(this)
@@ -748,6 +751,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         oldSelStart: Int, oldSelEnd: Int, newSelStart: Int, newSelEnd: Int, candidatesStart: Int, candidatesEnd: Int
     ) {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
+        if (preferences.swipeUndoRedo) recordHistory()
         // Cursor moved away from a word being composed (Korean / Japanese / Chinese): keep it as it is.
         if (isComposing() && (newSelStart != newSelEnd || newSelEnd != candidatesEnd)) resetComposition(commit = true)
         // Cursor moved by the user while live dictation words are showing: they step aside.
@@ -1744,8 +1748,97 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             .also { it.show(kv, anchor.centerX() - 90 * d, anchor.top, widthDp = 180) }
     }
 
+    /** Two-finger trackpad selection: the fixed end and the moving end (absolute offsets). */
+    private var selectAnchor = -1
+    private var selectEnd = -1
+    /** Drag Selected Text: the block being moved, or null. */
+    private var dragText: String? = null
+
+    private fun selectionNow(): Triple<Int, Int, Int>? {
+        val ex = currentInputConnection?.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0) ?: return null
+        val len = ex.startOffset + (ex.text?.length ?: return null)
+        return Triple(ex.startOffset + ex.selectionStart, ex.startOffset + ex.selectionEnd, len)
+    }
+
+    override fun onTrackpadSelecting(active: Boolean) {
+        if (!active) { selectAnchor = -1; selectEnd = -1; return }
+        dragText = null
+        val (a, b, _) = selectionNow() ?: return
+        selectAnchor = minOf(a, b); selectEnd = maxOf(a, b)
+    }
+
+    /** Moves the selected text by [steps] characters without touching the clipboard. */
+    private fun dragSelection(steps: Int): Boolean {
+        val text = dragText ?: return false
+        val ic = currentInputConnection ?: return false
+        val (a, b, len) = selectionNow() ?: return false
+        val start = minOf(a, b)
+        val target = (start + steps).coerceIn(0, len - text.length)
+        if (target == start) return true
+        ic.beginBatchEdit()
+        ic.setSelection(start, start + text.length)
+        ic.commitText("", 1)
+        ic.setSelection(target, target)
+        ic.commitText(text, 1)
+        ic.setSelection(target, target + text.length)
+        ic.endBatchEdit()
+        audioHapticFeedback.performHapticFeedback(SoundType.STANDARD, preferences.hapticsEnabled, preferences.hapticsIntensity)
+        return true
+    }
+
+    private val editHistory = EditHistory()
+
+    private fun fieldState(): EditHistory.State? {
+        val req = android.view.inputmethod.ExtractedTextRequest().apply { hintMaxChars = 20_000 }
+        val ex = currentInputConnection?.getExtractedText(req, 0) ?: return null
+        if (ex.startOffset != 0 || ex.partialStartOffset > 0) return null
+        val t = ex.text?.toString() ?: return null
+        return EditHistory.State(t, ex.selectionStart, ex.selectionEnd)
+    }
+
+    private fun recordHistory() { fieldState()?.let { editHistory.observe(it) } }
+
+    /**
+     * Swipe Gestures: undo / redo one word, delete run or paste. Uses the keyboard's own
+     * history of this field; falls back to the app's Ctrl+Z / Ctrl+Shift+Z.
+     */
+    fun undoRedo(redo: Boolean) {
+        val ic = currentInputConnection ?: return
+        if (isComposing()) resetComposition(commit = true)
+        val target = if (redo) editHistory.redo() else editHistory.undo()
+        val current = fieldState()
+        if (target != null && current != null) {
+            ic.beginBatchEdit()
+            ic.setSelection(0, current.text.length)
+            ic.commitText(target.text, 1)
+            ic.setSelection(target.selStart, target.selEnd)
+            ic.endBatchEdit()
+            wordBuffer.clear()
+            mainHandler.postDelayed({ updateNextWordPredictions(); refreshAutoCapitalization() }, 40)
+            return
+        }
+        val meta = KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON or
+            (if (redo) KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON else 0)
+        val now = android.os.SystemClock.uptimeMillis()
+        ic.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_Z, 0, meta))
+        ic.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_Z, 0, meta))
+        wordBuffer.clear()
+        mainHandler.postDelayed({ updateNextWordPredictions(); refreshAutoCapitalization() }, 40)
+    }
+
     override fun onCursorMoved(deltaSteps: Int) {
         val ic = currentInputConnection ?: return
+        if (dragSelection(deltaSteps)) return
+        if (selectAnchor >= 0) {
+            val len = selectionNow()?.third ?: return
+            val end = (selectEnd + deltaSteps).coerceIn(0, len)
+            if (end != selectEnd) {
+                selectEnd = end
+                ic.setSelection(minOf(selectAnchor, end), maxOf(selectAnchor, end))
+                audioHapticFeedback.performHapticFeedback(SoundType.STANDARD, preferences.hapticsEnabled, preferences.hapticsIntensity)
+            }
+            return
+        }
         val textBefore = ic.getTextBeforeCursor(1000, 0) ?: ""
         val textAfter = ic.getTextAfterCursor(1000, 0) ?: ""
         if (textBefore.isEmpty() && textAfter.isEmpty()) {
@@ -1829,6 +1922,8 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
 
     override fun onTrackpadStateChanged(active: Boolean) {
         monitorCursor(active)
+        selectAnchor = -1; selectEnd = -1
+        dragText = if (active && preferences.dragSelectedText) currentInputConnection?.getSelectedText(0)?.toString()?.takeIf { it.isNotEmpty() } else null
         if (active) updateLoupe() else { suggestionStripView?.showLoupe(null); keyPopupOverlayView?.hideCursorLoupe() }
         if (!active) {
             wordBuffer.clear()

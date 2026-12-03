@@ -486,3 +486,7 @@ Tuşların üzerindeki yazı
 Varsayılan
 Gboard Tarzı Semboller
 Sayı ve sembol sayfaları iOS yerine Gboard gibi
+Geri Al ve Yinele için Kaydır
+Geri almak için tahmin çubuğunda sola, yinelemek için sağa kaydırın
+Seçili Metni Sürükle
+Metin seçiliyken boşluk tuşuna basılı tutup kaydırarak taşıyın (kopyalama yok). Seçmek için ikinci parmağı koyun

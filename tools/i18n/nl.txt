@@ -486,3 +486,7 @@ De letters op de toetsen
 Standaard
 Symbolen in Gboard-stijl
 Cijfer- en symboolpagina’s zoals Gboard in plaats van iOS
+Veeg om ongedaan te maken en opnieuw
+Veeg naar links over de suggestiebalk om ongedaan te maken, naar rechts voor opnieuw
+Geselecteerde tekst slepen
+Met tekst geselecteerd: houd de spatiebalk vast en schuif om te verplaatsen (geen kopiëren). Leg een tweede vinger neer om te selecteren

@@ -486,3 +486,7 @@ The lettering on the keys
 Default
 Gboard-Style Symbols
 Number and symbol pages laid out like Gboard instead of iOS
+Swipe to Undo and Redo
+Swipe left across the prediction bar to undo, right to redo
+Drag Selected Text
+With text selected, hold the space bar and slide to move it (no copy or cut). Rest a second finger to select

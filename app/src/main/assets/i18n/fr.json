@@ -486,5 +486,9 @@
 "The lettering on the keys": "Le lettrage des touches",
 "Default": "Par défaut",
 "Gboard-Style Symbols": "Symboles style Gboard",
-"Number and symbol pages laid out like Gboard instead of iOS": "Pages de chiffres et symboles comme Gboard au lieu d’iOS"
+"Number and symbol pages laid out like Gboard instead of iOS": "Pages de chiffres et symboles comme Gboard au lieu d’iOS",
+"Swipe to Undo and Redo": "Balayer pour annuler et rétablir",
+"Swipe left across the prediction bar to undo, right to redo": "Balayez vers la gauche sur la barre de suggestions pour annuler, vers la droite pour rétablir",
+"Drag Selected Text": "Glisser le texte sélectionné",
+"With text selected, hold the space bar and slide to move it (no copy or cut). Rest a second finger to select": "Texte sélectionné : maintenez la barre d’espace et glissez pour le déplacer (sans copier). Posez un second doigt pour sélectionner"
 }

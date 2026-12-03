@@ -46,4 +46,6 @@ interface KeyboardActionListener {
 
     /** Space-bar trackpad started or ended. */
     fun onTrackpadStateChanged(active: Boolean) {}
+    /** Trackpad on and a second finger down (iOS): moving now selects text. */
+    fun onTrackpadSelecting(active: Boolean) {}
 }

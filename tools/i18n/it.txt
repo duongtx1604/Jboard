@@ -486,3 +486,7 @@ Le scritte sui tasti
 Predefinito
 Simboli stile Gboard
 Pagine di numeri e simboli come Gboard invece di iOS
+Scorri per annullare e ripetere
+Scorri a sinistra sulla barra dei suggerimenti per annullare, a destra per ripetere
+Trascina testo selezionato
+Con testo selezionato, tieni premuto lo spazio e scorri per spostarlo (senza copiare). Appoggia un secondo dito per selezionare

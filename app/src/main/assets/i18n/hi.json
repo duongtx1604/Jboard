@@ -486,5 +486,9 @@
 "The lettering on the keys": "कुंजियों पर अक्षर",
 "Default": "डिफ़ॉल्ट",
 "Gboard-Style Symbols": "Gboard-शैली के चिह्न",
-"Number and symbol pages laid out like Gboard instead of iOS": "संख्या और चिह्न पेज iOS के बजाय Gboard जैसे"
+"Number and symbol pages laid out like Gboard instead of iOS": "संख्या और चिह्न पेज iOS के बजाय Gboard जैसे",
+"Swipe to Undo and Redo": "पूर्ववत और फिर से करने के लिए स्वाइप करें",
+"Swipe left across the prediction bar to undo, right to redo": "पूर्ववत के लिए सुझाव पट्टी पर बाएँ, फिर से करने के लिए दाएँ स्वाइप करें",
+"Drag Selected Text": "चयनित टेक्स्ट खींचें",
+"With text selected, hold the space bar and slide to move it (no copy or cut). Rest a second finger to select": "टेक्स्ट चुना हो तो स्पेस बार दबाए रखें और खिसकाएँ (कॉपी या कट नहीं)। चुनने के लिए दूसरी उँगली रखें"
 }

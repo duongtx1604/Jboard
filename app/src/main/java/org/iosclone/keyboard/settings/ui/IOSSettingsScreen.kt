@@ -137,6 +137,8 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
     var keysBelow by remember { mutableStateOf(prefs.keysBelowKeyboard) }
     var swipeDelete by remember { mutableStateOf(prefs.swipeToDeleteWords) }
     var spaceSwipe by remember { mutableStateOf(prefs.spaceSwipeCursor) }
+    var swipeUndo by remember { mutableStateOf(prefs.swipeUndoRedo) }
+    var dragSel by remember { mutableStateOf(prefs.dragSelectedText) }
     var longPressNumbers by remember { mutableStateOf(prefs.longPressNumbers) }
     var spaceBelow by remember { mutableStateOf(prefs.spaceBelowPercent) }
     var floating by remember { mutableStateOf(prefs.floatingKeyboard) }
@@ -675,6 +677,18 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
                     subtitle = "Slide along the space bar to move the cursor without holding first",
                     checked = spaceSwipe,
                     onCheckedChange = { spaceSwipe = it; prefs.spaceSwipeCursor = it }
+                )
+                IOSSettingsToggleRow(
+                    title = "Swipe to Undo and Redo",
+                    subtitle = "Swipe left across the prediction bar to undo, right to redo",
+                    checked = swipeUndo,
+                    onCheckedChange = { swipeUndo = it; prefs.swipeUndoRedo = it }
+                )
+                IOSSettingsToggleRow(
+                    title = "Drag Selected Text",
+                    subtitle = "With text selected, hold the space bar and slide to move it (no copy or cut). Rest a second finger to select",
+                    checked = dragSel,
+                    onCheckedChange = { dragSel = it; prefs.dragSelectedText = it }
                 )
                 IOSSettingsToggleRow(
                     title = "Swipe Left on ⌫ to Delete Words",

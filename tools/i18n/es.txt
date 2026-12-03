@@ -486,3 +486,7 @@ Las letras de las teclas
 Predeterminada
 Símbolos estilo Gboard
 Páginas de números y símbolos como en Gboard en lugar de iOS
+Deslizar para deshacer y rehacer
+Desliza a la izquierda en la barra de predicciones para deshacer, a la derecha para rehacer
+Arrastrar texto seleccionado
+Con texto seleccionado, mantén la barra espaciadora y desliza para moverlo (sin copiar ni cortar). Apoya un segundo dedo para seleccionar

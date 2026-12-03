@@ -486,5 +486,9 @@
 "The lettering on the keys": "Las letras de las teclas",
 "Default": "Predeterminada",
 "Gboard-Style Symbols": "Símbolos estilo Gboard",
-"Number and symbol pages laid out like Gboard instead of iOS": "Páginas de números y símbolos como en Gboard en lugar de iOS"
+"Number and symbol pages laid out like Gboard instead of iOS": "Páginas de números y símbolos como en Gboard en lugar de iOS",
+"Swipe to Undo and Redo": "Deslizar para deshacer y rehacer",
+"Swipe left across the prediction bar to undo, right to redo": "Desliza a la izquierda en la barra de predicciones para deshacer, a la derecha para rehacer",
+"Drag Selected Text": "Arrastrar texto seleccionado",
+"With text selected, hold the space bar and slide to move it (no copy or cut). Rest a second finger to select": "Con texto seleccionado, mantén la barra espaciadora y desliza para moverlo (sin copiar ni cortar). Apoya un segundo dedo para seleccionar"
 }

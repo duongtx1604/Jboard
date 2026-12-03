@@ -486,5 +486,9 @@
 "The lettering on the keys": "Написи на клавішах",
 "Default": "За замовчуванням",
 "Gboard-Style Symbols": "Символи в стилі Gboard",
-"Number and symbol pages laid out like Gboard instead of iOS": "Сторінки цифр і символів як у Gboard замість iOS"
+"Number and symbol pages laid out like Gboard instead of iOS": "Сторінки цифр і символів як у Gboard замість iOS",
+"Swipe to Undo and Redo": "Скасування й повтор свайпом",
+"Swipe left across the prediction bar to undo, right to redo": "Свайп ліворуч панеллю підказок — скасувати, праворуч — повторити",
+"Drag Selected Text": "Перетягування виділеного тексту",
+"With text selected, hold the space bar and slide to move it (no copy or cut). Rest a second finger to select": "Виділивши текст, утримуйте пробіл і ведіть, щоб перемістити його (без копіювання). Покладіть другий палець, щоб виділяти"
 }

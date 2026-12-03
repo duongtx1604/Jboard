@@ -486,3 +486,7 @@ Huruf pada tombol
 Default
 Simbol Gaya Gboard
 Halaman angka dan simbol seperti Gboard, bukan iOS
+Usap untuk Urungkan dan Ulangi
+Usap ke kiri di bilah prediksi untuk urungkan, ke kanan untuk ulangi
+Seret Teks Terpilih
+Dengan teks terpilih, tahan spasi dan geser untuk memindahkannya (tanpa salin/potong). Letakkan jari kedua untuk memilih

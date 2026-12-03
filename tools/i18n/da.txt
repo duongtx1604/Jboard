@@ -486,3 +486,7 @@ Skriften på tasterne
 Standard
 Symboler i Gboard-stil
 Tal- og symbolsider som i Gboard i stedet for iOS
+Stryg for at fortryde og gentage
+Stryg til venstre over forslagslinjen for at fortryde, til højre for at gentage
+Træk markeret tekst
+Med tekst markeret: hold mellemrumstasten og glid for at flytte den (ingen kopiering). Hvil en anden finger for at markere
