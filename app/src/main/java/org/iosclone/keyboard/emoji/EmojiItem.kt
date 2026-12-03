@@ -13,7 +13,12 @@ data class EmojiItem(
     fun matchesQuery(query: String): Boolean {
         val q = query.trim().lowercase()
         if (q.isEmpty()) return true
-        if (name.lowercase().contains(q)) return true
-        return tags.any { it.lowercase().contains(q) }
+        val n = name.lowercase()
+        if (n.contains(q)) return true
+        // Keywords match from the start of a word ("hi" finds 👋, not "white" or "ship");
+        // every word of a multi-word query has to match ("heart eyes" → 😍).
+        return q.split(' ').filter { it.isNotEmpty() }.all { w ->
+            tags.any { it.startsWith(w, ignoreCase = true) } || n.split(' ', '-', ':').any { it.startsWith(w) }
+        }
     }
 }

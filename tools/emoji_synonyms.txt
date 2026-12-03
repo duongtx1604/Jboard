@@ -1,0 +1,81 @@
+# Extra search words people type that Unicode's CLDR keywords don't have.
+# emoji<TAB>words (space-separated). Merged into emoji.tsv by tools/emoji_keywords.py.
+👋	hey hi hello hiya yo bye goodbye cya
+🔫	gun shoot shooting pew bang
+😂	lol lmao rofl haha funny crying
+🤣	lmao rofl lol dead
+💀	dead dying lmao skull ded
+😭	sob crying sad cry bawling
+❤️	love heart luv ily
+😍	love crush heart eyes
+🥰	love adore cute
+😘	kiss love mwah muah
+🙏	please thanks thank pray hope
+👍	ok okay yes like good thumbsup agree
+👎	no bad dislike thumbsdown
+👌	ok okay perfect nice
+🔥	lit fire hot awesome
+💯	hundred perfect facts true
+🎉	party congrats congratulations yay celebrate
+🥳	party birthday celebrate yay
+🎂	birthday bday cake
+😴	sleep tired sleepy zzz
+😡	angry mad furious rage
+🤔	think thinking hmm hmmm wonder
+🙄	eyeroll whatever annoyed
+😎	cool sunglasses chill
+🤷	idk shrug whatever dunno
+🤦	facepalm smh ugh
+😅	awkward nervous phew sweat
+😬	awkward yikes cringe
+🥺	please pleading puppy
+🤗	hug hugs
+🫂	hug hugs comfort
+💪	strong muscle gym flex
+🏃	run running jog
+🍕	pizza food
+🍺	beer drink cheers
+🥂	cheers toast celebrate
+☕	coffee tea morning
+💩	poop poo crap
+👀	look looking eyes see
+✅	done check yes correct
+❌	no wrong cross cancel
+⚠️	warning careful caution
+💰	money cash rich
+💸	money spend pay
+🤑	money rich
+🚀	rocket launch fast ship
+⭐	star favorite fav
+✨	sparkle sparkles magic shiny new
+👻	ghost boo spooky halloween
+🎃	halloween pumpkin spooky
+🎄	christmas xmas tree
+🎅	christmas xmas santa
+🌈	rainbow pride
+🏳️‍🌈	pride gay lgbt rainbow
+🤝	deal handshake agree
+✌️	peace victory
+🤞	luck fingers crossed hope
+🖕	middle finger
+😢	sad cry tear
+😊	happy smile blush
+🙂	smile ok fine
+😉	wink flirt
+😜	silly crazy joke
+🤪	crazy silly goofy
+🤮	vomit puke sick gross
+🤢	sick nauseous gross
+🤒	sick ill fever
+😷	sick mask covid ill
+🥶	cold freezing
+🥵	hot heat sweating
+😱	scream shock omg scared
+😳	shocked embarrassed omg
+🤯	mindblown shocked omg
+😤	angry frustrated huff
+😇	angel innocent
+😈	devil evil naughty
+💔	heartbreak broken sad
+🙌	yay hooray praise celebrate
+👏	clap applause bravo congrats

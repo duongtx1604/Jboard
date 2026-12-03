@@ -5,7 +5,7 @@ import android.content.Context
 /**
  * Every emoji in Unicode 16.0, in Apple's category order, with Unicode's own skin-tone
  * variants. Built by tools/build_emoji.py into assets/emoji/emoji.tsv (the bundled
- * Apple font has them all); search also uses the old hand-picked keywords ("lol", "usa").
+ * Apple font has them all); search uses Unicode's CLDR keywords plus tools/emoji_synonyms.txt (tools/emoji_keywords.py).
  */
 object EmojiData {
     @Volatile private var loaded: List<EmojiItem>? = null
@@ -45,18 +45,31 @@ object EmojiData {
     fun search(query: String): List<EmojiItem> {
         val q = query.trim().lowercase()
         if (q.isEmpty()) return allEmojis
-        // Best first, like iOS: the exact name ("fire" → 🔥), a keyword, a name starting
-        // with it, a whole word in the name, then anything containing it.
+        // Best first, like iOS: the exact name ("fire" → 🔥), then a name or keyword that is
+        // the word itself, then a keyword or name word starting with it, then anything containing it.
+        fun nameStarts(n: String) = n.startsWith("$q ") || n.startsWith("$q:") || n.startsWith("$q-")
         fun rank(e: EmojiItem): Int {
             val n = e.name.lowercase()
             return when {
                 n == q -> 0
-                e.tags.any { it.equals(q, true) } -> 1
-                n.startsWith("$q ") || n.startsWith("$q:") -> 2
-                n.split(' ', ':', '-', ',').any { it == q } -> 3
+                nameStarts(n) || e.tags.any { it.equals(q, true) } -> 1
+                n.split(' ', ':', '-', ',').any { it == q } -> 2
+                e.tags.any { it.startsWith(q, true) } -> 3
                 else -> 4
             }
         }
-        return allEmojis.filter { it.matchesQuery(q) }.sortedBy { rank(it) }
+        // Ties: the emoji's own main word (first keyword, hand-picked) first ("love" → 🥰 😍 ❤️),
+        // then a name starting with it ("cat" → 🐱), then where the keyword sits in its list.
+        // The sort is stable, so remaining ties keep Apple's order.
+        fun tie(e: EmojiItem): Int {
+            val pos = e.tags.indexOfFirst { it.equals(q, true) }
+            return when {
+                pos == 0 -> 0
+                nameStarts(e.name.lowercase()) -> 1
+                pos > 0 -> pos + 1
+                else -> 99
+            }
+        }
+        return allEmojis.filter { it.matchesQuery(q) }.sortedWith(compareBy({ rank(it) }, { tie(it) }))
     }
 }
