@@ -1,0 +1,554 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>iOS Keyboard for Android</title>
+<meta name="description" content="The iOS 26 keyboard for Android. No root, no account, no tracking. Free and open source.">
+<meta property="og:title" content="iOS Keyboard for Android">
+<meta property="og:description" content="The iOS 26 keyboard for Android. No root, no account, no tracking.">
+<meta property="og:image" content="https://raw.githubusercontent.com/qxmcu/ios-keyboard-android/main/docs/banner.png">
+<meta name="theme-color" content="#9a8cf6">
+<link rel="icon" type="image/png" href="logo.png">
+<link rel="apple-touch-icon" href="logo.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+<style>
+/* Animatable colours so the keyboard theme cross-fades smoothly */
+@property --kb1 { syntax: '<color>'; inherits: true; initial-value: #3a3a3c; }
+@property --kb2 { syntax: '<color>'; inherits: true; initial-value: #1c1c1e; }
+@property --key { syntax: '<color>'; inherits: true; initial-value: #4a4a4d; }
+@property --mod { syntax: '<color>'; inherits: true; initial-value: #4a4a4d; }
+@property --kfg { syntax: '<color>'; inherits: true; initial-value: #ffffff; }
+@property --sfg { syntax: '<color>'; inherits: true; initial-value: #e5e5ea; }
+@property --div { syntax: '<color>'; inherits: true; initial-value: rgba(255,255,255,.18); }
+
+:root {
+  --ink: #0d0d10;
+  --blue: #0a84ff;
+  --card: #ffffff;
+  --pw: clamp(280px, 25vw, 380px);
+  --mono: ui-monospace, "SF Mono", "Courier New", Courier, monospace;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; }
+body {
+  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  color: var(--ink);
+  background: #9a8cf6;
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+a { color: inherit; text-decoration: none; }
+
+/* ---------- Background gradient that follows the mouse ---------- */
+.bg { position: fixed; inset: 0; overflow: hidden; z-index: 0;
+  background: linear-gradient(115deg, #b48cf2 0%, #9c8df6 40%, #8f9ef7 75%, #8c92f2 100%); }
+.blob { position: absolute; border-radius: 50%; filter: blur(70px); will-change: transform; opacity: .95; }
+.b1 { width: 62vmax; height: 62vmax; left: -22vmax; top: -18vmax;
+  background: radial-gradient(circle at 50% 50%, #f7a3c8 0%, #f39bd0 35%, rgba(240,150,210,0) 70%); }
+.b2 { width: 48vmax; height: 48vmax; left: -10vmax; top: 6vmax;
+  background: radial-gradient(circle, #ffc66d 0%, #f9a865 35%, rgba(249,168,101,0) 70%); }
+.b3 { width: 55vmax; height: 55vmax; right: -18vmax; top: 10vmax;
+  background: radial-gradient(circle, #7fa7ff 0%, rgba(127,167,255,0) 68%); }
+.b4 { width: 40vmax; height: 40vmax; left: 30vw; top: -12vmax;
+  background: radial-gradient(circle, #c497ff 0%, rgba(196,151,255,0) 70%); }
+.b5 { width: 30vmax; height: 30vmax; left: 0; top: 0;
+  background: radial-gradient(circle, rgba(255,190,220,.85) 0%, rgba(255,190,220,0) 70%); }
+.grain { position: absolute; inset: 0; opacity: .08; mix-blend-mode: overlay; pointer-events: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
+
+/* ---------- Layout ---------- */
+.hero { position: relative; z-index: 1; min-height: 100vh; min-height: 100svh; overflow: hidden; }
+nav { position: absolute; top: 20px; left: 24px; right: 24px; display: flex; justify-content: space-between; align-items: center; z-index: 5; }
+.brand { display: flex; align-items: center; gap: 12px; font-weight: 600; font-size: 17px; letter-spacing: -.01em; }
+.brand img { width: 34px; height: 34px; border-radius: 9px; box-shadow: 0 2px 8px rgba(40,40,120,.18); }
+.navpill { display: flex; gap: 4px; background: #fff; border-radius: 999px; padding: 6px 8px; box-shadow: 0 6px 24px rgba(60,50,140,.12); }
+.navpill a { font: 500 12px/1 var(--mono); letter-spacing: .04em; padding: 12px 12px; border-radius: 999px; transition: background .2s; }
+.navpill a:hover { background: #f0f0f5; }
+
+.release { position: absolute; left: 51%; top: 78px; width: 240px; background: var(--card); border-radius: 14px; padding: 14px 13px 6px;
+  box-shadow: 0 12px 40px rgba(60,50,140,.16); font-size: 11.5px; z-index: 4; transition: transform .25s; }
+.release:hover { transform: translateY(-3px); }
+.release .head { display: flex; justify-content: space-between; align-items: center; padding-bottom: 12px; border-bottom: 1px solid #ececf1; }
+.release .head b { display: flex; align-items: center; gap: 6px; font-weight: 600; }
+.release .head b::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: #ff5a3c; box-shadow: 0 0 0 0 rgba(255,90,60,.6); animation: ping 2s infinite; }
+@keyframes ping { 0% { box-shadow: 0 0 0 0 rgba(255,90,60,.55);} 80%,100% { box-shadow: 0 0 0 7px rgba(255,90,60,0);} }
+.release .head span { color: #8e8e98; }
+.release .row { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid #ececf1; color: #8e8e98; }
+.release .row:last-child { border-bottom: 0; }
+.release .row strong { color: var(--ink); font-weight: 500; }
+.release .row .ver { font-size: 20px; font-weight: 500; letter-spacing: -.01em; }
+.release .row:first-of-type { padding: 14px 0; }
+
+.copy { position: absolute; left: 30px; right: 30px; bottom: 20px; z-index: 3; pointer-events: none; }
+.copy > * { pointer-events: auto; }
+.miss { font-size: clamp(20px, 2vw, 26px); font-weight: 500; letter-spacing: -.01em; margin-bottom: clamp(18px, 3.4vw, 48px); }
+h1 { font-size: clamp(64px, 10.6vw, 170px); font-weight: 800; letter-spacing: -.055em; line-height: .78; white-space: nowrap; display: flex; align-items: flex-end; }
+h1 .dot { display: inline-block; width: .19em; height: .19em; border-radius: .045em; margin-left: .04em; margin-bottom: -.005em;
+  background: #6b78e0; opacity: .85; box-shadow: inset 0 -.02em 0 rgba(0,0,0,.08); animation: blink 1.1s steps(1) infinite; }
+@keyframes blink { 50% { opacity: .35; } }
+.rule { height: 1px; background: rgba(20,20,40,.35); margin-top: clamp(22px, 2.8vw, 38px); width: 66%; }
+.bottom { display: flex; align-items: center; justify-content: space-between; width: 66%; margin-top: -1px; }
+.tag { font: 400 12px/1.4 var(--mono); padding-top: 18px; }
+.cta { display: inline-flex; align-items: center; gap: 14px; background: #fff; border-radius: 999px; padding: 13px 22px; font-weight: 500; font-size: 15px;
+  box-shadow: 0 10px 30px rgba(60,50,140,.18); transform: translateY(-50%); transition: transform .2s, box-shadow .2s; }
+.cta:hover { transform: translateY(calc(-50% - 2px)); box-shadow: 0 14px 34px rgba(60,50,140,.26); }
+.cta svg { transition: transform .2s; }
+.cta:hover svg { transform: translateX(4px); }
+
+/* ---------- Phone ---------- */
+.stage { position: absolute; right: 3vw; top: 96px; width: var(--pw); z-index: 2; perspective: 1400px; }
+.phone { position: relative; width: var(--pw); height: calc(var(--pw) * 2.08); font-size: calc(var(--pw) / 35);
+  border-radius: 4.4em; background: linear-gradient(145deg, #e9eaee, #c9cbd2 40%, #f4f4f7 60%, #b9bcc4);
+  padding: .55em; box-shadow: 0 40px 80px rgba(40,30,110,.35), 0 0 0 .08em rgba(0,0,0,.25) inset;
+  transform: rotate(6deg); transform-style: preserve-3d; will-change: transform; }
+.phone::before { content: ""; position: absolute; right: -.28em; top: 18%; width: .3em; height: 9%; border-radius: .2em; background: #c4c6cc; }
+.phone::after  { content: ""; position: absolute; right: -.28em; top: 30%; width: .3em; height: 6%; border-radius: .2em; background: #c4c6cc; }
+.screen { position: relative; width: 100%; height: 100%; border-radius: 3.9em; overflow: hidden; background: #fff; border: .35em solid #0b0b0c; display: flex; flex-direction: column; }
+.status { display: flex; justify-content: space-between; align-items: center; padding: 1.3em 2.4em .4em 2.6em; font-weight: 600; font-size: 1.3em; flex: none; }
+.status .icons { display: flex; gap: .35em; align-items: center; }
+.punch { position: absolute; top: 1.15em; left: 50%; width: 1.3em; height: 1.3em; margin-left: -.65em; border-radius: 50%; background: #0b0b0c; }
+.chathead { display: flex; align-items: center; gap: .8em; padding: .6em 1.4em .9em; border-bottom: .06em solid #e5e5ea; flex: none; }
+.chathead .back { color: var(--blue); width: 1.1em; }
+.avatar { width: 3em; height: 3em; border-radius: 50%; background: linear-gradient(135deg, #d36ef0, #f08aa8); color: #fff; display: grid; place-items: center; font-weight: 600; font-size: 1.15em; }
+.who b { display: block; font-size: 1.35em; font-weight: 600; letter-spacing: -.01em; }
+.who span { font-size: 1em; color: #8e8e93; }
+.chat { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; gap: .45em; padding: .6em 1.1em .8em; overflow: hidden; }
+.stamp { text-align: center; font-size: .95em; color: #8e8e93; margin: .2em 0 .3em; }
+.msg { max-width: 76%; padding: .55em 1em; border-radius: 1.4em; font-size: 1.3em; line-height: 1.3; letter-spacing: -.005em; animation: pop .35s cubic-bezier(.2,1.4,.4,1) both; }
+.msg.in { align-self: flex-start; background: #e9e9eb; color: #111; border-bottom-left-radius: .5em; }
+.msg.out { align-self: flex-end; background: #0a84ff; color: #fff; border-bottom-right-radius: .5em; }
+.msg.out + .msg.out { margin-top: -.1em; }
+@keyframes pop { from { transform: scale(.6) translateY(1em); opacity: 0; } }
+.typingdots { display: inline-flex; gap: .25em; padding: .75em 1em; }
+.typingdots i { width: .5em; height: .5em; border-radius: 50%; background: #8e8e93; animation: bob 1s infinite; }
+.typingdots i:nth-child(2) { animation-delay: .15s; } .typingdots i:nth-child(3) { animation-delay: .3s; }
+@keyframes bob { 0%,60%,100% { transform: none; opacity: .5; } 30% { transform: translateY(-.3em); opacity: 1; } }
+.compose { display: flex; align-items: center; gap: .7em; padding: .5em 1em .7em; flex: none; }
+.plus { width: 2.6em; height: 2.6em; border-radius: 50%; background: #ececf0; display: grid; place-items: center; color: #8e8e93; flex: none; cursor: pointer; }
+.field { flex: 1; min-height: 2.8em; border: .08em solid #d1d1d6; border-radius: 1.5em; padding: .55em 1em; font-size: 1.25em; display: flex; align-items: center; overflow: hidden; white-space: nowrap; }
+.field .txt { overflow: hidden; text-overflow: clip; direction: ltr; }
+.caret { display: inline-block; width: .1em; height: 1.2em; background: var(--blue); margin-left: .06em; border-radius: .05em; animation: caret 1s steps(1) infinite; flex: none; }
+.typing .caret { animation: none; }
+@keyframes caret { 50% { opacity: 0; } }
+.send { width: 2.6em; height: 2.6em; border-radius: 50%; background: var(--blue); display: grid; place-items: center; flex: none; cursor: pointer; transition: transform .15s; border: 0; }
+.send:active, .send.hit { transform: scale(.85); }
+
+/* ---------- Keyboard ---------- */
+.kb { flex: none; padding: .4em .45em 3.2em; border-radius: 2.2em 2.2em 0 0; margin: 0 -.05em;
+  background: linear-gradient(180deg, var(--kb1), var(--kb2));
+  box-shadow: inset 0 .08em 0 rgba(255,255,255,.25);
+  color: var(--kfg); user-select: none; -webkit-user-select: none;
+  transition: --kb1 1.6s ease, --kb2 1.6s ease, --key 1.6s ease, --mod 1.6s ease, --kfg 1.6s ease, --sfg 1.6s ease, --div 1.6s ease; }
+.sugg { display: flex; align-items: center; height: 3.4em; padding: 0 .6em; }
+.sugg .ic { width: 2.4em; display: grid; place-items: center; color: var(--sfg); flex: none; }
+.sugg .words { flex: 1; display: flex; }
+.sugg .w { flex: 1; text-align: center; font-size: 1.3em; color: var(--sfg); position: relative; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 .2em; cursor: pointer; }
+.sugg .w + .w::before { content: ""; position: absolute; left: 0; top: 15%; bottom: 15%; width: .06em; background: var(--div); }
+.sugg .w.q { font-weight: 400; }
+.rows { display: flex; flex-direction: column; gap: 1.05em; padding: .5em 0 0; }
+.r { display: flex; gap: .55em; justify-content: center; }
+.k { flex: 0 0 calc((100% - 9 * .55em) / 10); height: 3.95em; border-radius: .95em; background: var(--key); display: grid; place-items: center;
+  font-size: 1em; cursor: pointer; position: relative; box-shadow: 0 .08em 0 rgba(0,0,0,.12); transition: filter .12s, transform .12s; }
+.k span { font-size: 2em; line-height: 1; font-weight: 400; }
+.k.m { background: var(--mod); }
+.k.down { filter: brightness(1.35) saturate(.9); transform: scale(.96); }
+.k.down::after { content: attr(data-pop); position: absolute; bottom: 105%; left: 50%; transform: translateX(-50%); width: 140%; height: 115%; background: var(--key);
+  border-radius: .9em; display: grid; place-items: center; font-size: 2.8em; filter: brightness(1.2); box-shadow: 0 .2em .6em rgba(0,0,0,.25); z-index: 3; line-height: 1; padding-top: .35em; }
+.k[data-pop=""]::after, .k.m.down::after { display: none; }
+.r2 { padding: 0 calc((100% - 9 * .55em) / 20); }
+.r3 .k.m { flex-basis: calc((100% - 9 * .55em) / 10 * 1.35); }
+.r3 .sp { flex: 0 0 .45em; }
+.r4 .k { flex: 0 0 auto; }
+.r4 .k.num { width: 24%; } .r4 .k.space { flex: 1; } .r4 .k.ret { width: 24%; }
+.k.num span { font-size: 1.55em; }
+.k.shift.on { background: var(--kfg); color: var(--kb2); }
+.kbfoot { display: flex; justify-content: space-between; align-items: center; padding: .9em 1.6em 0; color: var(--sfg); }
+.kbfoot .bar { position: absolute; left: 50%; bottom: 1.1em; width: 34%; height: .45em; margin-left: -17%; border-radius: 1em; background: var(--kfg); opacity: .85; }
+
+.float { position: absolute; z-index: 6; font-size: 52px; line-height: 1; filter: drop-shadow(0 8px 16px rgba(40,30,110,.25)); animation: drift 6s ease-in-out infinite; pointer-events: none; }
+.float.star { right: calc(var(--pw) * -0.14); top: calc(var(--pw) * 0.17); font-size: 46px; }
+.float.bubble { left: calc(var(--pw) * -0.2); top: calc(var(--pw) * 0.92); font-size: 38px; animation-delay: -2s; }
+@keyframes drift { 50% { transform: translateY(-10px) rotate(-4deg); } }
+.themechip { position: absolute; left: calc(var(--pw) * -0.5); top: calc(var(--pw) * 0.6); z-index: 6; display: flex; align-items: center; gap: 8px;
+  background: rgba(255,255,255,.75); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); padding: 8px 12px 8px 8px; border-radius: 999px;
+  font-size: 12px; font-weight: 500; box-shadow: 0 8px 24px rgba(60,50,140,.18); cursor: pointer; border: 0; font-family: inherit; color: var(--ink); }
+.themechip i { width: 18px; height: 18px; border-radius: 50%; background: linear-gradient(135deg, var(--kb1), var(--kb2)); box-shadow: inset 0 0 0 1px rgba(0,0,0,.1);
+  transition: --kb1 1.6s, --kb2 1.6s; }
+.themechip small { color: #8e8e98; font-weight: 400; }
+
+/* ---------- Small screens ---------- */
+@media (max-width: 860px) {
+  :root { --pw: min(78vw, 340px); }
+  .hero { display: flex; flex-direction: column; padding: 84px 16px 32px; }
+  nav { left: 16px; right: 16px; top: 16px; }
+  .brand span { display: none; }
+  .navpill a { padding: 11px 10px; }
+  .copy { position: static; order: 1; }
+  .rule, .bottom { width: 100%; }
+  .bottom { flex-direction: column; align-items: flex-start; gap: 18px; }
+  .cta { transform: none; } .cta:hover { transform: translateY(-2px); }
+  h1 { font-size: 15.2vw; }
+  .release { position: relative; left: auto; top: auto; order: 2; margin: 28px auto 0; width: 100%; max-width: 340px; }
+  .stage { position: relative; right: auto; top: auto; order: 3; margin: 48px auto 0; }
+  .phone { transform: rotate(3deg); }
+  .float.star { right: -8px; top: 40px; font-size: 40px; }
+  .float.bubble { left: -14px; font-size: 34px; }
+  .themechip { left: 50%; transform: translateX(-50%); top: auto; bottom: -46px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .float, h1 .dot, .release .head b::before { animation: none; }
+}
+</style>
+</head>
+<body>
+<div class="bg" aria-hidden="true">
+  <div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div><div class="blob b4"></div><div class="blob b5"></div>
+  <div class="grain"></div>
+</div>
+
+<main class="hero">
+  <nav>
+    <a class="brand" href="https://github.com/qxmcu/ios-keyboard-android"><img src="logo.png" alt=""><span>iOS Keyboard</span></a>
+    <div class="navpill">
+      <a id="navReleases" href="https://github.com/qxmcu/ios-keyboard-android/releases/latest">RELEASES</a>
+      <a href="https://github.com/qxmcu/ios-keyboard-android">GITHUB</a>
+    </div>
+  </nav>
+
+  <a class="release" id="releaseCard" href="https://github.com/qxmcu/ios-keyboard-android/releases/latest" aria-label="Latest release on GitHub">
+    <div class="head"><b>Latest release</b><span>Free &amp; open source</span></div>
+    <div class="row"><span>Version</span><strong class="ver" id="ver">1.6.1</strong></div>
+    <div class="row"><span>Works on</span><strong>Android 8+</strong></div>
+    <div class="row"><span>Root needed</span><strong>No</strong></div>
+  </a>
+
+  <div class="copy">
+    <p class="miss">Miss your iPhone keyboard? 🥹</p>
+    <h1>iOS Keyboard<span class="dot"></span></h1>
+    <div class="rule"></div>
+    <div class="bottom">
+      <p class="tag">The iOS 26 keyboard for Android. No root, no account, no tracking.</p>
+      <a class="cta" href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22org.iosclone.keyboard%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Fqxmcu%2Fios-keyboard-android%22%2C%22author%22%3A%22qxmcu%22%2C%22name%22%3A%22ios-keyboard-android%22%2C%22preferredApkIndex%22%3A0%2C%22additionalSettings%22%3A%22%7B%5C%22includePrereleases%5C%22%3Afalse%2C%5C%22includeDrafts%5C%22%3Afalse%2C%5C%22fallbackToOlderReleases%5C%22%3Atrue%2C%5C%22filterReleaseTitlesByRegEx%5C%22%3A%5C%22%5C%22%2C%5C%22invertReleaseTitlesFilter%5C%22%3Afalse%2C%5C%22filterReleaseNotesByRegEx%5C%22%3A%5C%22%5C%22%2C%5C%22invertReleaseNotesFilter%5C%22%3Afalse%2C%5C%22verifyLatestTag%5C%22%3Afalse%2C%5C%22sortMethodChoice%5C%22%3A%5C%22date%5C%22%2C%5C%22useLatestAssetDateAsReleaseDate%5C%22%3Afalse%2C%5C%22releaseTitleAsVersion%5C%22%3Afalse%2C%5C%22versionExtractionRegEx%5C%22%3A%5C%22%5C%22%2C%5C%22matchGroupToUse%5C%22%3A%5C%22%5C%22%2C%5C%22versionDetection%5C%22%3Atrue%2C%5C%22releaseDateAsVersion%5C%22%3Afalse%2C%5C%22useVersionCodeAsOSVersion%5C%22%3Afalse%2C%5C%22apkFilterRegEx%5C%22%3A%5C%22%5E%28%3F%21.%2Adebug%29.%2A%5C%5C%5C%5C.apk%24%5C%22%2C%5C%22invertAPKFilter%5C%22%3Afalse%2C%5C%22autoApkFilterByArch%5C%22%3Atrue%2C%5C%22includeZips%5C%22%3Afalse%2C%5C%22zippedApkFilterRegEx%5C%22%3A%5C%22%5C%22%2C%5C%22includeTarballs%5C%22%3Afalse%2C%5C%22tarballedApkFilterRegEx%5C%22%3A%5C%22%5C%22%2C%5C%22minimumUpdateAgeDays%5C%22%3A%5C%22%5C%22%2C%5C%22exemptFromBackgroundUpdates%5C%22%3Afalse%2C%5C%22skipUpdateNotifications%5C%22%3Afalse%2C%5C%22refreshBeforeDownload%5C%22%3Afalse%2C%5C%22detectionDateAsReleaseDate%5C%22%3Afalse%2C%5C%22trackOnly%5C%22%3Afalse%2C%5C%22appName%5C%22%3A%5C%22%5C%22%2C%5C%22appAuthor%5C%22%3A%5C%22%5C%22%2C%5C%22installerMode%5C%22%3A%5C%22%5C%22%2C%5C%22shizukuPretendToBeGooglePlay%5C%22%3Afalse%2C%5C%22allowInsecure%5C%22%3Afalse%2C%5C%22allowedSigningCertHashes%5C%22%3A%5C%22%5C%22%2C%5C%22about%5C%22%3A%5C%22%5C%22%2C%5C%22updateHealthStaleRelease%5C%22%3A%5C%22%5C%22%2C%5C%22updateHealthStaleVersion%5C%22%3A%5C%22%5C%22%2C%5C%22updateHealthFailedChecks%5C%22%3A%5C%22%5C%22%2C%5C%22updateHealthArchived%5C%22%3A%5C%22%5C%22%2C%5C%22updateHealthFilteredReleases%5C%22%3A%5C%22%5C%22%2C%5C%22github-creds%5C%22%3A%5C%22%5C%22%2C%5C%22GHReqPrefix%5C%22%3A%5C%22%5C%22%2C%5C%22checkRepoRename%5C%22%3Afalse%7D%22%2C%22overrideSource%22%3A%22GitHub%22%7D" target="_blank" rel="noopener">Get it on Obtainium
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+    </div>
+  </div>
+
+  <div class="stage" id="stage">
+    <div class="float star">🤩</div>
+    <div class="float bubble">💬</div>
+    <button class="themechip" id="themechip" type="button" title="Next theme"><i></i><span id="themename">Dark</span><small>theme</small></button>
+    <div class="phone" id="phone">
+      <div class="screen">
+        <div class="punch"></div>
+        <div class="status"><span>9:41</span>
+          <span class="icons">
+            <svg width="1.3em" height=".8em" viewBox="0 0 18 11"><rect x="0" y="7" width="3" height="4" rx=".8"/><rect x="5" y="5" width="3" height="6" rx=".8"/><rect x="10" y="2.5" width="3" height="8.5" rx=".8"/><rect x="15" y="0" width="3" height="11" rx=".8"/></svg>
+            <svg width="1.8em" height=".85em" viewBox="0 0 26 12"><rect x=".5" y=".5" width="22" height="11" rx="3" fill="none" stroke="currentColor" opacity=".45"/><rect x="2" y="2" width="16" height="8" rx="1.6"/><rect x="23.5" y="4" width="1.8" height="4" rx=".8" opacity=".45"/></svg>
+          </span></div>
+        <div class="chathead">
+          <svg class="back" viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg>
+          <div class="avatar">M</div>
+          <div class="who"><b>Maya</b><span id="presence">online</span></div>
+        </div>
+        <div class="chat" id="chat">
+          <div class="stamp">Today 9:38 PM</div>
+          <div class="msg in">wait, is that the iOS keyboard?? 👀</div>
+          <div class="msg in">on an android??</div>
+          <div class="msg out">yep, no root needed 😎</div>
+          <div class="msg out">and it's open source 🫶</div>
+          <div class="msg in">ok that's so clean 🔥🔥</div>
+        </div>
+        <div class="compose">
+          <div class="plus"><svg width="1.2em" height="1.2em" viewBox="0 0 20 20" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M10 3v14M3 10h14"/></svg></div>
+          <div class="field" id="field"><span class="txt" id="txt"></span><span class="caret"></span></div>
+          <button class="send" id="send" type="button" aria-label="Send"><svg width="1.25em" height="1.25em" viewBox="0 0 20 20" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 16V4M4.5 9.5 10 4l5.5 5.5"/></svg></button>
+        </div>
+        <div class="kb" id="kb">
+          <div class="sugg">
+            <div class="ic"><svg width="2em" height="2em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="9.5"/><path d="M3 12c3-5 6-5 9 0s6 5 9 0" stroke-linecap="round"/></svg></div>
+            <div class="words" id="words"><div class="w">I</div><div class="w">The</div><div class="w">Hey</div></div>
+            <div class="ic"><svg width="1.6em" height="1.6em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><rect x="5" y="4" width="14" height="17" rx="2.5"/><rect x="9" y="2.5" width="6" height="3.5" rx="1"/><path d="M8.5 10h7M8.5 13.5h7M8.5 17h4" stroke-linecap="round"/></svg></div>
+          </div>
+          <div class="rows" id="rows"></div>
+          <div class="kbfoot">
+            <svg width="2.4em" height="2.4em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="12" cy="12" r="9.5"/><path d="M8 14.5c1 1.8 2.3 2.5 4 2.5s3-.7 4-2.5M8 14.5h8"/><circle cx="9" cy="9.5" r="1" fill="currentColor"/><circle cx="15" cy="9.5" r="1" fill="currentColor"/></svg>
+            <svg width="2.4em" height="2.4em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="9.5"/><path d="M2.5 12h19M12 2.5c3 3 3 16 0 19M12 2.5c-3 3-3 16 0 19"/></svg>
+          </div>
+          <div class="bar"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<script>
+(() => {
+  const REPO = 'qxmcu/ios-keyboard-android';
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  /* ---------- Latest version from GitHub ---------- */
+  fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { headers: { Accept: 'application/vnd.github+json' } })
+    .then(r => r.ok ? r.json() : Promise.reject())
+    .then(rel => {
+      if (!rel || !rel.tag_name) return;
+      document.getElementById('ver').textContent = rel.tag_name.replace(/^v/i, '');
+      if (rel.html_url) {
+        document.getElementById('releaseCard').href = rel.html_url;
+      }
+    }).catch(() => {});
+
+  /* ---------- Background follows the mouse ---------- */
+  const blobs = [...document.querySelectorAll('.blob')];
+  const depth = [0.05, 0.09, -0.06, 0.04, 1];
+  let mx = innerWidth * 0.25, my = innerHeight * 0.4, cx = mx, cy = my, t0 = performance.now();
+  const phone = document.getElementById('phone');
+  addEventListener('pointermove', e => { mx = e.clientX; my = e.clientY; }, { passive: true });
+  (function frame(now) {
+    const t = (now - t0) / 1000;
+    cx += (mx - cx) * 0.06; cy += (my - cy) * 0.06;
+    const dx = cx - innerWidth / 2, dy = cy - innerHeight / 2;
+    blobs.forEach((b, i) => {
+      if (i === 4) {
+        const s = b.offsetWidth / 2;
+        b.style.transform = `translate(${cx - s}px, ${cy - s}px)`;
+      } else {
+        const wob = reduce ? 0 : 30;
+        const x = dx * depth[i] * 4 + Math.sin(t * 0.3 + i * 1.7) * wob;
+        const y = dy * depth[i] * 4 + Math.cos(t * 0.25 + i * 2.1) * wob;
+        b.style.transform = `translate(${x}px, ${y}px)`;
+      }
+    });
+    if (innerWidth > 860) {
+      const rx = (-dy / innerHeight) * 6, ry = (dx / innerWidth) * 8;
+      phone.style.transform = `rotate(6deg) rotateX(${rx}deg) rotateY(${ry}deg)`;
+    } else phone.style.transform = '';
+    requestAnimationFrame(frame);
+  })(t0);
+
+  /* ---------- Keyboard themes ---------- */
+  const THEMES = [
+    { name: 'Dark',     kb1: '#3a3a3c', kb2: '#1c1c1e', key: '#4a4a4d', mod: '#4a4a4d', kfg: '#ffffff', sfg: '#e5e5ea', div: 'rgba(255,255,255,.18)' },
+    { name: 'Sunset',   kb1: '#f6c5a4', kb2: '#f2a9bd', key: 'rgba(255,255,255,.55)', mod: 'rgba(255,255,255,.38)', kfg: '#2a1d22', sfg: '#5b4148', div: 'rgba(80,40,50,.18)' },
+    { name: 'Ocean',    kb1: '#a9dcf7', kb2: '#6ea3ea', key: 'rgba(255,255,255,.55)', mod: 'rgba(255,255,255,.35)', kfg: '#0d2540', sfg: '#1d3f66', div: 'rgba(10,40,80,.18)' },
+    { name: 'Lavender', kb1: '#e0d0fa', kb2: '#b39ef0', key: 'rgba(255,255,255,.55)', mod: 'rgba(255,255,255,.35)', kfg: '#241a40', sfg: '#47396e', div: 'rgba(40,20,80,.18)' },
+    { name: 'Midnight', kb1: '#2f3e70', kb2: '#121a35', key: 'rgba(255,255,255,.16)', mod: 'rgba(255,255,255,.10)', kfg: '#ffffff', sfg: '#c9d3f5', div: 'rgba(255,255,255,.18)' },
+    { name: 'Forest',   kb1: '#c3e6bd', kb2: '#7fbf98', key: 'rgba(255,255,255,.55)', mod: 'rgba(255,255,255,.35)', kfg: '#13301f', sfg: '#2b5038', div: 'rgba(10,50,20,.18)' },
+    { name: 'Rose',     kb1: '#fbd0de', kb2: '#ee8fb0', key: 'rgba(255,255,255,.55)', mod: 'rgba(255,255,255,.35)', kfg: '#3a1424', sfg: '#6a2f45', div: 'rgba(80,20,40,.18)' },
+    { name: 'Light',    kb1: '#e4e6ea', kb2: '#d1d5db', key: '#ffffff', mod: '#afb4bd', kfg: '#000000', sfg: '#3c3c43', div: 'rgba(0,0,0,.15)' },
+  ];
+  const root = document.documentElement, themeName = document.getElementById('themename');
+  let ti = 0, themeTimer;
+  function applyTheme(i) {
+    ti = (i + THEMES.length) % THEMES.length;
+    const th = THEMES[ti];
+    for (const k of ['kb1', 'kb2', 'key', 'mod', 'kfg', 'sfg', 'div']) root.style.setProperty('--' + k, th[k]);
+    themeName.textContent = th.name;
+  }
+  function scheduleThemes(delay) {
+    clearTimeout(themeTimer);
+    themeTimer = setTimeout(function step() { applyTheme(ti + 1); themeTimer = setTimeout(step, 3400); }, delay);
+  }
+  applyTheme(0);
+  if (!reduce) scheduleThemes(3000);
+  document.getElementById('themechip').addEventListener('click', () => { applyTheme(ti + 1); scheduleThemes(6000); });
+
+  /* ---------- Build keys ---------- */
+  const rowsEl = document.getElementById('rows');
+  const ICON = {
+    shift: '<svg width="2em" height="2em" viewBox="0 0 24 24" fill="currentColor"><path d="M12 4 3.5 12.5H8V19h8v-6.5h4.5z"/></svg>',
+    del: '<svg width="2.2em" height="2em" viewBox="0 0 26 22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M8.5 3H22a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H8.5L2 11z"/><path d="m11.5 7.5 7 7m0-7-7 7"/></svg>',
+    ret: '<svg width="2em" height="2em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M19 5v6a3 3 0 0 1-3 3H5"/><path d="m9 10-4 4 4 4"/></svg>',
+  };
+  const keyMap = {};
+  function key(label, cls = '', id = label) {
+    const k = document.createElement('div');
+    k.className = 'k ' + cls; k.dataset.id = id;
+    k.innerHTML = ICON[id] || `<span>${label}</span>`;
+    k.dataset.pop = cls.includes('m') || id === ' ' ? '' : label;
+    keyMap[id] = k; return k;
+  }
+  function row(cls, keys) { const r = document.createElement('div'); r.className = 'r ' + cls; keys.forEach(k => r.appendChild(k)); rowsEl.appendChild(r); }
+  row('r1', [...'qwertyuiop'].map(c => key(c)));
+  row('r2', [...'asdfghjkl'].map(c => key(c)));
+  const sp = () => Object.assign(document.createElement('div'), { className: 'sp' });
+  row('r3', [key('', 'm shift', 'shift'), sp(), ...[...'zxcvbnm'].map(c => key(c)), sp(), key('', 'm', 'del')]);
+  row('r4', [key('123', 'm num', 'num'), key('', 'space', ' '), key('', 'm ret', 'ret')]);
+
+  /* ---------- Text field, suggestions, chat ---------- */
+  const txtEl = document.getElementById('txt'), field = document.getElementById('field');
+  const wordsEl = document.getElementById('words'), chat = document.getElementById('chat');
+  const presence = document.getElementById('presence'), sendBtn = document.getElementById('send');
+  let text = '', shift = false;
+
+  const DICT = ('the this that they there these then than think things thing those though thanks today tonight to too time typing type trackpad themes theme ' +
+    'is it its in i if iphone ios island ok obsessed on of open or out omg one only ' +
+    'perfect pretty pixel people phone please play perfectly ' +
+    'for from finally free feels feel fr fire ' +
+    'group great good glass glide go got guys girls ' +
+    'chat clean cool can crazy colors custom customize could ' +
+    'keyboard kids keys know ' +
+    'boys bar but best be ' +
+    'android and also amazing actually any again ' +
+    'swipe space so same smooth seriously send ' +
+    'my me more much ' +
+    'no need new not now nice ' +
+    'liquid literally like love look looks ' +
+    'every everyone even ' +
+    'what with why wow was way ' +
+    'you your yes yeah').split(' ');
+  const NEXT = {
+    the: ['kids', 'boys', 'girls'], this: ['is', 'keyboard', 'one'], is: ['so', 'the', 'perfect'], for: ['the', 'me', 'my'],
+    perfect: ['for', 'and', 'on'], group: ['chat', 'project', 'trip'], my: ['pixel', 'phone', 'friends'], on: ['my', 'android', 'the'],
+    keyboard: ['is', 'on', 'themes'], i: ['love', "can't", 'need'], so: ['clean', 'smooth', 'good'], and: ['the', 'it', 'I'],
+    liquid: ['glass', 'is', 'on'], space: ['bar', 'is', 'trackpad'], bar: ['trackpad', 'is', 'goes'], finally: ['the', 'iOS', 'a'],
+    ios: ['keyboard', '26', 'on'], 'ios?': ['keyboard', 'on', 'is'], themes: ['are', 'look', 'on'], swipe: ['typing', 'to', 'is'],
+  };
+  const DEFAULT_NEXT = ['I', 'the', 'and'];
+
+  function cap(w, model) { return model && /^[A-Z]/.test(model) ? w[0].toUpperCase() + w.slice(1) : w; }
+  function updateSuggestions() {
+    const m = text.match(/([A-Za-z']+)$/);
+    let list;
+    if (!text) list = ['I', 'The', 'Hey'];
+    else if (m) {
+      const p = m[1], pl = p.toLowerCase();
+      const comps = DICT.filter(w => w.startsWith(pl) && w !== pl).slice(0, 2).map(w => cap(w, p));
+      list = [`“${p}”`, ...comps];
+      while (list.length < 3) list.push(DICT.includes(pl) ? cap(pl, p) + (list.length === 1 ? '' : 's') : p + 's');
+      list = [...new Set(list)].slice(0, 3); while (list.length < 3) list.push('');
+    } else {
+      const last = (text.trim().match(/([A-Za-z'?]+)\W*$/) || [])[1];
+      list = (last && NEXT[last.toLowerCase()]) || DEFAULT_NEXT;
+    }
+    wordsEl.innerHTML = list.map(w => `<div class="w">${w}</div>`).join('');
+  }
+  function render() {
+    txtEl.textContent = text;
+    // keep the end of long text visible like a real single-line field
+    txtEl.scrollLeft = 1e6;
+    field.scrollLeft = 1e6;
+    updateSuggestions();
+  }
+  function press(id) {
+    const k = keyMap[id]; if (!k) return;
+    k.classList.add('down'); setTimeout(() => k.classList.remove('down'), 110);
+  }
+  function typeChar(ch) {
+    const lower = ch.toLowerCase();
+    if (ch === ' ') press(' ');
+    else if (keyMap[lower]) { if (ch !== lower) press('shift'); setTimeout(() => press(lower), ch !== lower ? 60 : 0); }
+    text += ch; render();
+  }
+  function backspace(n = 1) { press('del'); text = [...text].slice(0, -n).join(''); render(); }
+
+  function addMsg(t, dir) {
+    const d = document.createElement(t === null ? 'div' : 'div');
+    d.className = 'msg ' + dir;
+    if (t === null) { d.innerHTML = '<span class="typingdots"><i></i><i></i><i></i></span>'; d.style.padding = '0'; }
+    else d.textContent = t;
+    chat.appendChild(d);
+    while (chat.children.length > 9) chat.removeChild(chat.children[0]);
+    return d;
+  }
+  const REPLIES = ['right?? sending it to everyone', 'wait how do I get it', 'the themes are so cute 😍', 'ok downloading rn', 'no way 😭', 'obsessed'];
+  let ri = 0;
+  function send() {
+    const t = text.trim(); if (!t) return false;
+    sendBtn.classList.add('hit'); setTimeout(() => sendBtn.classList.remove('hit'), 150);
+    addMsg(t, 'out'); text = ''; render();
+    setTimeout(() => {
+      presence.textContent = 'typing…';
+      const dots = addMsg(null, 'in');
+      setTimeout(() => { dots.remove(); presence.textContent = 'online'; addMsg(REPLIES[ri++ % REPLIES.length], 'in'); }, 1500);
+    }, 700);
+    return true;
+  }
+
+  /* ---------- Auto typing ---------- */
+  const PHRASES = [
+    { t: 'this is perfect for the group chat', end: 'send' },
+    { t: 'the space bar trackpad goes crazy', end: 'erase' },
+    { t: 'finally the iOS keyboard on my pixel', end: 'send' },
+    { t: 'liquid glass on android?? 😭', end: 'erase' },
+    { t: 'and you can customize the themes', end: 'send' },
+  ];
+  let interruptedAt = 0;
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  class Reset extends Error {}
+  async function wait(ms) {
+    const start = performance.now();
+    await sleep(ms);
+    if (interruptedAt > start) throw new Reset();
+  }
+  async function autoLoop() {
+    let i = 0;
+    await sleep(900);
+    for (;;) {
+      try {
+        const p = PHRASES[i % PHRASES.length];
+        field.classList.add('typing');
+        for (const ch of p.t) {
+          await wait(ch === ' ' ? 120 + Math.random() * 120 : 55 + Math.random() * 110);
+          typeChar(ch);
+        }
+        field.classList.remove('typing');
+        await wait(1500);
+        if (p.end === 'send') { send(); await wait(3800); }
+        else {
+          field.classList.add('typing');
+          while (text.length) { await wait(text.endsWith(' ') ? 90 : 45); backspace(); }
+          field.classList.remove('typing');
+          await wait(600);
+        }
+        i++;
+      } catch (e) {
+        if (!(e instanceof Reset)) throw e;
+        field.classList.remove('typing');
+        // wait until the visitor has been idle for a while, then carry on
+        while (performance.now() - interruptedAt < 7000) await sleep(300);
+        if (text) { while (text.length) { backspace(); await sleep(35); } }
+        i++;
+      }
+    }
+  }
+
+  /* ---------- Visitor typing: tap keys or use a real keyboard ---------- */
+  function userKey(id) {
+    interruptedAt = performance.now();
+    field.classList.remove('typing');
+    if (id === 'shift') { shift = !shift; keyMap.shift.classList.toggle('on', shift); applyShift(); press('shift'); return; }
+    if (id === 'del') { if (text) backspace(); else press('del'); return; }
+    if (id === 'ret') { press('ret'); send(); return; }
+    if (id === 'num') { press('num'); return; }
+    if (id === ' ') { typeChar(' '); return; }
+    typeChar(shift ? id.toUpperCase() : id);
+    if (shift) { shift = false; keyMap.shift.classList.remove('on'); applyShift(); }
+  }
+  function applyShift() { for (const c of 'qwertyuiopasdfghjklzxcvbnm') { const s = keyMap[c].querySelector('span'); s.textContent = shift ? c.toUpperCase() : c; keyMap[c].dataset.pop = s.textContent; } }
+  rowsEl.addEventListener('pointerdown', e => { const k = e.target.closest('.k'); if (!k) return; e.preventDefault(); userKey(k.dataset.id); });
+  sendBtn.addEventListener('click', () => { interruptedAt = performance.now(); send(); });
+  wordsEl.addEventListener('click', e => {
+    const w = e.target.closest('.w'); if (!w || !w.textContent) return;
+    interruptedAt = performance.now();
+    const word = w.textContent.replace(/[“”]/g, '');
+    text = text.replace(/[A-Za-z']*$/, '') + word + ' '; render();
+  });
+  addEventListener('keydown', e => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (/^[a-zA-Z.,!?'’ ]$/.test(e.key)) {
+      e.preventDefault(); interruptedAt = performance.now();
+      if (e.key === ' ') typeChar(' ');
+      else typeChar(e.key);
+    } else if (e.key === 'Backspace') { e.preventDefault(); userKey('del'); }
+    else if (e.key === 'Enter') { e.preventDefault(); userKey('ret'); }
+  });
+
+  render();
+  autoLoop();
+})();
+</script>
+</body>
+</html>
