@@ -12,6 +12,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -260,5 +261,15 @@ class SettingsEveryControlTest {
         compose.onNodeWithTag("banner_uptodate").assertIsDisplayed()
         assertTrue(compose.onAllNodes(hasTestTag("banner_update")).fetchSemanticsNodes().isEmpty())
         compose.onRoot()
+    }
+
+    @Test fun tappingTheCurrentTabScrollsToTheTop() {
+        show()
+        compose.openTab(SettingsTab.TYPING)
+        compose.onNodeWithText("Text Replacement", substring = true).performScrollTo()
+        compose.onNodeWithTag("largeTitle").assertIsNotDisplayed()
+        compose.openTab(SettingsTab.TYPING)
+        compose.mainClock.advanceTimeBy(1500); compose.waitForIdle()
+        compose.onNodeWithTag("largeTitle").assertIsDisplayed()
     }
 }

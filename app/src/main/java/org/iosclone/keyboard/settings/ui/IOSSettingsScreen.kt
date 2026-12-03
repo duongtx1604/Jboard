@@ -1725,7 +1725,10 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
         }
         }
         }
-        SettingsTabBar(tab, { tab = it }, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 12.dp))
+        SettingsTabBar(tab, { picked ->
+            // Like iOS: tapping the tab you are on scrolls it back to the top.
+            if (picked == tab) scope.launch { scrollStates.getValue(picked).animateScrollTo(0) } else tab = picked
+        }, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 12.dp))
 
         if (showLanguagePicker) {
             IOSMultiSelectSheet(
