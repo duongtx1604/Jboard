@@ -1,3 +1,47 @@
+## What's new in 1.6.0
+
+### Updating
+- **Installs over 1.5.8 and keeps everything**: same signing key, so it updates in place. Your settings, themes, layouts and learned words stay. Nothing changes unless you pick it. 1.6.0 has no new defaults.
+- **A much smaller download**: the app is about 20 MB instead of about 48 MB. The iOS emoji font, the word lists for languages other than English and the Chinese/Japanese converters download only when you need them, and each one is checked before use. Updating from 1.5.x brings back what you had by itself.
+- **First-run setup card** (new installs only): a Liquid Glass card asks about iOS emoji, word lists and Translate. Nothing downloads unless you choose it, and you can change all of it later.
+
+### Languages
+- **Autocorrect and next-word predictions in 16 languages**, measured language by language (see docs/multilanguage-benchmark.txt). Arabic gets autocorrect too.
+- **Language data downloads when you switch to a language**, behind a small Downloading card. If the download fails, you get Try Again or your previous language.
+- **Downloaded Languages** (Languages & Layouts): see what's downloaded and how big it is, and delete any language or the emoji font. A deleted language comes back by itself the next time you use it.
+
+### Make it yours
+- **Layout Editor** (Languages & Layouts): the real keyboard, live. Hold a letter and drag it onto another to swap them, or pick Colemak, Dvorak, Workman, AZERTY or QWERTZ. Reset puts the iOS layout back.
+- **Share My Setup**: put your theme, colours, key pictures, layouts, sounds, haptics, fonts and size in one link. Anyone with iOS Keyboard can open it, see what's in it, use it, and Undo. API keys, learned words, the clipboard and text replacements are never included.
+- **Key Font**: Default, Light, Medium, Bold, Condensed, Serif, Monospace or Casual, with a live preview. You can also **import your own .ttf / .otf font**, and delete it again. A file that isn't a usable font gets a clear message.
+- **Custom vibration**: a Custom pattern with a Pulse Length slider, at the intensity you choose. iOS sounds and the iOS tick are still the default.
+- **Animation Speed**: Normal, Fast, Slow or Off.
+- **Gboard-style symbols** (optional): ?123 and =\< pages laid out like Gboard. The iOS pages are still the default.
+
+### Typing and gestures
+- **Globe long-press menu**: Emoji, Translate and Floating Keyboard. A tap still switches language.
+- **Two-finger selection**: on the space-bar trackpad, rest a second finger on the keys to select text, like on iOS.
+- **Swipe to Undo and Redo** (optional): swipe across the prediction bar.
+- **Drag Selected Text** (optional): with text selected, the trackpad moves it, and the clipboard stays as it was.
+- **Emoji and sticker search** finds every Unicode 16 emoji by its Unicode keywords, plus everyday words like "lol", "idk" and "hey".
+
+### Translate
+- **Translate From**: Automatic (the language you're typing) or a fixed language. **Translate To** follows your App Language.
+- **Translate Button** (optional): the mic key becomes a Translate key.
+
+### Liquid Glass
+- **Settings redesigned**: a row of glass capsules under the title jumps to each section. iOS 26-style glass switches stretch into a lens while held, and rows grey slightly when held instead of rippling.
+- **The word bubble** (the magnifier above the text you're editing, and the one in the prediction bar) is now a fully rounded glass capsule.
+- Sheets and dialogs are near-opaque glass, so nothing behind them shows through the text. Screen readers now read every button in them.
+
+### Fixes
+- **Emoji Key in Keyboard** did the opposite of what it said when you had 2 or more keyboards. Fixed, and the toggle explains when it can't apply.
+- **Emoji page**: with one keyboard, the globe repeated the ABC key. Now only ABC shows.
+- **zFont**: the app looked for the wrong app id, so zFont was never found and the Play link was broken.
+- **AI errors**: every Writing Tools failure (offline, bad key, rate limit, quota, server error and more) now shows a short, translated message instead of raw server text.
+- **Return**: no more dark flash over the keyboard on some phones, and predictions show on the new line.
+- **Privacy**: backups saved to Downloads no longer contain your own AI key.
+
 ## What's new in 1.5.8
 
 ### Updating
