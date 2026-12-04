@@ -245,6 +245,10 @@ object KeyboardLayoutFactory {
         val lastRow = mutableListOf<KeyDefinition>()
         if (language !in NO_SHIFT) lastRow.add(KeyDefinition(code = -1, label = "⇧", keyType = KeyType.SHIFT, weight = 1.4f))
         for (c in rowsChars.last()) lastRow.add(keyFor(c))
+        // AZERTY (6 letters on the bottom row): iOS French adds an apostrophe key there, so the
+        // letters keep the same size as the rows above instead of stretching.
+        if (rowsChars.size == 3 && rowsChars.last().length == 6 && rowsChars.none { '\'' in it } && language !in NO_SHIFT)
+            lastRow.add(KeyDefinition(code = '\''.code, label = "'", keyType = KeyType.CHARACTER, weight = 1.0f, accents = listOf("'", "’", "‘")))
         lastRow.add(KeyDefinition(code = -5, label = "⌫", keyType = KeyType.DELETE, weight = 1.4f))
 
         val row4Keys = bottomRow(KeyDefinition(code = -2, label = "123", keyType = KeyType.SWITCH_NUMERIC, weight = 1.35f), bottom)

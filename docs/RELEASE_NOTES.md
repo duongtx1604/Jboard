@@ -1,3 +1,9 @@
+## What's new in 1.6.3
+
+### Fixes
+- **No more space before "." and ","**: when a space comes right before a full stop, comma, "!" or "?" (after a suggestion, glide typing, autocorrect or by hand), the punctuation now goes straight after the word: "word ." becomes "word.". Backspace right after puts the space back. In French, the space before "!" and "?" stays, as French typography wants. ":" and ";" are left alone, so ":)" still works.
+- **AZERTY bottom row like iOS French**: W X C V B N now has an apostrophe key next to it, so those keys are the same size as the rows above instead of stretched. This also applies when you pick AZERTY in the Layout Editor.
+
 ## What's new in 1.6.2
 
 ### A new Settings app

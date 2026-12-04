@@ -723,6 +723,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     }
 
     override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
+        punctSpaceRemoved = null
         super.onStartInput(attribute, restarting)
         wordBuffer.clear()
         currentWordTouches.clear()
@@ -801,6 +802,8 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     ) {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
         if (preferences.swipeUndoRedo) recordHistory()
+        // "word ." → "word." leaves the cursor where it was; any other move ends the backspace undo.
+        if (punctSpaceRemoved != null && (newSelStart != oldSelStart || newSelEnd != newSelStart)) punctSpaceRemoved = null
         // Cursor moved away from a word being composed (Korean / Japanese / Chinese): keep it as it is.
         if (isComposing() && (newSelStart != newSelEnd || newSelEnd != candidatesEnd)) resetComposition(commit = true)
         // Cursor moved by the user while live dictation words are showing: they step aside.
@@ -1533,6 +1536,29 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         if (voiceDictationEngine.isDictationActive) liveDictation.userEdited()
         lastKeyWasSpace = false
         val ic = currentInputConnection ?: return
+        punctSpaceRemoved = null
+        // "word ." → "word.": punctuation typed after a space hugs the word (iOS / Gboard), so
+        // a space from a suggestion, glide or autocorrect never ends up before it. French keeps
+        // its space before ! and ? (French typography); ; and : are left alone so ":)" still works. Backspace right after puts the space back.
+        if (text.length == 1 && text[0] in SPACE_HUGGING_PUNCT && wordBuffer.isEmpty() &&
+            !(preferences.activeLanguage == LanguageLayout.AZERTY && text[0] in "!?")) {
+            val before = ic.getTextBeforeCursor(3, 0)?.toString().orEmpty()
+            val selected = ic.getSelectedText(0)
+            if (before.length >= 2 && before.last() == ' ' && before[before.length - 2].let { it.isLetterOrDigit() || it in ")\"'’”»" } &&
+                selected.isNullOrEmpty()) {
+                ic.beginBatchEdit()
+                ic.deleteSurroundingText(1, 0)
+                ic.commitText(text, 1)
+                ic.endBatchEdit()
+                punctSpaceRemoved = text[0]
+                wordBuffer.clear(); currentWordTouches.clear()
+                if (text[0] in ".!?" && currentMode != KeyboardMode.NUMERIC && currentMode != KeyboardMode.SYMBOL) {
+                    currentMode = KeyboardMode.UPPERCASE; updateKeyboardLayout()
+                } else refreshAutoCapitalization()
+                updateNextWordPredictions()
+                return
+            }
+        }
         // Punctuation ends the word: autocorrect it first ("helo," → "hello,").
         if (text.length == 1 && text[0] in ".,!?;:" && autocorrectPendingWord(text)) {
             if (text[0] in ".!?" && currentMode != KeyboardMode.NUMERIC && currentMode != KeyboardMode.SYMBOL) { currentMode = KeyboardMode.UPPERCASE; updateKeyboardLayout() }
@@ -1563,6 +1589,9 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         }
     }
 
+    /** The punctuation that just took the place of a space ("word ." → "word."), for backspace. */
+    private var punctSpaceRemoved: Char? = null
+
     override fun onDelete() {
         cursorWordFix = null
         if (wtDescribeActive) {
@@ -1582,6 +1611,16 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         if (voiceDictationEngine.isDictationActive) liveDictation.userEdited()
         val ic = currentInputConnection ?: return
         val textBefore = ic.getTextBeforeCursor(100, 0)?.toString() ?: ""
+        // Backspace right after "word ." became "word.": back to "word " (the space comes back).
+        punctSpaceRemoved?.let { p ->
+            punctSpaceRemoved = null
+            if (textBefore.endsWith(p) && ic.getSelectedText(0).isNullOrEmpty()) {
+                ic.beginBatchEdit(); ic.deleteSurroundingText(1, 0); ic.commitText(" ", 1); ic.endBatchEdit()
+                refreshAutoCapitalization()
+                updateNextWordPredictions()
+                return
+            }
+        }
 
         // iOS: backspace right after an autocorrection restores what was typed
         val undoRecord = dictionaryEngine.undoManager.shouldUndoOnDelete(textBefore)
@@ -2307,6 +2346,9 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     }
 
     companion object {
+        /** Punctuation that takes the place of a space typed just before it ("word ." → "word."). */
+        const val SPACE_HUGGING_PUNCT = ".,!?"
+
         /** Gesture navigation (swipe bar) rather than the three navigation buttons. */
         @JvmStatic var gestureNavigationForTest: Boolean? = null
 
