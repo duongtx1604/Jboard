@@ -50,6 +50,9 @@ Optional, in Settings › Typing & Autocorrect:
 - **Swipe to Undo and Redo**: swipe left across the prediction bar to undo, right to redo.
 - **Drag Selected Text**: with text selected, hold the space bar and slide to move it. The clipboard isn't touched, and the spaces stay tidy.
 - **Swipe Space Bar to Move Cursor**: slide along the space bar without holding first.
+- **Editing toolbar** (Tools › Toolbar Tools): put cut, copy, paste, select all, select word, cursor arrows, word and page jumps, start/end of text, undo and redo in the ⋮ bar, in your order. Editing tools keep the bar open. Turn on **⋮ in the Prediction Bar** to open it without the Tools key.
+- **Link & Email Keys**: address fields get "/" and ".", email fields "@" and "." next to the space bar. Hold "." for .com, .org, .net, .edu, .io and .co.
+- **Numbers & Symbols on Letters**: one tap puts numbers and symbols on the letter keys with a short popup delay (down to 100 ms), so you rarely switch pages. Pick what comes first when you hold a key: the hint, the accents or your own characters.
 
 ### Autocorrect, predictions and multilingual typing
 | Mix languages in one message |
@@ -153,6 +156,10 @@ Tint any key, give it a picture, change what it types, add your own long-press c
 
 - **Tools Key** (optional): with Keys Below the Keyboard off, one ⋮ key replaces the globe, emoji and mic. Tap it for a glass row with Next Keyboard, Emoji, Dictation, Translate, Clipboard, Floating Keyboard and Settings. The row opens over the prediction bar and stays inside the keyboard, so it never covers the box you're typing in. Drag it anywhere on the keyboard and it opens there next time.
 - **Gboard-Style Symbols** (optional): the ?123 and =\< pages laid out like Gboard, with "," and "." always next to the space bar (whatever the Period Key setting). The iOS pages stay the default.
+- **Colours & Background**: a Colour Editor for every part of the keyboard (separately for light and dark, with transparency), a Material You theme from your wallpaper, your own background picture (and one for landscape) with dimming, and themes you can save, load and share as a file.
+- **Size**: separate keyboard height and side padding for landscape, and your own text on the space bar.
+- **Custom Layouts**: your own letters, 123 and #+= pages from plain text or JSON, with hold popups.
+- **Word Lists**: import a text file of words for any keyboard so they're never "corrected".
 
 ### Sound, vibration and typing animation
 | Pick your sound, vibration and animation | Bounce animation | Blue accents |
@@ -300,7 +307,7 @@ Things I know about and haven't fixed yet. If you hit something that isn't here,
 
 ## Privacy
 
-Typing, learned words and clipboard history stay on the phone. There is no analytics. The only things that ever touch the network are opt-in: Writing Tools (Google Gemini with your key), the Google speech engine, the one-time downloads of offline voice models, Translate languages, other languages' word lists and the iOS emoji font, and the update check. Share My Setup links contain only your look, never what you type. Translation itself runs on the phone. Each can be turned off in Settings, and offline dictation keeps your voice on the phone.
+Typing, learned words and clipboard history stay on the phone. There is no analytics. The only things that ever touch the network are opt-in: Writing Tools (Google Gemini with your key), the Google speech engine, the one-time downloads of offline voice models, Translate languages, other languages' word lists and the iOS emoji font, and the update check. Share My Setup links contain only your look, never what you type. Translation itself runs on the phone. Each can be turned off in Settings, and offline dictation keeps your voice on the phone. **Incognito Mode** learns nothing while it's on, and private fields (like incognito browser tabs) turn it on by themselves.
 
 ## Battery
 
