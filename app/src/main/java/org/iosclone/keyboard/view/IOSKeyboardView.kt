@@ -554,7 +554,8 @@ class IOSKeyboardView @JvmOverloads constructor(
                 // Your own space bar text (Settings), centred like a label.
                 l.spaceText?.takeIf { it.isNotBlank() && key === l.rows.last().firstOrNull { k -> k.keyType == KeyType.SPACE } }?.let { txt ->
                     val size = (l.rowHeight * 0.34f).coerceAtMost(15f * d)
-                    textPaint.color = t.textSecondary
+                    // The key's own label colour, softened, so it stays readable on any key colour.
+                    textPaint.color = (fg and 0x00FFFFFF) or ((android.graphics.Color.alpha(fg) * 0.7f).toInt() shl 24)
                     textPaint.textSize = size
                     textPaint.typeface = Motion.keyTypeface
                     val shown = android.text.TextUtils.ellipsize(txt, android.text.TextPaint(textPaint), b.width() - 16f * d, android.text.TextUtils.TruncateAt.END).toString()
