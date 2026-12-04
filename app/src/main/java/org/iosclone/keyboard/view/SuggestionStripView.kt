@@ -47,6 +47,13 @@ class SuggestionStripView @JvmOverloads constructor(
         set(v) { field = v; invalidate() }
     var showClipboardButton = true
         set(v) { field = v; invalidate() }
+    /** Settings › Toolbar › ⋮ in the Prediction Bar: opens the tools bar. */
+    var showToolsButton = false
+        set(v) { field = v; invalidate() }
+    var onToolsRequested: (() -> Unit)? = null
+    /** Incognito: a small eye-slash at the left of the bar says nothing is learned. */
+    var incognito = false
+        set(v) { if (field != v) { field = v; invalidate() } }
 
     private var theme: ThemeColors = ThemeColors.Light
     private val slots = arrayOf("", "", "")
@@ -69,6 +76,10 @@ class SuggestionStripView @JvmOverloads constructor(
     private val orbRect = RectF()
     private val clipRect = RectF()
     private val pasteRect = RectF()
+    private val toolsRect = RectF()
+    private val incognitoRect = RectF()
+    private val toolsIcon: Drawable? by lazy { drawable("ic_more_vert") }
+    private val incognitoIcon: Drawable? by lazy { drawable("ic_t_incognito") }
     private var pressed: Int = NONE
     private val clipboardIcon: Drawable? = drawable("ic_clipboard")
     private val regular: Typeface = Typeface.create("sans-serif", Typeface.NORMAL)
@@ -148,9 +159,11 @@ class SuggestionStripView @JvmOverloads constructor(
         val btn = 44f * d
         var left = 6f * d
         var right = w - 6f * d
-        orbRect.setEmpty(); clipRect.setEmpty()
+        orbRect.setEmpty(); clipRect.setEmpty(); toolsRect.setEmpty(); incognitoRect.setEmpty()
         if (showOrb) { orbRect.set(left, 0f, left + btn, h); left += btn }
+        if (incognito) { incognitoRect.set(left, 0f, left + 28f * d, h); left += 28f * d }
         if (showClipboardButton) { clipRect.set(right - btn, 0f, right, h); right -= btn }
+        if (showToolsButton) { toolsRect.set(right - btn * 0.8f, 0f, right, h); right -= btn * 0.8f }
         val slotW = (right - left) / 3f
         for (i in 0..2) slotRects[i].set(left + slotW * i, 0f, left + slotW * (i + 1), h)
         pasteRect.setEmpty()
@@ -186,6 +199,21 @@ class SuggestionStripView @JvmOverloads constructor(
                 it.setTint(if (pressed == CLIP) theme.accentBlue else theme.textSecondary)
                 it.draw(canvas)
             }
+        }
+
+        if (showToolsButton) toolsIcon?.let {
+            val s = (22f * d).toInt()
+            val cx = toolsRect.centerX().toInt(); val cy = toolsRect.centerY().toInt()
+            it.setBounds(cx - s / 2, cy - s / 2, cx + s / 2, cy + s / 2)
+            it.setTint(if (pressed == TOOLS) theme.accentBlue else theme.textSecondary)
+            it.draw(canvas)
+        }
+        if (incognito) incognitoIcon?.let {
+            val s = (18f * d).toInt()
+            val cx = incognitoRect.centerX().toInt(); val cy = incognitoRect.centerY().toInt()
+            it.setBounds(cx - s / 2, cy - s / 2, cx + s / 2, cy + s / 2)
+            it.setTint(theme.textSecondary)
+            it.draw(canvas)
         }
 
         val st = status
@@ -340,6 +368,7 @@ class SuggestionStripView @JvmOverloads constructor(
         if (status != null) return STATUS
         if (!orbRect.isEmpty && orbRect.contains(x, y)) return ORB
         if (!clipRect.isEmpty && clipRect.contains(x, y)) return CLIP
+        if (!toolsRect.isEmpty && toolsRect.contains(x, y)) return TOOLS
         if (!pasteRect.isEmpty && pasteRect.contains(x, y)) return PASTE
         for (i in 0..2) if (slotRects[i].contains(x, y) && slots[i].isNotBlank()) return i
         return NONE
@@ -379,6 +408,7 @@ class SuggestionStripView @JvmOverloads constructor(
                     when (p) {
                         ORB -> onWritingToolsRequested?.invoke()
                         CLIP -> onClipboardRequested?.invoke()
+                        TOOLS -> onToolsRequested?.invoke()
                         PASTE -> quickPaste?.let { onQuickPasteSelected?.invoke(it) }
                         STATUS -> onStatusTapped?.invoke()
                         else -> slots[p].takeIf { it.isNotBlank() }?.let { onCandidateSelected?.invoke(it) }
@@ -397,5 +427,6 @@ class SuggestionStripView @JvmOverloads constructor(
         private const val CLIP = 11
         private const val PASTE = 12
         private const val STATUS = 13
+        private const val TOOLS = 14
     }
 }

@@ -617,3 +617,133 @@ Situs web iOS Keyboard
 Pembaruan tersedia
 Anda sudah terbaru
 Browser tidak ditemukan
+Petunjuk tombol
+Satu karakter kecil di tombol; tahan tombol untuk mengetiknya. Biarkan kosong untuk tidak ada
+Gambar ini tidak bisa dipakai
+Pilih gambar JPG, PNG, atau WebP.
+Tema disimpan
+Tema gagal disimpan
+Bukan file tema
+Pilih tema yang disimpan dengan “Simpan Tema ke File”.
+Tema dimuat
+Warna & Latar
+Editor Warna
+Pilih warna apa saja, dengan transparansi, untuk tiap bagian keyboard, terpisah untuk terang dan gelap
+Gambar Latar
+Gambar Anda sendiri di belakang tombol
+Aktif
+Pilih Gambar Lain
+Hapus Gambar
+Gambar Lanskap
+Dipakai saat ponsel dimiringkan. Tidak ada: gambar latar yang dipakai
+Redupkan Gambar
+Simpan Tema ke File
+Warna, kaca, dan gaya tombol sebagai file .json
+Muat Tema dari File
+Bagikan Tema
+Tinggi Lanskap
+Sama seperti Potret
+Jarak Samping
+Jarak Samping Lanskap
+Menyalakan Tampilan Kustom. Warna terang tampil di keyboard terang, warna gelap di keyboard gelap.
+Warna tema
+Atur Ulang Semua
+Rona
+Saturasi
+Kecerahan
+Opasitas
+Pakai Warna
+Penyamaran
+Mode Penyamaran
+Tidak mempelajari apa pun yang Anda ketik: tanpa kata baru, riwayat kata, atau emoji terbaru. Juga di bilah ⋮
+Kolom Pribadi Jadi Penyamaran
+Menyalakan penyamaran sendiri di aplikasi yang memintanya, seperti tab peramban pribadi
+Bilah Alat
+Alat di Bilah
+Pilih dan urutkan alat bilah ⋮: potong, salin, tempel, pilih, panah, lompat kata dan halaman, urungkan, koreksi otomatis, dan lainnya
+⋮ di Bilah Prediksi
+Tombol ⋮ di samping papan klip membuka bilah alat, dengan atau tanpa tombol Alat
+Ketuk untuk menambah atau menghapus. ↑ ↓ mengubah urutan. Alat pengeditan membiarkan bilah tetap terbuka.
+Tidak Pernah
+Setelah 5 Menit
+Setelah 15 Menit
+Setelah 1 Jam
+Setelah 1 Hari
+Setelah 1 Minggu
+Hapus Item Lama
+Item yang disematkan selalu tetap ada
+{0} mnt
+Petunjuk Dulu
+Aksen Dulu
+Milik Anda Dulu
+Tombol & Popup
+Teks Bilah Spasi
+Kata Anda sendiri di bilah spasi (kosong seperti iOS)
+Hingga 24 karakter. Biarkan kosong untuk bilah spasi biasa.
+Tombol Tautan & Email
+Kolom alamat mendapat / dan . di samping spasi, kolom email @ dan . (seperti iOS). Tahan . untuk .com, .org, .net…
+Petunjuk Simbol
+Simbol kecil di tombol huruf; tahan tombol untuk simbolnya (gaya Gboard)
+Urutan Popup
+Apa yang muncul pertama saat Anda menahan tombol. Petunjuk sendiri untuk tombol diatur di Sesuaikan Tombol
+Tata Letak Kustom
+Halaman huruf, 123, dan #+= Anda sendiri dari teks atau file JSON
+File itu tidak bisa dibuka.
+Tata letak diimpor
+Tata letak ini tidak bisa dipakai
+Tata letak disimpan
+Huruf ({0})
+Halaman 123
+Satu baris tombol per baris teks, tombol dipisah spasi. Tambahkan popup tombol setelah garis: e|é,è,ê. Shift, hapus, dan baris bawah ditambahkan otomatis. JSON juga bisa.
+Edit
+Impor dari File
+Simpan ke File
+Pakai Tata Letak Standar
+Sudah benar.
+Daftar Kata Ditambahkan
+{0} kata untuk {1}.
+Tidak Ada Kata
+Gunakan file teks dengan satu kata per baris (angka setelah tiap kata boleh), atau file kamus Android .txt.
+Daftar Kata
+Impor Daftar Kata
+Tambahkan kata Anda sendiri ke keyboard: file teks, satu kata per baris. Hindi dan Thai juga memakainya untuk koreksi otomatis
+{0} kata
+Latar
+Tombol
+Tombol Ditekan
+Tombol Fungsi
+Teks Tombol
+Teks Petunjuk
+Tombol Aksi
+Teks Tombol Aksi
+Teks Prediksi
+Popup
+Jejak Usap
+Ikon di Bawah Tombol
+Aksen
+Ulangi
+Potong
+Pilih Semua
+Pilih Kata
+Kursor Kiri
+Kursor Kanan
+Kursor Atas
+Kursor Bawah
+Kata ke Kiri
+Kata ke Kanan
+Halaman Atas
+Halaman Bawah
+Awal Teks
+Akhir Teks
+Material You
+Tata letaknya kosong.
+Gunakan paling banyak 5 baris.
+Satu baris tidak punya tombol.
+Gunakan paling banyak 14 tombol per baris.
+Tombol perlu label pendek (hingga 8 karakter).
+JSON itu bukan daftar baris.
+Setiap baris harus berupa daftar tombol.
+Angka & Simbol di Huruf
+Sekali ketuk: tahan q–p untuk 1–0 dan huruf lain untuk simbol seperti @ # & ( ) ! ?, popup setelah 200 md
+Angka dan simbol kini ada di tombol huruf
+Jeda Popup

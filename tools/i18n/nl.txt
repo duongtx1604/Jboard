@@ -617,3 +617,133 @@ Website van iOS Keyboard
 Update beschikbaar
 Je bent up-to-date
 Geen browser gevonden
+Toetshint
+Eén teken klein op de toets; houd de toets ingedrukt om het te typen. Leeg laten voor geen
+Deze afbeelding werkt niet
+Kies een JPG-, PNG- of WebP-afbeelding.
+Thema bewaard
+Kon het thema niet bewaren
+Geen themabestand
+Kies een thema dat is bewaard met ‘Thema als bestand bewaren’.
+Thema geladen
+Kleuren en achtergrond
+Kleureneditor
+Kies elke kleur, met transparantie, voor elk deel van het toetsenbord, apart voor licht en donker
+Achtergrondafbeelding
+Je eigen afbeelding achter de toetsen
+Aan
+Andere afbeelding kiezen
+Afbeelding verwijderen
+Liggende afbeelding
+Gebruikt als de telefoon gedraaid is. Geen: de achtergrondafbeelding wordt gebruikt
+Afbeelding dimmen
+Thema als bestand bewaren
+Kleuren, glas en toetsstijlen als .json-bestand
+Thema uit bestand laden
+Thema delen
+Hoogte liggend
+Zelfde als staand
+Zijmarge
+Zijmarge liggend
+Zet Eigen look aan. Lichte kleuren gelden voor het lichte toetsenbord, donkere voor het donkere.
+Themakleur
+Alles herstellen
+Tint
+Verzadiging
+Helderheid
+Dekking
+Kleur gebruiken
+Incognito
+Incognitomodus
+Leert niets van wat je typt: geen nieuwe woorden, geen woordgeschiedenis, geen recente emoji. Ook in de ⋮-balk
+Privévelden incognito
+Zet incognito vanzelf aan in apps die erom vragen, zoals privétabbladen van de browser
+Werkbalk
+Werkbalktools
+Kies en orden de tools van de ⋮-balk: knippen, kopiëren, plakken, selecteren, pijlen, woord- en paginasprongen, ongedaan maken, autocorrectie en meer
+⋮ in de voorspellingsbalk
+Een ⋮-knop naast het klembord opent de werkbalk, met of zonder Tools-toets
+Tik om toe te voegen of te verwijderen. ↑ ↓ wijzigen de volgorde. Bewerktools laten de balk open.
+Nooit
+Na 5 minuten
+Na 15 minuten
+Na 1 uur
+Na 1 dag
+Na 1 week
+Oude items verwijderen
+Vastgezette items blijven altijd
+{0} min
+Hint eerst
+Accenten eerst
+Die van jou eerst
+Toetsen en pop-ups
+Tekst op de spatiebalk
+Je eigen woord op de spatiebalk (leeg zoals iOS)
+Tot 24 tekens. Leeg laten voor een gewone spatiebalk.
+Link- en e-mailtoetsen
+Adresvelden krijgen / en . naast de spatiebalk, e-mailvelden @ en . (zoals iOS). Houd . vast voor .com, .org, .net…
+Symboolhints
+Kleine symbolen op de lettertoetsen; houd een toets vast voor het symbool (Gboard-stijl)
+Pop-upvolgorde
+Wat eerst komt als je een toets vasthoudt. De eigen hint van een toets stel je in bij Toetsen aanpassen
+Eigen indelingen
+Je eigen letter-, 123- en #+=-pagina’s uit tekst of een JSON-bestand
+Kon dat bestand niet openen.
+Indeling geïmporteerd
+Deze indeling werkt niet
+Indeling bewaard
+Letters ({0})
+123-pagina
+Eén rij per regel, toetsen gescheiden door spaties. Zet de pop-up van een toets na een streep: e|é,è,ê. Shift, wissen en de onderste rij komen er vanzelf bij. JSON werkt ook.
+Bewerken
+Importeren uit bestand
+Bewaren als bestand
+Standaardindeling gebruiken
+Ziet er goed uit.
+Woordenlijst toegevoegd
+{0} woorden voor {1}.
+Geen woorden gevonden
+Gebruik een tekstbestand met één woord per regel (een getal na elk woord mag) of een Android-woordenboek-.txt-bestand.
+Woordenlijsten
+Woordenlijst importeren
+Voeg je eigen woorden toe aan een toetsenbord: een tekstbestand, één woord per regel. Hindi en Thai gebruiken het ook voor autocorrectie
+{0} woorden
+Achtergrond
+Toetsen
+Ingedrukte toetsen
+Functietoetsen
+Toetstekst
+Hinttekst
+Actietoets
+Tekst van de actietoets
+Voorspellingstekst
+Pop-ups
+Veegspoor
+Pictogrammen onder de toetsen
+Accentkleur
+Opnieuw
+Knippen
+Alles selecteren
+Woord selecteren
+Cursor links
+Cursor rechts
+Cursor omhoog
+Cursor omlaag
+Woord links
+Woord rechts
+Pagina omhoog
+Pagina omlaag
+Begin van de tekst
+Einde van de tekst
+Material You
+De indeling is leeg.
+Gebruik hooguit 5 rijen.
+Een rij heeft geen toetsen.
+Gebruik hooguit 14 toetsen per rij.
+Toetsen hebben een kort label nodig (tot 8 tekens).
+Die JSON is geen lijst van rijen.
+Elke rij moet een lijst met toetsen zijn.
+Cijfers en symbolen op letters
+Eén tik: houd q–p vast voor 1–0 en de andere letters voor symbolen zoals @ # & ( ) ! ?, pop-ups na 200 ms
+Cijfers en symbolen staan nu op de lettertoetsen
+Pop-upvertraging

@@ -18,8 +18,9 @@ class KeyboardTheme(private val context: Context) {
     }
 
     /** Final palette: stock iOS colours with the user's theme/tint applied (if enabled). */
-    fun resolveTheme(mode: ThemeMode): ThemeColors = ThemeEngine.apply(resolveBase(mode), store.load()).let {
-        if (org.iosclone.keyboard.settings.KeyboardPreferences(context).blueAccents) withBlueAccents(it) else it
+    fun resolveTheme(mode: ThemeMode): ThemeColors {
+        val cfg = store.load()
+        return ThemeEngine.finish(ThemeEngine.apply(resolveBase(mode), cfg), cfg, org.iosclone.keyboard.settings.KeyboardPreferences(context).blueAccents)
     }
 
     companion object {

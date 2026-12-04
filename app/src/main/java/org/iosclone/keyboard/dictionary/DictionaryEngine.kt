@@ -123,6 +123,9 @@ class DictionaryEngine(private val context: Context) {
     /** Called (on a background thread) when a language's dictionary has finished loading. */
     @Volatile var onLanguageLoaded: ((LanguageLayout) -> Unit)? = null
 
+    /** Incognito: nothing typed is learned or remembered (words, word pairs, fixes). */
+    @Volatile var incognito: Boolean = false
+
     fun reloadLanguage(language: LanguageLayout) {
         synchronized(lock) { if (dataLanguage == language) dataLanguage = null }
         if (language == currentLanguage) setLanguage(language)
@@ -223,22 +226,26 @@ class DictionaryEngine(private val context: Context) {
                 }
             } catch (_: Exception) {}
             val file = fileFor(language)
-            if (file == null) {
+            // Your own word list (Settings › Word Lists): extra words, or the whole dictionary
+            // for keyboards that have none built in.
+            val imported = if (ImportedDictionaries.canImport(language)) ImportedDictionaries.words(context, language) else emptyMap()
+            if (file == null && imported.isEmpty()) {
                 synchronized(lock) { loading.remove(language); if (language == currentLanguage) { data = null; dataLanguage = language } }
                 return
             }
-            val input = openDict(file, reloadFor = language)
+            val input = if (file != null) openDict(file, reloadFor = language) else ImportedDictionaries.stream(context, language)
             if (input == null) {
                 // Pack still downloading: no autocorrect for now (reloads when it's here).
                 synchronized(lock) { loading.remove(language); if (language == currentLanguage) { data = null; dataLanguage = language } }
                 return
             }
+            val extra = if (file != null && imported.isNotEmpty()) HashMap(imported).apply { putAll(user) } else user
             val lexicon = input.use {
-                SymSpellLexicon.load(it, maxWords = 200_000, indexedWords = 50_000, extra = user)
+                SymSpellLexicon.load(it, maxWords = 200_000, indexedWords = 50_000, extra = extra)
             }
             // Next-word predictions: English built in, other languages a pack (1.6.0).
-            val ngrams = file.replace("_words.txt", "_ngrams.txt")
-            val nextWords = if (!multilingualPredictionsOff) try {
+            val ngrams = file?.replace("_words.txt", "_ngrams.txt")
+            val nextWords = if (ngrams == null) NextWordModel.EMPTY else if (!multilingualPredictionsOff) try {
                 openDict(ngrams, reloadFor = language)?.use { NextWordModel.load(it, lexicon.words) { w -> lexicon.rankOf(w) } } ?: NextWordModel.EMPTY
             } catch (_: Exception) { NextWordModel.EMPTY } else if (file == "en_words.txt") try {
                 context.assets.open("dictionaries/en_ngrams.txt").use { NextWordModel.load(it, lexicon.words) { w -> lexicon.rankOf(w) } }
@@ -713,6 +720,7 @@ class DictionaryEngine(private val context: Context) {
 
     /** The user fixed [typed] to [intended] by hand: remember it. */
     fun learnFix(typed: String, intended: String) {
+        if (incognito) return
         val t = typed.trim().lowercase(); val i = intended.trim()
         if (t.length < 2 || i.isEmpty() || t == i.lowercase() || !t.all { it.isLetter() || it == '\'' } || !i.all { it.isLetter() || it == '\'' }) return
         personalFixes[t] = i.lowercase()
@@ -750,6 +758,7 @@ class DictionaryEngine(private val context: Context) {
      * bar): learn it now instead of waiting for it to be typed [LEARN_AFTER] times.
      */
     fun learnWordNow(word: String) {
+        if (incognito) return
         val lower = word.trim().lowercase()
         if (lower.length < 2 || !lower.all { it.isLetter() || it == '\'' }) return
         // The user kept this word on purpose: a fix they taught us for it no longer applies.
@@ -768,6 +777,7 @@ class DictionaryEngine(private val context: Context) {
     }
 
     fun onWordCommitted(word: String, previousWord: String? = null, previousWords: List<String>? = null) {
+        if (incognito) return
         val trimmed = word.trim()
         if (trimmed.isEmpty() || trimmed.length > 32 || !trimmed.all { it.isLetter() || it == '\'' }) return
         val lower = trimmed.lowercase()

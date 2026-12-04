@@ -100,6 +100,8 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
 
     /** Whether the current text field is suitable for auto-capitalization (no passwords/URIs/e-mails). */
     private var autoCapEligibleField = false
+    /** Link / email / plain field (KeyboardLayoutFactory.FIELD_*): web fields get "/" "@" and .com keys. */
+    private var fieldKind = KeyboardLayoutFactory.FIELD_TEXT
     private var currentLanguage = LanguageLayout.QWERTY
     private var oneHandedMode = OneHandedMode.NORMAL
     private var currentTheme: ThemeColors = ThemeColors.Light
@@ -169,6 +171,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         voiceDictationEngine.autoCapitalize = preferences.dictationAutoPunctuation
         if (!preferences.dictationEnabled && voiceDictationEngine.isDictationActive) { voiceDictationEngine.stopListening(); setDictationUi(false) }
         if (!preferences.translationEnabled && translateActive) endTranslate()
+        applyIncognito()
     }
 
     override fun onCreate() {
@@ -568,6 +571,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
                 clipPasted(pasteText)
             }
             onClipboardRequested = { showClipboardDrawer() }
+            onToolsRequested = { showToolsBar(null) }
             onStatusTapped = {
                 // tr("Download the offline voice model…") and similar hints open Settings.
                 if (!voiceDictationEngine.isDictationActive) openSettings()
@@ -767,6 +771,13 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             inputVariation == EditorInfo.TYPE_TEXT_VARIATION_WEB_PASSWORD ||
             inputVariation == EditorInfo.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
         autoCapEligibleField = inputClass == EditorInfo.TYPE_CLASS_TEXT && !noCapVariation
+        fieldNoLearning = ((info?.imeOptions ?: 0) and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0
+        if (!restarting) fieldIncognitoOff = false
+        fieldKind = if (inputClass != EditorInfo.TYPE_CLASS_TEXT) KeyboardLayoutFactory.FIELD_TEXT else when (inputVariation) {
+            EditorInfo.TYPE_TEXT_VARIATION_URI -> KeyboardLayoutFactory.FIELD_URL
+            EditorInfo.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, EditorInfo.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS -> KeyboardLayoutFactory.FIELD_EMAIL
+            else -> KeyboardLayoutFactory.FIELD_TEXT
+        }
         val autoCapWanted = preferences.autoCapitalizationEnabled && autoCapEligibleField
         val textBeforeCursor = try { currentInputConnection?.getTextBeforeCursor(48, 0)?.toString() } catch (e: Exception) { null }
 
@@ -1113,6 +1124,11 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
                 org.iosclone.keyboard.theme.ColorMath.withAlpha(bg, maxOf(android.graphics.Color.alpha(bg), floor))
             } else currentTheme.keyboardBackground
             highlightColor = currentTheme.panelHighlight
+            // Your background picture, under a layer that keeps the keys readable.
+            image = org.iosclone.keyboard.theme.KeyboardBackgrounds.bitmap(this@IOSInputMethodService,
+                resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE)
+            imageScrim = org.iosclone.keyboard.theme.ColorMath.withAlpha(
+                if (currentTheme.isDark) 0xFF000000.toInt() else 0xFFFFFFFF.toInt(), preferences.backgroundDim * 255 / 100)
         }
         rootLayout?.outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
         rootLayout?.clipToOutline = true
@@ -1123,6 +1139,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         suggestionStripView?.applyTheme(currentTheme)
         suggestionStripView?.showOrb = preferences.writingToolsEnabled
         suggestionStripView?.showClipboardButton = preferences.showClipboardButton
+        suggestionStripView?.showToolsButton = preferences.toolsButtonInBar
         emojiPickerView?.applyTheme(currentTheme)
         emojiPickerView?.showMic = preferences.dictationEnabled && preferences.showMicKey
         clipboardDrawerView?.historyEnabled = preferences.clipboardHistoryEnabled
@@ -1181,7 +1198,13 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             remap = preferences.keyRemap,
             customSymbols = preferences.customSymbols,
             gboardSymbols = preferences.gboardSymbols,
-            customRows = preferences.customLetterRows(currentLanguage)
+            customRows = preferences.customLetterRows(currentLanguage),
+            fieldKind = if (preferences.webKeys && !emojiSearchActive && !translateActive && !wtDescribeActive) fieldKind else KeyboardLayoutFactory.FIELD_TEXT,
+            symbolHints = preferences.symbolHints,
+            customHints = preferences.customHints,
+            customLetters = preferences.customPage("letters_" + currentLanguage.name),
+            customNumbers = preferences.customPage("numbers"),
+            customSymbolPage = preferences.customPage("symbols")
         ).apply {
             // Space Below the Keys also tightens the bar of icons under the keys (46 → 32 dp;
             // the icons shrink with it).
@@ -1204,6 +1227,9 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             widthFraction = preferences.keyboardWidthPercent / 100f
             horizontalBias = preferences.keyboardHorizontalBias / 100f
             spaceTag = if (multi) languageTag(currentLanguage) else null
+            spaceText = preferences.spaceBarText.takeIf { it.isNotBlank() }
+            val land = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+            extraSideDp = (if (land && preferences.landscapeSidePaddingDp >= 0) preferences.landscapeSidePaddingDp else preferences.sidePaddingDp).toFloat()
         }
         keyboardView?.layout = layout
         applyFloating()
@@ -1234,7 +1260,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             visibility = View.GONE
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, (300 * density).toInt())
             setRecents(preferences.recentEmojis)
-            onRecentsChanged = { used -> used.forEach { preferences.recordEmojiUse(it) } }
+            onRecentsChanged = { used -> if (!isIncognito()) used.forEach { preferences.recordEmojiUse(it) } }
             onEmojiSelected = { emoji -> currentInputConnection?.commitText(emoji, 1) }
             onEmojiLarpRequested = { emoji ->
                 val handled = org.iosclone.keyboard.emoji.EmojiStickerHelper.commitEmojiSticker(
@@ -2249,7 +2275,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         if (composeSelect(candidate)) return
         // An emoji picked from the prediction bar counts as used too.
         if (candidate.isNotEmpty() && candidate.codePoints().allMatch { Character.getType(it) == Character.OTHER_SYMBOL.toInt() || it == 0xFE0F || it == 0x200D || Character.getType(it) == Character.NON_SPACING_MARK.toInt() || it in 0x1F3FB..0x1F3FF })
-            preferences.recordEmojiUse(candidate)
+            if (!isIncognito()) preferences.recordEmojiUse(candidate)
         cursorWordFix?.let { (before, after) ->
             // Replace the word the cursor is in.
             cursorWordFix = null
@@ -2542,6 +2568,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
 
     /** Tests: the dictionary for the active language has loaded. */
     fun dictionaryReadyForTest() = dictionaryEngine.isReady
+    fun panelImageForTest(): android.graphics.Bitmap? = panelDrawable?.image
 
     /** Tests: tap a word in the prediction bar. */
     fun tapSuggestionForTest(word: String) = commitCandidate(word)
@@ -2606,20 +2633,95 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     private fun toolsKeyOn(shortLand: Boolean) = preferences.toolsKey && !preferences.keysBelowKeyboard && !shortLand
 
     /** The ⋮ key's glass bar: every tool that would otherwise sit in or under the keys. */
-    fun showToolsBar(key: KeyDefinition) {
+    fun showToolsBar(@Suppress("UNUSED_PARAMETER") key: KeyDefinition?) {
         val kv = keyboardView ?: return
         openMenu?.dismiss()
         org.iosclone.keyboard.view.ToolsBar.dismissAll()
         val bar = org.iosclone.keyboard.view.ToolsBar(this, currentTheme)
-        if (preferences.enabledLanguages.size > 1) bar.tool("ic_globe", tr("Next Keyboard")) { onLanguageSwitch() }
-        bar.tool("ic_emoji", tr("Emoji")) { showEmojiPicker() }
-        if (preferences.dictationEnabled) bar.tool("ic_dictation", tr("Dictation")) { toggleDictation() }
-        if (preferences.translationEnabled) bar.tool("ic_translate", tr("Translate")) { if (translateActive) endTranslate() else startTranslate() }
-        if (preferences.clipboardHistoryEnabled) bar.tool("ic_clipboard", tr("Clipboard")) { showClipboardDrawer() }
-        if (!isWideScreen()) bar.tool("ic_float", tr(if (preferences.floatingKeyboard) "Dock Keyboard" else "Floating Keyboard")) { toggleFloating() }
-        bar.tool("ic_settings", tr("Keyboard Settings…")) { openSettings() }
+        for (id in preferences.toolbarTools) addTool(bar, id)
         // Inside the keyboard (over the prediction bar), never over the app's text field.
         bar.show(rootLayout?.takeIf { it.width > 0 } ?: kv)
+    }
+
+    /** One tool of Settings › Toolbar (ToolCatalog id); tools that can't be used here are left out. */
+    private fun addTool(bar: org.iosclone.keyboard.view.ToolsBar, id: String) {
+        val item = org.iosclone.keyboard.view.ToolCatalog.byId(id) ?: return
+        when (id) {
+            "globe" -> if (preferences.enabledLanguages.size > 1) bar.tool(item.icon, tr("Next Keyboard")) { onLanguageSwitch() }
+            "emoji" -> bar.tool(item.icon, tr("Emoji")) { showEmojiPicker() }
+            "dictation" -> if (preferences.dictationEnabled) bar.tool(item.icon, tr("Dictation")) { toggleDictation() }
+            "translate" -> if (preferences.translationEnabled) bar.tool(item.icon, tr("Translate")) { if (translateActive) endTranslate() else startTranslate() }
+            "clipboard" -> if (preferences.clipboardHistoryEnabled) bar.tool(item.icon, tr("Clipboard")) { showClipboardDrawer() }
+            "float" -> if (!isWideScreen()) bar.tool(item.icon, tr(if (preferences.floatingKeyboard) "Dock Keyboard" else "Floating Keyboard")) { toggleFloating() }
+            "settings" -> bar.tool(item.icon, tr("Keyboard Settings…")) { openSettings() }
+            "autocorrect" -> bar.tool(item.icon, tr(item.label), keepOpen = true, active = { preferences.autocorrectEnabled }) {
+                preferences.autocorrectEnabled = !preferences.autocorrectEnabled
+            }
+            "incognito" -> bar.tool(item.icon, tr(item.label), keepOpen = true, active = { isIncognito() }) {
+                if (isIncognito()) {
+                    if (preferences.incognitoMode) preferences.incognitoMode = false
+                    // Still on because this field asked for it: off for this field only.
+                    if (isIncognito()) fieldIncognitoOff = true
+                } else { fieldIncognitoOff = false; preferences.incognitoMode = true }
+                applyIncognito()
+            }
+            else -> bar.tool(item.icon, tr(item.label), keepOpen = true) { runEditTool(id) }
+        }
+    }
+
+    /** Editing tools of the ⋮ bar: arrows, word / page jumps, cut, copy, paste, select. */
+    fun runEditTool(id: String) {
+        val ic = currentInputConnection ?: return
+        if (isComposing()) resetComposition(commit = true)
+        wordBuffer.clear(); currentWordTouches.clear()
+        fun key(code: Int, ctrl: Boolean = false) {
+            val meta = if (ctrl) KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON else 0
+            val now = android.os.SystemClock.uptimeMillis()
+            ic.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, code, 0, meta))
+            ic.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, code, 0, meta))
+        }
+        when (id) {
+            "undo" -> { undoRedo(redo = false); return }
+            "redo" -> { undoRedo(redo = true); return }
+            "cut" -> ic.performContextMenuAction(android.R.id.cut)
+            "copy" -> ic.performContextMenuAction(android.R.id.copy)
+            "paste" -> ic.performContextMenuAction(android.R.id.paste)
+            "select_all" -> ic.performContextMenuAction(android.R.id.selectAll)
+            "select_word" -> {
+                val (a, _, _) = selectionNow() ?: return
+                val before = ic.getTextBeforeCursor(64, 0)?.toString().orEmpty()
+                val after = ic.getTextAfterCursor(64, 0)?.toString().orEmpty()
+                fun w(c: Char) = c.isLetterOrDigit() || c == '\'' || c == '’' || c == '_'
+                var start = a - before.takeLastWhile(::w).length
+                var end = a + after.takeWhile(::w).length
+                // Between words: take the word before the cursor.
+                if (start == end) { val prev = before.trimEnd(); end = a - (before.length - prev.length); start = end - prev.takeLastWhile(::w).length }
+                if (end > start) ic.setSelection(start, end)
+            }
+            "left" -> key(KeyEvent.KEYCODE_DPAD_LEFT)
+            "right" -> key(KeyEvent.KEYCODE_DPAD_RIGHT)
+            "up" -> key(KeyEvent.KEYCODE_DPAD_UP)
+            "down" -> key(KeyEvent.KEYCODE_DPAD_DOWN)
+            "word_left" -> key(KeyEvent.KEYCODE_DPAD_LEFT, ctrl = true)
+            "word_right" -> key(KeyEvent.KEYCODE_DPAD_RIGHT, ctrl = true)
+            "page_up" -> key(KeyEvent.KEYCODE_PAGE_UP)
+            "page_down" -> key(KeyEvent.KEYCODE_PAGE_DOWN)
+            "text_start" -> if (selectionNow() != null) ic.setSelection(0, 0) else key(KeyEvent.KEYCODE_MOVE_HOME, ctrl = true)
+            "text_end" -> selectionNow()?.let { ic.setSelection(it.third, it.third) } ?: key(KeyEvent.KEYCODE_MOVE_END, ctrl = true)
+            else -> return
+        }
+        audioHapticFeedback.performHapticFeedback(SoundType.STANDARD, preferences.hapticsEnabled, preferences.hapticsIntensity)
+        mainHandler.postDelayed({ updateNextWordPredictions(); refreshAutoCapitalization() }, 40)
+    }
+
+    /** The field asked not to learn (private tabs), or Incognito is on. */
+    private var fieldNoLearning = false
+    /** Incognito turned off from the tools bar in a field that asked for it. */
+    private var fieldIncognitoOff = false
+    fun isIncognito() = preferences.incognitoMode || (preferences.autoIncognito && fieldNoLearning && !fieldIncognitoOff)
+    private fun applyIncognito() {
+        dictionaryEngine.incognito = isIncognito()
+        suggestionStripView?.incognito = isIncognito()
     }
 
     private fun toggleFloating() {

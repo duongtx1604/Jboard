@@ -41,12 +41,20 @@ object ShareSetup {
         "show_clipboard_button" to 'b', "long_press_numbers" to 'b', "custom_symbols" to 's', "key_remap" to 's', "custom_long_press" to 's',
         "keyboard_height_factor" to 'f', "keyboard_width_percent" to 'i', "keyboard_width_manual" to 'b', "keyboard_horizontal_bias" to 'i',
         "bottom_spacing_dp" to 'i', "space_below_percent" to 'i', "use_space_below" to 'b', "original_key_size" to 'b',
-        "show_glide_trail" to 'b', "ios_emoji_font" to 'b', "translate_key" to 'b', "split_keyboard" to 'b'
+        "show_glide_trail" to 'b', "ios_emoji_font" to 'b', "translate_key" to 'b', "split_keyboard" to 'b',
+        // 1.6.3
+        "appearance_colors_light" to 's', "appearance_colors_dark" to 's', "web_keys" to 'b', "toolbar_tools" to 's',
+        "tools_button_in_bar" to 'b', "space_bar_text" to 's', "landscape_height_factor" to 'f', "side_padding_dp" to 'i',
+        "landscape_side_padding_dp" to 'i', "symbol_hints" to 'b', "custom_hints" to 's', "popup_order" to 's'
     )
     private const val LAYOUT_PREFIX = "layout_rows_"
 
     private fun typeOf(key: String): Char? = KEYS[key] ?: if (key.startsWith(LAYOUT_PREFIX) &&
-        org.iosclone.keyboard.layout.LanguageLayout.entries.any { LAYOUT_PREFIX + it.name == key }) 's' else null
+        org.iosclone.keyboard.layout.LanguageLayout.entries.any { LAYOUT_PREFIX + it.name == key }) 's'
+        else if (key in PAGE_KEYS) 's' else null
+    /** Custom Layouts pages. */
+    private val PAGE_KEYS: Set<String> = (listOf("numbers", "symbols") + org.iosclone.keyboard.layout.LanguageLayout.entries.map { "letters_" + it.name })
+        .map { "custom_page_$it" }.toSet()
 
     data class Summary(val settings: Int, val images: Int, val layouts: Int, val customLook: Boolean,
                        val font: String? = null, val fontTooBig: Boolean = false)

@@ -617,3 +617,133 @@ iOS Keyboard website
 Update available
 You're up to date
 No browser found
+Key Hint
+One character shown small on the key; hold the key to type it. Leave empty for none
+Couldn't Use This Picture
+Pick a JPG, PNG or WebP picture.
+Theme saved
+Couldn't save the theme
+Not a Theme File
+Pick a theme saved with Save Theme to File.
+Theme loaded
+Colours & Background
+Colour Editor
+Pick any colour, with transparency, for each part of the keyboard, separately for light and dark
+Background Picture
+Your own picture behind the keys
+On
+Choose Another Picture
+Remove Picture
+Landscape Picture
+Used when the phone is sideways. None: the background picture is used
+Picture Dimming
+Save Theme to File
+Colours, glass and key styles as a .json file
+Load Theme from File
+Share Theme
+Landscape Height
+Same as Portrait
+Side Padding
+Landscape Side Padding
+Turns on Custom Look. Light colours show with a light keyboard, dark ones with a dark keyboard.
+Theme colour
+Reset All
+Hue
+Saturation
+Brightness
+Opacity
+Use Colour
+Incognito
+Incognito Mode
+Learns nothing you type: no new words, no word history, no recent emoji. Also in the ⋮ toolbar
+Private Fields Go Incognito
+Turns Incognito on by itself in apps that ask for it, like private browser tabs
+Toolbar
+Toolbar Tools
+Pick and order the ⋮ bar's tools: cut, copy, paste, select, arrows, word and page jumps, undo, autocorrect and more
+⋮ in the Prediction Bar
+A ⋮ button next to the clipboard opens the toolbar, with or without the Tools key
+Tap to add or remove. ↑ ↓ change the order. Editing tools keep the bar open.
+Never
+After 5 Minutes
+After 15 Minutes
+After 1 Hour
+After 1 Day
+After 1 Week
+Delete Old Clipboard Items
+Pinned items always stay
+{0} min
+Hint First
+Accents First
+Yours First
+Keys & Popups
+Space Bar Text
+Your own word on the space bar (empty like iOS)
+Up to 24 characters. Leave empty for a plain space bar.
+Link & Email Keys
+Address fields get / and . next to the space bar, email fields @ and . (like iOS). Hold . for .com, .org, .net…
+Symbol Hints
+Small symbols on the letter keys; hold a key for its symbol (Gboard style)
+Popup Order
+What comes first when you hold a key. Set a key's own hint in Customize Keys
+Custom Layouts
+Your own letters, 123 and #+= pages from text or a JSON file
+Couldn't open that file.
+Layout imported
+Couldn't Use This Layout
+Layout saved
+Letters ({0})
+123 Page
+One row per line, keys split by spaces. Add a key's hold popup after a bar: e|é,è,ê. Shift, delete and the bottom row are added for you. JSON works too.
+Edit
+Import from File
+Save to File
+Use Standard Layout
+Looks good.
+Word List Added
+{0} words for {1}.
+No Words Found
+Use a text file with one word per line (a number after each word is fine), or an Android dictionary .txt file.
+Word Lists
+Import Word List
+Add your own words to a keyboard: a text file, one word per line. Hindi and Thai use it for autocorrect too
+{0} words
+Background
+Keys
+Pressed Keys
+Function Keys
+Key Text
+Hint Text
+Action Key
+Action Key Text
+Prediction Text
+Popups
+Swipe Trail
+Icons Below Keys
+Accent
+Redo
+Cut
+Select All
+Select Word
+Cursor Left
+Cursor Right
+Cursor Up
+Cursor Down
+Word Left
+Word Right
+Page Up
+Page Down
+Start of Text
+End of Text
+Material You
+The layout is empty.
+Use at most 5 rows.
+A row has no keys.
+Use at most 14 keys in a row.
+Keys need a short label (up to 8 characters).
+That JSON isn't a list of rows.
+Each row must be a list of keys.
+Numbers & Symbols on Letters
+One tap: hold q–p for 1–0 and the other letters for symbols like @ # & ( ) ! ?, with popups after 200 ms
+Numbers and symbols are now on the letter keys
+Popup Delay

@@ -91,16 +91,37 @@ object KeyboardLayoutFactory {
         remap: Map<String, String> = emptyMap(),
         customSymbols: String = "",
         gboardSymbols: Boolean = false,
-        customRows: List<String>? = null
+        customRows: List<String>? = null,
+        fieldKind: Int = FIELD_TEXT,
+        symbolHints: Boolean = false,
+        customHints: Map<String, String> = emptyMap(),
+        customLetters: String? = null,
+        customNumbers: String? = null,
+        customSymbolPage: String? = null
     ): KeyboardLayout {
-        val bottom = BottomRowSpec(showPeriodKey, emojiInRow, dictationInRow, split, globeInRow, showCommaKey)
+        val bottom = BottomRowSpec(showPeriodKey, emojiInRow, dictationInRow, split, globeInRow, showCommaKey, web = fieldKind)
         val upper = mode == KeyboardMode.UPPERCASE || mode == KeyboardMode.CAPS_LOCK
+        val myLetters = CustomLayouts.parse(customLetters)
+        val myNumbers = CustomLayouts.parse(customNumbers)
+        val mySymbols = CustomLayouts.parse(customSymbolPage)
         var rows = when (mode) {
-            KeyboardMode.NUMERIC -> if (gboardSymbols) createGboardNumericRows(bottom) else createNumericRows(bottom)
-            KeyboardMode.SYMBOL -> if (gboardSymbols) createGboardSymbolRows(bottom) else createSymbolRows(bottom)
-            KeyboardMode.LOWERCASE -> createAlphaRows(language, uppercase = false, showNumberRow = showNumberRow, bottom = bottom, numberHints = numberHints, customRows = customRows)
-            KeyboardMode.UPPERCASE, KeyboardMode.CAPS_LOCK -> createAlphaRows(language, uppercase = true, showNumberRow = showNumberRow, bottom = bottom, numberHints = numberHints, customRows = customRows)
+            KeyboardMode.NUMERIC -> when {
+                myNumbers != null -> customPageRows(myNumbers, KeyDefinition(code = -3, label = if (gboardSymbols) "=\\<" else "#+=", keyType = KeyType.SWITCH_SYMBOL, weight = 1.4f), bottom)
+                gboardSymbols -> createGboardNumericRows(bottom)
+                else -> createNumericRows(bottom)
+            }
+            KeyboardMode.SYMBOL -> when {
+                mySymbols != null -> customPageRows(mySymbols, KeyDefinition(code = -2, label = if (gboardSymbols) "?123" else "123", keyType = KeyType.SWITCH_NUMERIC, weight = 1.4f), bottom)
+                gboardSymbols -> createGboardSymbolRows(bottom)
+                else -> createSymbolRows(bottom)
+            }
+            KeyboardMode.LOWERCASE, KeyboardMode.UPPERCASE, KeyboardMode.CAPS_LOCK ->
+                if (myLetters != null) customAlphaRows(language, myLetters, upper, showNumberRow, bottom)
+                else createAlphaRows(language, uppercase = upper, showNumberRow = showNumberRow, bottom = bottom, numberHints = numberHints, customRows = customRows)
         }
+        // Link / email fields: "." holds the web endings (.com, .org…), on every page.
+        if (fieldKind != FIELD_TEXT) rows = rows.map { row -> row.map { k ->
+            if (k.keyType == KeyType.CHARACTER && k.label == ".") k.copy(accents = WEB_ENDINGS) else k } }
         // Gboard style: the letters page opens "?123".
         if (gboardSymbols) rows = rows.map { row -> row.map { if (it.keyType == KeyType.SWITCH_NUMERIC && it.label == "123") it.copy(label = "?123") else it } }
         // The user's own symbols row on the #+= page.
@@ -120,6 +141,10 @@ object KeyboardLayoutFactory {
                 }
             }
         }
+
+        // Symbol hints (held for that symbol) and your own hint per key, letters pages only.
+        if (mode != KeyboardMode.NUMERIC && mode != KeyboardMode.SYMBOL && (symbolHints || customHints.isNotEmpty()))
+            rows = applyHints(rows, numberHints, symbolHints && myLetters == null && letterRows(language, false).size == 3, customHints)
 
         return KeyboardLayout(rows, mode, language).apply {
             this.oneHandedMode = oneHandedMode
@@ -149,8 +174,70 @@ object KeyboardLayoutFactory {
         val dictation: Boolean,
         val split: Boolean,
         val globe: Boolean = false,
-        val comma: Boolean = false
+        val comma: Boolean = false,
+        val web: Int = FIELD_TEXT
     )
+
+    const val FIELD_TEXT = 0
+    const val FIELD_URL = 1
+    const val FIELD_EMAIL = 2
+    /** What "." offers when held in link and email fields (like iOS's .com key). */
+    val WEB_ENDINGS = listOf(".", ".com", ".org", ".net", ".edu", ".io", ".co")
+    /** Symbol hints for the three letter rows (Gboard style). */
+    private val SYMBOL_HINT_ROWS = listOf("%^~|[]<>{}", "@#&*-+=()", "_$\"';:!?")
+
+    private fun applyHints(rows: List<List<KeyDefinition>>, numberHints: Boolean, symbolHints: Boolean, custom: Map<String, String>): List<List<KeyDefinition>> {
+        // Letter rows: everything but the bottom row and a top row of digits.
+        val first = if (rows.firstOrNull()?.all { it.keyType == KeyType.CHARACTER && it.label.length == 1 && it.label[0].isDigit() } == true) 1 else 0
+        return rows.mapIndexed { ri, row ->
+            if (ri < first || ri == rows.lastIndex) row else {
+                var li = 0
+                val letterRow = ri - first
+                row.map { k ->
+                    if (k.keyType != KeyType.CHARACTER) k else {
+                        val i = li++
+                        val id = k.remappedFrom ?: k.label.lowercase()
+                        val sym = if (symbolHints && !(letterRow == 0 && numberHints)) SYMBOL_HINT_ROWS.getOrNull(letterRow)?.getOrNull(i)?.toString() else null
+                        val hint = custom[id]?.takeIf { it.isNotBlank() } ?: sym
+                        if (hint == null || hint == k.secondaryLabel) k else {
+                            val base = k.accents.filter { it != k.secondaryLabel }.ifEmpty { listOf(k.label) }
+                            k.copy(secondaryLabel = hint, accents = listOf(hint) + base.filter { it != hint })
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun customKey(k: CustomLayouts.Key, language: LanguageLayout, upper: Boolean): KeyDefinition {
+        val label = if (upper && k.label.length == 1 && k.label[0].isLetter()) language.upper(k.label[0]) else k.label
+        val accents = when {
+            k.popups.isNotEmpty() -> (listOf(label) + k.popups.map { if (upper && it.length == 1) accentVariant(it, true) else it }).distinct()
+            k.label.length == 1 -> accentsFor(language, k.label[0], upper).ifEmpty { ACCENTS_MAP[k.label[0]] ?: emptyList() }
+            else -> emptyList()
+        }
+        return KeyDefinition(code = label.codePointAt(0), label = label, keyType = KeyType.CHARACTER, weight = 1.0f, accents = accents)
+    }
+
+    /** Custom Layouts › Letters: your rows, with shift and delete on the last one. */
+    private fun customAlphaRows(language: LanguageLayout, rows: List<List<CustomLayouts.Key>>, upper: Boolean, showNumberRow: Boolean, bottom: BottomRowSpec): List<List<KeyDefinition>> {
+        val keys = rows.map { r -> r.map { customKey(it, language, upper) } }
+        val last = mutableListOf<KeyDefinition>()
+        if (language !in NO_SHIFT) last.add(KeyDefinition(code = -1, label = "⇧", keyType = KeyType.SHIFT, weight = 1.4f))
+        last.addAll(keys.last())
+        last.add(KeyDefinition(code = -5, label = "⌫", keyType = KeyType.DELETE, weight = 1.4f))
+        val row4 = bottomRow(KeyDefinition(code = -2, label = "123", keyType = KeyType.SWITCH_NUMERIC, weight = 1.35f), bottom)
+        val numberRow = if (showNumberRow && rows.size <= 3) listOf(charRow("1234567890")) else emptyList()
+        return numberRow + keys.dropLast(1) + listOf(last, row4)
+    }
+
+    /** Custom Layouts › 123 / #+=: your rows, the page switch and delete on the last one. */
+    private fun customPageRows(rows: List<List<CustomLayouts.Key>>, switchKey: KeyDefinition, bottom: BottomRowSpec): List<List<KeyDefinition>> {
+        val keys = rows.map { r -> r.map { customKey(it, LanguageLayout.QWERTY, false) } }
+        val last = listOf(switchKey) + keys.last() + KeyDefinition(code = -5, label = "⌫", keyType = KeyType.DELETE, weight = 1.4f)
+        val row4 = bottomRow(KeyDefinition(code = -1, label = "ABC", keyType = KeyType.SWITCH_ALPHA, weight = 1.35f), bottom.copy(comma = false, web = FIELD_TEXT))
+        return keys.dropLast(1) + listOf(last, row4)
+    }
 
     /**
      * iOS 26 bottom row: [123] [emoji]? [space] [return]. The emoji key only sits in the
@@ -162,10 +249,13 @@ object KeyboardLayoutFactory {
         if (spec.globe) row.add(KeyDefinition(code = -6, label = "🌐", keyType = KeyType.GLOBE, weight = 1.2f))
         if (spec.emoji) row.add(KeyDefinition(code = -7, label = "🙂", keyType = KeyType.EMOJI, weight = 1.2f))
         if (spec.dictation) row.add(KeyDefinition(code = -11, label = "🎙", keyType = KeyType.DICTATION, weight = 1.2f))
-        if (spec.comma) row.add(KeyDefinition(code = 44, label = ",", keyType = KeyType.CHARACTER, weight = 1.0f))
-        row.add(KeyDefinition(code = 32, label = "space", keyType = KeyType.SPACE, weight = 5.0f))
+        if (spec.comma && spec.web == FIELD_TEXT) row.add(KeyDefinition(code = 44, label = ",", keyType = KeyType.CHARACTER, weight = 1.0f))
+        row.add(KeyDefinition(code = 32, label = "space", keyType = KeyType.SPACE, weight = if (spec.web != FIELD_TEXT) 3.6f else 5.0f))
         if (spec.split) row.add(KeyDefinition(code = 32, label = "space", keyType = KeyType.SPACE, weight = 3.0f))
-        if (spec.period) row.add(KeyDefinition(code = 46, label = ".", keyType = KeyType.CHARACTER, weight = 1.0f))
+        // Link fields get "/" and ".", email fields "@" and "." next to the space bar (iOS).
+        if (spec.web == FIELD_URL) row.add(KeyDefinition(code = '/'.code, label = "/", keyType = KeyType.CHARACTER, weight = 1.0f, accents = listOf("/", "\\", ":")))
+        if (spec.web == FIELD_EMAIL) row.add(KeyDefinition(code = '@'.code, label = "@", keyType = KeyType.CHARACTER, weight = 1.0f))
+        if (spec.period || spec.web != FIELD_TEXT) row.add(KeyDefinition(code = 46, label = ".", keyType = KeyType.CHARACTER, weight = 1.0f))
         row.add(KeyDefinition(code = -4, label = "↵", keyType = KeyType.RETURN, weight = 2.45f))
         return row
     }
@@ -288,7 +378,7 @@ object KeyboardLayoutFactory {
 
         row3Keys.add(KeyDefinition(code = -5, label = "⌫", keyType = KeyType.DELETE, weight = 1.4f))
 
-        val row4Keys = bottomRow(KeyDefinition(code = -1, label = "ABC", keyType = KeyType.SWITCH_ALPHA, weight = 1.35f), bottom.copy(comma = false))
+        val row4Keys = bottomRow(KeyDefinition(code = -1, label = "ABC", keyType = KeyType.SWITCH_ALPHA, weight = 1.35f), bottom.copy(comma = false, web = FIELD_TEXT))
 
         return listOf(row1, row2, row3Keys, row4Keys)
     }
@@ -315,7 +405,7 @@ object KeyboardLayoutFactory {
 
         row3Keys.add(KeyDefinition(code = -5, label = "⌫", keyType = KeyType.DELETE, weight = 1.4f))
 
-        val row4Keys = bottomRow(KeyDefinition(code = -1, label = "ABC", keyType = KeyType.SWITCH_ALPHA, weight = 1.35f), bottom.copy(comma = false))
+        val row4Keys = bottomRow(KeyDefinition(code = -1, label = "ABC", keyType = KeyType.SWITCH_ALPHA, weight = 1.35f), bottom.copy(comma = false, web = FIELD_TEXT))
 
         return listOf(row1, row2, row3Keys, row4Keys)
     }
@@ -340,7 +430,7 @@ object KeyboardLayoutFactory {
     private fun createGboardNumericRows(bottom: BottomRowSpec): List<List<KeyDefinition>> {
         val row3 = listOf(KeyDefinition(code = -3, label = "=\\<", keyType = KeyType.SWITCH_SYMBOL, weight = 1.4f)) +
             charRow("*\"':;!?") + KeyDefinition(code = -5, label = "⌫", keyType = KeyType.DELETE, weight = 1.4f)
-        val row4 = bottomRow(KeyDefinition(code = -1, label = "ABC", keyType = KeyType.SWITCH_ALPHA, weight = 1.35f), bottom.copy(comma = true, period = true))
+        val row4 = bottomRow(KeyDefinition(code = -1, label = "ABC", keyType = KeyType.SWITCH_ALPHA, weight = 1.35f), bottom.copy(comma = true, period = true, web = FIELD_TEXT))
         return listOf(charRow("1234567890"), charRow("@#₹_&-+()/"), row3, row4)
     }
 
@@ -348,7 +438,7 @@ object KeyboardLayoutFactory {
     private fun createGboardSymbolRows(bottom: BottomRowSpec): List<List<KeyDefinition>> {
         val row3 = listOf(KeyDefinition(code = -2, label = "?123", keyType = KeyType.SWITCH_NUMERIC, weight = 1.4f)) +
             charRow("%©®™✓[]", accents = false) + KeyDefinition(code = -5, label = "⌫", keyType = KeyType.DELETE, weight = 1.4f)
-        val row4 = bottomRow(KeyDefinition(code = -1, label = "ABC", keyType = KeyType.SWITCH_ALPHA, weight = 1.35f), bottom.copy(comma = true, period = true))
+        val row4 = bottomRow(KeyDefinition(code = -1, label = "ABC", keyType = KeyType.SWITCH_ALPHA, weight = 1.35f), bottom.copy(comma = true, period = true, web = FIELD_TEXT))
         return listOf(charRow("~`|•√π÷×§Δ", accents = false), charRow("€¥\$¢^°={}\\", accents = false), row3, row4)
     }
 }

@@ -76,9 +76,7 @@ fun LayoutEditorSheet(prefs: KeyboardPreferences, config: AppearanceConfig, onDo
     var shown by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { shown = true }
     val appear by animateFloatAsState(if (shown) 1f else 0f, tween(240), label = "editor")
-    val theme = ThemeEngine.apply(KeyboardTheme(context).resolveBase(prefs.themeMode), config).let {
-        if (prefs.blueAccents) KeyboardTheme.withBlueAccents(it) else it
-    }
+    val theme = ThemeEngine.finish(ThemeEngine.apply(KeyboardTheme(context).resolveBase(prefs.themeMode), config), config, prefs.blueAccents)
 
     Box(
         Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f * appear))

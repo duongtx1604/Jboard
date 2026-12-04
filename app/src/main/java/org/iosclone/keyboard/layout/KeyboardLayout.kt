@@ -34,6 +34,12 @@ class KeyboardLayout(
     /** Small "EN" style tag drawn on the space bar when several keyboards are added. */
     var spaceTag: String? = null
 
+    /** Your own text on the space bar (Settings › Space Bar Text), or null. */
+    var spaceText: String? = null
+
+    /** Extra empty space left and right of the keys, in dp (Settings › Side Padding). */
+    var extraSideDp: Float = 0f
+
     /** Height of the globe/mic bar under the keys, in dp (0 hides it, e.g. landscape phones). */
     var barHeightDp: Float = 46f
 
@@ -114,7 +120,7 @@ class KeyboardLayout(
             keyAreaDp < 600f -> if (originalKeySize) 6f else 5f   // phones: wider keys (they read as too slim with 6)
             else -> 8f
         } * density
-        val sideMargin = (if (wide) 6f else 3.5f) * density
+        val sideMargin = ((if (wide) 6f else 3.5f) + extraSideDp.coerceIn(0f, 160f)) * density
         val rowGap = rowGapDp * density
         val topPadding = 8f * density
         val keysBottomPadding = keysBottomPaddingDp * density

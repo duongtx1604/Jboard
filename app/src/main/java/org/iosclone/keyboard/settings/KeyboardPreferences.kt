@@ -7,8 +7,9 @@ import org.iosclone.keyboard.theme.ThemeMode
 
 class KeyboardPreferences(context: Context) {
 
-    private companion object {
-        val RETIRED_MODELS = setOf("gemini-2.0-flash-lite", "gemini-1.5-flash", "gemini-1.5-flash-8b", "gemini-pro")
+    companion object {
+        private val RETIRED_MODELS = setOf("gemini-2.0-flash-lite", "gemini-1.5-flash", "gemini-1.5-flash-8b", "gemini-pro")
+        val DEFAULT_TOOLS = listOf("globe", "emoji", "dictation", "translate", "clipboard", "float", "settings")
     }
 
     private val prefs: SharedPreferences =
@@ -182,7 +183,7 @@ class KeyboardPreferences(context: Context) {
     /** How long to hold a key before its accents / numbers / trackpad appear, in ms. */
     var longPressDelayMs: Int
         get() = prefs.getInt("long_press_delay_ms", 450)
-        set(value) = prefs.edit().putInt("long_press_delay_ms", value.coerceIn(200, 900)).apply()
+        set(value) = prefs.edit().putInt("long_press_delay_ms", value.coerceIn(100, 900)).apply()
 
     /** Draw the trail behind your finger while glide typing. */
     var showGlideTrail: Boolean
@@ -502,4 +503,92 @@ class KeyboardPreferences(context: Context) {
     var recentEmojis: List<String>
         get() = prefs.getString("recent_emojis", "")!!.split('\u0001').filter { it.isNotEmpty() }
         set(value) = prefs.edit().putString("recent_emojis", value.take(40).joinToString("\u0001")).apply()
+
+    // ---- 1.6.3: HeliBoard-style extras (all off / unchanged by default) ----
+
+    /** Incognito: nothing typed is learned (words, next-word history, emoji history). */
+    var incognitoMode: Boolean
+        get() = prefs.getBoolean("incognito_mode", false)
+        set(value) = prefs.edit().putBoolean("incognito_mode", value).apply()
+
+    /** Go incognito by itself in fields that ask for it (private browser tabs and similar). */
+    var autoIncognito: Boolean
+        get() = prefs.getBoolean("auto_incognito", true)
+        set(value) = prefs.edit().putBoolean("auto_incognito", value).apply()
+
+    /** Link and email fields get "/" "@" and ".com" keys like iOS. */
+    var webKeys: Boolean
+        get() = prefs.getBoolean("web_keys", true)
+        set(value) = prefs.edit().putBoolean("web_keys", value).apply()
+
+    /** The tools in the ⋮ bar, in order (ToolIds). */
+    var toolbarTools: List<String>
+        get() = prefs.getString("toolbar_tools", null)?.split(',')?.filter { it.isNotBlank() } ?: DEFAULT_TOOLS
+        set(value) = prefs.edit().putString("toolbar_tools", value.distinct().joinToString(",")).apply()
+
+    /** A ⋮ button in the prediction bar that opens the tools bar. */
+    var toolsButtonInBar: Boolean
+        get() = prefs.getBoolean("tools_button_in_bar", false)
+        set(value) = prefs.edit().putBoolean("tools_button_in_bar", value).apply()
+
+    /** Clipboard items older than this many minutes are removed (pinned stay). 0 = never. */
+    var clipboardExpiryMinutes: Int
+        get() = prefs.getInt("clipboard_expiry_minutes", 0)
+        set(value) = prefs.edit().putInt("clipboard_expiry_minutes", value.coerceAtLeast(0)).apply()
+
+    /** Your own text on the space bar (empty = none, like iOS). */
+    var spaceBarText: String
+        get() = prefs.getString("space_bar_text", "") ?: ""
+        set(value) = prefs.edit().putString("space_bar_text", value.take(24)).apply()
+
+    /** Keyboard height in landscape, as a factor; 0 = same as portrait. */
+    var landscapeHeightFactor: Float
+        get() = prefs.getFloat("landscape_height_factor", 0f)
+        set(value) = prefs.edit().putFloat("landscape_height_factor", if (value <= 0f) 0f else value.coerceIn(0.5f, 1.4f)).apply()
+
+    /** Extra empty space at the left and right of the keys, in dp. */
+    var sidePaddingDp: Int
+        get() = prefs.getInt("side_padding_dp", 0)
+        set(value) = prefs.edit().putInt("side_padding_dp", value.coerceIn(0, 60)).apply()
+
+    /** Same in landscape; -1 = same as portrait. */
+    var landscapeSidePaddingDp: Int
+        get() = prefs.getInt("landscape_side_padding_dp", -1)
+        set(value) = prefs.edit().putInt("landscape_side_padding_dp", value.coerceIn(-1, 160)).apply()
+
+    /** How much the background image is dimmed, 0..80 %. */
+    var backgroundDim: Int
+        get() = prefs.getInt("background_dim", 25)
+        set(value) = prefs.edit().putInt("background_dim", value.coerceIn(0, 80)).apply()
+
+    /** Bumped whenever a background image changes, so the keyboard reloads it. */
+    var backgroundStamp: Long
+        get() = prefs.getLong("background_stamp", 0L)
+        set(value) = prefs.edit().putLong("background_stamp", value).apply()
+
+    /** Small symbol hints on letter keys, held for that symbol (Gboard style). */
+    var symbolHints: Boolean
+        get() = prefs.getBoolean("symbol_hints", false)
+        set(value) = prefs.edit().putBoolean("symbol_hints", value).apply()
+
+    /** Customize Keys › Hint: key id ("q") → the one character shown and typed on hold. */
+    var customHints: Map<String, String>
+        get() = try {
+            val o = org.json.JSONObject(prefs.getString("custom_hints", "{}") ?: "{}")
+            o.keys().asSequence().associateWith { o.getString(it) }.filterValues { it.isNotEmpty() }
+        } catch (_: Exception) { emptyMap() }
+        set(value) = prefs.edit().putString("custom_hints", org.json.JSONObject(value.filterValues { it.isNotEmpty() }).toString()).apply()
+
+    /** Order of a key's hold popup: "hint" (number/symbol first), "accents" (accents first) or "mine" (your characters first). */
+    var popupOrder: String
+        get() = prefs.getString("popup_order", "hint") ?: "hint"
+        set(value) = prefs.edit().putString("popup_order", value).apply()
+
+    /** Fully custom page (Custom Layouts): "letters_<LANG>", "numbers", "symbols" → layout text, or null. */
+    fun customPage(page: String): String? = prefs.getString("custom_page_$page", null)?.takeIf { it.isNotBlank() }
+
+    fun setCustomPage(page: String, text: String?) {
+        if (text.isNullOrBlank()) prefs.edit().remove("custom_page_$page").apply()
+        else prefs.edit().putString("custom_page_$page", text).apply()
+    }
 }

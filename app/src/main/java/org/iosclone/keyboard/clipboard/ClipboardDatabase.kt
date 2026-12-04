@@ -6,6 +6,16 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 
 class ClipboardDatabase(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME, null, DATABASE_VERSION) {
+    private val settings = context.applicationContext.getSharedPreferences("ios_keyboard_prefs", Context.MODE_PRIVATE)
+
+    /** Settings › Clipboard › Delete Old Items: removes unpinned clips older than that (0 = keep). */
+    fun removeExpired(now: Long = System.currentTimeMillis()) {
+        val minutes = settings.getInt("clipboard_expiry_minutes", 0)
+        if (minutes <= 0) return
+        try {
+            writableDatabase.delete(TABLE_NAME, "$COLUMN_PINNED = 0 AND $COLUMN_TIMESTAMP < ?", arrayOf((now - minutes * 60_000L).toString()))
+        } catch (_: Exception) {}
+    }
 
     companion object {
         private const val DATABASE_NAME = "ios_clipboard.db"
@@ -78,6 +88,7 @@ class ClipboardDatabase(context: Context) : SQLiteOpenHelper(context, DATABASE_N
 
     fun getAllClips(): List<ClipboardEntry> {
         val result = mutableListOf<ClipboardEntry>()
+        removeExpired()
         val db = readableDatabase
         // Pinned first, then newest to oldest
         val cursor = db.query(

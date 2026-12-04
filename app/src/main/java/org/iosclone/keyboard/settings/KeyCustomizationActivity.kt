@@ -204,6 +204,26 @@ class KeyCustomizationActivity : ComponentActivity() {
                                 .padding(horizontal = 12.dp, vertical = 10.dp)
                         )
                     }
+                    // Your own hint: one character shown small on the key and typed when held.
+                    var hint by remember(selected, resetTick) { mutableStateOf(prefs.customHints[selected].orEmpty()) }
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+                        Text("Key Hint", fontSize = 16.sp, color = if (dark) IOSDarkText else IOSLightText)
+                        Text("One character shown small on the key; hold the key to type it. Leave empty for none",
+                            fontSize = 13.sp, color = IOSLightTextSecondary, modifier = Modifier.padding(top = 2.dp, bottom = 8.dp))
+                        androidx.compose.foundation.text.BasicTextField(
+                            value = hint,
+                            onValueChange = { v ->
+                                val t = org.iosclone.keyboard.layout.KeyboardLayoutFactory.symbolList(v.replace(" ", "")).take(1).joinToString("")
+                                hint = t
+                                prefs.customHints = prefs.customHints.toMutableMap().apply { if (t.isEmpty()) remove(selected) else put(selected, t) }
+                            },
+                            singleLine = true,
+                            textStyle = androidx.compose.ui.text.TextStyle(fontSize = 18.sp, color = if (dark) IOSDarkText else IOSLightText),
+                            modifier = Modifier.fillMaxWidth()
+                                .background(org.iosclone.keyboard.settings.ui.glassCapsule(dark), androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+                                .padding(horizontal = 12.dp, vertical = 10.dp)
+                        )
+                    }
                 }
             }
 
@@ -225,6 +245,7 @@ class KeyCustomizationActivity : ComponentActivity() {
                         update(KeyStyle())
                         prefs.keyRemap = prefs.keyRemap - selected
                         prefs.customLongPress = prefs.customLongPress - selected
+                        prefs.customHints = prefs.customHints - selected
                         resetTick++
                     }
                 )

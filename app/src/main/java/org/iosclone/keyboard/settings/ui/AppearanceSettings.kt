@@ -79,9 +79,9 @@ fun KeyboardPreview(
 ) {
     val context = LocalContext.current
     val themes = KeyboardTheme(context)
-    val theme = ThemeEngine.apply(themes.resolveBase(prefs.themeMode), config).let {
-        if (prefs.blueAccents) org.iosclone.keyboard.theme.KeyboardTheme.withBlueAccents(it) else it
-    }
+    // Settings outside AppearanceConfig (background picture, space bar text, side padding).
+    val tick = PreviewTick.value
+    val theme = ThemeEngine.finish(ThemeEngine.apply(themes.resolveBase(prefs.themeMode), config), config, prefs.blueAccents)
     AndroidView(
         modifier = Modifier
             .fillMaxWidth()
@@ -108,6 +108,11 @@ fun KeyboardPreview(
             val panel = frame.tag as LiquidGlassPanelDrawable
             panel.fillColor = theme.keyboardBackground
             panel.highlightColor = theme.panelHighlight
+            // Background picture and dimming, as the keyboard draws them (portrait).
+            tick.hashCode()
+            panel.image = org.iosclone.keyboard.theme.KeyboardBackgrounds.bitmap(frame.context, false)
+            panel.imageScrim = org.iosclone.keyboard.theme.ColorMath.withAlpha(
+                if (theme.isDark) 0xFF000000.toInt() else 0xFFFFFFFF.toInt(), prefs.backgroundDim * 255 / 100)
             val kv = frame.getChildAt(0) as IOSKeyboardView
             kv.applyTheme(theme)
             kv.appearance = config
@@ -141,11 +146,20 @@ fun KeyboardPreview(
                 l.horizontalBias = prefs.keyboardHorizontalBias / 100f
                 l.oneHandedMode = prefs.oneHandedMode
                 l.barShowsMic = prefs.dictationEnabled && prefs.keysBelowKeyboard
+                l.spaceText = prefs.spaceBarText.takeIf { it.isNotBlank() }
+                l.extraSideDp = prefs.sidePaddingDp.toFloat()
                 kv.layout = l
             }
             kv.refreshSize()
         }
     )
+}
+
+/** Bump to redraw the Settings previews after a setting they show but don't observe changed. */
+object PreviewTick {
+    private val state = androidx.compose.runtime.mutableIntStateOf(0)
+    val value: Int get() = state.intValue
+    fun bump() { state.intValue++ }
 }
 
 @Composable
@@ -185,7 +199,7 @@ fun ColorSwatches(selected: Int?, allowNone: Boolean = false, onPick: (Int?) -> 
 }
 
 @Composable
-fun PresetPicker(selected: ThemePreset, onPick: (ThemePreset) -> Unit) {
+fun PresetPicker(selected: ThemePreset, dynamic: Pair<Int, Int> = 0 to 0, onPick: (ThemePreset) -> Unit) {
     val dark = isSystemInDarkTheme()
     Row(
         modifier = Modifier
@@ -194,12 +208,14 @@ fun PresetPicker(selected: ThemePreset, onPick: (ThemePreset) -> Unit) {
             .padding(horizontal = 12.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        for (p in ThemePreset.entries) {
+        // Material You only where the phone has wallpaper colours (Android 12+).
+        for (p in ThemePreset.entries.filter { it != ThemePreset.DYNAMIC || dynamic.first != 0 }) {
             val sel = p == selected
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clickable { onPick(p) }) {
                 val brush = when (p) {
                     ThemePreset.STOCK -> Brush.verticalGradient(listOf(Color(0xFFFFFFFF), Color(0xFFD1D3D9)))
                     ThemePreset.CUSTOM -> Brush.sweepGradient(listOf(Color.Red, Color.Yellow, Color.Green, Color.Cyan, Color.Blue, Color.Magenta, Color.Red))
+                    ThemePreset.DYNAMIC -> Brush.linearGradient(listOf(Color(dynamic.first), Color(dynamic.second)))
                     else -> Brush.linearGradient(listOf(Color(p.keyTint), Color(p.panelTint)))
                 }
                 Box(
@@ -272,7 +288,7 @@ fun KeyboardStyleSection(prefs: KeyboardPreferences, config: AppearanceConfig, o
         )
         if (config.customEnabled) {
             Text("Theme", fontSize = 13.sp, color = IOSLightTextSecondary, modifier = Modifier.padding(start = 16.dp, top = 10.dp))
-            PresetPicker(config.preset) { onChange(config.copy(preset = it)) }
+            PresetPicker(config.preset, config.dynamicKey to config.dynamicPanel) { onChange(config.copy(preset = it)) }
             if (config.preset == ThemePreset.CUSTOM) {
                 Text("Key Tint", fontSize = 13.sp, color = IOSLightTextSecondary, modifier = Modifier.padding(start = 16.dp, top = 4.dp))
                 ColorSwatches(config.keyTint) { c -> c?.let { onChange(config.copy(keyTint = it)) } }

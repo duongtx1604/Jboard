@@ -617,3 +617,133 @@ iOS Keyboard-Website
 Update verfügbar
 Du bist auf dem neuesten Stand
 Kein Browser gefunden
+Tastenhinweis
+Ein Zeichen, klein auf der Taste; halte die Taste, um es zu tippen. Leer lassen für keins
+Dieses Bild geht nicht
+Wähle ein JPG-, PNG- oder WebP-Bild.
+Design gespeichert
+Design konnte nicht gespeichert werden
+Keine Design-Datei
+Wähle ein Design, das mit „Design als Datei sichern“ gespeichert wurde.
+Design geladen
+Farben & Hintergrund
+Farbeditor
+Wähle jede Farbe, auch mit Transparenz, für jeden Teil der Tastatur, getrennt für hell und dunkel
+Hintergrundbild
+Dein eigenes Bild hinter den Tasten
+Ein
+Anderes Bild wählen
+Bild entfernen
+Querformat-Bild
+Für das gedrehte Handy. Keins: das Hintergrundbild wird verwendet
+Bild abdunkeln
+Design als Datei sichern
+Farben, Glas und Tastenstile als .json-Datei
+Design aus Datei laden
+Design teilen
+Höhe im Querformat
+Wie im Hochformat
+Seitenabstand
+Seitenabstand im Querformat
+Schaltet „Eigener Look“ ein. Helle Farben gelten für die helle Tastatur, dunkle für die dunkle.
+Designfarbe
+Alle zurücksetzen
+Farbton
+Sättigung
+Helligkeit
+Deckkraft
+Farbe verwenden
+Inkognito
+Inkognito-Modus
+Lernt nichts, was du tippst: keine neuen Wörter, kein Wortverlauf, keine letzten Emojis. Auch in der ⋮-Leiste
+Private Felder inkognito
+Schaltet Inkognito selbst ein, wenn eine App darum bittet, z. B. in privaten Browser-Tabs
+Werkzeugleiste
+Werkzeuge der Leiste
+Wähle und sortiere die Werkzeuge der ⋮-Leiste: Ausschneiden, Kopieren, Einsetzen, Auswählen, Pfeile, Wort- und Seitensprünge, Widerrufen, Autokorrektur und mehr
+⋮ in der Vorschlagsleiste
+Eine ⋮-Taste neben der Zwischenablage öffnet die Werkzeugleiste, mit oder ohne Werkzeugtaste
+Tippen zum Hinzufügen oder Entfernen. ↑ ↓ ändern die Reihenfolge. Bearbeitungswerkzeuge lassen die Leiste offen.
+Nie
+Nach 5 Minuten
+Nach 15 Minuten
+Nach 1 Stunde
+Nach 1 Tag
+Nach 1 Woche
+Alte Einträge löschen
+Angeheftete Einträge bleiben immer
+{0} Min.
+Hinweis zuerst
+Akzente zuerst
+Deine zuerst
+Tasten & Popups
+Text auf der Leertaste
+Dein eigenes Wort auf der Leertaste (leer wie bei iOS)
+Bis zu 24 Zeichen. Leer lassen für eine schlichte Leertaste.
+Link- & E-Mail-Tasten
+Adressfelder bekommen / und . neben der Leertaste, E-Mail-Felder @ und . (wie iOS). Halte . für .com, .org, .net…
+Symbolhinweise
+Kleine Symbole auf den Buchstabentasten; halte eine Taste für ihr Symbol (wie Gboard)
+Popup-Reihenfolge
+Was zuerst kommt, wenn du eine Taste hältst. Den eigenen Hinweis einer Taste stellst du unter „Tasten anpassen“ ein
+Eigene Layouts
+Eigene Buchstaben-, 123- und #+=-Seiten aus Text oder einer JSON-Datei
+Diese Datei ließ sich nicht öffnen.
+Layout importiert
+Dieses Layout geht nicht
+Layout gespeichert
+Buchstaben ({0})
+123-Seite
+Eine Reihe pro Zeile, Tasten durch Leerzeichen getrennt. Das Halte-Popup einer Taste nach einem Strich: e|é,è,ê. Umschalt, Löschen und die untere Reihe kommen automatisch dazu. JSON geht auch.
+Bearbeiten
+Aus Datei importieren
+Als Datei sichern
+Standardlayout verwenden
+Sieht gut aus.
+Wortliste hinzugefügt
+{0} Wörter für {1}.
+Keine Wörter gefunden
+Nimm eine Textdatei mit einem Wort pro Zeile (eine Zahl nach jedem Wort ist okay) oder eine Android-Wörterbuch-.txt-Datei.
+Wortlisten
+Wortliste importieren
+Eigene Wörter für eine Tastatur: eine Textdatei, ein Wort pro Zeile. Hindi und Thai nutzen sie auch für die Autokorrektur
+{0} Wörter
+Hintergrund
+Tasten
+Gedrückte Tasten
+Funktionstasten
+Tastentext
+Hinweistext
+Aktionstaste
+Text der Aktionstaste
+Vorschlagstext
+Popups
+Wischspur
+Symbole unter den Tasten
+Akzentfarbe
+Wiederholen
+Ausschneiden
+Alles auswählen
+Wort auswählen
+Cursor links
+Cursor rechts
+Cursor hoch
+Cursor runter
+Wort links
+Wort rechts
+Seite hoch
+Seite runter
+Textanfang
+Textende
+Material You
+Das Layout ist leer.
+Höchstens 5 Reihen.
+Eine Reihe hat keine Tasten.
+Höchstens 14 Tasten pro Reihe.
+Tasten brauchen eine kurze Beschriftung (bis 8 Zeichen).
+Dieses JSON ist keine Liste von Reihen.
+Jede Reihe muss eine Liste von Tasten sein.
+Zahlen & Symbole auf Buchstaben
+Ein Tipp: halte q–p für 1–0 und die anderen Buchstaben für Symbole wie @ # & ( ) ! ?, Popups nach 200 ms
+Zahlen und Symbole sind jetzt auf den Buchstabentasten
+Popup-Verzögerung

@@ -617,3 +617,133 @@ iOS Keyboard-nettsted
 Oppdatering tilgjengelig
 Du er oppdatert
 Fant ingen nettleser
+Tastetips
+Ett tegn vist lite på tasten; hold tasten for å skrive det. La stå tomt for ingen
+Kan ikke bruke dette bildet
+Velg et JPG-, PNG- eller WebP-bilde.
+Temaet er lagret
+Kunne ikke lagre temaet
+Ikke en temafil
+Velg et tema lagret med «Lagre tema i fil».
+Temaet er lastet inn
+Farger og bakgrunn
+Fargeredigering
+Velg hvilken som helst farge, med gjennomsiktighet, for hver del av tastaturet, separat for lyst og mørkt
+Bakgrunnsbilde
+Ditt eget bilde bak tastene
+På
+Velg et annet bilde
+Fjern bilde
+Liggende bilde
+Brukes når telefonen ligger. Ingen: bakgrunnsbildet brukes
+Demp bildet
+Lagre tema i fil
+Farger, glass og tastestiler som .json-fil
+Last inn tema fra fil
+Del tema
+Høyde liggende
+Samme som stående
+Sidemarg
+Sidemarg liggende
+Slår på Eget utseende. Lyse farger gjelder det lyse tastaturet, mørke det mørke.
+Temafarge
+Tilbakestill alle
+Fargetone
+Metning
+Lysstyrke
+Dekkevne
+Bruk farge
+Inkognito
+Inkognitomodus
+Lærer ingenting av det du skriver: ingen nye ord, ingen ordhistorikk, ingen nylige emojier. Også i ⋮-linjen
+Private felt blir inkognito
+Slår på inkognito av seg selv i apper som ber om det, som private nettleserfaner
+Verktøylinje
+Verktøy i linjen
+Velg og ordne verktøyene i ⋮-linjen: klipp ut, kopier, lim inn, merk, piler, ord- og sidehopp, angre, autokorrektur og mer
+⋮ i forslagslinjen
+En ⋮-knapp ved utklippstavlen åpner verktøylinjen, med eller uten Verktøy-tasten
+Trykk for å legge til eller fjerne. ↑ ↓ endrer rekkefølgen. Redigeringsverktøy holder linjen åpen.
+Aldri
+Etter 5 minutter
+Etter 15 minutter
+Etter 1 time
+Etter 1 dag
+Etter 1 uke
+Slett gamle elementer
+Festede elementer blir alltid værende
+{0} min
+Tips først
+Aksenter først
+Dine først
+Taster og popuper
+Tekst på mellomromstasten
+Ditt eget ord på mellomromstasten (tom som i iOS)
+Opptil 24 tegn. La stå tomt for en vanlig mellomromstast.
+Lenke- og e-posttaster
+Adressefelt får / og . ved mellomrom, e-postfelt @ og . (som i iOS). Hold . for .com, .org, .net…
+Symboltips
+Små symboler på bokstavtastene; hold en tast for symbolet (Gboard-stil)
+Popup-rekkefølge
+Hva som kommer først når du holder en tast. En tasts eget tips stiller du inn under Tilpass taster
+Egne oppsett
+Egne bokstav-, 123- og #+=-sider fra tekst eller en JSON-fil
+Kunne ikke åpne filen.
+Oppsett importert
+Kan ikke bruke dette oppsettet
+Oppsett lagret
+Bokstaver ({0})
+123-siden
+Én rad per linje, taster skilt med mellomrom. Sett en tasts popup etter en strek: e|é,è,ê. Skift, slett og nederste rad legges til for deg. JSON fungerer også.
+Rediger
+Importer fra fil
+Lagre i fil
+Bruk standardoppsett
+Ser bra ut.
+Ordliste lagt til
+{0} ord for {1}.
+Fant ingen ord
+Bruk en tekstfil med ett ord per linje (et tall etter hvert ord går fint) eller en Android-ordbokfil (.txt).
+Ordlister
+Importer ordliste
+Legg til egne ord i et tastatur: en tekstfil, ett ord per linje. Hindi og thai bruker den også til autokorrektur
+{0} ord
+Bakgrunn
+Taster
+Trykte taster
+Funksjonstaster
+Tastetekst
+Tipstekst
+Handlingstast
+Tekst på handlingstasten
+Forslagstekst
+Popuper
+Sveipespor
+Ikoner under tastene
+Aksentfarge
+Gjør om
+Klipp ut
+Merk alt
+Merk ord
+Markør til venstre
+Markør til høyre
+Markør opp
+Markør ned
+Ord til venstre
+Ord til høyre
+Side opp
+Side ned
+Starten av teksten
+Slutten av teksten
+Material You
+Oppsettet er tomt.
+Bruk maks 5 rader.
+En rad har ingen taster.
+Bruk maks 14 taster per rad.
+Taster trenger en kort etikett (maks 8 tegn).
+Den JSON-en er ikke en liste med rader.
+Hver rad må være en liste med taster.
+Tall og symboler på bokstaver
+Ett trykk: hold q–p for 1–0 og de andre bokstavene for symboler som @ # & ( ) ! ?, popuper etter 200 ms
+Tall og symboler er nå på bokstavtastene
+Popup-forsinkelse

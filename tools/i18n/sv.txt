@@ -617,3 +617,133 @@ Webbplats för iOS Keyboard
 Uppdatering tillgänglig
 Du är uppdaterad
 Ingen webbläsare hittades
+Tangenttips
+Ett tecken som visas litet på tangenten; håll tangenten för att skriva det. Lämna tomt för inget
+Kan inte använda bilden
+Välj en JPG-, PNG- eller WebP-bild.
+Temat sparat
+Kunde inte spara temat
+Ingen temafil
+Välj ett tema som sparats med ”Spara tema till fil”.
+Temat inläst
+Färger och bakgrund
+Färgredigerare
+Välj valfri färg, med genomskinlighet, för varje del av tangentbordet, separat för ljust och mörkt
+Bakgrundsbild
+Din egen bild bakom tangenterna
+På
+Välj en annan bild
+Ta bort bild
+Liggande bild
+Används när telefonen ligger. Ingen: bakgrundsbilden används
+Dämpa bilden
+Spara tema till fil
+Färger, glas och tangentstilar som .json-fil
+Läs in tema från fil
+Dela tema
+Höjd liggande
+Samma som stående
+Sidmarginal
+Sidmarginal liggande
+Slår på Eget utseende. Ljusa färger gäller det ljusa tangentbordet, mörka det mörka.
+Temafärg
+Återställ alla
+Nyans
+Mättnad
+Ljusstyrka
+Opacitet
+Använd färg
+Inkognito
+Inkognitoläge
+Lär sig inget av det du skriver: inga nya ord, ingen ordhistorik, inga senaste emojier. Finns även i ⋮-fältet
+Privata fält blir inkognito
+Slår på inkognito av sig själv i appar som ber om det, som privata webbläsarflikar
+Verktygsfält
+Verktyg i fältet
+Välj och ordna verktygen i ⋮-fältet: klipp ut, kopiera, klistra in, markera, pilar, ord- och sidhopp, ångra, autokorrigering och mer
+⋮ i förslagsfältet
+En ⋮-knapp bredvid urklipp öppnar verktygsfältet, med eller utan Verktygstangenten
+Tryck för att lägga till eller ta bort. ↑ ↓ ändrar ordningen. Redigeringsverktyg låter fältet vara öppet.
+Aldrig
+Efter 5 minuter
+Efter 15 minuter
+Efter 1 timme
+Efter 1 dag
+Efter 1 vecka
+Radera gamla objekt
+Fästa objekt stannar alltid
+{0} min
+Tips först
+Accenter först
+Dina först
+Tangenter och popupfönster
+Text på mellanslagstangenten
+Ditt eget ord på mellanslagstangenten (tomt som i iOS)
+Upp till 24 tecken. Lämna tomt för en vanlig mellanslagstangent.
+Länk- och e-posttangenter
+Adressfält får / och . bredvid mellanslag, e-postfält @ och . (som i iOS). Håll . för .com, .org, .net…
+Symboltips
+Små symboler på bokstavstangenterna; håll en tangent för dess symbol (Gboard-stil)
+Popupordning
+Vad som kommer först när du håller en tangent. En tangents eget tips ställer du in under Anpassa tangenter
+Egna layouter
+Egna bokstavs-, 123- och #+=-sidor från text eller en JSON-fil
+Kunde inte öppna filen.
+Layout importerad
+Kan inte använda layouten
+Layout sparad
+Bokstäver ({0})
+123-sidan
+En rad per rad, tangenter åtskilda med mellanslag. Lägg en tangents popup efter ett streck: e|é,è,ê. Skift, radera och nedersta raden läggs till åt dig. JSON fungerar också.
+Redigera
+Importera från fil
+Spara till fil
+Använd standardlayout
+Ser bra ut.
+Ordlista tillagd
+{0} ord för {1}.
+Inga ord hittades
+Använd en textfil med ett ord per rad (ett tal efter varje ord går bra) eller en Android-ordboksfil (.txt).
+Ordlistor
+Importera ordlista
+Lägg till egna ord i ett tangentbord: en textfil, ett ord per rad. Hindi och thai använder den även för autokorrigering
+{0} ord
+Bakgrund
+Tangenter
+Nedtryckta tangenter
+Funktionstangenter
+Tangenttext
+Tipstext
+Åtgärdstangent
+Text på åtgärdstangenten
+Förslagstext
+Popupfönster
+Svepspår
+Ikoner under tangenterna
+Accentfärg
+Gör om
+Klipp ut
+Markera allt
+Markera ord
+Markör vänster
+Markör höger
+Markör upp
+Markör ned
+Ord vänster
+Ord höger
+Sida upp
+Sida ned
+Textens början
+Textens slut
+Material You
+Layouten är tom.
+Använd högst 5 rader.
+En rad har inga tangenter.
+Använd högst 14 tangenter per rad.
+Tangenter behöver en kort etikett (högst 8 tecken).
+Den JSON-filen är ingen lista med rader.
+Varje rad måste vara en lista med tangenter.
+Siffror och symboler på bokstäver
+Ett tryck: håll q–p för 1–0 och övriga bokstäver för symboler som @ # & ( ) ! ?, popup efter 200 ms
+Siffror och symboler finns nu på bokstavstangenterna
+Popupfördröjning

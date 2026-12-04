@@ -617,3 +617,133 @@ Sito web di iOS Keyboard
 Aggiornamento disponibile
 Sei aggiornato
 Nessun browser trovato
+Suggerimento del tasto
+Un carattere mostrato piccolo sul tasto; tieni premuto il tasto per scriverlo. Lascia vuoto per nessuno
+Impossibile usare questa immagine
+Scegli un’immagine JPG, PNG o WebP.
+Tema salvato
+Impossibile salvare il tema
+Non è un file di tema
+Scegli un tema salvato con «Salva tema su file».
+Tema caricato
+Colori e sfondo
+Editor colori
+Scegli qualsiasi colore, con trasparenza, per ogni parte della tastiera, separatamente per chiaro e scuro
+Immagine di sfondo
+La tua immagine dietro i tasti
+Attiva
+Scegli un’altra immagine
+Rimuovi immagine
+Immagine orizzontale
+Usata con il telefono girato. Nessuna: si usa l’immagine di sfondo
+Scurisci immagine
+Salva tema su file
+Colori, vetro e stili dei tasti in un file .json
+Carica tema da file
+Condividi tema
+Altezza in orizzontale
+Come in verticale
+Margine laterale
+Margine laterale in orizzontale
+Attiva l’aspetto personalizzato. I colori chiari valgono per la tastiera chiara, quelli scuri per la scura.
+Colore del tema
+Ripristina tutto
+Tonalità
+Saturazione
+Luminosità
+Opacità
+Usa colore
+In incognito
+Modalità in incognito
+Non impara nulla di ciò che scrivi: niente parole nuove, cronologia o emoji recenti. Anche nella barra ⋮
+Campi privati in incognito
+Attiva l’incognito da solo nelle app che lo chiedono, come le schede private del browser
+Barra strumenti
+Strumenti della barra
+Scegli e ordina gli strumenti della barra ⋮: taglia, copia, incolla, seleziona, frecce, salti di parola e pagina, annulla, correzione e altro
+⋮ nella barra dei suggerimenti
+Un pulsante ⋮ accanto agli appunti apre la barra strumenti, con o senza il tasto Strumenti
+Tocca per aggiungere o togliere. ↑ ↓ cambiano l’ordine. Gli strumenti di modifica lasciano la barra aperta.
+Mai
+Dopo 5 minuti
+Dopo 15 minuti
+Dopo 1 ora
+Dopo 1 giorno
+Dopo 1 settimana
+Elimina elementi vecchi
+Gli elementi fissati restano sempre
+{0} min
+Suggerimento prima
+Accenti prima
+I tuoi prima
+Tasti e popup
+Testo della barra spaziatrice
+La tua parola sulla barra spaziatrice (vuota come su iOS)
+Fino a 24 caratteri. Lascia vuoto per una barra spaziatrice semplice.
+Tasti link ed e-mail
+I campi indirizzo hanno / e . accanto alla barra spaziatrice, quelli e-mail @ e . (come iOS). Tieni premuto . per .com, .org, .net…
+Suggerimenti simboli
+Piccoli simboli sulle lettere; tieni premuto un tasto per il suo simbolo (stile Gboard)
+Ordine dei popup
+Cosa viene prima quando tieni premuto un tasto. Il suggerimento di un tasto si imposta in Personalizza tasti
+Layout personalizzati
+Pagine di lettere, 123 e #+= tue da testo o da un file JSON
+Impossibile aprire il file.
+Layout importato
+Impossibile usare questo layout
+Layout salvato
+Lettere ({0})
+Pagina 123
+Una riga per linea, tasti separati da spazi. Aggiungi il popup di un tasto dopo una barra: e|é,è,ê. Maiuscolo, cancella e la riga in basso si aggiungono da sole. Va bene anche JSON.
+Modifica
+Importa da file
+Salva su file
+Usa layout standard
+Tutto a posto.
+Elenco di parole aggiunto
+{0} parole per {1}.
+Nessuna parola trovata
+Usa un file di testo con una parola per riga (va bene un numero dopo ogni parola) o un file .txt di dizionario Android.
+Elenchi di parole
+Importa elenco di parole
+Aggiungi parole tue a una tastiera: un file di testo, una parola per riga. Hindi e thai lo usano anche per la correzione
+{0} parole
+Sfondo
+Tasti
+Tasti premuti
+Tasti funzione
+Testo dei tasti
+Testo dei suggerimenti
+Tasto azione
+Testo del tasto azione
+Testo dei suggerimenti in barra
+Popup
+Scia dello scorrimento
+Icone sotto i tasti
+Accento
+Ripeti
+Taglia
+Seleziona tutto
+Seleziona parola
+Cursore a sinistra
+Cursore a destra
+Cursore su
+Cursore giù
+Parola a sinistra
+Parola a destra
+Pagina su
+Pagina giù
+Inizio del testo
+Fine del testo
+Material You
+Il layout è vuoto.
+Usa al massimo 5 righe.
+Una riga non ha tasti.
+Usa al massimo 14 tasti per riga.
+I tasti hanno bisogno di un’etichetta breve (fino a 8 caratteri).
+Questo JSON non è un elenco di righe.
+Ogni riga deve essere un elenco di tasti.
+Numeri e simboli sulle lettere
+Un tocco: tieni premuto q–p per 1–0 e le altre lettere per simboli come @ # & ( ) ! ?, popup dopo 200 ms
+Numeri e simboli ora sono sui tasti delle lettere
+Ritardo dei popup

@@ -27,6 +27,14 @@ class LiquidGlassPanelDrawable(private val density: Float) : Drawable() {
     var roundAllCorners: Boolean = false
         set(v) { if (field != v) { field = v; rebuild(bounds); invalidateSelf() } }
 
+    /** Your background picture (Settings › Background Image), drawn under a dimming layer. */
+    var image: android.graphics.Bitmap? = null
+        set(v) { if (field !== v) { field = v; imageShader = null; invalidateSelf() } }
+    /** How dark (dark theme) or light the layer over the picture is, 0..255. */
+    var imageScrim: Int = 0x40000000
+        set(v) { field = v; invalidateSelf() }
+    private var imageShader: android.graphics.BitmapShader? = null
+    private val imagePaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val sheen = Paint(Paint.ANTI_ALIAS_FLAG)
     private val rim = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
@@ -35,7 +43,22 @@ class LiquidGlassPanelDrawable(private val density: Float) : Drawable() {
 
     override fun onBoundsChange(b: Rect) {
         super.onBoundsChange(b)
+        imageShader = null
         rebuild(b)
+    }
+
+    /** Centre-crops [image] into the panel. */
+    private fun shaderFor(bmp: android.graphics.Bitmap): android.graphics.BitmapShader? {
+        val b = bounds
+        if (b.isEmpty || bmp.width <= 0 || bmp.height <= 0) return null
+        return imageShader ?: android.graphics.BitmapShader(bmp, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).also { sh ->
+            val scale = maxOf(b.width().toFloat() / bmp.width, b.height().toFloat() / bmp.height)
+            val m = android.graphics.Matrix()
+            m.setScale(scale, scale)
+            m.postTranslate(b.left + (b.width() - bmp.width * scale) / 2f, b.top + (b.height() - bmp.height * scale) / 2f)
+            sh.setLocalMatrix(m)
+            imageShader = sh
+        }
     }
 
     private fun rebuild(b: Rect) {
@@ -55,7 +78,13 @@ class LiquidGlassPanelDrawable(private val density: Float) : Drawable() {
     }
 
     override fun draw(canvas: Canvas) {
-        fill.color = fillColor
+        val bmp = image
+        val sh = bmp?.let { shaderFor(it) }
+        if (sh != null) {
+            imagePaint.shader = sh
+            canvas.drawPath(path, imagePaint)
+            fill.color = imageScrim
+        } else fill.color = fillColor
         canvas.drawPath(path, fill)
         canvas.drawPath(path, sheen)
         rim.strokeWidth = 1f * density

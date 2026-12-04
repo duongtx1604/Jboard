@@ -617,3 +617,133 @@ Site do iOS Keyboard
 Atualização disponível
 Você está atualizado
 Nenhum navegador encontrado
+Dica da tecla
+Um caractere pequeno na tecla; mantenha a tecla pressionada para digitá-lo. Deixe vazio para nenhum
+Não foi possível usar esta imagem
+Escolha uma imagem JPG, PNG ou WebP.
+Tema salvo
+Não foi possível salvar o tema
+Não é um arquivo de tema
+Escolha um tema salvo com “Salvar tema em arquivo”.
+Tema carregado
+Cores e fundo
+Editor de cores
+Escolha qualquer cor, com transparência, para cada parte do teclado, separadamente no claro e no escuro
+Imagem de fundo
+Sua própria imagem atrás das teclas
+Ativada
+Escolher outra imagem
+Remover imagem
+Imagem na horizontal
+Usada com o celular deitado. Nenhuma: usa a imagem de fundo
+Escurecer imagem
+Salvar tema em arquivo
+Cores, vidro e estilos das teclas em um arquivo .json
+Carregar tema de arquivo
+Compartilhar tema
+Altura na horizontal
+Igual à vertical
+Margem lateral
+Margem lateral na horizontal
+Ativa o visual personalizado. Cores claras valem para o teclado claro e as escuras para o escuro.
+Cor do tema
+Redefinir tudo
+Matiz
+Saturação
+Brilho
+Opacidade
+Usar cor
+Anônimo
+Modo anônimo
+Não aprende nada do que você digita: nem palavras novas, nem histórico, nem emojis recentes. Também na barra ⋮
+Campos privados no anônimo
+Liga o anônimo sozinho em apps que pedem isso, como abas privadas do navegador
+Barra de ferramentas
+Ferramentas da barra
+Escolha e ordene as ferramentas da barra ⋮: recortar, copiar, colar, selecionar, setas, saltos de palavra e página, desfazer, correção e mais
+⋮ na barra de previsões
+Um botão ⋮ ao lado da área de transferência abre a barra de ferramentas, com ou sem a tecla Ferramentas
+Toque para adicionar ou remover. ↑ ↓ mudam a ordem. Ferramentas de edição deixam a barra aberta.
+Nunca
+Após 5 minutos
+Após 15 minutos
+Após 1 hora
+Após 1 dia
+Após 1 semana
+Apagar itens antigos
+Itens fixados sempre ficam
+{0} min
+Dica primeiro
+Acentos primeiro
+Os seus primeiro
+Teclas e pop-ups
+Texto da barra de espaço
+Sua própria palavra na barra de espaço (vazia como no iOS)
+Até 24 caracteres. Deixe vazio para uma barra de espaço simples.
+Teclas de link e e-mail
+Campos de endereço ganham / e . ao lado do espaço, campos de e-mail @ e . (como no iOS). Segure . para .com, .org, .net…
+Dicas de símbolos
+Símbolos pequenos nas letras; segure uma tecla para o símbolo dela (estilo Gboard)
+Ordem dos pop-ups
+O que vem primeiro ao segurar uma tecla. A dica de cada tecla se define em Personalizar teclas
+Layouts personalizados
+Suas próprias páginas de letras, 123 e #+= a partir de texto ou de um arquivo JSON
+Não foi possível abrir o arquivo.
+Layout importado
+Não foi possível usar este layout
+Layout salvo
+Letras ({0})
+Página 123
+Uma fileira por linha, teclas separadas por espaços. Coloque o pop-up de uma tecla depois de uma barra: e|é,è,ê. Shift, apagar e a fileira de baixo são adicionados para você. JSON também funciona.
+Editar
+Importar de arquivo
+Salvar em arquivo
+Usar layout padrão
+Tudo certo.
+Lista de palavras adicionada
+{0} palavras para {1}.
+Nenhuma palavra encontrada
+Use um arquivo de texto com uma palavra por linha (um número após cada palavra é aceito) ou um arquivo .txt de dicionário do Android.
+Listas de palavras
+Importar lista de palavras
+Adicione suas palavras a um teclado: um arquivo de texto, uma palavra por linha. Hindi e tailandês também a usam na correção
+{0} palavras
+Fundo
+Teclas
+Teclas pressionadas
+Teclas de função
+Texto das teclas
+Texto das dicas
+Tecla de ação
+Texto da tecla de ação
+Texto das previsões
+Pop-ups
+Rastro do deslize
+Ícones abaixo das teclas
+Destaque
+Refazer
+Recortar
+Selecionar tudo
+Selecionar palavra
+Cursor à esquerda
+Cursor à direita
+Cursor para cima
+Cursor para baixo
+Palavra à esquerda
+Palavra à direita
+Página acima
+Página abaixo
+Início do texto
+Fim do texto
+Material You
+O layout está vazio.
+Use no máximo 5 fileiras.
+Uma fileira não tem teclas.
+Use no máximo 14 teclas por fileira.
+As teclas precisam de um rótulo curto (até 8 caracteres).
+Esse JSON não é uma lista de fileiras.
+Cada fileira precisa ser uma lista de teclas.
+Números e símbolos nas letras
+Um toque: segure q–p para 1–0 e as outras letras para símbolos como @ # & ( ) ! ?, pop-ups após 200 ms
+Números e símbolos agora estão nas letras
+Atraso dos pop-ups

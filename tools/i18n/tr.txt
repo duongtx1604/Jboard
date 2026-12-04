@@ -617,3 +617,133 @@ iOS Keyboard web sitesi
 Güncelleme mevcut
 Güncelsiniz
 Tarayıcı bulunamadı
+Tuş ipucu
+Tuşta küçük gösterilen bir karakter; yazmak için tuşu basılı tutun. Hiçbiri için boş bırakın
+Bu resim kullanılamıyor
+JPG, PNG veya WebP resim seçin.
+Tema kaydedildi
+Tema kaydedilemedi
+Tema dosyası değil
+“Temayı dosyaya kaydet” ile kaydedilmiş bir tema seçin.
+Tema yüklendi
+Renkler ve arka plan
+Renk düzenleyici
+Klavyenin her parçası için saydamlıkla birlikte istediğiniz rengi seçin, açık ve koyu için ayrı ayrı
+Arka plan resmi
+Tuşların arkasında kendi resminiz
+Açık
+Başka resim seç
+Resmi kaldır
+Yatay resim
+Telefon yan çevrildiğinde kullanılır. Yok: arka plan resmi kullanılır
+Resmi karart
+Temayı dosyaya kaydet
+Renkler, cam ve tuş stilleri .json dosyası olarak
+Temayı dosyadan yükle
+Temayı paylaş
+Yatay yükseklik
+Dikeyle aynı
+Yan boşluk
+Yatay yan boşluk
+Özel Görünüm’ü açar. Açık renkler açık klavyede, koyu renkler koyu klavyede görünür.
+Tema rengi
+Tümünü sıfırla
+Ton
+Doygunluk
+Parlaklık
+Opaklık
+Rengi kullan
+Gizli
+Gizli mod
+Yazdığınız hiçbir şeyi öğrenmez: yeni kelime, kelime geçmişi ya da son emojiler yok. ⋮ çubuğunda da var
+Özel alanlar gizli olsun
+İsteyen uygulamalarda, örneğin gizli tarayıcı sekmelerinde, gizli modu kendiliğinden açar
+Araç çubuğu
+Çubuktaki araçlar
+⋮ çubuğunun araçlarını seçin ve sıralayın: kes, kopyala, yapıştır, seç, oklar, kelime ve sayfa atlama, geri al, otomatik düzeltme ve daha fazlası
+Öneri çubuğunda ⋮
+Panonun yanındaki ⋮ düğmesi araç çubuğunu açar, Araçlar tuşu olsun ya da olmasın
+Eklemek ya da çıkarmak için dokunun. ↑ ↓ sırayı değiştirir. Düzenleme araçları çubuğu açık tutar.
+Asla
+5 dakika sonra
+15 dakika sonra
+1 saat sonra
+1 gün sonra
+1 hafta sonra
+Eski öğeleri sil
+Sabitlenen öğeler her zaman kalır
+{0} dk
+Önce ipucu
+Önce aksanlar
+Önce sizinkiler
+Tuşlar ve açılır pencereler
+Boşluk çubuğu metni
+Boşluk çubuğunda kendi kelimeniz (iOS gibi boş)
+En fazla 24 karakter. Düz bir boşluk çubuğu için boş bırakın.
+Bağlantı ve e-posta tuşları
+Adres alanlarında boşluğun yanında / ve ., e-posta alanlarında @ ve . olur (iOS gibi). .com, .org, .net… için . tuşunu basılı tutun
+Sembol ipuçları
+Harf tuşlarında küçük semboller; sembolü için tuşu basılı tutun (Gboard tarzı)
+Açılır pencere sırası
+Bir tuşu basılı tuttuğunuzda önce ne gelir. Bir tuşun kendi ipucunu Tuşları Özelleştir’de ayarlayın
+Özel düzenler
+Metinden ya da JSON dosyasından kendi harf, 123 ve #+= sayfalarınız
+Dosya açılamadı.
+Düzen içe aktarıldı
+Bu düzen kullanılamıyor
+Düzen kaydedildi
+Harfler ({0})
+123 sayfası
+Her satıra bir sıra, tuşlar boşlukla ayrılır. Bir tuşun açılır penceresini çizgiden sonra yazın: e|é,è,ê. Shift, silme ve alt sıra sizin için eklenir. JSON da olur.
+Düzenle
+Dosyadan içe aktar
+Dosyaya kaydet
+Standart düzeni kullan
+Her şey yolunda.
+Kelime listesi eklendi
+{1} için {0} kelime.
+Kelime bulunamadı
+Her satırda bir kelime olan bir metin dosyası (kelimeden sonra sayı olabilir) ya da Android sözlüğü .txt dosyası kullanın.
+Kelime listeleri
+Kelime listesi içe aktar
+Bir klavyeye kendi kelimelerinizi ekleyin: her satırda bir kelime olan metin dosyası. Hintçe ve Tayca bunu otomatik düzeltme için de kullanır
+{0} kelime
+Arka plan
+Tuşlar
+Basılı tuşlar
+İşlev tuşları
+Tuş metni
+İpucu metni
+Eylem tuşu
+Eylem tuşu metni
+Öneri metni
+Açılır pencereler
+Kaydırma izi
+Tuşların altındaki simgeler
+Vurgu
+Yinele
+Kes
+Tümünü seç
+Kelimeyi seç
+İmleç sola
+İmleç sağa
+İmleç yukarı
+İmleç aşağı
+Kelime sola
+Kelime sağa
+Sayfa yukarı
+Sayfa aşağı
+Metnin başı
+Metnin sonu
+Material You
+Düzen boş.
+En fazla 5 sıra kullanın.
+Bir sırada hiç tuş yok.
+Sıra başına en fazla 14 tuş kullanın.
+Tuşların kısa bir etikete ihtiyacı var (en fazla 8 karakter).
+Bu JSON bir sıra listesi değil.
+Her sıra bir tuş listesi olmalı.
+Harflerde sayılar ve semboller
+Tek dokunuş: 1–0 için q–p'yi, @ # & ( ) ! ? gibi semboller için diğer harfleri basılı tutun, açılır pencereler 200 ms'de
+Sayılar ve semboller artık harf tuşlarında
+Açılır pencere gecikmesi

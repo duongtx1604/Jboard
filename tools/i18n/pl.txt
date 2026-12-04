@@ -617,3 +617,133 @@ Strona iOS Keyboard
 Dostępna aktualizacja
 Masz najnowszą wersję
 Nie znaleziono przeglądarki
+Podpowiedź klawisza
+Jeden znak pokazany małym na klawiszu; przytrzymaj klawisz, aby go wpisać. Zostaw puste, aby nie było żadnego
+Nie można użyć tego obrazu
+Wybierz obraz JPG, PNG lub WebP.
+Motyw zapisany
+Nie udało się zapisać motywu
+To nie jest plik motywu
+Wybierz motyw zapisany przez „Zapisz motyw do pliku”.
+Motyw wczytany
+Kolory i tło
+Edytor kolorów
+Wybierz dowolny kolor, z przezroczystością, dla każdej części klawiatury, osobno dla jasnego i ciemnego
+Obraz tła
+Twój własny obraz za klawiszami
+Wł.
+Wybierz inny obraz
+Usuń obraz
+Obraz poziomy
+Używany, gdy telefon leży poziomo. Brak: używany jest obraz tła
+Przyciemnienie obrazu
+Zapisz motyw do pliku
+Kolory, szkło i style klawiszy jako plik .json
+Wczytaj motyw z pliku
+Udostępnij motyw
+Wysokość w poziomie
+Jak w pionie
+Margines boczny
+Margines boczny w poziomie
+Włącza Własny wygląd. Jasne kolory działają na jasnej klawiaturze, ciemne na ciemnej.
+Kolor motywu
+Resetuj wszystko
+Odcień
+Nasycenie
+Jasność
+Krycie
+Użyj koloru
+Incognito
+Tryb incognito
+Nie uczy się niczego, co piszesz: żadnych nowych słów, historii słów ani ostatnich emoji. Także na pasku ⋮
+Pola prywatne w incognito
+Sam włącza incognito w aplikacjach, które o to proszą, np. w prywatnych kartach przeglądarki
+Pasek narzędzi
+Narzędzia paska
+Wybierz i ułóż narzędzia paska ⋮: wytnij, kopiuj, wklej, zaznacz, strzałki, skoki o słowo i stronę, cofnij, autokorekta i więcej
+⋮ na pasku podpowiedzi
+Przycisk ⋮ obok schowka otwiera pasek narzędzi, z klawiszem Narzędzia lub bez niego
+Dotknij, aby dodać lub usunąć. ↑ ↓ zmieniają kolejność. Narzędzia edycji zostawiają pasek otwarty.
+Nigdy
+Po 5 minutach
+Po 15 minutach
+Po 1 godzinie
+Po 1 dniu
+Po 1 tygodniu
+Usuwaj stare elementy
+Przypięte elementy zawsze zostają
+{0} min
+Najpierw podpowiedź
+Najpierw akcenty
+Najpierw Twoje
+Klawisze i dymki
+Tekst na spacji
+Twoje własne słowo na spacji (puste jak w iOS)
+Do 24 znaków. Zostaw puste, aby spacja była zwykła.
+Klawisze linków i e-maili
+Pola adresu dostają / i . obok spacji, pola e-mail @ i . (jak w iOS). Przytrzymaj . dla .com, .org, .net…
+Podpowiedzi symboli
+Małe symbole na literach; przytrzymaj klawisz, aby wpisać jego symbol (styl Gboard)
+Kolejność dymków
+Co jest pierwsze po przytrzymaniu klawisza. Własną podpowiedź klawisza ustawisz w Dostosuj klawisze
+Własne układy
+Własne strony liter, 123 i #+= z tekstu lub pliku JSON
+Nie udało się otworzyć pliku.
+Układ zaimportowany
+Nie można użyć tego układu
+Układ zapisany
+Litery ({0})
+Strona 123
+Jeden rząd w wierszu, klawisze oddzielone spacjami. Dymek klawisza dodaj po kresce: e|é,è,ê. Shift, usuwanie i dolny rząd dodają się same. JSON też działa.
+Edytuj
+Importuj z pliku
+Zapisz do pliku
+Użyj standardowego układu
+Wygląda dobrze.
+Dodano listę słów
+{0} słów dla {1}.
+Nie znaleziono słów
+Użyj pliku tekstowego z jednym słowem w wierszu (liczba po słowie jest w porządku) lub pliku słownika Androida .txt.
+Listy słów
+Importuj listę słów
+Dodaj własne słowa do klawiatury: plik tekstowy, jedno słowo w wierszu. Hindi i tajski używają jej też do autokorekty
+{0} słów
+Tło
+Klawisze
+Wciśnięte klawisze
+Klawisze funkcyjne
+Tekst klawiszy
+Tekst podpowiedzi
+Klawisz akcji
+Tekst klawisza akcji
+Tekst podpowiedzi słów
+Dymki
+Ślad przesuwania
+Ikony pod klawiszami
+Akcent
+Ponów
+Wytnij
+Zaznacz wszystko
+Zaznacz słowo
+Kursor w lewo
+Kursor w prawo
+Kursor w górę
+Kursor w dół
+Słowo w lewo
+Słowo w prawo
+Strona w górę
+Strona w dół
+Początek tekstu
+Koniec tekstu
+Material You
+Układ jest pusty.
+Użyj najwyżej 5 rzędów.
+Rząd nie ma klawiszy.
+Użyj najwyżej 14 klawiszy w rzędzie.
+Klawisze potrzebują krótkiej etykiety (do 8 znaków).
+Ten JSON nie jest listą rzędów.
+Każdy rząd musi być listą klawiszy.
+Cyfry i symbole na literach
+Jedno dotknięcie: przytrzymaj q–p dla 1–0, a inne litery dla symboli jak @ # & ( ) ! ?, dymki po 200 ms
+Cyfry i symbole są teraz na klawiszach liter
+Opóźnienie dymków

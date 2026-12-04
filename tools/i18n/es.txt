@@ -617,3 +617,133 @@ Sitio web de iOS Keyboard
 Actualización disponible
 Estás al día
 No se encontró ningún navegador
+Pista de la tecla
+Un carácter que se ve pequeño en la tecla; mantén la tecla para escribirlo. Déjalo vacío para ninguno
+No se puede usar esta imagen
+Elige una imagen JPG, PNG o WebP.
+Tema guardado
+No se pudo guardar el tema
+No es un archivo de tema
+Elige un tema guardado con «Guardar tema en archivo».
+Tema cargado
+Colores y fondo
+Editor de colores
+Elige cualquier color, con transparencia, para cada parte del teclado, por separado en claro y oscuro
+Imagen de fondo
+Tu propia imagen detrás de las teclas
+Activado
+Elegir otra imagen
+Quitar imagen
+Imagen horizontal
+Se usa con el móvil de lado. Ninguna: se usa la imagen de fondo
+Oscurecer imagen
+Guardar tema en archivo
+Colores, cristal y estilos de teclas como archivo .json
+Cargar tema desde archivo
+Compartir tema
+Altura en horizontal
+Igual que en vertical
+Margen lateral
+Margen lateral en horizontal
+Activa el aspecto personalizado. Los colores claros se ven con el teclado claro y los oscuros con el oscuro.
+Color del tema
+Restablecer todo
+Tono
+Saturación
+Brillo
+Opacidad
+Usar color
+Incógnito
+Modo incógnito
+No aprende nada de lo que escribes: ni palabras nuevas, ni historial, ni emojis recientes. También en la barra ⋮
+Campos privados en incógnito
+Activa el incógnito solo en apps que lo piden, como las pestañas privadas del navegador
+Barra de herramientas
+Herramientas de la barra
+Elige y ordena las herramientas de la barra ⋮: cortar, copiar, pegar, seleccionar, flechas, saltos de palabra y página, deshacer, autocorrección y más
+⋮ en la barra de predicciones
+Un botón ⋮ junto al portapapeles abre la barra de herramientas, con o sin la tecla de herramientas
+Toca para añadir o quitar. ↑ ↓ cambian el orden. Las herramientas de edición dejan la barra abierta.
+Nunca
+Tras 5 minutos
+Tras 15 minutos
+Tras 1 hora
+Tras 1 día
+Tras 1 semana
+Borrar elementos antiguos
+Los elementos fijados siempre se quedan
+{0} min
+Pista primero
+Acentos primero
+Los tuyos primero
+Teclas y ventanas
+Texto de la barra espaciadora
+Tu propia palabra en la barra espaciadora (vacía como en iOS)
+Hasta 24 caracteres. Déjalo vacío para una barra espaciadora sencilla.
+Teclas de enlace y correo
+Los campos de dirección tienen / y . junto a la barra espaciadora, los de correo @ y . (como iOS). Mantén . para .com, .org, .net…
+Pistas de símbolos
+Símbolos pequeños en las letras; mantén una tecla para su símbolo (estilo Gboard)
+Orden de las ventanas
+Qué sale primero al mantener una tecla. La pista propia de cada tecla se elige en Personalizar teclas
+Distribuciones propias
+Tus propias páginas de letras, 123 y #+= desde texto o un archivo JSON
+No se pudo abrir ese archivo.
+Distribución importada
+No se puede usar esta distribución
+Distribución guardada
+Letras ({0})
+Página 123
+Una fila por línea, teclas separadas por espacios. Añade la ventana de una tecla tras una barra: e|é,è,ê. Mayúsculas, borrar y la fila de abajo se añaden solas. También vale JSON.
+Editar
+Importar desde archivo
+Guardar en archivo
+Usar distribución estándar
+Todo bien.
+Lista de palabras añadida
+{0} palabras para {1}.
+No se encontraron palabras
+Usa un archivo de texto con una palabra por línea (vale un número tras cada palabra) o un archivo .txt de diccionario de Android.
+Listas de palabras
+Importar lista de palabras
+Añade tus propias palabras a un teclado: un archivo de texto, una palabra por línea. Hindi y tailandés también la usan para la autocorrección
+{0} palabras
+Fondo
+Teclas
+Teclas pulsadas
+Teclas de función
+Texto de las teclas
+Texto de pistas
+Tecla de acción
+Texto de la tecla de acción
+Texto de predicciones
+Ventanas
+Rastro del deslizamiento
+Iconos bajo las teclas
+Acento
+Rehacer
+Cortar
+Seleccionar todo
+Seleccionar palabra
+Cursor a la izquierda
+Cursor a la derecha
+Cursor arriba
+Cursor abajo
+Palabra a la izquierda
+Palabra a la derecha
+Página arriba
+Página abajo
+Inicio del texto
+Final del texto
+Material You
+La distribución está vacía.
+Usa como máximo 5 filas.
+Una fila no tiene teclas.
+Usa como máximo 14 teclas por fila.
+Las teclas necesitan una etiqueta corta (hasta 8 caracteres).
+Ese JSON no es una lista de filas.
+Cada fila debe ser una lista de teclas.
+Números y símbolos en las letras
+Un toque: mantén q–p para 1–0 y las demás letras para símbolos como @ # & ( ) ! ?, ventanas tras 200 ms
+Los números y símbolos ya están en las letras
+Retraso de las ventanas

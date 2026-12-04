@@ -86,10 +86,10 @@ enum class SettingsTab(val label: String, @DrawableRes val iconRes: Int? = null,
 
 /** Which category each section of Settings lives in. */
 fun tabOfSection(section: String): SettingsTab = when {
-    section in setOf("App Language", "Setup", "Appearance", "Keyboard Style", "Size & Position", "Key Sounds & Haptics") -> SettingsTab.KEYBOARD
-    section in setOf("Typing & Autocorrect", "Dictation") -> SettingsTab.TYPING
-    section in setOf("Languages & Layouts", "Translate") -> SettingsTab.LANGUAGES
-    section in setOf("Clipboard Manager", "Share Setup") || section.startsWith("iOS 26.4 Emojis") -> SettingsTab.TOOLS
+    section in setOf("App Language", "Setup", "Appearance", "Keyboard Style", "Colours & Background", "Size & Position", "Key Sounds & Haptics") -> SettingsTab.KEYBOARD
+    section in setOf("Typing & Autocorrect", "Incognito", "Dictation") -> SettingsTab.TYPING
+    section in setOf("Languages & Layouts", "Keys & Popups", "Word Lists", "Translate") -> SettingsTab.LANGUAGES
+    section in setOf("Clipboard Manager", "Toolbar", "Share Setup") || section.startsWith("iOS 26.4 Emojis") -> SettingsTab.TOOLS
     else -> SettingsTab.ABOUT
 }
 
@@ -248,6 +248,14 @@ fun rowIconFor(title: String): RowIcon {
     val t = title.lowercase()
     fun has(vararg k: String) = k.any { t.contains(it) }
     return when {
+        has("incognito") -> RowIcon.Res(R.drawable.ic_t_incognito)
+        has("toolbar", "in the prediction bar") -> RowIcon.Res(R.drawable.ic_more_vert)
+        has("link & email") -> RowIcon.Res(R.drawable.ic_link)
+        has("word list") -> RowIcon.Res(R.drawable.ic_text_doc)
+        has("colour editor", "picture", "save theme", "load theme", "share theme") -> RowIcon.Res(R.drawable.ic_s_palette)
+        has("landscape", "side padding") -> RowIcon.Res(R.drawable.ic_s_size)
+        has("symbol hints", "popup order", "popup delay") -> RowIcon.Res(R.drawable.ic_number)
+        has("custom layouts") -> RowIcon.Res(R.drawable.ic_kb_full)
         has("translate") -> RowIcon.Res(R.drawable.ic_translate)
         has("emoji", "zfont", "nothing phone") -> RowIcon.Res(R.drawable.ic_emoji)
         has("clipboard") -> RowIcon.Res(R.drawable.ic_clipboard)

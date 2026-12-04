@@ -187,7 +187,7 @@ class IOSKeyboardView @JvmOverloads constructor(
 
     private fun sizeKey(): String {
         val c = resources.configuration
-        return "${layout?.rows?.size}|${layout?.barHeightDp}|${layout?.keysBottomPaddingDp}|${preferences.keyboardHeightFactor}|${preferences.originalKeySize}|" +
+        return "${layout?.rows?.size}|${layout?.barHeightDp}|${layout?.keysBottomPaddingDp}|${heightFactor()}|${preferences.originalKeySize}|" +
             "${preferences.bottomSpacingDp}|$bottomInset|${c.screenWidthDp}x${c.screenHeightDp}|${c.orientation}"
     }
 
@@ -344,7 +344,14 @@ class IOSKeyboardView @JvmOverloads constructor(
         isShortLandscape() -> 7f
         isWide() -> 9f
         else -> if (preferences.originalKeySize) 11f else 10f
-    } * preferences.keyboardHeightFactor.coerceIn(0.55f, 1f)
+    } * heightFactor().coerceIn(0.55f, 1f)
+
+    /** Keyboard Height, or Landscape Height when the phone is sideways and one is set. */
+    private fun heightFactor(): Float {
+        val land = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        val l = preferences.landscapeHeightFactor
+        return if (land && l > 0f) l else preferences.keyboardHeightFactor
+    }
 
     /** iOS key height for this device class, in dp. */
     private fun targetRowHeightDp(): Float {
@@ -368,7 +375,7 @@ class IOSKeyboardView @JvmOverloads constructor(
         val gap = rowGapDp() * density
         val keysHeight = rows * rowH + (rows - 1) * gap + 8f * density + (l?.keysBottomPaddingDp ?: 6f) * density
         val bar = (l?.barHeightDp ?: 46f) * density
-        val h = keysHeight * preferences.keyboardHeightFactor + bar + effectiveBottomInset()
+        val h = keysHeight * heightFactor() + bar + effectiveBottomInset()
         setMeasuredDimension(width, h.roundToInt())
         measuredSizeKey = sizeKey()
     }
@@ -544,6 +551,16 @@ class IOSKeyboardView @JvmOverloads constructor(
                 }
             }
             KeyType.SPACE -> {
+                // Your own space bar text (Settings), centred like a label.
+                l.spaceText?.takeIf { it.isNotBlank() && key === l.rows.last().firstOrNull { k -> k.keyType == KeyType.SPACE } }?.let { txt ->
+                    val size = (l.rowHeight * 0.34f).coerceAtMost(15f * d)
+                    textPaint.color = t.textSecondary
+                    textPaint.textSize = size
+                    textPaint.typeface = Motion.keyTypeface
+                    val shown = android.text.TextUtils.ellipsize(txt, android.text.TextPaint(textPaint), b.width() - 16f * d, android.text.TextUtils.TruncateAt.END).toString()
+                    val fm = textPaint.fontMetrics
+                    canvas.drawText(shown, b.centerX(), b.centerY() - (fm.ascent + fm.descent) / 2f, textPaint)
+                }
                 val tag = l.spaceTag
                 if (!tag.isNullOrEmpty() && key === l.rows.last().firstOrNull { it.keyType == KeyType.SPACE }) {
                     tagPaint.color = t.textSecondary
@@ -659,13 +676,30 @@ class IOSKeyboardView @JvmOverloads constructor(
      * The key's long-press choices plus the user's own (Customize Keys › Long-Press
      * Characters), e.g. "€£¥" on e: built-in accents first, then theirs.
      */
-    private fun withCustomAccents(key: KeyDefinition): KeyDefinition {
-        if (key.keyType != KeyType.CHARACTER) return key
-        val extra = preferences.customLongPress[org.iosclone.keyboard.theme.KeyIds.idFor(key)].orEmpty()
-        if (extra.isEmpty()) return key
-        val mine = extra.codePoints().toArray().map { String(Character.toChars(it)) }.filter { it.isNotBlank() }
-        val base = key.accents.ifEmpty { listOf(key.label) }
-        return key.copy(accents = (base + mine.filter { it !in base }))
+    private fun withCustomAccents(key: KeyDefinition): KeyDefinition =
+        Popups.orderPopup(key, preferences.customLongPress[org.iosclone.keyboard.theme.KeyIds.idFor(key)].orEmpty(), preferences.popupOrder)
+
+    object Popups {
+        /**
+         * A key's hold popup in the order picked in Settings › Popup Order: "hint" (the
+         * number / symbol hint first, then accents, then yours: as before), "accents"
+         * (accents first, the hint after) or "mine" (your characters first).
+         */
+        fun orderPopup(key: KeyDefinition, extra: String, order: String): KeyDefinition {
+            if (key.keyType != KeyType.CHARACTER) return key
+            val mine = extra.codePoints().toArray().map { String(Character.toChars(it)) }.filter { it.isNotBlank() }
+            if (mine.isEmpty() && order == "hint") return key
+            val hint = key.secondaryLabel?.takeIf { key.accents.firstOrNull() == it }
+            val accents = key.accents.let { if (hint != null) it.drop(1) else it }.ifEmpty { listOf(key.label) }
+            val parts = when (order) {
+                "accents" -> listOf(accents, listOfNotNull(hint), mine)
+                "mine" -> listOf(mine, listOfNotNull(hint), accents)
+                else -> listOf(listOfNotNull(hint), accents, mine)
+            }
+            val all = parts.flatten().distinct()
+            // The hint stays the default pick only while it's first.
+            return key.copy(accents = all)
+        }
     }
 
     private fun onLongPress() {
@@ -694,6 +728,8 @@ class IOSKeyboardView @JvmOverloads constructor(
                 accentBaseIndex = items.indexOf(key.label).let { if (it < 0) 0 else it }
                 // Long-press numbers: the number is picked unless the finger slides.
                 if (key.secondaryLabel != null && items.firstOrNull() == key.secondaryLabel) accentBaseIndex = 0
+                // Popup Order "Yours first": your first character is the default pick.
+                if (preferences.popupOrder == "mine" && !preferences.customLongPress[org.iosclone.keyboard.theme.KeyIds.idFor(key)].isNullOrEmpty()) accentBaseIndex = 0
                 accentSelected = accentBaseIndex
                 accentStartX = downX
                 popupOverlay?.hideMagnifier()

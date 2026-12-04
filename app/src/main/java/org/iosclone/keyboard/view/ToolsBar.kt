@@ -26,13 +26,17 @@ import kotlin.math.abs
  * (it remembers where). A tap on an icon closes the bar and opens that tool.
  */
 class ToolsBar(private val context: Context, private val theme: ThemeColors) {
-    data class Tool(val icon: String, val description: String, val action: () -> Unit)
+    /** [keepOpen]: editing tools (arrows, copy…) leave the bar up; [active]: a toggle that is on (tinted). */
+    data class Tool(val icon: String, val description: String, val keepOpen: Boolean = false, val active: (() -> Boolean)? = null, val action: () -> Unit)
 
     private val tools = mutableListOf<Tool>()
     private var popup: PopupWindow? = null
     private val d = context.resources.displayMetrics.density
 
-    fun tool(icon: String, description: String, action: () -> Unit) = apply { tools += Tool(icon, description, action) }
+    fun tool(icon: String, description: String, action: () -> Unit) = apply { tools += Tool(icon, description, action = action) }
+    fun tool(icon: String, description: String, keepOpen: Boolean, active: (() -> Boolean)? = null, action: () -> Unit) =
+        apply { tools += Tool(icon, description, keepOpen, active, action) }
+    private val buttons = mutableListOf<Pair<ImageView, Tool>>()
 
     val isShowing: Boolean get() = popup?.isShowing == true
     fun dismiss() = popup?.dismiss()
@@ -47,18 +51,33 @@ class ToolsBar(private val context: Context, private val theme: ThemeColors) {
     private val area = Rect()
 
     /** Button size for [availableWidth] px: 46dp, smaller on narrow screens so all of them fit. */
-    private fun buttonPx(availableWidth: Int): Int {
+    private fun buttonPx(availableWidth: Int, perRow: Int = tools.size): Int {
         val pad = (12 * d).toInt()
         val gap = (8 * d).toInt()
-        val fit = if (availableWidth <= 0 || tools.isEmpty()) Int.MAX_VALUE else (availableWidth - pad - gap * tools.size) / tools.size
+        val fit = if (availableWidth <= 0 || perRow <= 0) Int.MAX_VALUE else (availableWidth - pad - gap * perRow) / perRow
         return minOf((46 * d).toInt(), fit).coerceAtLeast((32 * d).toInt())
     }
 
+    /** How many buttons go in one row: all of them, unless they'd get smaller than 38dp (then they wrap). */
+    private fun perRow(availableWidth: Int): Int {
+        if (availableWidth <= 0 || tools.size <= 1) return tools.size.coerceAtLeast(1)
+        val pad = (12 * d).toInt(); val gap = (8 * d).toInt()
+        val fits = ((availableWidth - pad) / ((38 * d).toInt() + gap)).coerceAtLeast(1)
+        if (fits >= tools.size) return tools.size
+        val rows = (tools.size + fits - 1) / fits
+        return (tools.size + rows - 1) / rows
+    }
+
+    /** Rows the bar uses for [availableWidth] (tests). */
+    fun rowsForTest(availableWidth: Int): Int { val n = perRow(availableWidth); return (tools.size + n - 1) / n }
+
     /** Builds the capsule (also used by screenshot tests). [availableWidth] = room it may use. */
     fun buildContent(availableWidth: Int = 0): LinearLayout {
-        val size = buttonPx(availableWidth)
+        val n = perRow(availableWidth)
+        val size = buttonPx(availableWidth, n)
+        buttons.clear()
         val root = DragLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
+            orientation = if (n < tools.size) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             background = GradientDrawable().apply {
                 setColor(if (theme.isDark) 0xFC2C2C2E.toInt() else 0xFCFFFFFF.toInt())
@@ -69,9 +88,31 @@ class ToolsBar(private val context: Context, private val theme: ThemeColors) {
             val p = (6 * d).toInt()
             setPadding(p, p, p, p)
         }
-        for (t in tools) root.addView(button(t, size))
+        if (n >= tools.size) for (t in tools) root.addView(button(t, size))
+        else for (chunk in tools.chunked(n)) root.addView(LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                val m = (2 * d).toInt(); setMargins(0, m, 0, m)
+            }
+            for (t in chunk) addView(button(t, size))
+        })
+        refreshStates()
         return root
     }
+
+    /** Re-tints toggle tools (autocorrect, incognito) after one is tapped. */
+    fun refreshStates() {
+        for ((v, t) in buttons) {
+            val on = t.active?.invoke() == true
+            v.setColorFilter(if (on) (if (theme.isDark) 0xFF0A84FF.toInt() else 0xFF007AFF.toInt()) else theme.textPrimary)
+            v.isSelected = on
+            v.alpha = if (t.active != null && !on) 0.75f else 1f
+        }
+    }
+
+    /** Taps the tool with [description] (tests). */
+    fun tapForTest(description: String) { buttons.firstOrNull { it.second.description == description }?.first?.performClick() }
 
     private fun button(t: Tool, size: Int): View = ImageView(context).apply {
         layoutParams = LinearLayout.LayoutParams(size, size).apply { val m = (4 * d).toInt(); setMargins(m, 0, m, 0) }
@@ -86,8 +127,12 @@ class ToolsBar(private val context: Context, private val theme: ThemeColors) {
             ColorStateList.valueOf(if (theme.isDark) 0x33FFFFFF else ColorMath.withAlpha(0xFF787880.toInt(), 0x40)),
             null, GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.WHITE) })
         isClickable = true
-        setOnClickListener { popup?.dismiss(); t.action() }
-    }
+        setOnClickListener {
+            if (!t.keepOpen) popup?.dismiss()
+            t.action()
+            if (t.keepOpen) refreshStates()
+        }
+    }.also { buttons += it to t }
 
     /**
      * Shows the bar inside [bounds] (the whole keyboard, prediction bar included): centred at

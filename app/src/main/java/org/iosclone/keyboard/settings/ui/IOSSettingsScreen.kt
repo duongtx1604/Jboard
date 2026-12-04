@@ -337,6 +337,8 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
     // iOS-style action sheets & alerts (replace the old system AlertDialogs)
 
     val sectionJumps = remember { SectionJumps() }
+    var overlay by remember { mutableStateOf<(@Composable () -> Unit)?>(null) }
+    val dialogs = remember { SettingsDialogs({ sheetSpec = it }, { alertSpec = it }, { overlay = it }) }
 
     var knownLatest by remember { mutableStateOf(prefs.lastKnownLatestVersion) }
     /** Software Update › Check (also run by the "Update available" banner). */
@@ -554,6 +556,10 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
                 appearance = it
                 appearanceStore.save(it)
             }
+            LookExtrasSection(prefs, appearance, dialogs) {
+                appearance = it
+                appearanceStore.save(it)
+            }
 
             IOSSectionHeader(title = "Size & Position")
             KeyboardPreview(prefs, appearance, sizeKey = listOf(keyHeight, widthPercent, horizontalBias, bottomSpacing, spaceBelow, oneHanded, dictationEnabled, blueAccents, originalKeySize, fontChoice, showLayoutEditor, keysBelow, toolsKey, emojiKeyInRow))
@@ -685,6 +691,8 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
                     showDivider = false
                 )
             }
+            Spacer(modifier = Modifier.height(12.dp))
+            SizeExtrasSection(prefs)
 
             // Section 3: Audio & Haptics
             IOSSectionHeader(title = "Key Sounds & Haptics")
@@ -863,7 +871,7 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
                 IOSSettingsSliderRow(
                     title = "Long-Press Delay",
                     value = longPressDelay.toFloat(),
-                    valueRange = 200f..900f,
+                    valueRange = 100f..900f,
                     onValueChange = { longPressDelay = (it / 25f).toInt() * 25; prefs.longPressDelayMs = longPressDelay },
                     valueDisplay = "$longPressDelay ms"
                 )
@@ -1127,6 +1135,8 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
                 )
             }
 
+            PrivacySection(prefs)
+
             IOSSectionHeader(title = "Dictation")
             IOSGroupedCard {
                 IOSSettingsToggleRow(
@@ -1336,6 +1346,10 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
                     showDivider = false
                 )
             }
+            KeysPopupsSection(prefs, dialogs, popupDelay = longPressDelay,
+                onPopupDelay = { longPressDelay = it; prefs.longPressDelayMs = it },
+                onQuickSymbols = { longPressNumbers = true; longPressDelay = prefs.longPressDelayMs })
+            WordListsSection(prefs, dialogs)
 
             }
             if (t == SettingsTab.TOOLS) {
@@ -1368,6 +1382,7 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
                         prefs.clipboardAutoSuggest = it
                     }
                 )
+                ClipboardExpiryRow(prefs, dialogs)
                 IOSSettingsActionRow(
                     title = "Clear Clipboard History",
                     showChevron = false,
@@ -1378,6 +1393,7 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
                     showDivider = false
                 )
             }
+            ToolbarSection(prefs, dialogs)
 
             }
             if (t == SettingsTab.LANGUAGES) {
@@ -1831,6 +1847,11 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
             }
             lifecycleOwner.lifecycle.addObserver(obs)
             onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
+        }
+        // 1.6.3 sheets (Colour Editor, Toolbar Tools, Custom Layouts) over the whole screen.
+        overlay?.let { sheet ->
+            androidx.activity.compose.BackHandler { overlay = null }
+            sheet()
         }
         sheetSpec?.let { spec ->
             IOSActionSheet(spec) { sheetSpec = null }

@@ -6,7 +6,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "app/src/main/java/org/iosclone/keyboard"
 WHOLE = [SRC / "settings/ui/IOSSettingsScreen.kt", SRC / "settings/ui/UpdateSheet.kt", SRC / "settings/ui/AppearanceSettings.kt", SRC / "settings/KeyCustomizationActivity.kt",
-         SRC / "emoji/EmojiCategory.kt", SRC / "settings/ui/SettingsComponents.kt"]
+         SRC / "emoji/EmojiCategory.kt", SRC / "settings/ui/SettingsComponents.kt", SRC / "settings/ui/ExtraSettings.kt"]
 LIT = re.compile(r'"((?:[^"\\$]|\\.|\$\{[^}]*\}|\$[A-Za-z_][A-Za-z0-9_]*)*)"')
 CODEY = re.compile(r'^(https?:|www\.|[a-z_]+(\.[a-z_]+)+|#|ic_|sans-serif|fonts/|dictionaries/|[a-z]+_[a-z_]+$|[a-z]+$|%)')
 
@@ -18,7 +18,8 @@ def norm(s):
     return s.replace('\\n', '\n').replace('\\"', '"').replace("\\'", "'")
 
 keys = []
-SKIP = {"{0}_{1}.png", "package:{0}", "{0}dp", "Apache 2.0", "iOS Keyboard", "iOS Keyboard {0}", "page_{0}"}
+SKIP = {"{0}_{1}.png", "package:{0}", "{0}dp", "Apache 2.0", "iOS Keyboard", "iOS Keyboard {0}", "page_{0}",
+        "keyboard-theme.json", ".fileprovider", "letters_", "{0}.txt"}
 def add(s, force=False):
     s = norm(s)
     if force and s not in keys: keys.append(s); return
@@ -69,7 +70,9 @@ extra = ["Writing Tools", "Proofread", "Rewrite", "Friendly", "Professional", "C
          "The AI service couldn’t answer right now. Try again, or use the on-device tools.",
          "Emoji font", "Word converter", "Autocorrect and predictions", "iOS Emoji", "Delete {0}?",
          "Reset", "Copy Link", "Share…", "Custom theme and colours", "Theme (iOS look)", "Import Font…",
-         "Default", "Light", "Medium", "Bold", "Condensed", "Serif", "Monospace", "Casual"]
+         "Default", "Light", "Medium", "Bold", "Condensed", "Serif", "Monospace", "Casual", "Material You", "Dock Keyboard",
+         "The layout is empty.", "Use at most 5 rows.", "A row has no keys.", "Use at most 14 keys in a row.",
+         "Keys need a short label (up to 8 characters).", "That JSON isn't a list of rows.", "Each row must be a list of keys."]
 for e in extra: add(e, force=True)
 out = ROOT / "app/src/main/assets/i18n/keys.txt"
 out.parent.mkdir(parents=True, exist_ok=True)

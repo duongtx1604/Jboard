@@ -617,3 +617,133 @@ Site web d'iOS Keyboard
 Mise à jour disponible
 Vous êtes à jour
 Aucun navigateur trouvé
+Indice de touche
+Un caractère affiché en petit sur la touche ; maintenez la touche pour le taper. Laissez vide pour aucun
+Impossible d’utiliser cette image
+Choisissez une image JPG, PNG ou WebP.
+Thème enregistré
+Impossible d’enregistrer le thème
+Pas un fichier de thème
+Choisissez un thème enregistré avec « Enregistrer le thème dans un fichier ».
+Thème chargé
+Couleurs et fond
+Éditeur de couleurs
+Choisissez n’importe quelle couleur, avec transparence, pour chaque partie du clavier, séparément en clair et en sombre
+Image de fond
+Votre propre image derrière les touches
+Activé
+Choisir une autre image
+Supprimer l’image
+Image en paysage
+Utilisée quand le téléphone est tourné. Aucune : l’image de fond est utilisée
+Assombrir l’image
+Enregistrer le thème dans un fichier
+Couleurs, verre et styles des touches dans un fichier .json
+Charger un thème depuis un fichier
+Partager le thème
+Hauteur en paysage
+Comme en portrait
+Marge latérale
+Marge latérale en paysage
+Active l’apparence personnalisée. Les couleurs claires s’appliquent au clavier clair, les sombres au clavier sombre.
+Couleur du thème
+Tout réinitialiser
+Teinte
+Saturation
+Luminosité
+Opacité
+Utiliser la couleur
+Navigation privée
+Mode navigation privée
+N’apprend rien de ce que vous tapez : ni nouveaux mots, ni historique, ni emoji récents. Aussi dans la barre ⋮
+Champs privés en navigation privée
+Active la navigation privée tout seul dans les apps qui le demandent, comme les onglets privés du navigateur
+Barre d’outils
+Outils de la barre
+Choisissez et ordonnez les outils de la barre ⋮ : couper, copier, coller, sélectionner, flèches, sauts de mot et de page, annuler, correction et plus
+⋮ dans la barre de suggestions
+Un bouton ⋮ à côté du presse-papiers ouvre la barre d’outils, avec ou sans la touche Outils
+Touchez pour ajouter ou retirer. ↑ ↓ changent l’ordre. Les outils d’édition laissent la barre ouverte.
+Jamais
+Après 5 minutes
+Après 15 minutes
+Après 1 heure
+Après 1 jour
+Après 1 semaine
+Supprimer les anciens éléments
+Les éléments épinglés restent toujours
+{0} min
+Indice d’abord
+Accents d’abord
+Les vôtres d’abord
+Touches et bulles
+Texte de la barre d’espace
+Votre propre mot sur la barre d’espace (vide comme sur iOS)
+Jusqu’à 24 caractères. Laissez vide pour une barre d’espace simple.
+Touches lien et e-mail
+Les champs d’adresse ont / et . près de la barre d’espace, les champs e-mail @ et . (comme iOS). Maintenez . pour .com, .org, .net…
+Indices de symboles
+Petits symboles sur les lettres ; maintenez une touche pour son symbole (style Gboard)
+Ordre des bulles
+Ce qui vient en premier quand vous maintenez une touche. L’indice propre à une touche se règle dans Personnaliser les touches
+Dispositions personnalisées
+Vos propres pages lettres, 123 et #+= à partir d’un texte ou d’un fichier JSON
+Impossible d’ouvrir ce fichier.
+Disposition importée
+Impossible d’utiliser cette disposition
+Disposition enregistrée
+Lettres ({0})
+Page 123
+Une rangée par ligne, touches séparées par des espaces. Ajoutez la bulle d’une touche après une barre : e|é,è,ê. Maj, effacer et la rangée du bas sont ajoutés pour vous. Le JSON marche aussi.
+Modifier
+Importer depuis un fichier
+Enregistrer dans un fichier
+Utiliser la disposition standard
+Tout est bon.
+Liste de mots ajoutée
+{0} mots pour {1}.
+Aucun mot trouvé
+Utilisez un fichier texte avec un mot par ligne (un nombre après chaque mot est accepté) ou un fichier de dictionnaire Android .txt.
+Listes de mots
+Importer une liste de mots
+Ajoutez vos propres mots à un clavier : un fichier texte, un mot par ligne. L’hindi et le thaï s’en servent aussi pour la correction
+{0} mots
+Fond
+Touches
+Touches appuyées
+Touches de fonction
+Texte des touches
+Texte des indices
+Touche d’action
+Texte de la touche d’action
+Texte des suggestions
+Bulles
+Trace du glissement
+Icônes sous les touches
+Accent
+Rétablir
+Couper
+Tout sélectionner
+Sélectionner le mot
+Curseur à gauche
+Curseur à droite
+Curseur en haut
+Curseur en bas
+Mot à gauche
+Mot à droite
+Page précédente
+Page suivante
+Début du texte
+Fin du texte
+Material You
+La disposition est vide.
+5 rangées au maximum.
+Une rangée n’a aucune touche.
+14 touches par rangée au maximum.
+Les touches ont besoin d’un libellé court (8 caractères max).
+Ce JSON n’est pas une liste de rangées.
+Chaque rangée doit être une liste de touches.
+Chiffres et symboles sur les lettres
+Une touche : maintenez q–p pour 1–0 et les autres lettres pour des symboles comme @ # & ( ) ! ?, bulles après 200 ms
+Les chiffres et symboles sont maintenant sur les lettres
+Délai des bulles

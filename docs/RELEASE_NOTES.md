@@ -1,5 +1,34 @@
 ## What's new in 1.6.3
 
+Everything below is off (or exactly as before) until you turn it on.
+
+### Privacy
+- **Incognito Mode** (Typing): the keyboard learns nothing you type while it's on: no new words, no word history, no recent emoji. A small eye icon in the prediction bar shows it's on. It's also a button in the ⋮ toolbar.
+- **Private Fields Go Incognito** (on by default): apps that ask for no learning, like private browser tabs, get Incognito by themselves.
+
+### Typing and keys
+- **Link & Email Keys**: address fields get "/" and "." next to the space bar, email fields "@" and ".", like iOS. Hold "." for .com, .org, .net, .edu, .io and .co.
+- **Editing keys in the toolbar** (Tools › Toolbar Tools): add cut, copy, paste, select all, select word, cursor arrows, word left/right, page up/down, start/end of text, undo, redo, an Auto-Correction switch and an Incognito switch, in the order you want. Editing tools keep the bar open; many tools wrap onto two rows.
+- **⋮ in the Prediction Bar**: a ⋮ button next to the clipboard opens the toolbar, with or without the Tools key.
+- **Numbers & Symbols on Letters** (Languages › Keys & Popups): one tap puts 1–0 on q–p and symbols like @ # & ( ) ! ? on the other letters, with popups after 200 ms, so "H+6$f@" no longer needs page switching.
+- **Popup Delay** now goes down to 100 ms (was 200 ms), also right in Keys & Popups.
+- **Symbol Hints**: small symbols on the letter keys (Gboard style); hold a key for its symbol.
+- **Your own key hint** (Customize Keys › Key Hint): one character shown on the key and typed when you hold it.
+- **Popup Order**: choose what comes first when you hold a key: the hint, the accents, or your own characters.
+- **Space Bar Text**: your own word on the space bar.
+- **Custom Layouts** (Languages): make your own letters, 123 and #+= pages from text (one row per line, "e|é,è,ê" for hold popups) or a JSON file. Import, save to a file, or go back to the standard page any time.
+- **Word Lists** (Languages): import a text file of words (or an Android dictionary .txt) for a keyboard. Those words are never "corrected" and show as suggestions. Hindi and Thai get autocorrect from it too.
+
+### Clipboard
+- **Delete Old Clipboard Items**: remove clips after 5 minutes, 15 minutes, 1 hour, 1 day or 1 week. Pinned clips always stay.
+
+### Look
+- **Material You** theme (Android 12+): the keys and background follow your wallpaper colours.
+- **Colour Editor**: pick any colour, with transparency or a hex code, for the background, keys, pressed keys, function keys, key text, hints, the action key, prediction text, popups, the swipe trail and the icons. Light and dark are set separately.
+- **Theme files**: save your whole look to a .json file, load one, or share it.
+- **Background Picture**: your own picture behind the keys, with a separate one for landscape if you want, and a dimming slider.
+- **Landscape Height**, **Side Padding** and **Landscape Side Padding** (Size & Position).
+
 ### Fixes
 - **No more space before "." and ","**: when a space comes right before a full stop, comma, "!" or "?" (after a suggestion, glide typing, autocorrect or by hand), the punctuation now goes straight after the word: "word ." becomes "word.". Backspace right after puts the space back. In French, the space before "!" and "?" stays, as French typography wants. ":" and ";" are left alone, so ":)" still works.
 - **AZERTY bottom row like iOS French**: W X C V B N now has an apostrophe key next to it, so those keys are the same size as the rows above instead of stretched. This also applies when you pick AZERTY in the Layout Editor.

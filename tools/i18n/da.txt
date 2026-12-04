@@ -617,3 +617,133 @@ iOS Keyboard-websted
 Opdatering tilgængelig
 Du er opdateret
 Ingen browser fundet
+Tastetip
+Ét tegn vist småt på tasten; hold tasten for at skrive det. Lad stå tomt for intet
+Kan ikke bruge dette billede
+Vælg et JPG-, PNG- eller WebP-billede.
+Tema gemt
+Kunne ikke gemme temaet
+Ikke en temafil
+Vælg et tema gemt med “Gem tema i fil”.
+Tema indlæst
+Farver og baggrund
+Farveeditor
+Vælg enhver farve, med gennemsigtighed, til hver del af tastaturet, separat for lyst og mørkt
+Baggrundsbillede
+Dit eget billede bag tasterne
+Til
+Vælg et andet billede
+Fjern billede
+Billede på tværs
+Bruges, når telefonen ligger ned. Intet: baggrundsbilledet bruges
+Dæmp billede
+Gem tema i fil
+Farver, glas og tastestile som .json-fil
+Indlæs tema fra fil
+Del tema
+Højde på tværs
+Som på højkant
+Sidemargen
+Sidemargen på tværs
+Slår Eget udseende til. Lyse farver gælder det lyse tastatur, mørke det mørke.
+Temafarve
+Nulstil alle
+Farvetone
+Mætning
+Lysstyrke
+Uigennemsigtighed
+Brug farve
+Inkognito
+Inkognitotilstand
+Lærer intet af det, du skriver: ingen nye ord, ingen ordhistorik, ingen seneste emoji. Også i ⋮-bjælken
+Private felter bliver inkognito
+Slår selv inkognito til i apps, der beder om det, som private browserfaner
+Værktøjslinje
+Værktøjer i linjen
+Vælg og sorter værktøjerne i ⋮-bjælken: klip, kopiér, indsæt, markér, pile, ord- og sidespring, fortryd, autokorrektur og mere
+⋮ i forslagsbjælken
+En ⋮-knap ved udklipsholderen åbner værktøjslinjen, med eller uden Værktøjstasten
+Tryk for at tilføje eller fjerne. ↑ ↓ ændrer rækkefølgen. Redigeringsværktøjer holder bjælken åben.
+Aldrig
+Efter 5 minutter
+Efter 15 minutter
+Efter 1 time
+Efter 1 dag
+Efter 1 uge
+Slet gamle elementer
+Fastgjorte elementer bliver altid
+{0} min
+Tip først
+Accenter først
+Dine først
+Taster og popups
+Tekst på mellemrumstasten
+Dit eget ord på mellemrumstasten (tom som på iOS)
+Op til 24 tegn. Lad stå tomt for en almindelig mellemrumstast.
+Link- og e-mailtaster
+Adressefelter får / og . ved mellemrum, e-mailfelter @ og . (som på iOS). Hold . for .com, .org, .net…
+Symboltips
+Små symboler på bogstavtasterne; hold en tast for dens symbol (Gboard-stil)
+Popup-rækkefølge
+Hvad der kommer først, når du holder en tast. En tasts eget tip indstilles under Tilpas taster
+Egne layouts
+Egne bogstav-, 123- og #+=-sider fra tekst eller en JSON-fil
+Kunne ikke åbne filen.
+Layout importeret
+Kan ikke bruge dette layout
+Layout gemt
+Bogstaver ({0})
+123-siden
+Én række pr. linje, taster adskilt af mellemrum. Sæt en tasts popup efter en streg: e|é,è,ê. Skift, slet og nederste række tilføjes for dig. JSON virker også.
+Rediger
+Importér fra fil
+Gem i fil
+Brug standardlayout
+Ser fint ud.
+Ordliste tilføjet
+{0} ord til {1}.
+Ingen ord fundet
+Brug en tekstfil med ét ord pr. linje (et tal efter hvert ord er fint) eller en Android-ordbogsfil (.txt).
+Ordlister
+Importér ordliste
+Tilføj dine egne ord til et tastatur: en tekstfil, ét ord pr. linje. Hindi og thai bruger den også til autokorrektur
+{0} ord
+Baggrund
+Taster
+Trykkede taster
+Funktionstaster
+Tastetekst
+Tiptekst
+Handlingstast
+Tekst på handlingstasten
+Forslagstekst
+Popups
+Strygespor
+Ikoner under tasterne
+Accentfarve
+Gentag
+Klip
+Markér alt
+Markér ord
+Markør til venstre
+Markør til højre
+Markør op
+Markør ned
+Ord til venstre
+Ord til højre
+Side op
+Side ned
+Tekstens start
+Tekstens slutning
+Material You
+Layoutet er tomt.
+Brug højst 5 rækker.
+En række har ingen taster.
+Brug højst 14 taster pr. række.
+Taster skal have en kort etiket (højst 8 tegn).
+Den JSON er ikke en liste af rækker.
+Hver række skal være en liste af taster.
+Tal og symboler på bogstaver
+Ét tryk: hold q–p for 1–0 og de andre bogstaver for symboler som @ # & ( ) ! ?, popups efter 200 ms
+Tal og symboler er nu på bogstavtasterne
+Popup-forsinkelse
