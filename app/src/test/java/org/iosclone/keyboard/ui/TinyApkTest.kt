@@ -201,6 +201,9 @@ class TinyApkTest {
         // Same font both sides = "already iOS emoji" (nothing would be changed).
         val ios = android.graphics.Typeface.createFromFile(Packs.file(ctx, Packs.EMOJI_FONT)!!)
         assertEquals(1.0, ZFontAutomator.similarity("😀", ios, ios), 0.0001)
+        // FileProvider caches its folders per process; Robolectric gives each test new
+        // folders, so drop what an earlier test cached (the real app has one set).
+        runCatching { androidx.core.content.FileProvider::class.java.getDeclaredField("sCache").apply { isAccessible = true }.let { (it.get(null) as MutableMap<*, *>).clear() } }
         // zFont installed: the font is handed to it.
         val pm = Shadows.shadowOf(ctx.packageManager)
         pm.installPackage(android.content.pm.PackageInfo().apply { packageName = ZFontAutomator.ZFONT_PACKAGE })

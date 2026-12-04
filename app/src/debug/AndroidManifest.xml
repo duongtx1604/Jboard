@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Debug builds only: an edge-to-edge screen that moves its text box with the keyboard
+             the way Instagram does (adjustNothing + WindowInsets.ime), to test the keyboard height. -->
+        <activity
+            android:name="org.iosclone.keyboard.debugtools.ImeInsetsTestActivity"
+            android:exported="true"
+            android:windowSoftInputMode="adjustNothing|stateVisible"
+            android:theme="@android:style/Theme.Material.Light.NoActionBar">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="ioskbtest" android:host="insets" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

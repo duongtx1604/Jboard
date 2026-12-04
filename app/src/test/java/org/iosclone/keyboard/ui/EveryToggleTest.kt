@@ -28,6 +28,20 @@ class EveryToggleTest {
         assertEquals("Hi. Ok no caps. here ", h.text)
     }
 
+    /** Issue #5: with Auto-Capitalization off, the keyboard opens lowercase even in fields that ask for caps. */
+    @Test fun autoCapitalizationOff_opensLowercase() {
+        val caps = android.view.inputmethod.EditorInfo.TYPE_CLASS_TEXT or android.view.inputmethod.EditorInfo.TYPE_TEXT_FLAG_CAP_SENTENCES
+        for (flags in listOf(caps, caps or android.view.inputmethod.EditorInfo.TYPE_TEXT_FLAG_CAP_WORDS,
+                android.view.inputmethod.EditorInfo.TYPE_CLASS_TEXT or android.view.inputmethod.EditorInfo.TYPE_TEXT_FLAG_CAP_CHARACTERS)) {
+            val h = TypingHarness(flags) { autoCapitalizationEnabled = false }
+            h.type("hello there. ok")
+            assertEquals("hello there. ok", h.text)
+        }
+        val on = TypingHarness(caps) { autoCapitalizationEnabled = true }
+        on.type("hello")
+        assertEquals("Hello", on.text)
+    }
+
     @Test fun doubleSpacePeriod() {
         val h = TypingHarness()
         h.type("yes  ")

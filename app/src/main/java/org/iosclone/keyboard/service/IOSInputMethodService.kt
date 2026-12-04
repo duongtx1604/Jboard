@@ -685,6 +685,9 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         }
     }
 
+    /** The keyboard's last laid-out height, for insets asked before the next layout. */
+    private var lastKeyboardHeight = 0
+
     override fun onComputeInsets(outInsets: InputMethodService.Insets) {
         super.onComputeInsets(outInsets)
         // The window now covers the whole screen (see expandSoftInputWindow); apps must
@@ -696,7 +699,10 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             // Not laid out yet: report the height it's about to have, so apps (Instagram's
             // comment box…) move up with the keyboard right away instead of a moment later.
             val decorH = window?.window?.decorView?.height ?: 0
-            val expected = content.measuredHeight.takeIf { it > 0 } ?: return
+            // Never fall back to the framework's guess here: with our full-height window it
+            // can claim the whole screen for a moment, and apps that move their text box
+            // only while the keyboard slides in (Instagram) then put it in the wrong place.
+            val expected = content.measuredHeight.takeIf { it > 0 } ?: lastKeyboardHeight.takeIf { it > 0 } ?: return
             val top = (if (window?.window?.attributes?.height == ViewGroup.LayoutParams.MATCH_PARENT) decorH - expected else 0).coerceAtLeast(0)
             if (isFloating() || decorH == 0) return
             outInsets.contentTopInsets = top
@@ -718,6 +724,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         }
         val visibleTop = locationBuf[1].coerceAtLeast(0)
         val visibleBottom = visibleTop + content.height
+        lastKeyboardHeight = content.height
         outInsets.contentTopInsets = visibleTop
         outInsets.visibleTopInsets = visibleTop
         if (content.isShown) {
@@ -785,6 +792,8 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         val numericField = inputClass == EditorInfo.TYPE_CLASS_NUMBER || inputClass == EditorInfo.TYPE_CLASS_PHONE
         currentMode = when {
             numericField -> KeyboardMode.NUMERIC
+            // Auto-Capitalization off wins over the app's own caps hints (issue #5).
+            !autoCapWanted -> KeyboardMode.LOWERCASE
             isCapCharacters -> KeyboardMode.CAPS_LOCK
             isCapWords -> KeyboardMode.UPPERCASE
             isCapSentences || autoCapWanted ->
