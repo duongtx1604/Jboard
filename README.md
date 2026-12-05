@@ -22,7 +22,7 @@
 
 An Android keyboard that looks and behaves like the iOS 26 keyboard: Liquid Glass, the new key shapes, the accent bar, the space-bar trackpad, iOS dictation commands and the rest. Works on phones, foldables and tablets (Android 8+). No root, no account, no tracking.
 
-It's a one-person fan project. A lot of it works well, some of it is still rough. The [honest list of what's still weak](#whats-still-rough) is further down, so you know what you're getting.
+It's a one-person fan project that gets better with every update.
 
 Every change, version by version, is in the [release notes](docs/RELEASE_NOTES.md).
 
@@ -204,6 +204,10 @@ Settings is split into five tabs (Keyboard, Typing, Languages, Tools and About) 
 
 Hold 🌐 for Emoji, Translate and Floating Keyboard; a tap still switches language.
 
+### Help wanted: keyboard layouts and feedback
+
+Pull requests adding or improving keyboard layouts for different languages would be really helpful, and every contribution is appreciated. Bug reports, ideas and feedback are just as welcome: open an [issue](https://github.com/qxmcu/ios-keyboard-android/issues) or a [pull request](https://github.com/qxmcu/ios-keyboard-android/pulls).
+
 ## Install
 
 1. **Easiest:** tap [Get it on Obtainium](https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22org.iosclone.keyboard%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Fqxmcu%2Fios-keyboard-android%22%2C%22author%22%3A%22qxmcu%22%2C%22name%22%3A%22ios-keyboard-android%22%2C%22preferredApkIndex%22%3A0%2C%22additionalSettings%22%3A%22%7B%5C%22includePrereleases%5C%22%3Afalse%2C%5C%22includeDrafts%5C%22%3Afalse%2C%5C%22fallbackToOlderReleases%5C%22%3Atrue%2C%5C%22filterReleaseTitlesByRegEx%5C%22%3A%5C%22%5C%22%2C%5C%22invertReleaseTitlesFilter%5C%22%3Afalse%2C%5C%22filterReleaseNotesByRegEx%5C%22%3A%5C%22%5C%22%2C%5C%22invertReleaseNotesFilter%5C%22%3Afalse%2C%5C%22verifyLatestTag%5C%22%3Afalse%2C%5C%22sortMethodChoice%5C%22%3A%5C%22date%5C%22%2C%5C%22useLatestAssetDateAsReleaseDate%5C%22%3Afalse%2C%5C%22releaseTitleAsVersion%5C%22%3Afalse%2C%5C%22versionExtractionRegEx%5C%22%3A%5C%22%5C%22%2C%5C%22matchGroupToUse%5C%22%3A%5C%22%5C%22%2C%5C%22versionDetection%5C%22%3Atrue%2C%5C%22releaseDateAsVersion%5C%22%3Afalse%2C%5C%22useVersionCodeAsOSVersion%5C%22%3Afalse%2C%5C%22apkFilterRegEx%5C%22%3A%5C%22%5E%28%3F%21.%2Adebug%29.%2A%5C%5C%5C%5C.apk%24%5C%22%2C%5C%22invertAPKFilter%5C%22%3Afalse%2C%5C%22autoApkFilterByArch%5C%22%3Atrue%2C%5C%22includeZips%5C%22%3Afalse%2C%5C%22zippedApkFilterRegEx%5C%22%3A%5C%22%5C%22%2C%5C%22includeTarballs%5C%22%3Afalse%2C%5C%22tarballedApkFilterRegEx%5C%22%3A%5C%22%5C%22%2C%5C%22minimumUpdateAgeDays%5C%22%3A%5C%22%5C%22%2C%5C%22exemptFromBackgroundUpdates%5C%22%3Afalse%2C%5C%22skipUpdateNotifications%5C%22%3Afalse%2C%5C%22refreshBeforeDownload%5C%22%3Afalse%2C%5C%22detectionDateAsReleaseDate%5C%22%3Afalse%2C%5C%22trackOnly%5C%22%3Afalse%2C%5C%22appName%5C%22%3A%5C%22%5C%22%2C%5C%22appAuthor%5C%22%3A%5C%22%5C%22%2C%5C%22installerMode%5C%22%3A%5C%22%5C%22%2C%5C%22shizukuPretendToBeGooglePlay%5C%22%3Afalse%2C%5C%22allowInsecure%5C%22%3Afalse%2C%5C%22allowedSigningCertHashes%5C%22%3A%5C%22%5C%22%2C%5C%22about%5C%22%3A%5C%22%5C%22%2C%5C%22updateHealthStaleRelease%5C%22%3A%5C%22%5C%22%2C%5C%22updateHealthStaleVersion%5C%22%3A%5C%22%5C%22%2C%5C%22updateHealthFailedChecks%5C%22%3A%5C%22%5C%22%2C%5C%22updateHealthArchived%5C%22%3A%5C%22%5C%22%2C%5C%22updateHealthFilteredReleases%5C%22%3A%5C%22%5C%22%2C%5C%22github-creds%5C%22%3A%5C%22%5C%22%2C%5C%22GHReqPrefix%5C%22%3A%5C%22%5C%22%2C%5C%22checkRepoRename%5C%22%3Afalse%7D%22%2C%22overrideSource%22%3A%22GitHub%22%7D) to add it to [Obtainium](https://github.com/ImranR98/Obtainium), which installs it and keeps it updated. **Or** download the APK from [Releases](https://github.com/qxmcu/ios-keyboard-android/releases) and install it (about 20 MB): `…-arm64.apk` for almost every phone, `…-armv7.apk` for older 32-bit phones (the in-app updater picks the right one by itself).
@@ -301,9 +305,9 @@ The same dictionary can underline typos in other apps if you pick *iOS Keyboard*
 
 **Honest note:** the autocorrect and predictive text engine is still young and not as accurate as the real iOS keyboard. I've tried my best with it, and it will keep getting better in future updates. If it gets something wrong in a way that annoys you, please [open an issue](https://github.com/qxmcu/ios-keyboard-android/issues/new/choose) with what you typed and what you got. Those reports are what make it better.
 
-## What's still rough
+## Still needs improvement
 
-Things I know about and haven't fixed yet. If you hit something that isn't here, please report it.
+Things being worked on. If you hit something that isn't here, please report it.
 
 - **Autocorrect and predictions** are decent for everyday English but not iOS level. Long or unusual words, names and mixed-language messages are where it slips most. It learns your words after you've typed them a few times. A badly mashed word (like "nosjjssjtsj" for "nothing") can't be guessed the first time; it's fixed from the second time on, once you've corrected it.
 - **Other languages get less.** English is the most accurate. The other 15 languages are good on common words but miss more, Russian, Ukrainian and Arabic most of all. Hindi, Thai, Korean, Japanese and Chinese have no autocorrect yet, just the layout. Nouns in German aren't capitalized for you ("zeit" stays "zeit"), and names don't get their accents ("maria" isn't changed to "María").
@@ -313,7 +317,7 @@ Things I know about and haven't fixed yet. If you hit something that isn't here,
 - **Spell check in other apps** has to be switched on by you (Android Settings › Spell checker › iOS Keyboard), and covers English, Spanish, French, German, Italian, Portuguese and Dutch.
 - **Writing Tools** without an AI service only does simple on-device fixes. The good stuff needs a key (Gemini's is free) or your own server.
 - **App translations** are mine, not a native speaker's, so some may read a bit stiff. Corrections are very welcome.
-- **Layouts are letters only.** The Layout Editor rearranges letters and offers Colemak, Dvorak and more, but you can't add or remove keys or design a symbol page from scratch.
+- **More layouts.** Colemak, Dvorak, Workman, AZERTY, QWERTZ and your own Custom Layouts work, but plenty of languages and regional layouts are still missing.
 - **The floating keyboard has no blur.** Android blurs a full-width window, not a small floating one, so it's frosted glass instead.
 - **Multilingual typing** needs a few words before it knows the sentence's language, and Arabic, Hindi, Thai, Korean, Japanese and Chinese can't be mixed into a Latin sentence (they have their own keyboards).
 - **Dictation accuracy** depends on the offline voice model. The small models get names and fast speech wrong more often. The high-accuracy English model is better but bigger.
@@ -322,6 +326,13 @@ Things I know about and haven't fixed yet. If you hit something that isn't here,
 - **The APK is still about 20 MB.** Most of what's left is offline translation and offline dictation, which can't be downloaded separately yet.
 - A few people have reported **lag or heat** on some phones. I couldn't reproduce it yet. If it happens to you, tell me the phone, the app, and whether turning off Blur helps.
 
+
+## Upcoming features (next update)
+
+- **Better custom dictionary import**: easier importing and managing of your own word lists.
+- **Smarter autocorrect and predictive text**: a more accurate engine for English and for the other languages.
+- **More keyboard layouts**: more languages and regional layouts.
+- **GIF integration**: search and send GIFs right from the keyboard.
 
 ## Privacy
 
