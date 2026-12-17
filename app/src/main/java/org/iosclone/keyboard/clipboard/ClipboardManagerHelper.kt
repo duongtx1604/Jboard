@@ -3,6 +3,7 @@ package org.iosclone.keyboard.clipboard
 import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
+import android.os.Build
 import android.util.Log
 
 class ClipboardManagerHelper(private val context: Context) {
@@ -49,12 +50,21 @@ class ClipboardManagerHelper(private val context: Context) {
         clipboard?.setPrimaryClip(clip)
     }
 
-    private fun checkCurrentClip() {
+    fun isSensitiveClip(description: ClipDescription?): Boolean {
+        val extras = description?.extras ?: return false
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (extras.getBoolean(ClipDescription.EXTRA_IS_SENSITIVE, false)) return true
+        }
+        return extras.getBoolean(EXTRA_IS_SENSITIVE_COMPAT, false)
+    }
+
+    internal fun checkCurrentClip() {
         try {
             val clipData = clipboard?.primaryClip ?: return
             if (clipData.itemCount > 0) {
-                val description = clipboard.primaryClipDescription
-                // Don't capture password/sensitive fields
+                val description = clipboard.primaryClipDescription ?: clipData.description
+                // Never save or offer password/sensitive clips (Android 13+ EXTRA_IS_SENSITIVE).
+                if (isSensitiveClip(description)) return
                 if (description?.hasMimeType(ClipDescription.MIMETYPE_TEXT_PLAIN) == true ||
                     description?.hasMimeType(ClipDescription.MIMETYPE_TEXT_HTML) == true
                 ) {
@@ -65,7 +75,7 @@ class ClipboardManagerHelper(private val context: Context) {
                         if (historyEnabled()) db.addClip(text)
                         // Offered in the bar only if it was copied just now (iOS), not an old
                         // clip still sitting in the clipboard when the keyboard starts.
-                        val copiedAt = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O)
+                        val copiedAt = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
                             description.timestamp.takeIf { it > 0 } else null
                         val age = copiedAt?.let { android.os.SystemClock.elapsedRealtime() - it } ?: 0L
                         if (age in 0..OFFER_FOR_MS) onNewClipAvailable?.invoke(text)
@@ -78,6 +88,8 @@ class ClipboardManagerHelper(private val context: Context) {
     }
 
     companion object {
+        /** Compat key matching ClipDescription.EXTRA_IS_SENSITIVE on API 33+. */
+        const val EXTRA_IS_SENSITIVE_COMPAT = "android.content.extra.IS_SENSITIVE"
         /** Longest copy kept in the history and offered for pasting. */
         const val MAX_CLIP_CHARS = 100_000
         /** How long after copying the bar offers to paste it. */
