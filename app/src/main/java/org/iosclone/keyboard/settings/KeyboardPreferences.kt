@@ -9,7 +9,7 @@ class KeyboardPreferences(context: Context) {
 
     companion object {
         private val RETIRED_MODELS = setOf("gemini-2.0-flash-lite", "gemini-1.5-flash", "gemini-1.5-flash-8b", "gemini-pro")
-        val DEFAULT_TOOLS = listOf("globe", "emoji", "dictation", "translate", "clipboard", "float", "settings")
+        val DEFAULT_TOOLS = listOf("globe", "emoji", "dictation", "clipboard", "float", "settings")
     }
 
     private val prefs: SharedPreferences =
@@ -21,6 +21,11 @@ class KeyboardPreferences(context: Context) {
             return try { ThemeMode.valueOf(name) } catch (e: Exception) { ThemeMode.SYSTEM }
         }
         set(value) = prefs.edit().putString("theme_mode", value.name).apply()
+
+    /** Optional iOS 26 Liquid Glass look (false = iOS 17-18 Classic default). */
+    var liquidGlass: Boolean
+        get() = prefs.getBoolean("liquid_glass", false)
+        set(value) = prefs.edit().putBoolean("liquid_glass", value).apply()
 
     var keyboardHeightFactor: Float
         get() = prefs.getFloat("keyboard_height_factor", 1.0f)
@@ -131,7 +136,7 @@ class KeyboardPreferences(context: Context) {
         set(value) = prefs.edit().putBoolean("translate_key", value).apply()
 
     var writingToolsEnabled: Boolean
-        get() = prefs.getBoolean("writing_tools_enabled", true)
+        get() = prefs.getBoolean("writing_tools_enabled", false)
         set(value) = prefs.edit().putBoolean("writing_tools_enabled", value).apply()
 
     var dictationAutoPunctuation: Boolean
@@ -533,7 +538,7 @@ class KeyboardPreferences(context: Context) {
 
     /** Clipboard items older than this many minutes are removed (pinned stay). 0 = never. */
     var clipboardExpiryMinutes: Int
-        get() = prefs.getInt("clipboard_expiry_minutes", 0)
+        get() = prefs.getInt("clipboard_expiry_minutes", 60)
         set(value) = prefs.edit().putInt("clipboard_expiry_minutes", value.coerceAtLeast(0)).apply()
 
     /** Your own text on the space bar (empty = none, like iOS). */
@@ -583,6 +588,26 @@ class KeyboardPreferences(context: Context) {
     var popupOrder: String
         get() = prefs.getString("popup_order", "hint") ?: "hint"
         set(value) = prefs.edit().putString("popup_order", value).apply()
+
+    /** Modern iOS Vietnamese tone placement (hoà, thuỷ) when true; classic (hòa, thủy) when false. */
+    var viModernIosTone: Boolean
+        get() = prefs.getBoolean("vi_modern_ios_tone", true)
+        set(value) = prefs.edit().putBoolean("vi_modern_ios_tone", value).apply()
+
+    /** Invisible dynamic hit-target expansion toward likely next keys. */
+    var dynamicHitTarget: Boolean
+        get() = prefs.getBoolean("dynamic_hit_target", true)
+        set(value) = prefs.edit().putBoolean("dynamic_hit_target", value).apply()
+
+    /** Adaptive per-key touch centroid offset learning. */
+    var adaptiveTouchOffset: Boolean
+        get() = prefs.getBoolean("adaptive_touch_offset", true)
+        set(value) = prefs.edit().putBoolean("adaptive_touch_offset", value).apply()
+
+    /** Expand Text Replacement shortcuts immediately without waiting for Space/punctuation. */
+    var globalInstantExpand: Boolean
+        get() = prefs.getBoolean("global_instant_expand", false)
+        set(value) = prefs.edit().putBoolean("global_instant_expand", value).apply()
 
     /** Fully custom page (Custom Layouts): "letters_<LANG>", "numbers", "symbols" → layout text, or null. */
     fun customPage(page: String): String? = prefs.getString("custom_page_$page", null)?.takeIf { it.isNotBlank() }
