@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">iOS Keyboard</string>
-    <string name="ime_name">iOS Keyboard</string>
-    <string name="settings_title">iOS Keyboard Settings</string>
+    <string name="app_name">Jboard</string>
+    <string name="ime_name">Jboard</string>
+    <string name="settings_title">Jboard Settings</string>
 
     <!-- Subtypes -->
     <string name="subtype_en_us">English (US)</string>
@@ -23,10 +23,10 @@
     <string name="section_about">About &amp; Privacy</string>
 
     <!-- Settings Items -->
-    <string name="enable_keyboard">Enable iOS Keyboard</string>
+    <string name="enable_keyboard">Enable Jboard</string>
     <string name="enable_keyboard_desc">Enable keyboard in Android system settings</string>
     <string name="select_keyboard">Switch Active Keyboard</string>
-    <string name="select_keyboard_desc">Set iOS Keyboard as current input method</string>
+    <string name="select_keyboard_desc">Set Jboard as current input method</string>
 
     <string name="theme_title">Theme</string>
     <string name="theme_system">Match System</string>
@@ -58,7 +58,7 @@
     <string name="translation_endpoint">LibreTranslate API Endpoint</string>
 
     <string name="privacy_title">100% Offline Privacy Guarantee</string>
-    <string name="privacy_desc">iOS Keyboard never logs keystrokes, passwords, or personal data. No analytics or tracking.</string>
+    <string name="privacy_desc">Jboard never logs keystrokes, passwords, or personal data. No analytics or tracking.</string>
     <string name="version_title">Version</string>
     <string name="license_title">Open Source License</string>
 </resources>
