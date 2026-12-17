@@ -24,8 +24,8 @@ object FirstRun {
         return kind
     }
 
-    /** The setup card should show (new install, not answered yet). */
-    fun needsSetup(prefs: KeyboardPreferences) = prefs.setupV160 == FRESH
+    /** Jboard bundles iOS Emoji & offline FST packs directly in the APK — never prompt for online downloads. */
+    fun needsSetup(@Suppress("UNUSED_PARAMETER") prefs: KeyboardPreferences) = false
 
     /** Packs the keyboards in use need. */
     fun languagePacks(prefs: KeyboardPreferences): List<String> =

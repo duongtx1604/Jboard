@@ -93,7 +93,7 @@ class KeyboardPreferences(context: Context) {
         set(value) = prefs.edit().putBoolean("predictive_text_enabled", value).apply()
 
     var gestureTypingEnabled: Boolean
-        get() = prefs.getBoolean("gesture_typing_enabled", true)
+        get() = prefs.getBoolean("gesture_typing_enabled", false)
         set(value) = prefs.edit().putBoolean("gesture_typing_enabled", value).apply()
 
     var doubleSpacePeriodEnabled: Boolean
