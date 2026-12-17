@@ -66,12 +66,18 @@ REV_SCHEMA = {
 
 def exec_env():
     env = dict(os.environ)
+    java_home = env.get("JAVA_HOME") or "/mnt/hdd/jboard-workspace/jdk-17"
     android_home = env.get("ANDROID_HOME") or "/mnt/hdd/jboard-workspace/android-sdk"
+    env.setdefault("JAVA_HOME", java_home)
     env.setdefault("ANDROID_HOME", android_home)
     env.setdefault("ANDROID_SDK_ROOT", android_home)
+    env.setdefault("ANDROID_NDK_HOME", f"{android_home}/ndk/27.2.12479018")
     env.setdefault("GRADLE_USER_HOME", "/mnt/hdd/jboard-workspace/gradle-home")
     env.setdefault("CARGO_TARGET_DIR", "/mnt/hdd/jboard-workspace/cargo-target")
-    extra = f"/home/jack/.local/bin:/home/jack/.cargo/bin:{android_home}/cmdline-tools/latest/bin:{android_home}/platform-tools"
+    extra = (
+        f"{java_home}/bin:/mnt/hdd/jboard-workspace/tools/bin:/home/jack/.local/bin:/home/jack/.cargo/bin:"
+        f"{android_home}/cmdline-tools/latest/bin:{android_home}/build-tools/35.0.0:{android_home}/platform-tools"
+    )
     env["PATH"] = f"{extra}:{env.get('PATH', '')}"
     env["NO_COLOR"] = "1"
     env["FORCE_COLOR"] = "0"
