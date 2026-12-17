@@ -48,11 +48,13 @@ while [ "$#" -gt 0 ]; do
   esac
 done
 
+export JAVA_HOME="${JAVA_HOME:-/mnt/hdd/jboard-workspace/jdk-17}"
 export ANDROID_HOME="${ANDROID_HOME:-/mnt/hdd/jboard-workspace/android-sdk}"
 export ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+export ANDROID_NDK_HOME="${ANDROID_NDK_HOME:-$ANDROID_HOME/ndk/27.2.12479018}"
 export GRADLE_USER_HOME="${GRADLE_USER_HOME:-/mnt/hdd/jboard-workspace/gradle-home}"
 export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-/mnt/hdd/jboard-workspace/cargo-target}"
-export PATH="/home/jack/.local/bin:/home/jack/.cargo/bin:${ANDROID_HOME}/cmdline-tools/latest/bin:${ANDROID_HOME}/platform-tools:${PATH:-}"
+export PATH="${JAVA_HOME}/bin:/mnt/hdd/jboard-workspace/tools/bin:/home/jack/.local/bin:/home/jack/.cargo/bin:${ANDROID_HOME}/cmdline-tools/latest/bin:${ANDROID_HOME}/build-tools/35.0.0:${ANDROID_HOME}/platform-tools:${PATH:-}"
 
 if [ -z "$TARGET_DIR" ]; then
   TARGET_DIR="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
