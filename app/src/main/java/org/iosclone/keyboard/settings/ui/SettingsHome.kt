@@ -87,8 +87,8 @@ enum class SettingsTab(val label: String, @DrawableRes val iconRes: Int? = null,
 /** Which category each section of Settings lives in. */
 fun tabOfSection(section: String): SettingsTab = when {
     section in setOf("App Language", "Setup", "Appearance", "Keyboard Style", "Colours & Background", "Size & Position", "Key Sounds & Haptics") -> SettingsTab.KEYBOARD
-    section in setOf("Typing & Autocorrect", "Incognito", "Dictation") -> SettingsTab.TYPING
-    section in setOf("Languages & Layouts", "Keys & Popups", "Word Lists", "Translate") -> SettingsTab.LANGUAGES
+    section in setOf("Typing & Autocorrect", "Touch Accuracy", "Text Replacement & Backup", "Incognito", "Dictation") -> SettingsTab.TYPING
+    section in setOf("Languages & Layouts", "Vietnamese Telex", "Keys & Popups", "Word Lists") -> SettingsTab.LANGUAGES
     section in setOf("Clipboard Manager", "Toolbar", "Share Setup") || section.startsWith("iOS 26.4 Emojis") -> SettingsTab.TOOLS
     else -> SettingsTab.ABOUT
 }
@@ -260,7 +260,7 @@ fun rowIconFor(title: String): RowIcon {
         has("emoji", "zfont", "nothing phone") -> RowIcon.Res(R.drawable.ic_emoji)
         has("clipboard") -> RowIcon.Res(R.drawable.ic_clipboard)
         has("dictation", "engine", "voice", "high-accuracy", "microphone") -> RowIcon.Res(R.drawable.ic_dictation)
-        has("app language", "keyboards", "multilingual", "downloaded languages") -> RowIcon.Res(R.drawable.ic_globe)
+        has("app language", "keyboards", "multilingual", "downloaded languages", "vietnamese tone") -> RowIcon.Res(R.drawable.ic_globe)
         has("theme", "accent", "tint", "custom look", "liquid glass", "glass", "blur", "transparency") -> RowIcon.Res(R.drawable.ic_s_palette)
         has("customize individual keys", "remap", "your symbols") -> RowIcon.Vector(Icons.Outlined.Create)
         has("one-handed") -> RowIcon.Res(R.drawable.ic_onehand_left)
@@ -270,7 +270,7 @@ fun rowIconFor(title: String): RowIcon {
         has("haptic", "vibration", "pulse") -> RowIcon.Res(R.drawable.ic_s_vibration)
         has("animation") -> RowIcon.Vector(Icons.Outlined.PlayArrow)
         has("key font", "character preview") -> RowIcon.Res(R.drawable.ic_text_doc)
-        has("auto-correction", "spell check") -> RowIcon.Vector(Icons.Outlined.CheckCircle)
+        has("auto-correction", "spell check", "dynamic hit-target", "adaptive touch") -> RowIcon.Vector(Icons.Outlined.CheckCircle)
         has("capitalization") -> RowIcon.Res(R.drawable.ic_shift)
         has("predictive") -> RowIcon.Res(R.drawable.ic_wt_list)
         has("glide", "swipe trail", "drag selected") -> RowIcon.Vector(Icons.Outlined.Edit)
@@ -280,10 +280,10 @@ fun rowIconFor(title: String): RowIcon {
         has("tools key") -> RowIcon.Res(R.drawable.ic_more_vert)
         has("writing tools", "ai service", "server address", "model", "gemini") -> RowIcon.Res(R.drawable.ic_wt_compose)
         has("api key", "privacy") -> RowIcon.Vector(Icons.Outlined.Lock)
-        has("text replacement") -> RowIcon.Res(R.drawable.ic_text_doc)
+        has("text replacement", "instant expand") -> RowIcon.Res(R.drawable.ic_text_doc)
         has("layout editor", "space", "comma", "period", "keys below") -> RowIcon.Res(R.drawable.ic_kb_full)
         has("share my setup", "export") -> RowIcon.Vector(Icons.Outlined.Share)
-        has("import a setup") -> RowIcon.Res(R.drawable.ic_link)
+        has("import a setup", "import shortcuts") -> RowIcon.Res(R.drawable.ic_link)
         has("update", "wi-fi") -> RowIcon.Vector(Icons.Outlined.Refresh)
         has("credits") -> RowIcon.Vector(Icons.Outlined.Star)
         has("open source") -> RowIcon.Vector(Icons.Outlined.FavoriteBorder)

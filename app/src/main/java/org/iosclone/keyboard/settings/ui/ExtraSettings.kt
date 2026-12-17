@@ -778,3 +778,315 @@ fun WordListsSection(prefs: KeyboardPreferences, dialogs: SettingsDialogs) {
         }
     }
 }
+
+// ------------------------------------------------------------------ Jboard extensions
+
+/** Clears persisted per-key Adaptive Touch Offset calibration files and signals the IME process. */
+object TouchOffsetResetter {
+    private const val OFFSETS_FILE = "touch_offsets.json"
+    const val PREF_RESET_AT = "touch_offsets_reset_at"
+
+    fun reset(context: android.content.Context): Long {
+        val candidates = listOf(
+            java.io.File(context.filesDir, OFFSETS_FILE),
+            java.io.File(java.io.File(context.filesDir, "jboard_core"), OFFSETS_FILE)
+        )
+        for (f in candidates) {
+            if (f.exists()) runCatching { f.delete() }
+        }
+        val now = System.currentTimeMillis()
+        context.getSharedPreferences("ios_keyboard_prefs", android.content.Context.MODE_PRIVATE)
+            .edit()
+            .putLong(PREF_RESET_AT, now)
+            .apply()
+        return now
+    }
+}
+
+/** Dynamic Hit-Target Resizing & Adaptive Touch Offset (+ Reset) in the Typing tab. */
+@Composable
+fun TouchAccuracySection(prefs: KeyboardPreferences, dialogs: SettingsDialogs) {
+    val context = LocalContext.current
+    var dynamicHitTarget by remember { mutableStateOf(prefs.dynamicHitTarget) }
+    var adaptiveOffset by remember { mutableStateOf(prefs.adaptiveTouchOffset) }
+    IOSSectionHeader(title = "Touch Accuracy")
+    IOSGroupedCard {
+        IOSSettingsToggleRow(
+            title = "Dynamic Hit-Target Resizing",
+            subtitle = "Invisibly expands likely next-letter touch targets based on the word you are typing",
+            checked = dynamicHitTarget,
+            onCheckedChange = {
+                dynamicHitTarget = it
+                prefs.dynamicHitTarget = it
+            }
+        )
+        IOSSettingsToggleRow(
+            title = "Adaptive Touch Offset",
+            subtitle = "Learns your personal thumb landing offset per key on-device",
+            checked = adaptiveOffset,
+            onCheckedChange = {
+                adaptiveOffset = it
+                prefs.adaptiveTouchOffset = it
+            }
+        )
+        IOSSettingsActionRow(
+            title = "Reset Learned Touch Offsets",
+            subtitle = "Clears your learned per-key thumb offset calibration",
+            titleColor = Color(0xFFFF3B30),
+            showChevron = false,
+            showDivider = false,
+            onClick = {
+                dialogs.alert(
+                    IOSAlertSpec(
+                        title = "Reset Learned Touch Offsets?",
+                        message = "Your per-key thumb offset calibration will be cleared and start fresh.",
+                        confirmText = "Reset",
+                        dismissText = "Cancel",
+                        destructive = true,
+                        onConfirm = {
+                            TouchOffsetResetter.reset(context)
+                            toast(context, "Learned touch offsets reset")
+                        }
+                    )
+                )
+            }
+        )
+    }
+}
+
+/** Vietnamese Telex tone placement toggle in the Languages tab. */
+@Composable
+fun VietnameseTelexSection(prefs: KeyboardPreferences) {
+    var modernIosTone by remember { mutableStateOf(prefs.viModernIosTone) }
+    IOSSectionHeader(title = "Vietnamese Telex")
+    IOSGroupedCard {
+        IOSSettingsToggleRow(
+            title = "Vietnamese Tone Style (Modern iOS)",
+            subtitle = if (modernIosTone) "Modern iOS placement: hoà, khoẻ, thuỷ" else "Classic placement: hòa, khỏe, thủy",
+            checked = modernIosTone,
+            onCheckedChange = {
+                modernIosTone = it
+                prefs.viModernIosTone = it
+            },
+            showDivider = false
+        )
+    }
+}
+
+/** Text Replacement with global & per-shortcut Instant Expand plus SAF JSON Export/Import. */
+@Composable
+fun TextReplacementSection(
+    prefs: KeyboardPreferences,
+    replacements: org.iosclone.keyboard.dictionary.TextReplacementManager,
+    dialogs: SettingsDialogs
+) {
+    val context = LocalContext.current
+    var globalInstant by remember { mutableStateOf(prefs.globalInstantExpand) }
+    var shortcutCount by remember { mutableIntStateOf(replacements.getAllEntries().size) }
+
+    val exportJsonLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        try {
+            val userDb = org.iosclone.keyboard.dictionary.UserDictionaryDb.getInstance(context)
+            val payload = replacements.exportToJson(userDb)
+            context.contentResolver.openOutputStream(uri)?.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+            toast(context, "Shortcuts & dictionary exported")
+        } catch (e: Exception) {
+            toast(context, "Export failed: ${e.message}")
+        }
+    }
+
+    val importJsonLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        try {
+            val text = context.contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) }
+                ?: error("Unable to read file")
+            val userDb = org.iosclone.keyboard.dictionary.UserDictionaryDb.getInstance(context)
+            val summary = replacements.importFromJson(text, userDb)
+            globalInstant = replacements.globalInstantExpand
+            shortcutCount = replacements.getAllEntries().size
+            toast(context, "Imported ${summary.shortcutsImported} shortcuts and ${summary.personalWordsImported} words")
+        } catch (e: Exception) {
+            dialogs.alert(
+                IOSAlertSpec(
+                    title = "Import Failed",
+                    message = "Pick a valid Jboard JSON export file. (${e.message ?: "parse error"})",
+                    confirmText = "OK"
+                )
+            )
+        }
+    }
+
+    IOSSectionHeader(title = "Text Replacement & Backup")
+    IOSGroupedCard {
+        IOSSettingsActionRow(
+            title = "Text Replacement",
+            subtitle = "Manage shortcuts and per-shortcut Instant Expand",
+            trailingText = "$shortcutCount",
+            onClick = {
+                dialogs.overlay {
+                    TextReplacementSheet(
+                        replacements = replacements,
+                        dialogs = dialogs,
+                        onChanged = { shortcutCount = replacements.getAllShortcuts().size },
+                        onDone = {
+                            shortcutCount = replacements.getAllShortcuts().size
+                            dialogs.close()
+                        }
+                    )
+                }
+            }
+        )
+        IOSSettingsToggleRow(
+            title = "Instant Expand Shortcuts",
+            subtitle = "Expand all shortcuts immediately as you type, without waiting for Space or punctuation",
+            checked = globalInstant,
+            onCheckedChange = {
+                globalInstant = it
+                prefs.globalInstantExpand = it
+            }
+        )
+        IOSSettingsActionRow(
+            title = "Export Shortcuts & Dictionary (JSON)",
+            subtitle = "Save Text Replacement rules and personal dictionary via Storage Access Framework",
+            onClick = { exportJsonLauncher.launch("jboard-shortcuts-dictionary.json") }
+        )
+        IOSSettingsActionRow(
+            title = "Import Shortcuts & Dictionary (JSON)",
+            subtitle = "Restore shortcuts and personal dictionary from a JSON file",
+            showDivider = false,
+            onClick = { importJsonLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) }
+        )
+    }
+}
+
+/** Full-screen overlay to add/remove shortcuts and toggle per-shortcut Instant Expand. */
+@Composable
+fun TextReplacementSheet(
+    replacements: org.iosclone.keyboard.dictionary.TextReplacementManager,
+    dialogs: SettingsDialogs,
+    onChanged: () -> Unit,
+    onDone: () -> Unit
+) = CompactDialogText {
+    val context = LocalContext.current
+    val dark = isSystemInDarkTheme()
+    val text = if (dark) IOSDarkText else IOSLightText
+    val sub = if (dark) IOSDarkTextSecondary else IOSLightTextSecondary
+    var tick by remember { mutableIntStateOf(0) }
+    val entries = remember(tick) { replacements.getAllEntries().sortedBy { it.shortcut } }
+
+    Box(
+        Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)).tapOutsideToClose(onDone),
+        contentAlignment = Alignment.BottomCenter
+    ) {
+        Column(
+            Modifier.systemBarsPadding().padding(8.dp).widthIn(max = 460.dp).fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp)).background(if (dark) IOSDarkCardBackground else IOSLightCardBackground)
+                .keepTapsInside().testTag("text_replacement_sheet")
+        ) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Text Replacement", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = text, modifier = Modifier.weight(1f))
+                Text(
+                    "Add",
+                    fontSize = 16.sp,
+                    color = glassAccent(dark),
+                    modifier = Modifier.clickable {
+                        dialogs.alert(
+                            IOSAlertSpec(
+                                title = "New Shortcut",
+                                message = "Type it as  shortcut = phrase  (e.g. omw = On my way!)",
+                                inputHint = "omw = On my way!",
+                                inputInitial = "",
+                                confirmText = "Save",
+                                dismissText = "Cancel",
+                                onConfirm = { raw ->
+                                    val parts = raw.split("=", limit = 2).map { it.trim() }
+                                    if (parts.size == 2 && parts[0].isNotEmpty() && parts[1].isNotEmpty()) {
+                                        replacements.addOrUpdateShortcut(parts[0], parts[1])
+                                        tick++
+                                        onChanged()
+                                        toast(context, "Shortcut saved")
+                                    } else {
+                                        toast(context, "Use: shortcut = phrase")
+                                    }
+                                }
+                            )
+                        )
+                    }.padding(end = 16.dp)
+                )
+                Text("Done", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = glassAccent(dark), modifier = Modifier.clickable { onDone() })
+            }
+            Text(
+                "Tap Instant on any shortcut to expand it immediately without pressing Space. Tap a shortcut to delete it.",
+                fontSize = 12.sp,
+                color = sub,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+            )
+            Column(Modifier.heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.55f).dp).verticalScroll(rememberScrollState())) {
+                if (entries.isEmpty()) {
+                    Text(
+                        "No shortcuts yet. Tap Add to create one.",
+                        fontSize = 14.sp,
+                        color = sub,
+                        modifier = Modifier.padding(16.dp)
+                    )
+                } else {
+                    for (entry in entries) {
+                        val isInstant = entry.instant
+                        Row(
+                            Modifier.fillMaxWidth()
+                                .clickable {
+                                    dialogs.alert(
+                                        IOSAlertSpec(
+                                            title = "Delete “${entry.shortcut}”?",
+                                            message = entry.phrase,
+                                            confirmText = "Delete",
+                                            dismissText = "Cancel",
+                                            destructive = true,
+                                            onConfirm = {
+                                                replacements.deleteShortcut(entry.shortcut)
+                                                tick++
+                                                onChanged()
+                                            }
+                                        )
+                                    )
+                                }
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(Modifier.weight(1f).padding(end = 10.dp)) {
+                                Text(entry.shortcut, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = text)
+                                Text(entry.phrase, fontSize = 13.sp, color = sub)
+                            }
+                            Box(
+                                Modifier.clip(RoundedCornerShape(14.dp))
+                                    .background(
+                                        if (isInstant) glassAccent(dark)
+                                        else if (dark) Color(0xFF2C2C2E) else Color(0xFFE9E9EE)
+                                    )
+                                    .clickable {
+                                        replacements.addOrUpdateShortcut(entry.shortcut, entry.phrase, instant = !entry.instant)
+                                        tick++
+                                        onChanged()
+                                    }
+                                    .padding(horizontal = 10.dp, vertical = 5.dp)
+                            ) {
+                                Text(
+                                    "Instant",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (isInstant) Color.White else sub
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+    }
+}

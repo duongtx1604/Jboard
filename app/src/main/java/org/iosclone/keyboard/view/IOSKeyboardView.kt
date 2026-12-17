@@ -61,6 +61,66 @@ class IOSKeyboardView @JvmOverloads constructor(
     var audioHapticFeedback: AudioHapticFeedback? = null
     var preferences: KeyboardPreferences = KeyboardPreferences(context)
 
+    /** Snapshot of measured letter key centers exported to JboardCore's spatial model. */
+    data class KeyGridSnapshot(
+        val language: org.iosclone.keyboard.layout.LanguageLayout,
+        val chars: CharArray,
+        val centerX: FloatArray,
+        val centerY: FloatArray,
+        val keyWidth: Float,
+        val keyHeight: Float
+    ) {
+        override fun equals(other: Any?): Boolean {
+            if (this === other) return true
+            if (other !is KeyGridSnapshot) return false
+            return language == other.language &&
+                chars.contentEquals(other.chars) &&
+                centerX.contentEquals(other.centerX) &&
+                centerY.contentEquals(other.centerY) &&
+                keyWidth == other.keyWidth &&
+                keyHeight == other.keyHeight
+        }
+
+        override fun hashCode(): Int {
+            var result = language.hashCode()
+            result = 31 * result + chars.contentHashCode()
+            result = 31 * result + centerX.contentHashCode()
+            result = 31 * result + centerY.contentHashCode()
+            result = 31 * result + keyWidth.hashCode()
+            result = 31 * result + keyHeight.hashCode()
+            return result
+        }
+    }
+
+    /**
+     * Hook wired to JboardCore.nativeResolveTouch for Dynamic Hit-Target Resizing &
+     * Adaptive Touch Offset. Invoked only for single-letter taps on letter pages when
+     * at least one of [KeyboardPreferences.dynamicHitTarget] or
+     * [KeyboardPreferences.adaptiveTouchOffset] is enabled.
+     * Returning null or '\u0000' keeps [rawKey].
+     */
+    var touchResolver: ((x: Float, y: Float, rawKey: KeyDefinition, dynamicEnabled: Boolean, adaptiveEnabled: Boolean) -> Char?)? = null
+
+    /**
+     * Callback invoked after [KeyboardLayout.measure] with the measured letter key center grid.
+     * Wired by IOSInputMethodService to JboardCore.nativeUpdateKeyGrid.
+     */
+    var onKeyGridMeasured: ((KeyGridSnapshot) -> Unit)? = null
+        set(value) {
+            field = value
+            if (value != null) {
+                lastKeyGrid?.let(value)
+            }
+        }
+
+    private var lastKeyGrid: KeyGridSnapshot? = null
+
+    /** Returns the most recently measured letter key center grid, or builds one from the current layout. */
+    fun exportKeyGrid(): KeyGridSnapshot? {
+        val current = layout ?: return lastKeyGrid
+        return buildKeyGridSnapshot(current) ?: lastKeyGrid
+    }
+
     private val themeResolver = KeyboardTheme(context)
     var currentTheme: ThemeColors = themeResolver.resolveTheme(preferences.themeMode)
         private set
@@ -175,7 +235,7 @@ class IOSKeyboardView @JvmOverloads constructor(
         set(value) {
             field = value
             value?.rowGapDp = rowGapDp()
-            if (width > 0 && height > 0) value?.measure(width.toFloat(), height.toFloat(), density, effectiveBottomInset())
+            if (width > 0 && height > 0 && value != null) measureAndPushKeyGrid(value, width.toFloat(), height.toFloat())
             // Re-measure whenever anything that decides the keyboard's height changed
             // (rows, bar, Keyboard Height, Bottom Offset, screen size) — not only rows.
             if (sizeKey() != measuredSizeKey) requestLayout()
@@ -194,8 +254,90 @@ class IOSKeyboardView @JvmOverloads constructor(
     /** Call after size settings change so the next frame uses them. */
     fun refreshSize() {
         if (sizeKey() != measuredSizeKey) requestLayout()
-        layout?.let { if (width > 0 && height > 0) it.measure(width.toFloat(), height.toFloat(), density, effectiveBottomInset()) }
+        layout?.let { if (width > 0 && height > 0) measureAndPushKeyGrid(it, width.toFloat(), height.toFloat()) }
         invalidate()
+    }
+
+    private fun measureAndPushKeyGrid(l: KeyboardLayout, w: Float, h: Float) {
+        l.measure(w, h, density, effectiveBottomInset())
+        val snapshot = buildKeyGridSnapshot(l) ?: return
+        lastKeyGrid = snapshot
+        onKeyGridMeasured?.invoke(snapshot)
+    }
+
+    private fun buildKeyGridSnapshot(l: KeyboardLayout): KeyGridSnapshot? {
+        if (l.mode != KeyboardMode.LOWERCASE && l.mode != KeyboardMode.UPPERCASE && l.mode != KeyboardMode.CAPS_LOCK) {
+            return null
+        }
+        val chars = ArrayList<Char>(36)
+        val cxList = ArrayList<Float>(36)
+        val cyList = ArrayList<Float>(36)
+        val seen = HashSet<Char>(48)
+        var widthSum = 0f
+        var heightSum = 0f
+        for (row in l.rows) {
+            for (key in row) {
+                if (key.keyType != KeyType.CHARACTER || key.label.length != 1) continue
+                val ch = key.label[0]
+                if (!ch.isLetter()) continue
+                val b = key.bounds
+                if (b.isEmpty) continue
+                val lower = ch.lowercaseChar()
+                if (!seen.add(lower)) continue
+                chars.add(lower)
+                cxList.add(b.centerX())
+                cyList.add(b.centerY())
+                widthSum += b.width()
+                heightSum += b.height()
+            }
+        }
+        val n = chars.size
+        if (n == 0) return null
+        val charArr = CharArray(n) { chars[it] }
+        val cxArr = FloatArray(n) { cxList[it] }
+        val cyArr = FloatArray(n) { cyList[it] }
+        val kw = (widthSum / n).coerceAtLeast(1f)
+        val kh = (if (l.rowHeight > 0f) l.rowHeight else (heightSum / n)).coerceAtLeast(1f)
+        return KeyGridSnapshot(
+            language = l.language,
+            chars = charArr,
+            centerX = cxArr,
+            centerY = cyArr,
+            keyWidth = kw,
+            keyHeight = kh
+        )
+    }
+
+    /**
+     * Resolves a touch point using [touchResolver] (Dynamic Hit-Target & Adaptive Touch Offset)
+     * for single-letter keys on letter pages, while keeping modifiers, Spacebar Trackpad,
+     * preview mode, and non-letter pages purely geometric.
+     */
+    internal fun resolveKeyAt(l: KeyboardLayout, x: Float, y: Float): KeyDefinition? {
+        val rawKey = l.findKeyAt(x, y) ?: return null
+        if (previewMode) return rawKey
+        if (rawKey.keyType != KeyType.CHARACTER || rawKey.label.length != 1 || !rawKey.label[0].isLetter()) {
+            return rawKey
+        }
+        if (l.mode != KeyboardMode.LOWERCASE && l.mode != KeyboardMode.UPPERCASE && l.mode != KeyboardMode.CAPS_LOCK) {
+            return rawKey
+        }
+        val dynamicOn = preferences.dynamicHitTarget
+        val adaptiveOn = preferences.adaptiveTouchOffset
+        if (!dynamicOn && !adaptiveOn) return rawKey
+        val resolver = touchResolver ?: return rawKey
+        val resolvedChar = resolver(x, y, rawKey, dynamicOn, adaptiveOn) ?: return rawKey
+        if (resolvedChar == '\u0000') return rawKey
+        val targetLower = resolvedChar.lowercaseChar()
+        if (targetLower == rawKey.label[0].lowercaseChar()) return rawKey
+        for (row in l.rows) {
+            for (k in row) {
+                if (k.keyType == KeyType.CHARACTER && k.label.length == 1 && k.label[0].lowercaseChar() == targetLower) {
+                    return k
+                }
+            }
+        }
+        return rawKey
     }
 
     private val density get() = resources.displayMetrics.density
@@ -232,6 +374,7 @@ class IOSKeyboardView @JvmOverloads constructor(
 
     // Touch state
     private var pressedKey: KeyDefinition? = null
+    internal val pressedKeyForTest: KeyDefinition? get() = pressedKey
     /** Key the finger first landed on, and when (quick taps type this one). */
     private var downKey: KeyDefinition? = null
     private var downAt = 0L
@@ -386,7 +529,7 @@ class IOSKeyboardView @JvmOverloads constructor(
         imageShaders.clear()
         layout?.let {
             it.rowGapDp = rowGapDp()
-            it.measure(w.toFloat(), h.toFloat(), density, effectiveBottomInset())
+            measureAndPushKeyGrid(it, w.toFloat(), h.toFloat())
         }
     }
 
@@ -871,7 +1014,7 @@ class IOSKeyboardView @JvmOverloads constructor(
                     actionListener?.onOneHandedModeChange(OneHandedMode.NORMAL)
                     return true
                 }
-                pressKey(l.findKeyAt(x, y))
+                pressKey(resolveKeyAt(l, x, y))
                 downKey = pressedKey
                 downAt = android.os.SystemClock.uptimeMillis()
                 invalidate()
