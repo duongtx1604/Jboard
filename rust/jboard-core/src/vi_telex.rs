@@ -1,0 +1,627 @@
+use bamboo_core::{Config, Engine, InputMethod, Mode, ToneStyle, W2uMode};
+
+/// Configuration for the Jboard Vietnamese Telex engine.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ViTelexConfig {
+    /// `true` => iOS modern tone placement (`hoà`, `hoá`, `thuỷ`) mapped to `ToneStyle::Traditional`.
+    /// `false` => classic tone placement (`hòa`, `hóa`, `thủy`) mapped to `ToneStyle::Modern`.
+    pub modern_ios_tone: bool,
+    /// `true` => `W2uMode::Everywhere` (`w` -> `ư`, `W` -> `Ư`, `ww` -> `w`).
+    /// `false` => `W2uMode::Disabled`.
+    pub w_to_u: bool,
+    /// `true` => `auto_correct(true)` with `extended_onsets(false)` so English words pass through.
+    /// `false` => `auto_correct(false)`.
+    pub en_passthrough: bool,
+}
+
+impl Default for ViTelexConfig {
+    fn default() -> Self {
+        Self {
+            modern_ios_tone: true,
+            w_to_u: true,
+            en_passthrough: true,
+        }
+    }
+}
+
+impl ViTelexConfig {
+    /// Converts Jboard's Telex configuration into `bamboo-core`'s [`Config`].
+    pub fn to_bamboo_config(self) -> Config {
+        let tone_style = if self.modern_ios_tone {
+            ToneStyle::Traditional
+        } else {
+            ToneStyle::Modern
+        };
+        let w2u_mode = if self.w_to_u {
+            W2uMode::Everywhere
+        } else {
+            W2uMode::Disabled
+        };
+
+        Config::builder()
+            .free_tone_marking(true)
+            .tone_style(tone_style)
+            .w2u_mode(w2u_mode)
+            .auto_correct(self.en_passthrough)
+            .extended_onsets(false)
+            .build()
+    }
+}
+
+/// Snapshot returned after a keystroke, backspace, or rebuild operation.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ViTelexResult {
+    pub composed: String,
+    pub raw: String,
+    pub is_valid_vn: bool,
+}
+
+/// Stateful Vietnamese Telex composition engine backed by `bamboo-core` v0.6.1.
+///
+/// Maintains parallel `raw_buffer` and `composed_text` buffers so downstream
+/// Text Replacement can match both raw ASCII shortcuts (e.g. `wfh`) and
+/// composed Vietnamese text.
+pub struct ViTelexEngine {
+    engine: Engine,
+    config: ViTelexConfig,
+    raw_buffer: String,
+    composed_text: String,
+}
+
+impl Default for ViTelexEngine {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl ViTelexEngine {
+    /// Creates a new `ViTelexEngine` with iOS-accurate default Telex settings.
+    pub fn new() -> Self {
+        Self::with_config(ViTelexConfig::default())
+    }
+
+    /// Creates a new `ViTelexEngine` with the given [`ViTelexConfig`].
+    pub fn with_config(config: ViTelexConfig) -> Self {
+        let engine = Engine::with_config(InputMethod::telex(), config.to_bamboo_config());
+        Self {
+            engine,
+            config,
+            raw_buffer: String::with_capacity(64),
+            composed_text: String::with_capacity(64),
+        }
+    }
+
+    /// Returns the active configuration.
+    pub const fn config(&self) -> ViTelexConfig {
+        self.config
+    }
+
+    /// Updates the engine configuration in place.
+    pub fn update_config(&mut self, config: ViTelexConfig) {
+        self.config = config;
+        self.engine.set_config(config.to_bamboo_config());
+        self.sync_composed();
+    }
+
+    /// Convenience helper matching the JNI `nativeViConfig` signature.
+    pub fn set_config(&mut self, modern_ios_tone: bool, w_to_u: bool, en_passthrough: bool) {
+        self.update_config(ViTelexConfig {
+            modern_ios_tone,
+            w_to_u,
+            en_passthrough,
+        });
+    }
+
+    /// Processes a single character keystroke in Vietnamese Telex mode without allocating
+    /// a return struct on the hot path.
+    pub fn push_char_in_place(&mut self, ch: char) {
+        self.raw_buffer.push(ch);
+        self.engine.process_key(ch, Mode::Vietnamese);
+        self.sync_composed();
+    }
+
+    /// Processes a single character keystroke and returns a snapshot of `(composed, raw, is_valid_vn)`.
+    pub fn push_char(&mut self, ch: char) -> ViTelexResult {
+        self.push_char_in_place(ch);
+        self.snapshot()
+    }
+
+    /// Processes a sequence of characters one by one.
+    pub fn push_str(&mut self, s: &str) -> ViTelexResult {
+        for ch in s.chars() {
+            self.push_char_in_place(ch);
+        }
+        self.snapshot()
+    }
+
+    /// Deletes the last composed output character while preserving marks/tones on
+    /// remaining vowels (e.g. `tiếng` -> `tiến`), keeping `raw_buffer` synchronized.
+    pub fn backspace_in_place(&mut self) {
+        if self.composed_text.is_empty() && self.raw_buffer.is_empty() {
+            return;
+        }
+        self.engine.remove_last_output_char();
+        self.sync_composed();
+        if self.composed_text.is_empty() {
+            self.raw_buffer.clear();
+        } else {
+            self.raw_buffer.pop();
+        }
+    }
+
+    /// Deletes the last composed output character and returns the updated snapshot.
+    pub fn backspace(&mut self) -> ViTelexResult {
+        self.backspace_in_place();
+        self.snapshot()
+    }
+
+    /// Rebuilds the engine state from an existing word (e.g. when reopening the word
+    /// before the cursor after deleting a space) so subsequent tones/marks/backspace edit it.
+    pub fn rebuild_from_text(&mut self, word: &str) -> ViTelexResult {
+        self.engine.reset();
+        self.engine.rebuild_from_text(word);
+        self.raw_buffer.clear();
+        self.raw_buffer.push_str(word);
+        self.sync_composed();
+        self.snapshot()
+    }
+
+    /// Finalizes the current word on a word boundary (Space / Enter / punctuation)
+    /// and resets the engine for the next word.
+    ///
+    /// When `en_passthrough` is enabled and the composed buffer contains Vietnamese
+    /// diacritics that only formed a valid prefix (not a complete Vietnamese syllable,
+    /// e.g. `"yes"` composing as `"ýe"` while awaiting a possible `'e'` for `"yến"`),
+    /// this restores and returns the raw ASCII keystrokes (`"yes"`).
+    pub fn commit_word(&mut self) -> String {
+        let result = if self.config.en_passthrough
+            && !self.raw_buffer.is_empty()
+            && !self.composed_text.is_ascii()
+            && !self.engine.is_valid_word()
+        {
+            self.raw_buffer.clone()
+        } else {
+            self.composed_text.clone()
+        };
+        self.reset();
+        result
+    }
+
+    /// Clears the active composition and raw keystroke buffers.
+    pub fn reset(&mut self) {
+        self.engine.reset();
+        self.raw_buffer.clear();
+        self.composed_text.clear();
+    }
+
+    /// Returns the current composed Vietnamese text without allocating.
+    pub fn composed_text(&self) -> &str {
+        &self.composed_text
+    }
+
+    /// Returns the parallel raw keystroke buffer without allocating.
+    pub fn raw_buffer(&self) -> &str {
+        &self.raw_buffer
+    }
+
+    /// Returns `true` if the current buffer forms a valid Vietnamese syllable.
+    pub fn is_valid_vn(&self) -> bool {
+        self.engine.is_valid_word()
+    }
+
+    /// Returns `true` when both composed and raw buffers are empty.
+    pub fn is_empty(&self) -> bool {
+        self.composed_text.is_empty() && self.raw_buffer.is_empty()
+    }
+
+    /// Returns an owned snapshot of the current engine state.
+    pub fn snapshot(&self) -> ViTelexResult {
+        ViTelexResult {
+            composed: self.composed_text.clone(),
+            raw: self.raw_buffer.clone(),
+            is_valid_vn: self.is_valid_vn(),
+        }
+    }
+
+    #[inline]
+    fn sync_composed(&mut self) {
+        self.composed_text.clear();
+        self.composed_text.push_str(self.engine.output_str());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn type_word(input: &str) -> String {
+        let mut engine = ViTelexEngine::new();
+        engine.push_str(input).composed
+    }
+
+    fn type_word_with_config(input: &str, config: ViTelexConfig) -> String {
+        let mut engine = ViTelexEngine::with_config(config);
+        engine.push_str(input).composed
+    }
+
+    // --- w -> ư, W -> Ư, ww -> w, and core Telex diacritics ---
+
+    #[test]
+    fn test_w_to_u_horn() {
+        assert_eq!(type_word("w"), "ư");
+    }
+
+    #[test]
+    fn test_upper_w_to_upper_u_horn() {
+        assert_eq!(type_word("W"), "Ư");
+    }
+
+    #[test]
+    fn test_ww_escapes_to_w() {
+        assert_eq!(type_word("ww"), "w");
+    }
+
+    #[test]
+    fn test_upper_ww_escapes_to_upper_w() {
+        assert_eq!(type_word("WW"), "W");
+    }
+
+    #[test]
+    fn test_w_after_consonant_nhw() {
+        assert_eq!(type_word("nhw"), "như");
+    }
+
+    #[test]
+    fn test_aw_to_a_breve() {
+        assert_eq!(type_word("aw"), "ă");
+    }
+
+    #[test]
+    fn test_ow_to_o_horn() {
+        assert_eq!(type_word("ow"), "ơ");
+    }
+
+    #[test]
+    fn test_dd_to_d_stroke_and_ddd_escape() {
+        assert_eq!(type_word("dd"), "đ");
+        assert_eq!(type_word("ddd"), "dd");
+    }
+
+    #[test]
+    fn test_circumflex_vowels() {
+        assert_eq!(type_word("aa"), "â");
+        assert_eq!(type_word("ee"), "ê");
+        assert_eq!(type_word("oo"), "ô");
+    }
+
+    // --- gi / qu edge cases ---
+
+    #[test]
+    fn test_gi_gia_sac() {
+        assert_eq!(type_word("gias"), "giá");
+    }
+
+    #[test]
+    fn test_gi_gi_huyen() {
+        assert_eq!(type_word("gif"), "gì");
+    }
+
+    #[test]
+    fn test_gi_giup_sac() {
+        assert_eq!(type_word("giups"), "giúp");
+    }
+
+    #[test]
+    fn test_qu_qua_huyen() {
+        assert_eq!(type_word("quaf"), "quà");
+    }
+
+    #[test]
+    fn test_qu_quy_sac() {
+        assert_eq!(type_word("quys"), "quý");
+    }
+
+    #[test]
+    fn test_qu_quan_sac() {
+        assert_eq!(type_word("quans"), "quán");
+    }
+
+    // --- uô / ươ compound vowel edge cases ---
+
+    #[test]
+    fn test_uow_duoc() {
+        assert_eq!(type_word("dduocwj"), "được");
+        assert_eq!(type_word("dduowcj"), "được");
+    }
+
+    #[test]
+    fn test_uow_huou() {
+        assert_eq!(type_word("huouw"), "hươu");
+    }
+
+    #[test]
+    fn test_uw_luu() {
+        assert_eq!(type_word("luuw"), "lưu");
+    }
+
+    #[test]
+    fn test_uow_nguoi() {
+        assert_eq!(type_word("nguoiwf"), "người");
+    }
+
+    #[test]
+    fn test_ie_tieng() {
+        assert_eq!(type_word("tieengs"), "tiếng");
+    }
+
+    #[test]
+    fn test_uo_muon() {
+        assert_eq!(type_word("muoons"), "muốn");
+    }
+
+    #[test]
+    fn test_uow_nuoc() {
+        assert_eq!(type_word("nuocws"), "nước");
+    }
+
+    // --- Modern iOS tone (ToneStyle::Traditional) vs Classic tone (ToneStyle::Modern) ---
+
+    #[test]
+    fn test_modern_ios_tone_hoa_sac() {
+        let cfg = ViTelexConfig {
+            modern_ios_tone: true,
+            ..Default::default()
+        };
+        assert_eq!(type_word_with_config("hoas", cfg), "hoá");
+    }
+
+    #[test]
+    fn test_classic_tone_hoa_sac() {
+        let cfg = ViTelexConfig {
+            modern_ios_tone: false,
+            ..Default::default()
+        };
+        assert_eq!(type_word_with_config("hoas", cfg), "hóa");
+    }
+
+    #[test]
+    fn test_modern_ios_tone_hoa_huyen() {
+        let cfg = ViTelexConfig {
+            modern_ios_tone: true,
+            ..Default::default()
+        };
+        assert_eq!(type_word_with_config("hoaf", cfg), "hoà");
+    }
+
+    #[test]
+    fn test_classic_tone_hoa_huyen() {
+        let cfg = ViTelexConfig {
+            modern_ios_tone: false,
+            ..Default::default()
+        };
+        assert_eq!(type_word_with_config("hoaf", cfg), "hòa");
+    }
+
+    #[test]
+    fn test_modern_ios_tone_thuy_hoi() {
+        let cfg = ViTelexConfig {
+            modern_ios_tone: true,
+            ..Default::default()
+        };
+        assert_eq!(type_word_with_config("thuyr", cfg), "thuỷ");
+    }
+
+    #[test]
+    fn test_classic_tone_thuy_hoi() {
+        let cfg = ViTelexConfig {
+            modern_ios_tone: false,
+            ..Default::default()
+        };
+        assert_eq!(type_word_with_config("thuyr", cfg), "thủy");
+    }
+
+    #[test]
+    fn test_modern_vs_classic_tone_khoe_hoi() {
+        let modern = ViTelexConfig {
+            modern_ios_tone: true,
+            ..Default::default()
+        };
+        let classic = ViTelexConfig {
+            modern_ios_tone: false,
+            ..Default::default()
+        };
+        assert_eq!(type_word_with_config("khoer", modern), "khoẻ");
+        assert_eq!(type_word_with_config("khoer", classic), "khỏe");
+    }
+
+    // --- Smart English passthrough ---
+
+    #[test]
+    fn test_en_passthrough_yes() {
+        // While typing, "yes" is a valid Vietnamese prefix (e.g. "yesen" -> "yến"),
+        // so it resolves to raw English "yes" when committed at a word boundary.
+        let mut engine = ViTelexEngine::new();
+        engine.push_str("yes");
+        assert!(!engine.is_valid_vn());
+        assert_eq!(engine.commit_word(), "yes");
+
+        // Confirm continuing with "en" still forms valid Vietnamese "yến".
+        engine.push_str("yesen");
+        assert!(engine.is_valid_vn());
+        assert_eq!(engine.commit_word(), "yến");
+    }
+
+    #[test]
+    fn test_commit_word_preserves_ww_and_ddd_escapes() {
+        let mut engine = ViTelexEngine::new();
+        engine.push_str("ww");
+        assert_eq!(engine.commit_word(), "w");
+
+        engine.push_str("ddd");
+        assert_eq!(engine.commit_word(), "dd");
+    }
+
+    #[test]
+    fn test_en_passthrough_word() {
+        assert_eq!(type_word("word"), "word");
+    }
+
+    #[test]
+    fn test_en_passthrough_browser() {
+        assert_eq!(type_word("browser"), "browser");
+    }
+
+    #[test]
+    fn test_en_passthrough_server() {
+        assert_eq!(type_word("server"), "server");
+    }
+
+    #[test]
+    fn test_en_passthrough_focus() {
+        assert_eq!(type_word("focus"), "focus");
+    }
+
+    #[test]
+    fn test_en_passthrough_wifi() {
+        assert_eq!(type_word("wifi"), "wifi");
+    }
+
+    #[test]
+    fn test_en_passthrough_just() {
+        assert_eq!(type_word("just"), "just");
+    }
+
+    #[test]
+    fn test_en_passthrough_ferry() {
+        assert_eq!(type_word("ferry"), "ferry");
+    }
+
+    // --- Backspace (remove_last_output_char keeping remaining marks) ---
+
+    #[test]
+    fn test_backspace_keeps_remaining_marks_tieng_to_tien() {
+        let mut engine = ViTelexEngine::new();
+        engine.push_str("tieengs");
+        assert_eq!(engine.composed_text(), "tiếng");
+
+        let res = engine.backspace();
+        assert_eq!(res.composed, "tiến");
+    }
+
+    #[test]
+    fn test_backspace_multiple_steps_to_empty() {
+        let mut engine = ViTelexEngine::new();
+        engine.push_str("tieengs");
+        assert_eq!(engine.composed_text(), "tiếng");
+
+        assert_eq!(engine.backspace().composed, "tiến");
+        assert_eq!(engine.backspace().composed, "tiế");
+        assert_eq!(engine.backspace().composed, "ti");
+        assert_eq!(engine.backspace().composed, "t");
+
+        let final_res = engine.backspace();
+        assert_eq!(final_res.composed, "");
+        assert_eq!(final_res.raw, "");
+        assert!(engine.is_empty());
+    }
+
+    #[test]
+    fn test_backspace_on_empty_is_noop() {
+        let mut engine = ViTelexEngine::new();
+        let res = engine.backspace();
+        assert_eq!(res.composed, "");
+        assert_eq!(res.raw, "");
+        assert!(engine.is_empty());
+    }
+
+    // --- rebuild_from_text ---
+
+    #[test]
+    fn test_rebuild_from_text_add_tone() {
+        let mut engine = ViTelexEngine::new();
+        let rebuilt = engine.rebuild_from_text("tiêng");
+        assert_eq!(rebuilt.composed, "tiêng");
+        assert_eq!(rebuilt.raw, "tiêng");
+
+        let after_tone = engine.push_char('s');
+        assert_eq!(after_tone.composed, "tiếng");
+    }
+
+    #[test]
+    fn test_rebuild_from_text_plain_ascii_then_circumflex_and_tone() {
+        let mut engine = ViTelexEngine::new();
+        engine.rebuild_from_text("tieng");
+        engine.push_char('e');
+        let after_tone = engine.push_char('s');
+        assert_eq!(after_tone.composed, "tiếng");
+    }
+
+    #[test]
+    fn test_rebuild_from_text_reopen_accented_word_and_backspace() {
+        let mut engine = ViTelexEngine::new();
+        let rebuilt = engine.rebuild_from_text("tiếng");
+        assert_eq!(rebuilt.composed, "tiếng");
+
+        let after_bs = engine.backspace();
+        assert_eq!(after_bs.composed, "tiến");
+    }
+
+    #[test]
+    fn test_rebuild_from_text_respects_tone_style() {
+        let mut engine = ViTelexEngine::new();
+        engine.rebuild_from_text("hoa");
+        assert_eq!(engine.push_char('s').composed, "hoá");
+
+        engine.set_config(false, true, true);
+        engine.rebuild_from_text("hoa");
+        assert_eq!(engine.push_char('s').composed, "hóa");
+    }
+
+    // --- Parallel raw_buffer, reset, and runtime config updates ---
+
+    #[test]
+    fn test_parallel_raw_buffer_preserves_wfh_shortcut() {
+        let mut engine = ViTelexEngine::new();
+        let res = engine.push_str("wfh");
+        assert_eq!(res.raw, "wfh");
+        assert_eq!(engine.raw_buffer(), "wfh");
+    }
+
+    #[test]
+    fn test_parallel_raw_buffer_tracks_vietnamese_keystrokes() {
+        let mut engine = ViTelexEngine::new();
+        let res = engine.push_str("tieengs");
+        assert_eq!(res.composed, "tiếng");
+        assert_eq!(res.raw, "tieengs");
+        assert!(res.is_valid_vn);
+    }
+
+    #[test]
+    fn test_reset_clears_all_state() {
+        let mut engine = ViTelexEngine::new();
+        engine.push_str("vieetj");
+        assert_eq!(engine.composed_text(), "việt");
+        assert_eq!(engine.raw_buffer(), "vieetj");
+
+        engine.reset();
+        assert!(engine.is_empty());
+        assert_eq!(engine.composed_text(), "");
+        assert_eq!(engine.raw_buffer(), "");
+
+        // Engine remains usable after reset.
+        assert_eq!(engine.push_str("nam").composed, "nam");
+    }
+
+    #[test]
+    fn test_runtime_config_update_switches_tone_and_w_to_u() {
+        let mut engine = ViTelexEngine::new();
+        assert_eq!(engine.push_str("thuyr").composed, "thuỷ");
+
+        engine.reset();
+        engine.set_config(false, false, true);
+        assert_eq!(engine.push_str("thuyr").composed, "thủy");
+
+        engine.reset();
+        assert_eq!(engine.push_str("w").composed, "w");
+    }
+}
