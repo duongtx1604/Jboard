@@ -432,16 +432,6 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
     var tab by rememberSaveable { mutableStateOf(SettingsStart.tab?.also { SettingsStart.tab = null } ?: SettingsTab.KEYBOARD) }
     val scrollStates = SettingsTab.entries.associateWith { rememberScrollState() }
     val scope = rememberCoroutineScope()
-    // A quiet check when Settings opens (at most every 6 hours), so the banner is current.
-    LaunchedEffect(Unit) {
-        if (android.os.Build.FINGERPRINT == "robolectric" || !prefs.autoUpdateEnabled) return@LaunchedEffect
-        if (System.currentTimeMillis() - prefs.lastUpdateCheckAt < 6 * 3600_000L) return@LaunchedEffect
-        AppUpdateChecker.check(currentVersion, debug = AppUpdateChecker.isDebugBuild(context), onResult = { info ->
-            prefs.lastKnownLatestVersion = info.latestVersion
-            prefs.lastUpdateCheckAt = System.currentTimeMillis()
-            knownLatest = info.latestVersion
-        }, onError = { })
-    }
     LaunchedEffect(Unit) { if (IosEmojiStart.pending) { IosEmojiStart.pending = false; tab = SettingsTab.TOOLS; runIosEmojiApply() } }
     /** Opens [section]'s tab and scrolls to its header. */
     fun openSection(section: String) {
@@ -452,21 +442,8 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
             scrollStates.getValue(tabOfSection(section)).animateScrollTo((y - 24).toInt().coerceAtLeast(0))
         }
     }
-    val updateAvailable = knownLatest?.let { AppUpdateChecker.compareVersions(it.removePrefix("v"), currentVersion.removePrefix("v")) > 0 } == true
     val banners = listOf(
-        SettingsBanner("website", org.iosclone.keyboard.R.drawable.banner_ios_keyboard, "iOS Keyboard website") {
-            try {
-                context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(WEBSITE_URL)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
-            } catch (_: Exception) {
-                Toast.makeText(context, org.iosclone.keyboard.i18n.tr("No browser found"), Toast.LENGTH_SHORT).show()
-            }
-        },
-        SettingsBanner("customize", org.iosclone.keyboard.R.drawable.banner_customizable, "Keyboard Style") { openSection("Keyboard Style") },
-        if (updateAvailable) SettingsBanner("update", org.iosclone.keyboard.R.drawable.banner_update, "Update available") {
-            openSection("Software Update"); runUpdateCheck()
-        } else SettingsBanner("uptodate", org.iosclone.keyboard.R.drawable.banner_up_to_date, "You're up to date") {
-            openSection("Software Update")
-        }
+        SettingsBanner("customize", org.iosclone.keyboard.R.drawable.banner_customizable, "Keyboard Style") { openSection("Keyboard Style") }
     )
 
     androidx.compose.runtime.CompositionLocalProvider(LocalSectionJumps provides sectionJumps) {
@@ -536,7 +513,7 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
                 )
                 IOSSettingsToggleRow(
                     title = "Blue Accents",
-                    subtitle = "Classic iOS blue for the action key, Translate, Writing Tools and the swipe trail, instead of graphite",
+                    subtitle = "Classic iOS blue for the action key and the swipe trail, instead of graphite",
                     checked = blueAccents,
                     onCheckedChange = { blueAccents = it; prefs.blueAccents = it }
                 )
@@ -952,188 +929,13 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
                     title = "Swipe Left on ⌫ to Delete Words",
                     subtitle = "Drag left from delete to select whole words, let go to delete them",
                     checked = swipeDelete,
-                    onCheckedChange = { swipeDelete = it; prefs.swipeToDeleteWords = it }
-                )
-                IOSSettingsToggleRow(
-                    title = "Writing Tools Button",
-                    subtitle = "Siri button in the prediction bar (Proofread, Rewrite, Summarize)",
-                    checked = writingTools,
-                    onCheckedChange = {
-                        writingTools = it
-                        prefs.writingToolsEnabled = it
-                    }
-                )
-                IOSSettingsActionRow(
-                    title = "AI Service",
-                    subtitle = "What Writing Tools uses. Your own works with any OpenAI-compatible server, including a model running on your computer (LM Studio, Ollama).",
-                    trailingText = if (aiProvider == "custom") aiPreset.label.substringBefore(" (") else "Google Gemini",
-                    onClick = {
-                        val presets = org.iosclone.keyboard.writingtools.AiPresets.all
-                        sheetSpec = IOSActionSheetSpec(
-                            title = "AI Service",
-                            options = listOf("Google Gemini") + presets.map { it.label },
-                            selectedIndex = if (aiProvider == "custom") 1 + presets.indexOf(aiPreset) else 0
-                        ) { which ->
-                            if (which == 0) {
-                                aiProvider = "gemini"
-                            } else {
-                                val p = presets[which - 1]
-                                if (p != aiPreset) {
-                                    // Fill in the service's address and model; a local server keeps
-                                    // the computer address already typed if it's on the same port.
-                                    val keepUrl = p.localPort != null && customUrl.contains(":${p.localPort}")
-                                    if (!keepUrl) prefs.customAiBaseUrl = p.baseUrl
-                                    if (p.model.isNotBlank() || p.id == "other" || p.id == "lmstudio") prefs.customAiModel = p.model
-                                    // A key belongs to one service: don't send it to another.
-                                    prefs.customAiKey = ""
-                                    prefs.aiPreset = p.id
-                                }
-                                aiPreset = p
-                                customUrl = prefs.customAiBaseUrl; customModel = prefs.customAiModel
-                                customKeySet = prefs.customAiKey.isNotBlank()
-                                aiProvider = "custom"
-                            }
-                            prefs.aiProvider = aiProvider
-                            prefs.writingToolsSetupDeclined = false
-                        }
-                    }
-                )
-                if (aiProvider == "custom") {
-                    val local = aiPreset.localPort != null
-                    IOSSettingsActionRow(
-                        title = "Server Address",
-                        subtitle = customUrl.ifBlank {
-                            if (local) "Your computer's address, e.g. {0}".replace("{0}", "http://192.168.1.20:${aiPreset.localPort}/v1")
-                            else "e.g. https://api.openai.com/v1 or http://192.168.1.20:11434/v1"
-                        },
-                        onClick = {
-                            alertSpec = IOSAlertSpec(
-                                title = "Server Address",
-                                message = if (local) "Type your computer's IP address (e.g. 192.168.1.20). The phone and the computer need to be on the same Wi-Fi, and the server has to accept connections from the network."
-                                    else "The address up to /v1. OpenAI: https://api.openai.com/v1 · OpenRouter: https://openrouter.ai/api/v1 · Ollama on your computer: http://<computer's IP>:11434/v1",
-                                inputInitial = customUrl, inputHint = if (local) "192.168.1.20" else "https://…/v1",
-                                confirmText = "Save", dismissText = "Cancel",
-                                onConfirm = { v ->
-                                    prefs.customAiBaseUrl = org.iosclone.keyboard.writingtools.AiPresets.normalizeUrl(v, aiPreset)
-                                    customUrl = prefs.customAiBaseUrl
-                                }
-                            )
-                        }
-                    )
-                    IOSSettingsActionRow(
-                        title = "Model",
-                        trailingText = if (loadingModels == "custom") "Loading models…" else customModel.ifBlank { "Not Set" },
-                        onClick = {
-                            pickModel("custom", prefs.customAiKey, prefs.customAiBaseUrl, customModel) { v ->
-                                prefs.customAiModel = v; customModel = prefs.customAiModel
-                            }
-                        }
-                    )
-                    if (!local) IOSSettingsActionRow(
-                        title = "API Key",
-                        trailingText = if (customKeySet) "Configured" else if (aiPreset.keyPage != null) "Not Set" else "Optional",
-                        onClick = {
-                            val page = aiPreset.keyPage
-                            alertSpec = IOSAlertSpec(
-                                title = "API Key",
-                                message = if (page != null) "Paste the key from your {0} account. Get Key opens the page where you make one.".replace("{0}", aiPreset.label)
-                                    else "Only if the service needs one. Local servers usually don't.",
-                                inputInitial = prefs.customAiKey, inputHint = "sk-…", inputPassword = true,
-                                confirmText = "Save", dismissText = "Cancel",
-                                neutralText = if (page != null) "Get Key" else null,
-                                onConfirm = { v -> prefs.customAiKey = v; customKeySet = prefs.customAiKey.isNotBlank() },
-                                onNeutral = {
-                                    if (page != null) try {
-                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(page)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                                    } catch (_: Exception) {}
-                                }
-                            )
-                        }
-                    )
-                }
-                if (aiProvider != "custom" && geminiApiKey.isNotBlank()) IOSSettingsActionRow(
-                    title = "Gemini Model",
-                    subtitle = "Pick from the models your key can use right now",
-                    trailingText = if (loadingModels == "gemini") "Loading models…" else geminiModelName,
-                    onClick = {
-                        pickModel("gemini", prefs.geminiApiKey, "", geminiModelName) { v ->
-                            prefs.geminiModel = v; geminiModelName = prefs.geminiModel
-                        }
-                    }
-                )
-                if (aiProvider != "custom") IOSSettingsActionRow(
-                    title = "Gemini API Key",
-                    trailingText = if (geminiApiKey.isNotBlank()) "Configured" else "Not Set",
-                    onClick = {
-                        alertSpec = IOSAlertSpec(
-                            title = "Gemini API Key",
-                            message = "Enter your Google Gemini API key to power Apple Intelligence Writing Tools with zero battery drain.",
-                            inputInitial = prefs.geminiApiKey,
-                            inputHint = "Paste Gemini API Key",
-                            inputPassword = true,
-                            confirmText = "Save",
-                            dismissText = "Cancel",
-                            neutralText = "Get Key",
-                            onConfirm = { key ->
-                                prefs.geminiApiKey = key.trim()
-                                geminiApiKey = key.trim()
-                                prefs.writingToolsSetupDeclined = false
-                                Toast.makeText(context, org.iosclone.keyboard.i18n.tr("API Key saved"), Toast.LENGTH_SHORT).show()
-                            },
-                            onNeutral = {
-                                try {
-                                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://aistudio.google.com/app/apikey")).apply {
-                                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                    }
-                                    context.startActivity(intent)
-                                } catch (_: Exception) {}
-                            }
-                        )
-                    }
-                )
-                IOSSettingsActionRow(
-                    title = "Text Replacement",
-                    trailingText = "${replacements.getAllShortcuts().size}",
-                    onClick = {
-                        val all = replacements.getAllShortcuts().toList()
-                        sheetSpec = IOSActionSheetSpec(
-                            title = "Text Replacement",
-                            options = listOf("Add Shortcut…") + all.map { (k, v) -> "$k  →  $v" }
-                        ) { which ->
-                            if (which == 0) {
-                                alertSpec = IOSAlertSpec(
-                                    title = "New Shortcut",
-                                    message = "Type it as  shortcut = phrase  (e.g. omw = On my way!)",
-                                    inputHint = "omw = On my way!",
-                                    inputInitial = "",
-                                    confirmText = "Save",
-                                    dismissText = "Cancel",
-                                    onConfirm = { raw ->
-                                        val parts = raw.split("=", limit = 2).map { it.trim() }
-                                        if (parts.size == 2 && parts[0].isNotEmpty() && parts[1].isNotEmpty()) {
-                                            replacements.addOrUpdateShortcut(parts[0], parts[1])
-                                            Toast.makeText(context, org.iosclone.keyboard.i18n.tr("Shortcut saved"), Toast.LENGTH_SHORT).show()
-                                        } else {
-                                            Toast.makeText(context, org.iosclone.keyboard.i18n.tr("Use: shortcut = phrase"), Toast.LENGTH_SHORT).show()
-                                        }
-                                    }
-                                )
-                            } else {
-                                val (k, v) = all[which - 1]
-                                alertSpec = IOSAlertSpec(
-                                    title = "Delete “$k”?",
-                                    message = v,
-                                    confirmText = "Delete",
-                                    dismissText = "Cancel",
-                                    destructive = true,
-                                    onConfirm = { replacements.deleteShortcut(k) }
-                                )
-                            }
-                        }
-                    },
+                    onCheckedChange = { swipeDelete = it; prefs.swipeToDeleteWords = it },
                     showDivider = false
                 )
             }
+
+            TouchAccuracySection(prefs, dialogs)
+            TextReplacementSection(prefs, replacements, dialogs)
 
             PrivacySection(prefs)
 
@@ -1346,6 +1148,7 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
                     showDivider = false
                 )
             }
+            VietnameseTelexSection(prefs)
             KeysPopupsSection(prefs, dialogs, popupDelay = longPressDelay,
                 onPopupDelay = { longPressDelay = it; prefs.longPressDelayMs = it },
                 onQuickSymbols = { longPressNumbers = true; longPressDelay = prefs.longPressDelayMs })
@@ -1394,60 +1197,6 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
                 )
             }
             ToolbarSection(prefs, dialogs)
-
-            }
-            if (t == SettingsTab.LANGUAGES) {
-            // Section 7: Translate (on-device)
-            IOSSectionHeader(title = "Translate")
-            IOSGroupedCard {
-                IOSSettingsToggleRow(
-                    title = "Translate in Keyboard",
-                    subtitle = "Hold 🌐 or 😀 and choose Translate. Runs on your phone: each language downloads once (about 30 MB), then works offline",
-                    checked = translationEnabled,
-                    onCheckedChange = {
-                        translationEnabled = it
-                        prefs.translationEnabled = it
-                    }
-                )
-                IOSSettingsActionRow(
-                    title = "Translate From",
-                    trailingText = if (sourceLanguage == "auto") "Automatic" else org.iosclone.keyboard.translate.TranslateLanguages.name(sourceLanguage),
-                    onClick = {
-                        val codes = listOf("auto") + org.iosclone.keyboard.translate.TranslateLanguages.codes
-                        sheetSpec = IOSActionSheetSpec(
-                            title = "Translate From",
-                            options = codes.map { if (it == "auto") "Automatic (the language you type in)" else org.iosclone.keyboard.translate.TranslateLanguages.name(it) },
-                            selectedIndex = codes.indexOf(sourceLanguage).coerceAtLeast(0)
-                        ) { which ->
-                            sourceLanguage = codes[which]
-                            prefs.translationSourceLang = codes[which]
-                        }
-                    }
-                )
-                IOSSettingsActionRow(
-                    title = "Translate To",
-                    trailingText = if (targetLanguage == "app") "Same as App Language" else org.iosclone.keyboard.translate.TranslateLanguages.name(targetLanguage),
-                    onClick = {
-                        val codes = listOf("app") + org.iosclone.keyboard.translate.TranslateLanguages.codes
-                        sheetSpec = IOSActionSheetSpec(
-                            title = "Translate To",
-                            options = codes.map { if (it == "app") "Same as App Language" else org.iosclone.keyboard.translate.TranslateLanguages.name(it) },
-                            selectedIndex = codes.indexOf(targetLanguage).coerceAtLeast(0)
-                        ) { which ->
-                            targetLanguage = codes[which]
-                            prefs.translationTargetLang = codes[which]
-                        }
-                    }
-                )
-                IOSSettingsToggleRow(
-                    title = "Translate Button",
-                    subtitle = "Replace the mic key with a Translate key",
-                    checked = translateKey,
-                    enabled = translationEnabled,
-                    showDivider = false,
-                    onCheckedChange = { translateKey = it; prefs.translateKey = it }
-                )
-            }
 
             }
             if (t == SettingsTab.TOOLS) {
@@ -1559,54 +1308,16 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
 
             }
             if (t == SettingsTab.ABOUT) {
-            IOSSectionHeader(title = "Software Update")
-            IOSGroupedCard {
-                IOSSettingsActionRow(
-                    title = "Software Update",
-                    subtitle = if (updateProgress in 0..99) "Downloading update: $updateProgress%…" else updateSubtitle,
-                    trailingText = when {
-                        isCheckingUpdate -> "Checking…"
-                        updateProgress in 0..99 -> "$updateProgress%"
-                        else -> "Check"
-                    },
-                    onClick = { runUpdateCheck() }
-                )
-                IOSSettingsToggleRow(
-                    title = "Automatic Updates",
-                    subtitle = "Check GitHub for new releases twice a day and install them",
-                    checked = autoUpdate,
-                    onCheckedChange = {
-                        autoUpdate = it
-                        prefs.autoUpdateEnabled = it
-                        onAutoUpdateChanged(it)
-                    },
-                    showDivider = autoUpdate
-                )
-                if (autoUpdate) {
-                    IOSSettingsToggleRow(
-                        title = "Download on Wi-Fi Only",
-                        subtitle = "Saves mobile data (updates are ~20 MB)",
-                        checked = autoUpdateWifiOnly,
-                        onCheckedChange = {
-                            autoUpdateWifiOnly = it
-                            prefs.autoUpdateWifiOnly = it
-                            onAutoUpdateChanged(autoUpdate)
-                        },
-                        showDivider = false
-                    )
-                }
-            }
-
             // Section 10: About & Privacy
             IOSSectionHeader(title = "About & Privacy")
             IOSGroupedCard {
                 IOSSettingsActionRow(
                     title = "Privacy",
-                    subtitle = "No keylogging, no telemetry",
+                    subtitle = "100% offline, no keylogging, no telemetry",
                     onClick = {
                         alertSpec = IOSAlertSpec(
                             title = "Privacy Guarantee",
-                            message = "Typing, learned words and clipboard history stay on your phone. No analytics, no tracking. The only optional network features are Writing Tools (Gemini, with your own key), the one-time Translate language downloads and update checks — each can be turned off."
+                            message = "Jboard is 100% offline with zero network permissions. Typing, learned words, text replacements and clipboard history stay strictly on your device. No analytics, no tracking."
                         )
                     }
                 )
@@ -1824,31 +1535,7 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
                 onDone = { showDownloads = false }
             )
         }
-        updateState?.let { st ->
-            UpdateSheet(
-                state = st,
-                onUpdate = { retryUpdate?.invoke() },
-                onLater = { updateState = null },
-                onOpenPermission = { AppUpdateChecker.openInstallPermissionSettings(context) }
-            )
-        }
-        // Back from "Install unknown apps" with it allowed: carry on installing by itself.
-        val lifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
-        androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
-            val obs = androidx.lifecycle.LifecycleEventObserver { _, ev ->
-                val st = updateState
-                val apk = pendingApk
-                if (ev == androidx.lifecycle.Lifecycle.Event.ON_RESUME && st is UpdateState.NeedsPermission && apk != null &&
-                    !AppUpdateChecker.needsInstallPermission(context)) {
-                    pendingApk = null
-                    updateState = UpdateState.Installing(st.version)
-                    AppUpdateChecker.installDownloaded(context, apk) { err -> updateState = UpdateState.Failed(st.version, err) }
-                }
-            }
-            lifecycleOwner.lifecycle.addObserver(obs)
-            onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
-        }
-        // 1.6.3 sheets (Colour Editor, Toolbar Tools, Custom Layouts) over the whole screen.
+        // 1.6.3 sheets (Colour Editor, Toolbar Tools, Custom Layouts, Text Replacement) over the whole screen.
         overlay?.let { sheet ->
             androidx.activity.compose.BackHandler { overlay = null }
             sheet()
