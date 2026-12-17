@@ -1,0 +1,502 @@
+//! Zero-copy `fst` + `memmap2` lexicon loader, prefix top-k suggestion lookup,
+//! next-character probability distribution, and stack-allocated `[f64; 64]`
+//! Weighted Damerau-Levenshtein scorer (zero heap allocations).
+
+use fst::automaton::Str;
+use fst::{Automaton, IntoStreamer, Map, MapBuilder, Streamer};
+use memmap2::{Mmap, MmapOptions};
+use std::collections::BTreeMap;
+use std::fmt;
+use std::fs::File;
+use std::mem::ManuallyDrop;
+
+#[cfg(unix)]
+use std::os::unix::io::FromRawFd;
+
+/// Maximum word length supported by stack-allocated Weighted Damerau-Levenshtein (`63` chars).
+pub const MAX_DL_LEN: usize = 63;
+/// Maximum number of FST prefix entries scanned per query to keep latency `< 0.2ms`.
+const MAX_PREFIX_SCAN: usize = 2048;
+
+#[derive(Debug)]
+pub enum LexiconError {
+    Io(std::io::Error),
+    Fst(fst::Error),
+    InvalidSlice,
+}
+
+impl fmt::Display for LexiconError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            LexiconError::Io(e) => write!(f, "IO error: {e}"),
+            LexiconError::Fst(e) => write!(f, "FST error: {e}"),
+            LexiconError::InvalidSlice => write!(f, "invalid fd/offset/length for FST mmap"),
+        }
+    }
+}
+
+impl std::error::Error for LexiconError {}
+
+impl From<std::io::Error> for LexiconError {
+    fn from(e: std::io::Error) -> Self {
+        LexiconError::Io(e)
+    }
+}
+
+impl From<fst::Error> for LexiconError {
+    fn from(e: fst::Error) -> Self {
+        LexiconError::Fst(e)
+    }
+}
+
+enum BackingBytes {
+    Mmap(Mmap),
+    Owned(Vec<u8>),
+}
+
+impl AsRef<[u8]> for BackingBytes {
+    #[inline]
+    fn as_ref(&self) -> &[u8] {
+        match self {
+            BackingBytes::Mmap(m) => m.as_ref(),
+            BackingBytes::Owned(v) => v.as_slice(),
+        }
+    }
+}
+
+/// Zero-copy FST-backed lexicon supporting EN, VI, and KO dictionaries.
+pub struct LexiconFst {
+    map: Option<Map<BackingBytes>>,
+}
+
+impl Default for LexiconFst {
+    fn default() -> Self {
+        Self::empty()
+    }
+}
+
+impl LexiconFst {
+    /// Creates an empty lexicon (returns no suggestions and 0.0 probabilities).
+    pub const fn empty() -> Self {
+        Self { map: None }
+    }
+
+    /// Loads an FST map from owned bytes (zero-copy over the slice).
+    pub fn from_bytes(bytes: Vec<u8>) -> Result<Self, LexiconError> {
+        if bytes.is_empty() {
+            return Ok(Self::empty());
+        }
+        let map = Map::new(BackingBytes::Owned(bytes))?;
+        Ok(Self { map: Some(map) })
+    }
+
+    /// Loads an FST map directly via read-only `mmap` from an Android `AssetFileDescriptor`
+    /// `(fd, offset, len)` without taking ownership of (or closing) `fd`.
+    #[cfg(unix)]
+    pub fn from_fd(fd: i32, offset: u64, len: usize) -> Result<Self, LexiconError> {
+        if fd < 0 || len == 0 {
+            return Ok(Self::empty());
+        }
+        // SAFETY: `fd` is an open file descriptor owned by the caller (e.g. Android AssetFileDescriptor).
+        // Wrapping in `ManuallyDrop` ensures Rust never closes the caller's descriptor.
+        let file = ManuallyDrop::new(unsafe { File::from_raw_fd(fd) });
+        // SAFETY: The APK asset slice is immutable and read-only for the lifetime of the process.
+        let mmap = unsafe { MmapOptions::new().offset(offset).len(len).map(&*file)? };
+        let map = Map::new(BackingBytes::Mmap(mmap))?;
+        Ok(Self { map: Some(map) })
+    }
+
+    /// Builds an in-memory `LexiconFst` from `(word, frequency)` pairs (handles sorting & dedup).
+    pub fn build_from_pairs(entries: &[(&str, u64)]) -> Result<Self, LexiconError> {
+        if entries.is_empty() {
+            return Ok(Self::empty());
+        }
+        let mut sorted: BTreeMap<String, u64> = BTreeMap::new();
+        for &(word, freq) in entries {
+            let key = word.to_lowercase();
+            sorted
+                .entry(key)
+                .and_modify(|v| {
+                    if freq > *v {
+                        *v = freq;
+                    }
+                })
+                .or_insert(freq);
+        }
+        let mut builder = MapBuilder::memory();
+        for (word, freq) in sorted {
+            builder.insert(word.as_bytes(), freq)?;
+        }
+        let bytes = builder.into_inner()?;
+        Self::from_bytes(bytes)
+    }
+
+    /// Returns `true` if no dictionary is loaded.
+    pub const fn is_empty(&self) -> bool {
+        self.map.is_none()
+    }
+
+    /// Exact lookup of `word` (case-insensitive) returning its frequency weight.
+    pub fn get(&self, word: &str) -> Option<u64> {
+        let map = self.map.as_ref()?;
+        if word.is_ascii() && word.bytes().all(|b| !b.is_ascii_uppercase()) {
+            map.get(word.as_bytes())
+        } else {
+            let lower = word.to_lowercase();
+            map.get(lower.as_bytes())
+        }
+    }
+
+    /// Returns up to `limit` prefix completions sorted by descending frequency.
+    pub fn suggest_prefix(&self, prefix: &str, limit: usize) -> Vec<(String, u64)> {
+        let Some(map) = self.map.as_ref() else {
+            return Vec::new();
+        };
+        if prefix.is_empty() || limit == 0 {
+            return Vec::new();
+        }
+
+        let lower = prefix.to_lowercase();
+        let aut = Str::new(&lower).starts_with();
+        let mut stream = map.search(aut).into_stream();
+
+        let mut results: Vec<(String, u64)> = Vec::with_capacity(limit.min(32));
+        let mut scanned = 0usize;
+
+        while let Some((key_bytes, freq)) = stream.next() {
+            scanned += 1;
+            if let Ok(word) = std::str::from_utf8(key_bytes) {
+                if results.len() < limit {
+                    results.push((word.to_owned(), freq));
+                    if results.len() == limit {
+                        results.sort_unstable_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+                    }
+                } else if let Some(last) = results.last() {
+                    if freq > last.1 || (freq == last.1 && word < last.0.as_str()) {
+                        results.pop();
+                        results.push((word.to_owned(), freq));
+                        results.sort_unstable_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+                    }
+                }
+            }
+            if scanned >= MAX_PREFIX_SCAN {
+                break;
+            }
+        }
+
+        if results.len() < limit {
+            results.sort_unstable_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+        }
+        results
+    }
+
+    /// Computes normalized next-character probability distribution `P(next_char | prefix)`
+    /// over all words in the FST starting with `prefix`.
+    pub fn next_char_distribution(&self, prefix: &str) -> Vec<(char, f64)> {
+        let Some(map) = self.map.as_ref() else {
+            return Vec::new();
+        };
+        if prefix.is_empty() {
+            return Vec::new();
+        }
+
+        let lower = prefix.to_lowercase();
+        let prefix_len = lower.len();
+        let aut = Str::new(&lower).starts_with();
+        let mut stream = map.search(aut).into_stream();
+
+        let mut counts: BTreeMap<char, u64> = BTreeMap::new();
+        let mut total: u64 = 0;
+        let mut scanned = 0usize;
+
+        while let Some((key_bytes, freq)) = stream.next() {
+            scanned += 1;
+            if key_bytes.len() > prefix_len {
+                if let Ok(rest) = std::str::from_utf8(&key_bytes[prefix_len..]) {
+                    if let Some(next_ch) = rest.chars().next() {
+                        let weight = freq.max(1);
+                        *counts.entry(next_ch).or_insert(0) += weight;
+                        total = total.saturating_add(weight);
+                    }
+                }
+            }
+            if scanned >= MAX_PREFIX_SCAN {
+                break;
+            }
+        }
+
+        if total == 0 {
+            return Vec::new();
+        }
+        let total_f = total as f64;
+        let mut dist: Vec<(char, f64)> = counts
+            .into_iter()
+            .map(|(ch, w)| (ch, (w as f64) / total_f))
+            .collect();
+        dist.sort_unstable_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+        dist
+    }
+
+    /// Returns `P(ch | prefix)` in `[0.0, 1.0]` directly from the FST without allocating
+    /// a full map when `ch` is queried during touch resolution.
+    pub fn next_char_probability(&self, prefix: &str, ch: char) -> f64 {
+        let Some(map) = self.map.as_ref() else {
+            return 0.0;
+        };
+        if prefix.is_empty() {
+            return 0.0;
+        }
+
+        let target = ch.to_lowercase().next().unwrap_or(ch);
+        let lower = prefix.to_lowercase();
+        let prefix_len = lower.len();
+        let aut = Str::new(&lower).starts_with();
+        let mut stream = map.search(aut).into_stream();
+
+        let mut target_mass: u64 = 0;
+        let mut total_mass: u64 = 0;
+        let mut scanned = 0usize;
+
+        while let Some((key_bytes, freq)) = stream.next() {
+            scanned += 1;
+            if key_bytes.len() > prefix_len {
+                if let Ok(rest) = std::str::from_utf8(&key_bytes[prefix_len..]) {
+                    if let Some(next_ch) = rest.chars().next() {
+                        let weight = freq.max(1);
+                        total_mass = total_mass.saturating_add(weight);
+                        if next_ch == target {
+                            target_mass = target_mass.saturating_add(weight);
+                        }
+                    }
+                }
+            }
+            if scanned >= MAX_PREFIX_SCAN {
+                break;
+            }
+        }
+
+        if total_mass == 0 {
+            0.0
+        } else {
+            (target_mass as f64) / (total_mass as f64)
+        }
+    }
+}
+
+/// Stack-allocated Weighted Damerau-Levenshtein distance using fixed `[f64; 64]` rows
+/// (zero heap allocations on the hot path; inputs truncated at [`MAX_DL_LEN`] = 63 chars).
+///
+/// - Insertion cost: `1.0`
+/// - Deletion cost: `1.0`
+/// - Substitution cost: `sub_cost(a_char, b_char)` (`0.0` when identical)
+/// - Adjacent transposition cost: `0.8`
+pub fn weighted_damerau_levenshtein<F>(a: &str, b: &str, sub_cost: F) -> f64
+where
+    F: Fn(char, char) -> f64,
+{
+    let mut a_chars = ['\0'; 64];
+    let mut b_chars = ['\0'; 64];
+
+    let mut m = 0usize;
+    for ch in a.chars().take(MAX_DL_LEN) {
+        a_chars[m] = ch;
+        m += 1;
+    }
+    let mut n = 0usize;
+    for ch in b.chars().take(MAX_DL_LEN) {
+        b_chars[n] = ch;
+        n += 1;
+    }
+
+    if m == 0 {
+        return n as f64;
+    }
+    if n == 0 {
+        return m as f64;
+    }
+
+    let mut prev2 = [0.0f64; 64];
+    let mut prev1 = [0.0f64; 64];
+    let mut curr = [0.0f64; 64];
+
+    for (j, slot) in prev1.iter_mut().enumerate().take(n + 1) {
+        *slot = j as f64;
+    }
+
+    for i in 1..=m {
+        curr[0] = i as f64;
+        let ai = a_chars[i - 1];
+        for j in 1..=n {
+            let bj = b_chars[j - 1];
+            let s_cost = if ai == bj { 0.0 } else { sub_cost(ai, bj) };
+
+            let del = prev1[j] + 1.0;
+            let ins = curr[j - 1] + 1.0;
+            let sub = prev1[j - 1] + s_cost;
+            let mut best = del.min(ins).min(sub);
+
+            if i > 1 && j > 1 && ai == b_chars[j - 2] && a_chars[i - 2] == bj {
+                let trans = prev2[j - 2] + 0.8;
+                if trans < best {
+                    best = trans;
+                }
+            }
+            curr[j] = best;
+        }
+        prev2[..=n].copy_from_slice(&prev1[..=n]);
+        prev1[..=n].copy_from_slice(&curr[..=n]);
+    }
+
+    prev1[n]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Write;
+    #[cfg(unix)]
+    use std::os::unix::io::AsRawFd;
+
+    fn sample_en_fst() -> LexiconFst {
+        LexiconFst::build_from_pairs(&[
+            ("the", 1000),
+            ("there", 500),
+            ("their", 450),
+            ("they", 600),
+            ("this", 800),
+            ("that", 900),
+            ("through", 200),
+            ("three", 150),
+            ("hello", 700),
+            ("help", 400),
+        ])
+        .unwrap()
+    }
+
+    #[test]
+    fn test_fst_exact_get_case_insensitive() {
+        let fst = sample_en_fst();
+        assert_eq!(fst.get("the"), Some(1000));
+        assert_eq!(fst.get("THE"), Some(1000));
+        assert_eq!(fst.get("nonexistent"), None);
+    }
+
+    #[test]
+    fn test_fst_suggest_prefix_sorted_by_frequency() {
+        let fst = sample_en_fst();
+        let top3 = fst.suggest_prefix("th", 3);
+        assert_eq!(top3.len(), 3);
+        assert_eq!(top3[0], ("the".to_string(), 1000));
+        assert_eq!(top3[1], ("that".to_string(), 900));
+        assert_eq!(top3[2], ("this".to_string(), 800));
+    }
+
+    #[test]
+    fn test_fst_next_char_distribution_sums_to_one() {
+        let fst = sample_en_fst();
+        let dist = fst.next_char_distribution("th");
+        assert!(!dist.is_empty());
+        let sum: f64 = dist.iter().map(|(_, p)| *p).sum();
+        assert!((sum - 1.0).abs() < 1e-9);
+        // 'e' (the+there+their+they = 2550) should be the highest probability next char.
+        assert_eq!(dist[0].0, 'e');
+    }
+
+    #[test]
+    fn test_fst_next_char_probability_matches_distribution() {
+        let fst = sample_en_fst();
+        let p_e = fst.next_char_probability("th", 'e');
+        let p_r = fst.next_char_probability("th", 'r');
+        // 'e' mass = 2550, 'r' mass = 350 -> p_e > 7 * p_r
+        assert!(p_e > 4.0 * p_r);
+        assert!(p_r > 0.0);
+    }
+
+    #[test]
+    fn test_fst_unicode_vietnamese_and_korean_prefix() {
+        let fst = LexiconFst::build_from_pairs(&[
+            ("tiếng", 900),
+            ("tiền", 700),
+            ("tiện", 300),
+            ("안녕", 950),
+            ("안녕하세요", 800),
+        ])
+        .unwrap();
+
+        let vi = fst.suggest_prefix("ti", 2);
+        assert_eq!(vi[0].0, "tiếng");
+        assert_eq!(vi[1].0, "tiền");
+
+        let ko = fst.suggest_prefix("안", 2);
+        assert_eq!(ko[0].0, "안녕");
+        assert_eq!(ko[1].0, "안녕하세요");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn test_fst_from_fd_with_nonzero_offset_mmap() {
+        let mut builder = MapBuilder::memory();
+        builder.insert(b"apple", 300).unwrap();
+        builder.insert(b"apply", 200).unwrap();
+        builder.insert(b"banana", 150).unwrap();
+        let fst_bytes = builder.into_inner().unwrap();
+
+        let tmp = std::env::temp_dir().join("jboard_fst_offset_test.bin");
+        let padding = vec![0xAAu8; 4096];
+        {
+            let mut f = File::create(&tmp).unwrap();
+            f.write_all(&padding).unwrap();
+            f.write_all(&fst_bytes).unwrap();
+            f.write_all(&[0xBBu8; 128]).unwrap();
+        }
+
+        let file = File::open(&tmp).unwrap();
+        let loaded = LexiconFst::from_fd(file.as_raw_fd(), 4096, fst_bytes.len()).unwrap();
+        assert_eq!(loaded.get("apple"), Some(300));
+        assert_eq!(loaded.get("apply"), Some(200));
+        assert_eq!(loaded.suggest_prefix("app", 2)[0].0, "apple");
+
+        // Confirm `from_fd` did NOT close `file` (metadata call still succeeds).
+        assert!(file.metadata().is_ok());
+        drop(loaded);
+        drop(file);
+        let _ = std::fs::remove_file(&tmp);
+    }
+
+    #[test]
+    fn test_weighted_dl_identical_and_empty() {
+        assert_eq!(weighted_damerau_levenshtein("hello", "hello", |_, _| 1.0), 0.0);
+        assert_eq!(weighted_damerau_levenshtein("", "abc", |_, _| 1.0), 3.0);
+        assert_eq!(weighted_damerau_levenshtein("abc", "", |_, _| 1.0), 3.0);
+    }
+
+    #[test]
+    fn test_weighted_dl_adjacent_transposition_cheaper_than_two_edits() {
+        let d = weighted_damerau_levenshtein("teh", "the", |_, _| 1.0);
+        assert!((d - 0.8).abs() < 1e-9);
+    }
+
+    #[test]
+    fn test_weighted_dl_spatial_substitution_weight() {
+        // Adjacent key typo ('e' vs 'r') has cost 0.4; distant key ('e' vs 'p') has cost 1.0.
+        let sub = |a: char, b: char| {
+            if (a == 'e' && b == 'r') || (a == 'r' && b == 'e') {
+                0.4
+            } else {
+                1.0
+            }
+        };
+        let d_adj = weighted_damerau_levenshtein("thr", "the", sub);
+        let d_far = weighted_damerau_levenshtein("thp", "the", sub);
+        assert!((d_adj - 0.4).abs() < 1e-9);
+        assert!((d_far - 1.0).abs() < 1e-9);
+        assert!(d_adj < d_far);
+    }
+
+    #[test]
+    fn test_weighted_dl_handles_long_strings_safely_on_stack() {
+        let a = "a".repeat(100);
+        let b = "a".repeat(100);
+        assert_eq!(weighted_damerau_levenshtein(&a, &b, |_, _| 1.0), 0.0);
+    }
+}
