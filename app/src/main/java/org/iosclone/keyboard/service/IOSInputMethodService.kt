@@ -1138,14 +1138,28 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         val decorScreenBottom = screenBuf[1] + decor.height
         val screenBottom = realScreenHeight()
 
-        // Navigation-bar inset as observed inside our window (0 when the system keeps
-        // the navigation bar outside of the IME window).
-        val navInset = ViewCompat.getRootWindowInsets(decor)
-            ?.getInsets(WindowInsetsCompat.Type.navigationBars())?.bottom ?: 0
+        // Navigation-bar & gesture-bar insets as observed inside our window.
+        // On Gesture Navigation devices (e.g. Samsung One UI / Android 13-15 with the
+        // hide-keyboard chevron and IME switcher button at the bottom corners),
+        // navigationBars().bottom can report only the thin gesture pill (~16-24dp)
+        // while the system corner buttons occupy ~44-48dp. Take the largest bottom inset
+        // and reserve at least 44dp when Gesture Navigation is active with keysBelowKeyboard
+        // so the Globe and Mic icons never overlap the system hide-keyboard / IME buttons.
+        val rootInsets = ViewCompat.getRootWindowInsets(decor)
+        val navInset = rootInsets?.getInsets(WindowInsetsCompat.Type.navigationBars())?.bottom ?: 0
+        val gestureInset = rootInsets?.getInsets(WindowInsetsCompat.Type.systemGestures())?.bottom ?: 0
+        val mandatoryGestureInset = rootInsets?.getInsets(WindowInsetsCompat.Type.mandatorySystemGestures())?.bottom ?: 0
+        var effectiveNavInset = maxOf(navInset, gestureInset, mandatoryGestureInset)
+        if (gestureNavigationNow() && preferences.keysBelowKeyboard && !isShortLandscape()) {
+            val minGestureButtonBarPx = (44f * resources.displayMetrics.density).roundToInt()
+            if (effectiveNavInset < minGestureButtonBarPx) {
+                effectiveNavInset = minGestureButtonBarPx
+            }
+        }
 
-        // 1. Pad only the part of our view that really sits under the system nav area —
-        //    unless the user asked the keys to use that space (gesture navigation only).
-        val navOverlap = (contentScreenBottom - (screenBottom - navInset)).coerceIn(0, navInset)
+        // 1. Pad only the part of our view that really sits under the system nav/gesture area —
+        //    unless the user explicitly reduced Space Below the Keys (gesture navigation only).
+        val navOverlap = (contentScreenBottom - (screenBottom - effectiveNavInset)).coerceIn(0, effectiveNavInset)
         val overlap = (navOverlap * gestureAreaKept()).roundToInt()
         if (root.paddingBottom != overlap) {
             root.setPadding(root.paddingLeft, root.paddingTop, root.paddingRight, overlap)
