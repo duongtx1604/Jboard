@@ -36,6 +36,7 @@ class SuggestionStripView @JvmOverloads constructor(
     var onQuickPasteSelected: ((String) -> Unit)? = null
     var onWritingToolsRequested: (() -> Unit)? = null
     var onClipboardRequested: (() -> Unit)? = null
+    var onMicRequested: (() -> Unit)? = null
     var onStatusTapped: (() -> Unit)? = null
     /** Settings › Swipe Gestures: -1 = swiped left (undo), 1 = right (redo). Null = off. */
     var onSwipe: ((Int) -> Unit)? = null
@@ -43,8 +44,12 @@ class SuggestionStripView @JvmOverloads constructor(
     private var swipeDownY = 0f
     private var swiped = false
 
-    var showOrb = true
+    var showOrb = false
         set(v) { field = v; invalidate() }
+    var showMicButton = true
+        set(v) { field = v; invalidate() }
+    var micActive = false
+        set(v) { if (field != v) { field = v; invalidate() } }
     var showClipboardButton = true
         set(v) { field = v; invalidate() }
     /** Settings › Toolbar › ⋮ in the Prediction Bar: opens the tools bar. */
@@ -74,6 +79,7 @@ class SuggestionStripView @JvmOverloads constructor(
     private val rect = RectF()
     private val slotRects = Array(3) { RectF() }
     private val orbRect = RectF()
+    private val micRect = RectF()
     private val clipRect = RectF()
     private val pasteRect = RectF()
     private val toolsRect = RectF()
@@ -82,6 +88,7 @@ class SuggestionStripView @JvmOverloads constructor(
     private val incognitoIcon: Drawable? by lazy { drawable("ic_t_incognito") }
     private var pressed: Int = NONE
     private val clipboardIcon: Drawable? = drawable("ic_clipboard")
+    private val micIcon: Drawable? = drawable("ic_dictation")
     private val regular: Typeface = Typeface.create("sans-serif", Typeface.NORMAL)
     private val emojiTypeface: Typeface? get() = EmojiTextView.getBundledTypeface(context)
 
@@ -159,7 +166,8 @@ class SuggestionStripView @JvmOverloads constructor(
         val btn = 44f * d
         var left = 6f * d
         var right = w - 6f * d
-        orbRect.setEmpty(); clipRect.setEmpty(); toolsRect.setEmpty(); incognitoRect.setEmpty()
+        orbRect.setEmpty(); micRect.setEmpty(); clipRect.setEmpty(); toolsRect.setEmpty(); incognitoRect.setEmpty()
+        if (showMicButton) { micRect.set(left, 0f, left + btn, h); left += btn }
         if (showOrb) { orbRect.set(left, 0f, left + btn, h); left += btn }
         if (incognito) { incognitoRect.set(left, 0f, left + 28f * d, h); left += 28f * d }
         if (showClipboardButton) { clipRect.set(right - btn, 0f, right, h); right -= btn }
@@ -186,6 +194,15 @@ class SuggestionStripView @JvmOverloads constructor(
         accentItems?.let { drawAccentBar(canvas, it); return }
         loupeBefore?.let { drawLoupe(canvas, it, loupeAfter); return }
 
+        if (showMicButton) {
+            micIcon?.let {
+                val s = (21f * d).toInt()
+                val cx = micRect.centerX().toInt(); val cy = micRect.centerY().toInt()
+                it.setBounds(cx - s / 2, cy - s / 2, cx + s / 2, cy + s / 2)
+                it.setTint(if (pressed == MIC || micActive) theme.accentBlue else theme.textSecondary)
+                it.draw(canvas)
+            }
+        }
         if (showOrb) {
             val r = 12f * d
             SiriOrb.draw(canvas, orbRect.centerX(), orbRect.centerY(), if (pressed == ORB) r * 0.9f else r, theme.isDark,
@@ -365,6 +382,7 @@ class SuggestionStripView @JvmOverloads constructor(
 
     private fun hit(x: Float, y: Float): Int {
         if (accentItems != null) return NONE
+        if (!micRect.isEmpty && micRect.contains(x, y)) return MIC
         if (status != null) return STATUS
         if (!orbRect.isEmpty && orbRect.contains(x, y)) return ORB
         if (!clipRect.isEmpty && clipRect.contains(x, y)) return CLIP
@@ -406,6 +424,7 @@ class SuggestionStripView @JvmOverloads constructor(
                 if (p != NONE && hit(e.x, e.y) == p) {
                     performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
                     when (p) {
+                        MIC -> onMicRequested?.invoke()
                         ORB -> onWritingToolsRequested?.invoke()
                         CLIP -> onClipboardRequested?.invoke()
                         TOOLS -> onToolsRequested?.invoke()
@@ -428,5 +447,6 @@ class SuggestionStripView @JvmOverloads constructor(
         private const val PASTE = 12
         private const val STATUS = 13
         private const val TOOLS = 14
+        private const val MIC = 15
     }
 }

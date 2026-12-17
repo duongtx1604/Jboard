@@ -19,12 +19,15 @@ class ClipboardDatabase(context: Context) : SQLiteOpenHelper(context, DATABASE_N
 
     companion object {
         private const val DATABASE_NAME = "ios_clipboard.db"
-        private const val DATABASE_VERSION = 1
+        private const val DATABASE_VERSION = 2
         private const val TABLE_NAME = "clips"
         private const val COLUMN_ID = "id"
         private const val COLUMN_TEXT = "text"
         private const val COLUMN_TIMESTAMP = "timestamp"
         private const val COLUMN_PINNED = "is_pinned"
+        private const val COLUMN_MIME_TYPE = "mime_type"
+        private const val COLUMN_MEDIA_PATH = "media_path"
+        private const val COLUMN_URI = "uri_string"
     }
 
     override fun onCreate(db: SQLiteDatabase) {
@@ -33,15 +36,37 @@ class ClipboardDatabase(context: Context) : SQLiteOpenHelper(context, DATABASE_N
                 $COLUMN_ID INTEGER PRIMARY KEY AUTOINCREMENT,
                 $COLUMN_TEXT TEXT NOT NULL,
                 $COLUMN_TIMESTAMP INTEGER,
-                $COLUMN_PINNED INTEGER DEFAULT 0
+                $COLUMN_PINNED INTEGER DEFAULT 0,
+                $COLUMN_MIME_TYPE TEXT DEFAULT 'text/plain',
+                $COLUMN_MEDIA_PATH TEXT,
+                $COLUMN_URI TEXT
             )
         """.trimIndent()
         db.execSQL(sql)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        db.execSQL("DROP TABLE IF EXISTS $TABLE_NAME")
-        onCreate(db)
+        if (oldVersion < 2) {
+            try { db.execSQL("ALTER TABLE $TABLE_NAME ADD COLUMN $COLUMN_MIME_TYPE TEXT DEFAULT 'text/plain'") } catch (_: Exception) {}
+            try { db.execSQL("ALTER TABLE $TABLE_NAME ADD COLUMN $COLUMN_MEDIA_PATH TEXT") } catch (_: Exception) {}
+            try { db.execSQL("ALTER TABLE $TABLE_NAME ADD COLUMN $COLUMN_URI TEXT") } catch (_: Exception) {}
+        }
+    }
+
+    fun addMediaClip(label: String, mimeType: String, mediaPath: String?, uriString: String?): Long {
+        if (label.isBlank() && mediaPath.isNullOrBlank() && uriString.isNullOrBlank()) return -1
+        val db = writableDatabase
+        val values = ContentValues().apply {
+            put(COLUMN_TEXT, label.ifBlank { mimeType })
+            put(COLUMN_TIMESTAMP, System.currentTimeMillis())
+            put(COLUMN_PINNED, 0)
+            put(COLUMN_MIME_TYPE, mimeType)
+            put(COLUMN_MEDIA_PATH, mediaPath)
+            put(COLUMN_URI, uriString)
+        }
+        val id = db.insert(TABLE_NAME, null, values)
+        pruneOldClips(db)
+        return id
     }
 
     fun addClip(text: String): Long {
@@ -105,6 +130,9 @@ class ClipboardDatabase(context: Context) : SQLiteOpenHelper(context, DATABASE_N
             val textCol = it.getColumnIndexOrThrow(COLUMN_TEXT)
             val timeCol = it.getColumnIndexOrThrow(COLUMN_TIMESTAMP)
             val pinnedCol = it.getColumnIndexOrThrow(COLUMN_PINNED)
+            val mimeCol = it.getColumnIndex(COLUMN_MIME_TYPE)
+            val mediaCol = it.getColumnIndex(COLUMN_MEDIA_PATH)
+            val uriCol = it.getColumnIndex(COLUMN_URI)
 
             while (it.moveToNext()) {
                 result.add(
@@ -112,7 +140,10 @@ class ClipboardDatabase(context: Context) : SQLiteOpenHelper(context, DATABASE_N
                         id = it.getLong(idCol),
                         text = it.getString(textCol),
                         timestamp = it.getLong(timeCol),
-                        isPinned = it.getInt(pinnedCol) == 1
+                        isPinned = it.getInt(pinnedCol) == 1,
+                        mimeType = if (mimeCol >= 0) it.getString(mimeCol) ?: "text/plain" else "text/plain",
+                        mediaPath = if (mediaCol >= 0) it.getString(mediaCol) else null,
+                        uriString = if (uriCol >= 0) it.getString(uriCol) else null
                     )
                 )
             }

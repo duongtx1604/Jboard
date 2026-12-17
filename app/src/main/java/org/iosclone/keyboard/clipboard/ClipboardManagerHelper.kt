@@ -58,6 +58,39 @@ class ClipboardManagerHelper(private val context: Context) {
         return extras.getBoolean(EXTRA_IS_SENSITIVE_COMPAT, false)
     }
 
+    private fun saveMediaToLocalCache(uri: android.net.Uri, mimeType: String): String? {
+        return try {
+            val dir = java.io.File(context.filesDir, "clipboard_media").apply { mkdirs() }
+            val ext = when {
+                mimeType.contains("png") -> "png"
+                mimeType.contains("webp") -> "webp"
+                mimeType.contains("gif") -> "gif"
+                else -> "jpg"
+            }
+            val outFile = java.io.File(dir, "clip_${System.currentTimeMillis()}.$ext")
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                var total = 0L
+                val buf = ByteArray(16 * 1024)
+                outFile.outputStream().use { out ->
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n <= 0) break
+                        total += n
+                        if (total > MAX_MEDIA_BYTES) {
+                            outFile.delete()
+                            return null
+                        }
+                        out.write(buf, 0, n)
+                    }
+                }
+            } ?: return null
+            if (outFile.length() > 0L) outFile.absolutePath else { outFile.delete(); null }
+        } catch (e: Exception) {
+            Log.w("ClipboardManagerHelper", "Could not cache clipboard media: ${e.message}")
+            null
+        }
+    }
+
     internal fun checkCurrentClip() {
         try {
             val clipData = clipboard?.primaryClip ?: return
@@ -65,21 +98,46 @@ class ClipboardManagerHelper(private val context: Context) {
                 val description = clipboard.primaryClipDescription ?: clipData.description
                 // Never save or offer password/sensitive clips (Android 13+ EXTRA_IS_SENSITIVE).
                 if (isSensitiveClip(description)) return
-                if (description?.hasMimeType(ClipDescription.MIMETYPE_TEXT_PLAIN) == true ||
-                    description?.hasMimeType(ClipDescription.MIMETYPE_TEXT_HTML) == true
-                ) {
-                    val text = clipData.getItemAt(0)?.text?.toString()?.trim() ?: return
-                    // Long copies too (keys, articles, code): up to 100k characters, well under
-                    // the 2 MB a database row can return.
-                    if (text.isNotEmpty() && text.length <= MAX_CLIP_CHARS) {
-                        if (historyEnabled()) db.addClip(text)
-                        // Offered in the bar only if it was copied just now (iOS), not an old
-                        // clip still sitting in the clipboard when the keyboard starts.
-                        val copiedAt = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
-                            description.timestamp.takeIf { it > 0 } else null
-                        val age = copiedAt?.let { android.os.SystemClock.elapsedRealtime() - it } ?: 0L
-                        if (age in 0..OFFER_FOR_MS) onNewClipAvailable?.invoke(text)
+
+                val item = clipData.getItemAt(0) ?: return
+                val uri = item.uri
+                val resolvedMime = when {
+                    uri != null -> context.contentResolver.getType(uri)
+                        ?: (0 until (description?.mimeTypeCount ?: 0))
+                            .map { description!!.getMimeType(it) }
+                            .firstOrNull { it.startsWith("image/") }
+                        ?: "application/octet-stream"
+                    description?.hasMimeType(ClipDescription.MIMETYPE_TEXT_HTML) == true -> ClipDescription.MIMETYPE_TEXT_HTML
+                    else -> ClipDescription.MIMETYPE_TEXT_PLAIN
+                }
+
+                // 1. Copied image (or rich media URI)
+                if (uri != null && resolvedMime.startsWith("image/")) {
+                    val cachedPath = saveMediaToLocalCache(uri, resolvedMime)
+                    if (cachedPath != null && historyEnabled()) {
+                        val label = description?.label?.toString()?.takeIf { it.isNotBlank() } ?: "Image"
+                        db.addMediaClip(label, resolvedMime, cachedPath, uri.toString())
                     }
+                    return
+                }
+
+                // 2. Plain text, HTML, URI, or any item coercible to text
+                val text = (item.text?.toString()
+                    ?: item.htmlText
+                    ?: uri?.toString()
+                    ?: item.coerceToText(context)?.toString())?.trim() ?: return
+
+                if (text.isNotEmpty() && text.length <= MAX_CLIP_CHARS) {
+                    if (historyEnabled()) {
+                        if (uri != null) db.addMediaClip(text, resolvedMime, null, uri.toString())
+                        else db.addClip(text)
+                    }
+                    // Offered in the bar only if it was copied just now (iOS), not an old
+                    // clip still sitting in the clipboard when the keyboard starts.
+                    val copiedAt = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && description != null)
+                        description.timestamp.takeIf { it > 0 } else null
+                    val age = copiedAt?.let { android.os.SystemClock.elapsedRealtime() - it } ?: 0L
+                    if (age in 0..OFFER_FOR_MS) onNewClipAvailable?.invoke(text)
                 }
             }
         } catch (e: Exception) {
@@ -92,6 +150,8 @@ class ClipboardManagerHelper(private val context: Context) {
         const val EXTRA_IS_SENSITIVE_COMPAT = "android.content.extra.IS_SENSITIVE"
         /** Longest copy kept in the history and offered for pasting. */
         const val MAX_CLIP_CHARS = 100_000
+        /** Maximum size of a cached clipboard image (10 MB). */
+        const val MAX_MEDIA_BYTES = 10L * 1024L * 1024L
         /** How long after copying the bar offers to paste it. */
         const val OFFER_FOR_MS = 120_000L
     }

@@ -19,7 +19,8 @@ class TextReplacementManager(context: Context) {
     data class ShortcutEntry(
         val shortcut: String,
         val phrase: String,
-        val instant: Boolean = false
+        val instant: Boolean = false,
+        val lang: String = LANG_ALL
     )
 
     data class ImportResult(
@@ -33,11 +34,33 @@ class TextReplacementManager(context: Context) {
     private val keyboardPrefs: SharedPreferences =
         appContext.getSharedPreferences(KEYBOARD_PREFS_NAME, Context.MODE_PRIVATE)
 
-    // Like iOS, only "omw" ships by default. Abbreviations such as "tbh" or "idk" are
-    // how people text now, so they are not expanded unless the user adds them.
-    private val defaultShortcuts = mapOf(
-        "omw" to ShortcutEntry("omw", "On my way!", instant = false)
-    )
+    private val defaultShortcuts: Map<String, ShortcutEntry> by lazy {
+        val map = linkedMapOf(
+            "omw" to ShortcutEntry("omw", "On my way!", instant = false, lang = "en")
+        )
+        loadBundledPresetInto(map, VI_PRESET_ASSET)
+        map
+    }
+
+    private fun loadBundledPresetInto(target: MutableMap<String, ShortcutEntry>, assetPath: String) {
+        try {
+            val raw = appContext.assets.open(assetPath).bufferedReader().use { it.readText() }
+            val root = JSONObject(raw)
+            val arr = root.optJSONArray("shortcuts") ?: return
+            for (i in 0 until arr.length()) {
+                val item = arr.optJSONObject(i) ?: continue
+                val key = (item.optString("shortcut", "").ifBlank { item.optString("key", "") }).trim().lowercase()
+                val phrase = normalizePhrase(item.optString("phrase", ""))
+                val instant = item.optBoolean("instant", false)
+                val lang = normalizeLang(item.optString("lang", LANG_ALL))
+                if (key.isNotEmpty() && phrase.isNotBlank()) {
+                    target[key] = ShortcutEntry(key, phrase, instant, lang)
+                }
+            }
+        } catch (_: Exception) {
+            // Optional bundled preset may be absent in isolated unit test environments
+        }
+    }
 
     private val userShortcuts = linkedMapOf<String, ShortcutEntry>()
     private val personalWords = linkedSetOf<String>()
@@ -85,14 +108,15 @@ class TextReplacementManager(context: Context) {
                     is JSONObject -> {
                         val phrase = normalizePhrase(value.optString("phrase", ""))
                         val instant = value.optBoolean("instant", false)
+                        val lang = normalizeLang(value.optString("lang", LANG_ALL))
                         if (phrase.isNotBlank()) {
-                            userShortcuts[normalizedKey] = ShortcutEntry(normalizedKey, phrase, instant)
+                            userShortcuts[normalizedKey] = ShortcutEntry(normalizedKey, phrase, instant, lang)
                         }
                     }
                     is String -> {
                         val phrase = normalizePhrase(value)
                         if (phrase.isNotBlank()) {
-                            userShortcuts[normalizedKey] = ShortcutEntry(normalizedKey, phrase, instant = false)
+                            userShortcuts[normalizedKey] = ShortcutEntry(normalizedKey, phrase, instant = false, lang = LANG_ALL)
                         }
                     }
                 }
@@ -109,6 +133,7 @@ class TextReplacementManager(context: Context) {
                 val obj = JSONObject().apply {
                     put("phrase", entry.phrase)
                     put("instant", entry.instant)
+                    put("lang", entry.lang)
                 }
                 json.put(k, obj)
             }
@@ -145,30 +170,28 @@ class TextReplacementManager(context: Context) {
     /**
      * Checks if a word is an active shortcut on a word boundary. Returns replacement text or null.
      */
-    fun getReplacement(shortcut: String): String? {
-        return findReplacement(rawInput = shortcut, composedInput = shortcut, triggerIsBoundary = true)
+    fun getReplacement(shortcut: String, activeLang: String = LANG_ALL): String? {
+        return findReplacement(rawInput = shortcut, composedInput = shortcut, triggerIsBoundary = true, activeLang = activeLang)
     }
 
     /**
      * Dual raw + composed lookup supporting Vietnamese Telex (e.g. raw `wfh` vs composed `ừh`),
-     * per-entry `instant` flag, and `globalInstantExpand`.
-     *
-     * When [triggerIsBoundary] is true (Space / punctuation), any matching shortcut expands.
-     * When [triggerIsBoundary] is false (mid-typing), expansion occurs only if
-     * `globalInstantExpand` or the entry's `instant` flag is enabled.
+     * language scoping (`lang = "vi" | "en" | "ko" | "all"`), per-entry `instant` flag, and `globalInstantExpand`.
      */
     fun findReplacement(
         rawInput: String,
         composedInput: String = rawInput,
-        triggerIsBoundary: Boolean = true
+        triggerIsBoundary: Boolean = true,
+        activeLang: String = LANG_ALL
     ): String? {
-        return findReplacementEntry(rawInput, composedInput, triggerIsBoundary)?.phrase
+        return findReplacementEntry(rawInput, composedInput, triggerIsBoundary, activeLang)?.phrase
     }
 
     fun findReplacementEntry(
         rawInput: String,
         composedInput: String = rawInput,
-        triggerIsBoundary: Boolean = true
+        triggerIsBoundary: Boolean = true,
+        activeLang: String = LANG_ALL
     ): ShortcutEntry? {
         val composedKey = composedInput.trim().lowercase()
         val rawKey = rawInput.trim().lowercase()
@@ -176,6 +199,11 @@ class TextReplacementManager(context: Context) {
         val entry = (if (composedKey.isNotEmpty()) userShortcuts[composedKey] else null)
             ?: (if (rawKey.isNotEmpty() && rawKey != composedKey) userShortcuts[rawKey] else null)
             ?: return null
+
+        val normActive = normalizeLang(activeLang)
+        if (entry.lang != LANG_ALL && normActive != LANG_ALL && entry.lang != normActive) {
+            return null
+        }
 
         return if (triggerIsBoundary || globalInstantExpand || entry.instant) entry else null
     }
@@ -193,17 +221,33 @@ class TextReplacementManager(context: Context) {
         return userShortcuts[key]
     }
 
-    fun addOrUpdateShortcut(shortcut: String, phrase: String, instant: Boolean = false) {
+    fun addOrUpdateShortcut(shortcut: String, phrase: String, instant: Boolean = false, lang: String = LANG_ALL) {
         val s = shortcut.trim().lowercase()
         val p = normalizePhrase(phrase)
+        val normLang = normalizeLang(lang)
         if (s.isNotEmpty() && p.isNotBlank()) {
-            userShortcuts[s] = ShortcutEntry(s, p, instant)
+            userShortcuts[s] = ShortcutEntry(s, p, instant, normLang)
             if (s in defaultShortcuts) {
                 val removed = (prefs.getStringSet(KEY_REMOVED_DEFAULTS, emptySet()) ?: emptySet()) - s
                 prefs.edit().putStringSet(KEY_REMOVED_DEFAULTS, removed).apply()
             }
             saveShortcuts()
         }
+    }
+
+    /** Re-imports the bundled 100 Vietnamese abbreviations preset (scoped to lang="vi"). */
+    fun importVietnamesePreset(): Int {
+        val preset = linkedMapOf<String, ShortcutEntry>()
+        loadBundledPresetInto(preset, VI_PRESET_ASSET)
+        if (preset.isEmpty()) return 0
+        val removed = (prefs.getStringSet(KEY_REMOVED_DEFAULTS, emptySet()) ?: emptySet()).toMutableSet()
+        for ((k, entry) in preset) {
+            userShortcuts[k] = entry
+            removed.remove(k)
+        }
+        prefs.edit().putStringSet(KEY_REMOVED_DEFAULTS, removed).apply()
+        saveShortcuts()
+        return preset.size
     }
 
     fun deleteShortcut(shortcut: String) {
@@ -253,6 +297,7 @@ class TextReplacementManager(context: Context) {
                     put("shortcut", entry.shortcut)
                     put("phrase", entry.phrase)
                     put("instant", entry.instant)
+                    put("lang", entry.lang)
                 }
             )
         }
@@ -307,11 +352,12 @@ class TextReplacementManager(context: Context) {
             is JSONArray -> {
                 for (i in 0 until rawShortcuts.length()) {
                     val item = rawShortcuts.optJSONObject(i) ?: continue
-                    val s = item.optString("shortcut", "").trim().lowercase()
+                    val s = (item.optString("shortcut", "").ifBlank { item.optString("key", "") }).trim().lowercase()
                     val p = normalizePhrase(item.optString("phrase", ""))
                     val instant = item.optBoolean("instant", false)
+                    val lang = normalizeLang(item.optString("lang", LANG_ALL))
                     if (s.isNotEmpty() && p.isNotBlank()) {
-                        userShortcuts[s] = ShortcutEntry(s, p, instant)
+                        userShortcuts[s] = ShortcutEntry(s, p, instant, lang)
                         shortcutsImported++
                     }
                 }
@@ -398,6 +444,17 @@ class TextReplacementManager(context: Context) {
 
     companion object {
         const val EXPORT_VERSION = 1
+        const val LANG_ALL = "all"
+        const val VI_PRESET_ASSET = "presets/vi_shortcuts_100.json"
+
+        fun normalizeLang(lang: String?): String {
+            return when (lang?.trim()?.lowercase()) {
+                "vi", "vi_vn", "vi-vn" -> "vi"
+                "en", "en_us", "en-us" -> "en"
+                "ko", "ko_kr", "ko-kr" -> "ko"
+                else -> LANG_ALL
+            }
+        }
         private const val PREFS_NAME = "ios_text_replacements"
         private const val KEYBOARD_PREFS_NAME = "ios_keyboard_prefs"
         private const val KEY_SHORTCUTS_JSON = "shortcuts_json"

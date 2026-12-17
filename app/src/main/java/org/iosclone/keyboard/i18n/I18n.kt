@@ -14,10 +14,11 @@ import java.util.concurrent.ConcurrentHashMap
 object I18n {
     /** Languages the app can be shown in (code → name in that language). */
     val LANGUAGES: List<Pair<String, String>> = listOf(
-        "en" to "English", "fr" to "Français", "es" to "Español", "de" to "Deutsch", "it" to "Italiano",
+        "en" to "English", "vi" to "Tiếng Việt", "ko" to "한국어",
+        "fr" to "Français", "es" to "Español", "de" to "Deutsch", "it" to "Italiano",
         "pt" to "Português", "nl" to "Nederlands", "pl" to "Polski", "sv" to "Svenska", "nb" to "Norsk",
         "da" to "Dansk", "tr" to "Türkçe", "id" to "Bahasa Indonesia", "ru" to "Русский", "uk" to "Українська",
-        "ar" to "العربية", "hi" to "हिन्दी", "th" to "ไทย", "ko" to "한국어", "ja" to "日本語", "zh" to "中文"
+        "ar" to "العربية", "hi" to "हिन्दी", "th" to "ไทย", "ja" to "日本語", "zh" to "中文"
     )
     private val CODES = LANGUAGES.map { it.first }.toSet()
 

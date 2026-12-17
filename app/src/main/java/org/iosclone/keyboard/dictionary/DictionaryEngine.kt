@@ -332,8 +332,14 @@ class DictionaryEngine(private val context: Context) {
         val prevWord = previousWords.lastOrNull()?.trim()?.lowercase()
         if (rawInput.isBlank()) return nextWordResult(previousWords)
 
-        // Text replacement shortcuts ("omw" → "On my way!")
-        textReplacementManager.getReplacement(rawInput)?.let { rep ->
+        // Text replacement shortcuts (scoped to active language: e.g. "k" -> "không" only in VI)
+        val activeLang = when (currentLanguage) {
+            LanguageLayout.VIETNAMESE -> "vi"
+            LanguageLayout.KOREAN -> "ko"
+            LanguageLayout.QWERTY -> "en"
+            else -> TextReplacementManager.LANG_ALL
+        }
+        textReplacementManager.getReplacement(rawInput, activeLang = activeLang)?.let { rep ->
             return AutocorrectResult(rep, rawInput, "", false, rawInput, isAutocorrectCandidate = autocorrectEnabled, shortcutReplacement = rep)
         }
 
@@ -808,7 +814,13 @@ class DictionaryEngine(private val context: Context) {
      * before it (null = leave it). Text-replacement shortcuts are not expanded.
      */
     fun proofreadSpeller(): (String, List<String>) -> String? = { word, prev ->
-        if (word.length < 2 || textReplacementManager.getReplacement(word) != null || isKnownWord(word)) null
+        val activeLang = when (currentLanguage) {
+            LanguageLayout.VIETNAMESE -> "vi"
+            LanguageLayout.KOREAN -> "ko"
+            LanguageLayout.QWERTY -> "en"
+            else -> TextReplacementManager.LANG_ALL
+        }
+        if (word.length < 2 || textReplacementManager.getReplacement(word, activeLang = activeLang) != null || isKnownWord(word)) null
         else getSuggestions(word, prev, autocorrectEnabled = true).takeIf { it.isAutocorrectCandidate && it.shortcutReplacement == null }
             ?.centerCandidate?.takeIf { it.isNotBlank() && !it.equals(word, true) }
     }
