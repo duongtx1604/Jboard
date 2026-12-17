@@ -1,0 +1,20 @@
+[package]
+name = "jboard-core"
+version = "0.1.0"
+edition = "2021"
+description = "Zero-GC native Rust core for Jboard Android IME"
+license = "Apache-2.0"
+
+[lib]
+name = "jboard_core"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+bamboo-core = { version = "0.6.1", default-features = false }
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"
