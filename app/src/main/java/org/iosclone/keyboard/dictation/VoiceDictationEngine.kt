@@ -13,14 +13,15 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.util.Log
 import androidx.core.content.ContextCompat
+import java.util.Locale
 
 /**
- * Dictation with two engines:
- *  - **Offline (Vosk)** — open-source on-device recognition; works on every phone once
- *    the ~40 MB language model is downloaded (Settings › Dictation).
- *  - **Google** — Android's speech service, when the phone has one.
- * "Automatic" uses the offline model when downloaded, otherwise Google, and says so
- * clearly when neither is available instead of pretending to listen.
+ * Dictation powered by Android's System [SpeechRecognizer] (with optional pre-installed
+ * offline Vosk fallback).
+ *
+ * System [SpeechRecognizer] runs inside the device's speech service (Google Speech Services
+ * or Samsung Voice Input) and supports `en-US`, `vi-VN`, and `ko-KR` cleanly without
+ * requiring Jboard itself to declare or hold the `INTERNET` permission.
  *
  * Text goes through [DictationCommandProcessor] (iOS punctuation / formatting
  * commands). Dictation stops on mic tap, "stop dictation", or 30 s of silence.
@@ -32,7 +33,7 @@ class VoiceDictationEngine(private val context: Context) {
 
     private val tag = "VoiceDictation"
     private val main = Handler(Looper.getMainLooper())
-    private var locale = "en-US"
+    private var locale = LOCALE_EN_US
     private var speechRecognizer: SpeechRecognizer? = null
     private var vosk: VoskSession? = null
     private val commandProcessor = DictationCommandProcessor()
@@ -40,6 +41,10 @@ class VoiceDictationEngine(private val context: Context) {
 
     var isDictationActive = false
         private set
+
+    /** Normalized BCP-47 locale currently targeted by dictation (e.g. `en-US`, `vi-VN`, `ko-KR`). */
+    val activeLocale: String
+        get() = locale
 
     /** Which engine the user picked (Settings › Dictation › Engine). */
     var enginePreference: () -> Engine = { Engine.AUTO }
@@ -65,31 +70,51 @@ class VoiceDictationEngine(private val context: Context) {
     fun hasAudioPermission() =
         ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
+    /** System SpeechRecognizer runs in the OS speech service; Jboard never needs INTERNET. */
+    fun requiresInternetPermission(): Boolean = false
+
     fun googleAvailable(): Boolean = try { SpeechRecognizer.isRecognitionAvailable(context) } catch (_: Throwable) { false }
 
-    /** Engine that would run right now for [localeCode], or null when none can. */
+    /**
+     * Engine that would run right now for [localeCode], or null when none can.
+     * In [Engine.AUTO], prefers Android's System [SpeechRecognizer] (`Engine.GOOGLE`) so
+     * `en-US`, `vi-VN`, and `ko-KR` work cleanly with zero INTERNET permission in Jboard.
+     */
     fun resolveEngine(localeCode: String): Engine? {
-        val offlineReady = VoskModels.isReady(context, localeCode)
+        val normalized = normalizeLocale(localeCode)
+        val systemReady = googleAvailable()
+        val offlineReady = VoskModels.isReady(context, normalized)
         return when (enginePreference()) {
             Engine.OFFLINE -> if (offlineReady) Engine.OFFLINE else null
-            Engine.GOOGLE -> if (googleAvailable()) Engine.GOOGLE else null
+            Engine.GOOGLE -> if (systemReady) Engine.GOOGLE else null
             Engine.AUTO -> when {
+                systemReady -> Engine.GOOGLE
                 offlineReady -> Engine.OFFLINE
-                googleAvailable() -> Engine.GOOGLE
                 else -> null
             }
         }
     }
 
-    fun startListening(localeCode: String = "en-US") {
-        locale = localeCode
+    /** Builds the System [SpeechRecognizer] intent for [localeCode] (`en-US`, `vi-VN`, `ko-KR`). */
+    fun buildRecognitionIntent(localeCode: String): Intent {
+        val normalized = normalizeLocale(localeCode)
+        return Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, normalized)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, normalized)
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+            putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName)
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+        }
+    }
+
+    fun startListening(localeCode: String = LOCALE_EN_US) {
+        locale = normalizeLocale(localeCode)
         if (!hasAudioPermission()) { onPermissionNeeded?.invoke(); return }
-        val engine = resolveEngine(localeCode)
+        val engine = resolveEngine(locale)
         if (engine == null) {
-            val size = VoskModels.info(localeCode)?.sizeMb
             onUnavailable?.invoke(
-                if (size != null) "Download the offline voice model (${size} MB) in Settings › Dictation"
-                else "No speech recognition on this phone for this language"
+                "System speech recognition is unavailable for $locale. Enable Google Speech Services or Samsung Voice Input in Android Settings."
             )
             return
         }
@@ -141,31 +166,24 @@ class VoiceDictationEngine(private val context: Context) {
                 speechRecognizer = SpeechRecognizer.createSpeechRecognizer(context.applicationContext)
                 speechRecognizer?.setRecognitionListener(listener)
             }
-            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE, locale)
-                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-                putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName)
-                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
-            }
+            val intent = buildRecognitionIntent(locale)
             speechRecognizer?.startListening(intent)
         } catch (e: Exception) {
-            Log.e(tag, "Google recognizer failed to start", e)
+            Log.e(tag, "System SpeechRecognizer failed to start", e)
             fallbackOrFail("Speech service couldn’t start")
         }
     }
 
     private fun restartGoogle(delay: Long) = main.postDelayed({ if (isDictationActive) startGoogle() }, delay)
 
-    /** Google failed for good: switch to the offline model if it is there. */
+    /** System SpeechRecognizer failed: switch to a pre-installed local Vosk model if present. */
     private fun fallbackOrFail(reason: String) {
         if (VoskModels.isReady(context, locale) && enginePreference() != Engine.GOOGLE) {
             try { speechRecognizer?.cancel() } catch (_: Exception) {}
             onStatusChanged?.invoke("Loading…")
             startVosk()
         } else {
-            val size = VoskModels.info(locale)?.sizeMb
-            fail(if (size != null) "$reason. Download the offline voice model ($size MB) in Settings › Dictation" else reason)
+            fail(reason)
         }
     }
 
@@ -263,6 +281,27 @@ class VoiceDictationEngine(private val context: Context) {
     private fun silentTooLong() = SystemClock.elapsedRealtime() - lastSpeechAt >= SILENCE_TIMEOUT_MS
 
     companion object {
+        const val LOCALE_EN_US = "en-US"
+        const val LOCALE_VI_VN = "vi-VN"
+        const val LOCALE_KO_KR = "ko-KR"
+
+        val SUPPORTED_LOCALES = setOf(LOCALE_EN_US, LOCALE_VI_VN, LOCALE_KO_KR)
+
+        /**
+         * Normalizes keyboard language names or locale tags (`QWERTY`, `VIETNAMESE`, `KOREAN`,
+         * `en_US`, `vi_VN`, `ko_KR`, etc.) into canonical BCP-47 tags for [SpeechRecognizer].
+         */
+        fun normalizeLocale(localeOrLanguage: String): String {
+            val trimmed = localeOrLanguage.trim()
+            if (trimmed.isEmpty()) return LOCALE_EN_US
+            return when (trimmed.uppercase(Locale.ROOT).replace('_', '-')) {
+                "QWERTY", "EN", "EN-US", "ENGLISH" -> LOCALE_EN_US
+                "VIETNAMESE", "VI", "VI-VN" -> LOCALE_VI_VN
+                "KOREAN", "KO", "KO-KR" -> LOCALE_KO_KR
+                else -> trimmed.replace('_', '-')
+            }
+        }
+
         private val EDIT_COMMAND = Regex("""(?i)\b(delete (?:the )?(?:last )?word|delete that|select all|clear all|delete all|delete everything)\b""")
 
         /** iOS stops dictation after 30 seconds of silence. */
