@@ -2,6 +2,7 @@ package org.iosclone.keyboard.layout
 
 enum class LanguageLayout(val displayName: String, val localeCode: String) {
     QWERTY("English (US)", "en_US"),
+    VIETNAMESE("Tiếng Việt (Telex)", "vi_VN"),
     SPANISH("Spanish (Español)", "es_ES"),
     AZERTY("French (Français) – AZERTY", "fr_FR"),
     QWERTZ("German (Deutsch) – QWERTZ", "de_DE"),
@@ -36,6 +37,7 @@ enum class LanguageLayout(val displayName: String, val localeCode: String) {
         val name = cap(loc.getDisplayLanguage(appLocale), appLocale)
         val native = cap(loc.getDisplayLanguage(loc), loc)
         return when (this) {
+            VIETNAMESE -> "$name (Telex)"
             CHINESE_PINYIN -> "$name (Pinyin)"
             JAPANESE -> "$name (Romaji)"
             // Say the layout too: people look for "AZERTY" / "QWERTZ".

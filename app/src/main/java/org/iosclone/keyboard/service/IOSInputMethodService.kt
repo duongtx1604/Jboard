@@ -35,10 +35,12 @@ import androidx.core.view.WindowInsetsControllerCompat
 import org.iosclone.keyboard.audio.AudioHapticFeedback
 import org.iosclone.keyboard.audio.SoundType
 import org.iosclone.keyboard.clipboard.ClipboardManagerHelper
+import org.iosclone.keyboard.core.JboardCore
 import org.iosclone.keyboard.dictation.DictationPermissionActivity
 import org.iosclone.keyboard.dictation.VoiceDictationEngine
 import org.iosclone.keyboard.dictionary.DictionaryEngine
 import org.iosclone.keyboard.dictionary.Trie
+import org.iosclone.keyboard.dictionary.UserDictionaryDb
 import org.iosclone.keyboard.layout.KeyDefinition
 import org.iosclone.keyboard.layout.KeyType
 import org.iosclone.keyboard.layout.KeyboardLayoutFactory
@@ -70,8 +72,10 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     private lateinit var themeResolver: KeyboardTheme
     private lateinit var audioHapticFeedback: AudioHapticFeedback
     private lateinit var dictionaryEngine: DictionaryEngine
+    private lateinit var userDictionaryDb: UserDictionaryDb
     private lateinit var clipboardHelper: ClipboardManagerHelper
     private lateinit var voiceDictationEngine: VoiceDictationEngine
+    private var coreHandle: Long = 0L
     private val liveDictation = org.iosclone.keyboard.dictation.LiveDictationWriter { currentInputConnection }
     private val mainHandler = Handler(Looper.getMainLooper())
 
@@ -109,6 +113,17 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
 
     private val wordBuffer = StringBuilder()
     private val currentWordTouches = mutableListOf<org.iosclone.keyboard.dictionary.TouchPoint>()
+    private val coreTouchChars = ArrayList<Char>(32)
+    private val coreTouchX = ArrayList<Float>(32)
+    private val coreTouchY = ArrayList<Float>(32)
+    private data class TextReplacementUndo(
+        val originalTyped: String,
+        val expandedWithSeparator: String,
+        val timestamp: Long
+    )
+    private var pendingShortcutUndo: TextReplacementUndo? = null
+    /** Shortcut just undone via Backspace: skip re-expanding it on the immediately following Space/punctuation. */
+    private var suppressedShortcutOnce: String? = null
     private var lastShiftPressTime = 0L
     private var lastSpacePressTime = 0L
     private var returnActionId = EditorInfo.IME_ACTION_NONE
@@ -143,8 +158,114 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     private fun updateSecondaryLanguages() {
         val langs = preferences.enabledLanguages
         dictionaryEngine.setSecondaryLanguages(
-            if (preferences.multilingualTyping && currentLanguage.isLatin) langs.filter { it.isLatin } else emptyList()
+            if (preferences.multilingualTyping && currentLanguage.isLatin && currentLanguage != LanguageLayout.VIETNAMESE) {
+                langs.filter { it.isLatin && it != LanguageLayout.VIETNAMESE }
+            } else emptyList()
         )
+    }
+
+    private fun coreLangCode(lang: LanguageLayout = currentLanguage): Int = when (lang) {
+        LanguageLayout.VIETNAMESE -> JboardCore.LANG_VI
+        LanguageLayout.KOREAN -> JboardCore.LANG_KO
+        else -> JboardCore.LANG_EN
+    }
+
+    private fun currentCorePrefix(): String = when (currentLanguage) {
+        LanguageLayout.VIETNAMESE -> viComposing
+        LanguageLayout.KOREAN -> koWordBuffer.toString()
+        else -> wordBuffer.toString()
+    }
+
+    private fun applyCoreConfig() {
+        if (coreHandle == 0L) return
+        JboardCore.viConfig(
+            handle = coreHandle,
+            modernIosTone = preferences.viModernIosTone,
+            wToU = true,
+            enPassthrough = true
+        )
+        syncCoreShortcuts()
+    }
+
+    private fun syncCoreShortcuts() {
+        if (coreHandle == 0L || !::dictionaryEngine.isInitialized) return
+        try {
+            val root = org.json.JSONObject()
+            root.put("version", 1)
+            root.put("globalInstantExpand", preferences.globalInstantExpand)
+            val shortcutsArr = org.json.JSONArray()
+            for (entry in dictionaryEngine.textReplacementManager.getAllEntries()) {
+                shortcutsArr.put(org.json.JSONObject().apply {
+                    put("key", entry.shortcut)
+                    put("phrase", entry.phrase)
+                    put("instant", entry.instant)
+                })
+            }
+            root.put("shortcuts", shortcutsArr)
+
+            val personalArr = org.json.JSONArray()
+            for (w in dictionaryEngine.textReplacementManager.getPersonalWords()) {
+                personalArr.put(org.json.JSONObject().apply {
+                    put("word", w)
+                    put("lang", "")
+                    put("freq", 255)
+                })
+            }
+            if (::userDictionaryDb.isInitialized) {
+                val langPairs = listOf(
+                    LanguageLayout.QWERTY.name to "en",
+                    LanguageLayout.VIETNAMESE.name to "vi",
+                    LanguageLayout.KOREAN.name to "ko"
+                )
+                for ((dbLang, coreLang) in langPairs) {
+                    for ((word, freq) in userDictionaryDb.getAllWordsForLanguage(dbLang)) {
+                        personalArr.put(org.json.JSONObject().apply {
+                            put("word", word)
+                            put("lang", coreLang)
+                            put("freq", freq.coerceAtLeast(1))
+                        })
+                    }
+                }
+            }
+            root.put("personalWords", personalArr)
+            JboardCore.syncShortcuts(coreHandle, root.toString())
+        } catch (e: Exception) {
+            Log.w(tag, "syncCoreShortcuts failed", e)
+        }
+    }
+
+    private fun recordCoreTouch(ch: Char, x: Float, y: Float) {
+        if (x >= 0f && y >= 0f && coreTouchChars.size < 64) {
+            coreTouchChars.add(ch.lowercaseChar())
+            coreTouchX.add(x)
+            coreTouchY.add(y)
+        }
+    }
+
+    private fun popCoreTouch() {
+        if (coreTouchChars.isNotEmpty()) {
+            val last = coreTouchChars.size - 1
+            coreTouchChars.removeAt(last)
+            coreTouchX.removeAt(last)
+            coreTouchY.removeAt(last)
+        }
+    }
+
+    private fun clearCoreTouches() {
+        coreTouchChars.clear()
+        coreTouchX.clear()
+        coreTouchY.clear()
+    }
+
+    private fun flushAcceptedCoreTouches() {
+        if (coreHandle != 0L && preferences.adaptiveTouchOffset && coreTouchChars.isNotEmpty()) {
+            val n = coreTouchChars.size
+            val chars = CharArray(n) { coreTouchChars[it] }
+            val xs = FloatArray(n) { coreTouchX[it] }
+            val ys = FloatArray(n) { coreTouchY[it] }
+            JboardCore.recordAcceptedTouches(coreHandle, coreLangCode(), chars, xs, ys)
+        }
+        clearCoreTouches()
     }
 
     private fun applyNonVisualSettings() {
@@ -168,6 +289,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         audioHapticFeedback.hapticPattern = preferences.hapticPattern
         audioHapticFeedback.customPulseMs = preferences.hapticCustomMs
         updateSecondaryLanguages()
+        applyCoreConfig()
         voiceDictationEngine.autoCapitalize = preferences.dictationAutoPunctuation
         if (!preferences.dictationEnabled && voiceDictationEngine.isDictationActive) { voiceDictationEngine.stopListening(); setDictationUi(false) }
         if (!preferences.translationEnabled && translateActive) endTranslate()
@@ -183,6 +305,15 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         themeResolver = KeyboardTheme(this)
         audioHapticFeedback = AudioHapticFeedback(this)
         dictionaryEngine = DictionaryEngine.shared(this)
+        userDictionaryDb = UserDictionaryDb.getInstance(this)
+        coreHandle = if (JboardCore.isNativeLoaded) {
+            JboardCore.initFromAssets(this)
+        } else {
+            JboardCore.init(
+                stateDir = java.io.File(filesDir, "jboard_core").apply { mkdirs() }.absolutePath
+            )
+        }
+        applyCoreConfig()
         // A language that just finished loading (e.g. right after its download): the bar was
         // empty while it loaded, so show its predictions now if nothing is being typed.
         dictionaryEngine.onLanguageLoaded = { lang ->
@@ -592,6 +723,34 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             audioHapticFeedback = this@IOSInputMethodService.audioHapticFeedback
             preferences = this@IOSInputMethodService.preferences
             popupOverlay = keyPopupOverlayView
+            onKeyGridMeasured = { snapshot ->
+                if (coreHandle != 0L) {
+                    JboardCore.updateKeyGrid(
+                        handle = coreHandle,
+                        langCode = coreLangCode(snapshot.language),
+                        chars = snapshot.chars,
+                        cx = snapshot.centerX,
+                        cy = snapshot.centerY,
+                        kw = snapshot.keyWidth,
+                        kh = snapshot.keyHeight
+                    )
+                }
+            }
+            touchResolver = { x, y, _, dynamicEnabled, adaptiveEnabled ->
+                if (coreHandle != 0L && (dynamicEnabled || adaptiveEnabled)) {
+                    val resolved = JboardCore.resolveTouch(
+                        handle = coreHandle,
+                        langCode = coreLangCode(currentLanguage),
+                        prefix = currentCorePrefix(),
+                        x = x,
+                        y = y,
+                        dynamicEnabled = dynamicEnabled
+                    )
+                    resolved.takeIf { it != '\u0000' }
+                } else {
+                    null
+                }
+            }
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         }
         contentContainer?.addView(keyboardView)
@@ -735,9 +894,16 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
 
     override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
         punctSpaceRemoved = null
+        pendingShortcutUndo = null
+        suppressedShortcutOnce = null
         super.onStartInput(attribute, restarting)
         wordBuffer.clear()
         currentWordTouches.clear()
+        clearCoreTouches()
+        viComposing = ""
+        viRaw = ""
+        if (coreHandle != 0L) JboardCore.viReset(coreHandle)
+        resetKoState()
         suggestionStripView?.clearSuggestions()
     }
 
@@ -824,6 +990,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         if (preferences.swipeUndoRedo) recordHistory()
         // "word ." → "word." leaves the cursor where it was; any other move ends the backspace undo.
         if (punctSpaceRemoved != null && (newSelStart != oldSelStart || newSelEnd != newSelStart)) punctSpaceRemoved = null
+        if (pendingShortcutUndo != null && (newSelStart != oldSelStart || newSelEnd != newSelStart)) pendingShortcutUndo = null
         // Cursor moved away from a word being composed (Korean / Japanese / Chinese): keep it as it is.
         if (isComposing() && (newSelStart != newSelEnd || newSelEnd != candidatesEnd)) resetComposition(commit = true)
         // Cursor moved by the user while live dictation words are showing: they step aside.
@@ -1480,6 +1647,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
 
         when (key.keyType) {
             KeyType.SPACE -> {
+                pendingShortcutUndo = null
                 val now = android.os.SystemClock.uptimeMillis()
                 // Double tap space for period
                 val spaceBefore = ic.getTextBeforeCursor(2, 0)?.toString().orEmpty()
@@ -1508,6 +1676,8 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
                     updateKeyboardLayout()
                 }
 
+                if (tryExpandEnglishShortcut(ic, " ")) return
+                suppressedShortcutOnce = null
                 if (autocorrectPendingWord(" ")) return
                 val textBefore = ic.getTextBeforeCursor(100, 0)?.toString() ?: ""
                 val previousWords = extractPreviousWords(textBefore)
@@ -1516,7 +1686,11 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
                     val typed = wordBuffer.toString()
                     dictionaryEngine.onWordCommitted(typed, previousWords = previousWords)
                     learnFromEdit(typed)
-                } else editingFrom = null
+                    flushAcceptedCoreTouches()
+                } else {
+                    editingFrom = null
+                    clearCoreTouches()
+                }
                 ic.commitText(" ", 1)
                 applyContextFix()
                 wordBuffer.clear()
@@ -1526,8 +1700,11 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             }
 
             KeyType.RETURN -> {
+                pendingShortcutUndo = null
                 lastKeyWasSpace = false
-                autocorrectPendingWord("")
+                if (!tryExpandEnglishShortcut(ic, "")) {
+                    autocorrectPendingWord("")
+                }
                 if (returnActionId != EditorInfo.IME_ACTION_NONE && returnActionId != EditorInfo.IME_ACTION_UNSPECIFIED) {
                     ic.performEditorAction(returnActionId)
                 } else {
@@ -1536,6 +1713,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
                 }
                 wordBuffer.clear()
                 currentWordTouches.clear()
+                clearCoreTouches()
                 suggestionStripView?.clearSuggestions()
                 // New line (or the field sent and cleared): sentence-start predictions, like iOS,
                 // once the app has applied the Enter.
@@ -1566,7 +1744,8 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             if (currentMode == KeyboardMode.UPPERCASE) { currentMode = KeyboardMode.LOWERCASE; updateKeyboardLayout() }
             return
         }
-        if (composeText(text)) return
+        pendingShortcutUndo = null
+        if (composeText(text, touchX, touchY)) return
         // Typing while dictating (iOS): keep listening; the live words step aside.
         if (voiceDictationEngine.isDictationActive) liveDictation.userEdited()
         lastKeyWasSpace = false
@@ -1594,10 +1773,18 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
                 return
             }
         }
-        // Punctuation ends the word: autocorrect it first ("helo," → "hello,").
-        if (text.length == 1 && text[0] in ".,!?;:" && autocorrectPendingWord(text)) {
-            if (text[0] in ".!?" && currentMode != KeyboardMode.NUMERIC && currentMode != KeyboardMode.SYMBOL) { currentMode = KeyboardMode.UPPERCASE; updateKeyboardLayout() }
-            return
+        // Punctuation ends the word: expand Text Replacement first, then autocorrect ("helo," → "hello,").
+        if (text.length == 1 && text[0] in ".,!?;:") {
+            if (tryExpandEnglishShortcut(ic, text)) {
+                if (text[0] in ".!?" && currentMode != KeyboardMode.NUMERIC && currentMode != KeyboardMode.SYMBOL) {
+                    currentMode = KeyboardMode.UPPERCASE; updateKeyboardLayout()
+                }
+                return
+            }
+            if (autocorrectPendingWord(text)) {
+                if (text[0] in ".!?" && currentMode != KeyboardMode.NUMERIC && currentMode != KeyboardMode.SYMBOL) { currentMode = KeyboardMode.UPPERCASE; updateKeyboardLayout() }
+                return
+            }
         }
         ic.commitText(text, 1)
         if (text.length == 1 && text[0] in ".,!?") applyContextFix()
@@ -1606,8 +1793,16 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             wordKeyMatrix()
             if (touchX >= 0f && touchY >= 0f) {
                 currentWordTouches.add(org.iosclone.keyboard.dictionary.TouchPoint(text[0], touchX, touchY))
+                recordCoreTouch(text[0], touchX, touchY)
             }
             wordBuffer.append(text)
+            if (tryInstantExpandEnglish(ic)) {
+                if (currentMode == KeyboardMode.UPPERCASE) {
+                    currentMode = KeyboardMode.LOWERCASE
+                    updateKeyboardLayout()
+                }
+                return
+            }
             updateSuggestions()
 
             if (currentMode == KeyboardMode.UPPERCASE) {
@@ -1615,8 +1810,10 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
                 updateKeyboardLayout()
             }
         } else {
+            if (wordBuffer.isNotEmpty()) flushAcceptedCoreTouches() else clearCoreTouches()
             wordBuffer.clear()
             currentWordTouches.clear()
+            if (tryInstantExpandEnglish(ic)) return
             updateNextWordPredictions()
             // iOS returns to letters after typing a space-ending symbol like "'" on the 123 page
             if (currentMode == KeyboardMode.NUMERIC && text == "'") onModeChange(KeyboardMode.LOWERCASE)
@@ -1642,6 +1839,8 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             retranslate()
             return
         }
+        val icForUndo = currentInputConnection
+        if (icForUndo != null && tryUndoTextReplacement(icForUndo)) return
         if (composeDelete()) return
         if (voiceDictationEngine.isDictationActive) liveDictation.userEdited()
         val ic = currentInputConnection ?: return
@@ -1688,6 +1887,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         }
 
         if (currentWordTouches.isNotEmpty()) currentWordTouches.removeAt(currentWordTouches.size - 1)
+        popCoreTouch()
         if (wordBuffer.isNotEmpty()) {
             wordBuffer.deleteCharAt(wordBuffer.length - 1)
             updateSuggestions()
@@ -1697,8 +1897,11 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             val now = if (deleted > 0) textBefore.dropLast(deleted) else ""
             val after = try { ic.getTextAfterCursor(1, 0)?.toString().orEmpty() } catch (_: Exception) { "" }
             val word = now.takeLastWhile { it.isLetter() || it == '\'' }
-            if (word.isNotEmpty() && word.length <= 32 && (after.isEmpty() || !after[0].isLetter()) && !composerLanguage()) {
+            if (currentLanguage == LanguageLayout.VIETNAMESE && word.isNotEmpty() && word.length <= 32 && (after.isEmpty() || !after[0].isLetter())) {
+                reopenVietnameseWord(ic, word)
+            } else if (word.isNotEmpty() && word.length <= 32 && (after.isEmpty() || !after[0].isLetter()) && !composerLanguage()) {
                 currentWordTouches.clear()
+                clearCoreTouches()
                 if (editingFrom == null) editingFrom = word
                 wordBuffer.append(word)
                 updateSuggestions()
@@ -1987,8 +2190,11 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         val before = try { ic.getTextBeforeCursor(40, 0)?.toString().orEmpty() } catch (_: Exception) { "" }
         val after = try { ic.getTextAfterCursor(1, 0)?.toString().orEmpty() } catch (_: Exception) { "" }
         val word = before.takeLastWhile { it.isLetter() || it == '\'' }
-        if (word.isNotEmpty() && word.length <= 32 && (after.isEmpty() || !after[0].isLetter()) && !composerLanguage()) {
+        if (currentLanguage == LanguageLayout.VIETNAMESE && word.isNotEmpty() && word.length <= 32 && (after.isEmpty() || !after[0].isLetter())) {
+            reopenVietnameseWord(ic, word)
+        } else if (word.isNotEmpty() && word.length <= 32 && (after.isEmpty() || !after[0].isLetter()) && !composerLanguage()) {
             currentWordTouches.clear()
+            clearCoreTouches()
             wordBuffer.clear(); wordBuffer.append(word)
             updateSuggestions()
         } else updateNextWordPredictions()
@@ -2424,19 +2630,240 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     // ---------------------------------------------------------------- helpers
 
     /** Text of the sentence being typed (for inline translation). */
-    // ---------------------------------------------------------------- Korean / Japanese / Chinese input
+    // ---------------------------------------------------------------- Vietnamese / Korean / Japanese / Chinese input
 
     private val hangul = org.iosclone.keyboard.ime.HangulComposer()
+    /** Vietnamese Telex live composing and raw ASCII buffer (backed by JboardCore). */
+    private var viComposing: String = ""
+    private var viRaw: String = ""
+    /** Korean 2-beolsik active syllable + full multi-syllable word buffer (for Text Replacement & suggestions). */
+    private var koComposing: String = ""
+    private val koCommittedPrefix = StringBuilder()
+    private val koWordBuffer = StringBuilder()
     /** Japanese: romaji (and leftover kana) being typed; Chinese: pinyin letters. */
     private val reading = StringBuilder()
     private var cjkCandidates: List<org.iosclone.keyboard.ime.CjkConverter.Candidate> = emptyList()
     @Volatile private var jaDict: org.iosclone.keyboard.ime.CjkConverter? = null
     @Volatile private var zhDict: org.iosclone.keyboard.ime.CjkConverter? = null
 
-    private fun composerLanguage() = currentLanguage == LanguageLayout.KOREAN || currentLanguage == LanguageLayout.JAPANESE ||
+    private fun composerLanguage() = currentLanguage == LanguageLayout.VIETNAMESE ||
+        currentLanguage == LanguageLayout.KOREAN ||
+        currentLanguage == LanguageLayout.JAPANESE ||
         currentLanguage == LanguageLayout.CHINESE_PINYIN
 
-    fun isComposing() = !hangul.isEmpty || reading.isNotEmpty()
+    fun isComposing() = viComposing.isNotEmpty() || koComposing.isNotEmpty() || !hangul.isEmpty || reading.isNotEmpty()
+
+    private fun resetKoState() {
+        koComposing = ""
+        koCommittedPrefix.setLength(0)
+        koWordBuffer.setLength(0)
+        hangul.flush()
+        if (coreHandle != 0L) JboardCore.koReset(coreHandle)
+    }
+
+    private fun matchTextReplacement(raw: String, composed: String, triggerIsBoundary: Boolean): String? {
+        if (raw.isEmpty() && composed.isEmpty()) return null
+        val suppressed = suppressedShortcutOnce
+        if (suppressed != null && (raw.trim().equals(suppressed, ignoreCase = true) || composed.trim().equals(suppressed, ignoreCase = true))) {
+            return null
+        }
+        return dictionaryEngine.textReplacementManager.findReplacement(
+            rawInput = raw,
+            composedInput = composed,
+            triggerIsBoundary = triggerIsBoundary
+        ) ?: JboardCore.matchShortcut(coreHandle, raw, composed, triggerIsBoundary)
+    }
+
+    private fun recordTextReplacementUndo(original: String, expanded: String, separator: String) {
+        suppressedShortcutOnce = null
+        pendingShortcutUndo = TextReplacementUndo(
+            originalTyped = original,
+            expandedWithSeparator = expanded + separator,
+            timestamp = System.currentTimeMillis()
+        )
+        dictionaryEngine.undoManager.recordReplacement(original, expanded)
+    }
+
+    private fun tryUndoTextReplacement(ic: android.view.inputmethod.InputConnection): Boolean {
+        val undo = pendingShortcutUndo ?: return false
+        pendingShortcutUndo = null
+        val now = System.currentTimeMillis()
+        if (now - undo.timestamp > 5000L) return false
+        val before = try {
+            ic.getTextBeforeCursor(undo.expandedWithSeparator.length + 16, 0)?.toString().orEmpty()
+        } catch (_: Exception) { "" }
+        if (!before.endsWith(undo.expandedWithSeparator)) return false
+        ic.beginBatchEdit()
+        ic.deleteSurroundingText(undo.expandedWithSeparator.length, 0)
+        ic.commitText(undo.originalTyped, 1)
+        ic.endBatchEdit()
+        dictionaryEngine.undoManager.reset()
+        suppressedShortcutOnce = undo.originalTyped.trim().lowercase()
+        wordBuffer.clear()
+        currentWordTouches.clear()
+        clearCoreTouches()
+        if (currentLanguage == LanguageLayout.VIETNAMESE) {
+            viComposing = ""
+            viRaw = ""
+            if (coreHandle != 0L) JboardCore.viReset(coreHandle)
+        } else if (currentLanguage == LanguageLayout.KOREAN) {
+            resetKoState()
+        }
+        updateNextWordPredictions()
+        return true
+    }
+
+    private fun lastTokenBeforeCursor(ic: android.view.inputmethod.InputConnection): String {
+        val before = try { ic.getTextBeforeCursor(64, 0)?.toString().orEmpty() } catch (_: Exception) { "" }
+        return before.takeLastWhile { !it.isWhitespace() }
+    }
+
+    private fun tryExpandEnglishShortcut(ic: android.view.inputmethod.InputConnection, separator: String): Boolean {
+        val word = wordBuffer.toString()
+        val token = lastTokenBeforeCursor(ic)
+        val candidates = listOf(token, word).filter { it.isNotEmpty() }.distinct()
+        for (cand in candidates) {
+            val phrase = matchTextReplacement(raw = cand, composed = cand, triggerIsBoundary = true) ?: continue
+            val before = try { ic.getTextBeforeCursor(cand.length + 4, 0)?.toString().orEmpty() } catch (_: Exception) { "" }
+            if (!before.endsWith(cand)) continue
+            ic.beginBatchEdit()
+            ic.deleteSurroundingText(cand.length, 0)
+            ic.commitText(phrase + separator, 1)
+            ic.endBatchEdit()
+            recordTextReplacementUndo(original = cand, expanded = phrase, separator = separator)
+            wordBuffer.clear()
+            currentWordTouches.clear()
+            clearCoreTouches()
+            updateNextWordPredictions()
+            refreshAutoCapitalization()
+            return true
+        }
+        return false
+    }
+
+    private fun tryInstantExpandEnglish(ic: android.view.inputmethod.InputConnection): Boolean {
+        val token = lastTokenBeforeCursor(ic)
+        val word = wordBuffer.toString()
+        val candidates = listOf(token, word).filter { it.isNotEmpty() }.distinct()
+        for (cand in candidates) {
+            val phrase = matchTextReplacement(raw = cand, composed = cand, triggerIsBoundary = false) ?: continue
+            val before = try { ic.getTextBeforeCursor(cand.length + 4, 0)?.toString().orEmpty() } catch (_: Exception) { "" }
+            if (!before.endsWith(cand)) continue
+            ic.beginBatchEdit()
+            ic.deleteSurroundingText(cand.length, 0)
+            ic.commitText(phrase, 1)
+            ic.endBatchEdit()
+            recordTextReplacementUndo(original = cand, expanded = phrase, separator = "")
+            wordBuffer.clear()
+            currentWordTouches.clear()
+            clearCoreTouches()
+            updateNextWordPredictions()
+            refreshAutoCapitalization()
+            return true
+        }
+        return false
+    }
+
+    private fun reopenVietnameseWord(ic: android.view.inputmethod.InputConnection, word: String) {
+        if (coreHandle == 0L || word.isEmpty()) return
+        val res = JboardCore.viRebuild(coreHandle, word)
+        viComposing = res.composed.ifEmpty { word }
+        viRaw = res.raw.ifEmpty { word }
+        clearCoreTouches()
+        ic.beginBatchEdit()
+        ic.deleteSurroundingText(word.length, 0)
+        ic.setComposingText(viComposing, 1)
+        ic.endBatchEdit()
+        updateVietnameseSuggestions()
+    }
+
+    private fun updateVietnameseSuggestions() {
+        if (!preferences.predictiveTextEnabled || viComposing.isEmpty()) {
+            suggestionStripView?.clearSuggestions()
+            return
+        }
+        val candidates = ArrayList<String>(4)
+        val shortcut = matchTextReplacement(raw = viRaw, composed = viComposing, triggerIsBoundary = true)
+        if (!shortcut.isNullOrBlank()) {
+            candidates.add(shortcut)
+        }
+        if (coreHandle != 0L) {
+            for (s in JboardCore.suggest(coreHandle, JboardCore.LANG_VI, viComposing, 3)) {
+                if (s.isNotBlank() && candidates.none { it.equals(s, ignoreCase = true) }) {
+                    candidates.add(s)
+                }
+            }
+        }
+        if (::userDictionaryDb.isInitialized && candidates.size < 3) {
+            val lower = viComposing.lowercase()
+            for ((w, _) in userDictionaryDb.getAllWordsForLanguage(LanguageLayout.VIETNAMESE.name)) {
+                if (w.lowercase().startsWith(lower) && candidates.none { it.equals(w, ignoreCase = true) }) {
+                    candidates.add(w)
+                    if (candidates.size >= 3) break
+                }
+            }
+        }
+        if (candidates.isEmpty()) {
+            suggestionStripView?.setSuggestions(
+                org.iosclone.keyboard.dictionary.AutocorrectResult(
+                    centerCandidate = viComposing,
+                    leftCandidate = "",
+                    rightCandidate = "",
+                    isExactMatch = true,
+                    rawTypedWord = viComposing,
+                    isAutocorrectCandidate = false
+                )
+            )
+            return
+        }
+        // Vietnamese Telex NEVER auto-corrects on Space (isAutocorrectCandidate = false).
+        suggestionStripView?.setSuggestions(
+            org.iosclone.keyboard.dictionary.AutocorrectResult(
+                centerCandidate = candidates.getOrElse(0) { "" },
+                leftCandidate = candidates.getOrElse(1) { "" },
+                rightCandidate = candidates.getOrElse(2) { "" },
+                isExactMatch = true,
+                rawTypedWord = viComposing,
+                isAutocorrectCandidate = false,
+                shortcutReplacement = shortcut
+            )
+        )
+    }
+
+    private fun updateKoreanSuggestions() {
+        val word = koWordBuffer.toString()
+        if (!preferences.predictiveTextEnabled || word.isEmpty()) {
+            suggestionStripView?.clearSuggestions()
+            return
+        }
+        val candidates = ArrayList<String>(4)
+        val shortcut = matchTextReplacement(raw = word, composed = word, triggerIsBoundary = true)
+        if (!shortcut.isNullOrBlank()) {
+            candidates.add(shortcut)
+        }
+        if (coreHandle != 0L) {
+            for (s in JboardCore.suggest(coreHandle, JboardCore.LANG_KO, word, 3)) {
+                if (s.isNotBlank() && candidates.none { it.equals(s, ignoreCase = true) }) {
+                    candidates.add(s)
+                }
+            }
+        }
+        if (candidates.isEmpty()) {
+            suggestionStripView?.clearSuggestions()
+            return
+        }
+        suggestionStripView?.setSuggestions(
+            org.iosclone.keyboard.dictionary.AutocorrectResult(
+                centerCandidate = candidates.getOrElse(0) { "" },
+                leftCandidate = candidates.getOrElse(1) { "" },
+                rightCandidate = candidates.getOrElse(2) { "" },
+                isExactMatch = true,
+                rawTypedWord = word,
+                isAutocorrectCandidate = false,
+                shortcutReplacement = shortcut
+            )
+        )
+    }
 
     private fun cjkDict(): org.iosclone.keyboard.ime.CjkConverter? {
         val ja = currentLanguage == LanguageLayout.JAPANESE
@@ -2459,7 +2886,8 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
 
     private fun showComposition() {
         val ic = currentInputConnection ?: return
-        if (currentLanguage == LanguageLayout.KOREAN) { ic.setComposingText(hangul.composing, 1); return }
+        if (currentLanguage == LanguageLayout.VIETNAMESE) { ic.setComposingText(viComposing, 1); updateVietnameseSuggestions(); return }
+        if (currentLanguage == LanguageLayout.KOREAN) { ic.setComposingText(koComposing, 1); updateKoreanSuggestions(); return }
         ic.setComposingText(readingDisplay(), 1)
         // Candidates: dictionary words, then the kana / katakana themselves (Japanese).
         val key = if (currentLanguage == LanguageLayout.JAPANESE) org.iosclone.keyboard.ime.KanaConverter.toHiragana(reading.toString(), finish = true)
@@ -2481,17 +2909,136 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     /** Tests: the conversion candidates on offer. */
     fun compositionCandidatesForTest(): List<String> = cjkCandidates.map { it.text }
 
-    private fun composeText(text: String): Boolean {
+    private fun composeText(text: String, touchX: Float = -1f, touchY: Float = -1f): Boolean {
         if (!composerLanguage() || text.length != 1) { if (isComposing()) resetComposition(commit = true); return false }
         val c = text[0]
         val ic = currentInputConnection ?: return false
-        if (currentLanguage == LanguageLayout.KOREAN) {
-            if (!hangul.handles(c)) { resetComposition(commit = true); return false }
-            val done = hangul.input(c)
-            ic.beginBatchEdit()
-            if (done.isNotEmpty()) ic.commitText(done, 1)
-            ic.setComposingText(hangul.composing, 1)
-            ic.endBatchEdit()
+        if (currentLanguage == LanguageLayout.VIETNAMESE) {
+            if (!c.isLetter()) {
+                if (viComposing.isNotEmpty()) {
+                    val phrase = if (c in ".,!?;:") matchTextReplacement(raw = viRaw, composed = viComposing, triggerIsBoundary = true) else null
+                    if (phrase != null) {
+                        val orig = viRaw.ifEmpty { viComposing }
+                        ic.beginBatchEdit()
+                        ic.commitText(phrase + text, 1)
+                        ic.endBatchEdit()
+                        recordTextReplacementUndo(original = orig, expanded = phrase, separator = text)
+                        viComposing = ""
+                        viRaw = ""
+                        if (coreHandle != 0L) JboardCore.viReset(coreHandle)
+                        clearCoreTouches()
+                        updateNextWordPredictions()
+                        if (c in ".!?" && currentMode != KeyboardMode.NUMERIC && currentMode != KeyboardMode.SYMBOL) {
+                            currentMode = KeyboardMode.UPPERCASE; updateKeyboardLayout()
+                        } else refreshAutoCapitalization()
+                        return true
+                    }
+                    val committed = (if (coreHandle != 0L) JboardCore.viCommitWord(coreHandle) else "").ifEmpty { viComposing }
+                    ic.commitText(committed, 1)
+                    flushAcceptedCoreTouches()
+                    viComposing = ""
+                    viRaw = ""
+                }
+                return false
+            }
+            recordCoreTouch(c, touchX, touchY)
+            val res = if (coreHandle != 0L) JboardCore.viPush(coreHandle, c) else JboardCore.ViResult(viComposing + c, viRaw + c)
+            viComposing = res.composed
+            viRaw = res.raw
+            ic.setComposingText(viComposing, 1)
+
+            val instantPhrase = matchTextReplacement(raw = viRaw, composed = viComposing, triggerIsBoundary = false)
+            if (instantPhrase != null) {
+                val orig = viRaw.ifEmpty { viComposing }
+                ic.beginBatchEdit()
+                ic.commitText(instantPhrase, 1)
+                ic.endBatchEdit()
+                recordTextReplacementUndo(original = orig, expanded = instantPhrase, separator = "")
+                viComposing = ""
+                viRaw = ""
+                if (coreHandle != 0L) JboardCore.viReset(coreHandle)
+                clearCoreTouches()
+                updateNextWordPredictions()
+            } else {
+                updateVietnameseSuggestions()
+            }
+            if (currentMode == KeyboardMode.UPPERCASE) { currentMode = KeyboardMode.LOWERCASE; updateKeyboardLayout() }
+            return true
+        } else if (currentLanguage == LanguageLayout.KOREAN) {
+            if (!hangul.handles(c)) {
+                if (koComposing.isNotEmpty() || koWordBuffer.isNotEmpty()) {
+                    val tail: String
+                    val fullWord: String
+                    if (JboardCore.isNativeLoaded && coreHandle != 0L) {
+                        val flushed = JboardCore.koFlush(coreHandle)
+                        tail = flushed.flushedTail
+                        fullWord = flushed.fullWord.ifEmpty { koWordBuffer.toString() }
+                    } else {
+                        tail = hangul.flush()
+                        fullWord = (koCommittedPrefix.toString() + tail).ifEmpty { koWordBuffer.toString() }
+                    }
+                    val phrase = if (c in ".,!?;:") matchTextReplacement(raw = fullWord, composed = fullWord, triggerIsBoundary = true) else null
+                    if (phrase != null) {
+                        ic.beginBatchEdit()
+                        if (koComposing.isNotEmpty()) ic.setComposingText("", 1)
+                        ic.finishComposingText()
+                        if (koCommittedPrefix.isNotEmpty()) ic.deleteSurroundingText(koCommittedPrefix.length, 0)
+                        ic.commitText(phrase + text, 1)
+                        ic.endBatchEdit()
+                        recordTextReplacementUndo(original = fullWord, expanded = phrase, separator = text)
+                        resetKoState()
+                        clearCoreTouches()
+                        updateNextWordPredictions()
+                        return true
+                    }
+                    if (tail.isNotEmpty()) ic.commitText(tail, 1) else ic.finishComposingText()
+                    flushAcceptedCoreTouches()
+                    resetKoState()
+                }
+                return false
+            }
+            recordCoreTouch(c, touchX, touchY)
+            if (JboardCore.isNativeLoaded && coreHandle != 0L) {
+                val res = JboardCore.koPush(coreHandle, c)
+                ic.beginBatchEdit()
+                if (res.committedDelta.isNotEmpty()) {
+                    ic.commitText(res.committedDelta, 1)
+                    koCommittedPrefix.append(res.committedDelta)
+                }
+                koComposing = res.composing
+                ic.setComposingText(koComposing, 1)
+                ic.endBatchEdit()
+                koWordBuffer.setLength(0)
+                koWordBuffer.append(res.fullWord)
+            } else {
+                val done = hangul.input(c)
+                ic.beginBatchEdit()
+                if (done.isNotEmpty()) {
+                    ic.commitText(done, 1)
+                    koCommittedPrefix.append(done)
+                }
+                koComposing = hangul.composing
+                ic.setComposingText(koComposing, 1)
+                ic.endBatchEdit()
+                koWordBuffer.setLength(0)
+                koWordBuffer.append(koCommittedPrefix).append(koComposing)
+            }
+            val fullWord = koWordBuffer.toString()
+            val instantPhrase = matchTextReplacement(raw = fullWord, composed = fullWord, triggerIsBoundary = false)
+            if (instantPhrase != null) {
+                ic.beginBatchEdit()
+                if (koComposing.isNotEmpty()) ic.setComposingText("", 1)
+                ic.finishComposingText()
+                if (koCommittedPrefix.isNotEmpty()) ic.deleteSurroundingText(koCommittedPrefix.length, 0)
+                ic.commitText(instantPhrase, 1)
+                ic.endBatchEdit()
+                recordTextReplacementUndo(original = fullWord, expanded = instantPhrase, separator = "")
+                resetKoState()
+                clearCoreTouches()
+                updateNextWordPredictions()
+            } else {
+                updateKoreanSuggestions()
+            }
         } else {
             val letter = c.isLetter() && c.lowercaseChar() in 'a'..'z' || (c == '-' && currentLanguage == LanguageLayout.JAPANESE && reading.isNotEmpty()) ||
                 (c == '\'' && reading.isNotEmpty())
@@ -2504,28 +3051,129 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     }
 
     private fun composeDelete(): Boolean {
-        if (!isComposing()) return false
         val ic = currentInputConnection ?: return false
-        if (currentLanguage == LanguageLayout.KOREAN) {
-            hangul.backspace()
-            ic.setComposingText(hangul.composing, 1)
-            if (hangul.isEmpty) ic.finishComposingText()
-        } else {
-            reading.setLength(reading.length - 1)
-            if (reading.isEmpty()) { ic.setComposingText("", 1); ic.finishComposingText(); cjkCandidates = emptyList(); updateNextWordPredictions() }
-            else showComposition()
+        if (currentLanguage == LanguageLayout.VIETNAMESE) {
+            if (viComposing.isEmpty()) return false
+            val res = if (coreHandle != 0L) JboardCore.viBackspace(coreHandle) else JboardCore.ViResult(viComposing.dropLast(1), viRaw.dropLast(1))
+            viComposing = res.composed
+            viRaw = res.raw
+            popCoreTouch()
+            if (viComposing.isEmpty()) {
+                ic.setComposingText("", 1)
+                ic.finishComposingText()
+                if (coreHandle != 0L) JboardCore.viReset(coreHandle)
+                updateNextWordPredictions()
+            } else {
+                ic.setComposingText(viComposing, 1)
+                updateVietnameseSuggestions()
+            }
+            return true
         }
+        if (currentLanguage == LanguageLayout.KOREAN) {
+            if (koComposing.isNotEmpty()) {
+                if (JboardCore.isNativeLoaded && coreHandle != 0L) {
+                    val res = JboardCore.koBackspace(coreHandle)
+                    koComposing = res.composing
+                    koWordBuffer.setLength(0)
+                    koWordBuffer.append(res.fullWord)
+                } else {
+                    hangul.backspace()
+                    koComposing = hangul.composing
+                    koWordBuffer.setLength(0)
+                    koWordBuffer.append(koCommittedPrefix).append(koComposing)
+                }
+                popCoreTouch()
+                ic.setComposingText(koComposing, 1)
+                if (koComposing.isEmpty()) ic.finishComposingText()
+                if (koWordBuffer.isEmpty()) updateNextWordPredictions() else updateKoreanSuggestions()
+                return true
+            }
+            if (koCommittedPrefix.isNotEmpty()) {
+                koCommittedPrefix.deleteCharAt(koCommittedPrefix.length - 1)
+                koWordBuffer.setLength(0)
+                koWordBuffer.append(koCommittedPrefix)
+                if (JboardCore.isNativeLoaded && coreHandle != 0L) JboardCore.koBackspace(coreHandle)
+            }
+            return false
+        }
+        if (!isComposing()) return false
+        reading.setLength(reading.length - 1)
+        if (reading.isEmpty()) { ic.setComposingText("", 1); ic.finishComposingText(); cjkCandidates = emptyList(); updateNextWordPredictions() }
+        else showComposition()
         return true
     }
 
-    /** Space: Japanese / Chinese convert to the first candidate; Korean finishes the syllable. Return: keep the reading. */
+    /** Space: Japanese / Chinese convert to the first candidate; VI / KO check Text Replacement then commit without autocorrect. */
     private fun composeEnd(space: Boolean): Boolean {
-        if (!isComposing()) return false
         val ic = currentInputConnection ?: return false
-        if (currentLanguage == LanguageLayout.KOREAN) {
-            ic.commitText(hangul.flush() + if (space) " " else "", 1)
+        if (currentLanguage == LanguageLayout.VIETNAMESE) {
+            if (viComposing.isEmpty()) return false
+            val separator = if (space) " " else ""
+            val phrase = matchTextReplacement(raw = viRaw, composed = viComposing, triggerIsBoundary = true)
+            if (phrase != null) {
+                val orig = viRaw.ifEmpty { viComposing }
+                ic.beginBatchEdit()
+                ic.commitText(phrase + separator, 1)
+                ic.endBatchEdit()
+                recordTextReplacementUndo(original = orig, expanded = phrase, separator = separator)
+                viComposing = ""
+                viRaw = ""
+                if (coreHandle != 0L) JboardCore.viReset(coreHandle)
+                clearCoreTouches()
+            } else {
+                val committed = (if (coreHandle != 0L) JboardCore.viCommitWord(coreHandle) else "").ifEmpty { viComposing }
+                ic.commitText(committed + separator, 1)
+                flushAcceptedCoreTouches()
+                viComposing = ""
+                viRaw = ""
+            }
+            if (space) {
+                lastKeyWasSpace = true
+                spaceFollowedWord = true
+                lastSpacePressTime = android.os.SystemClock.uptimeMillis()
+            }
+            updateNextWordPredictions()
+            refreshAutoCapitalization()
             return space
         }
+        if (currentLanguage == LanguageLayout.KOREAN) {
+            if (koComposing.isEmpty() && koWordBuffer.isEmpty() && hangul.isEmpty) return false
+            val separator = if (space) " " else ""
+            val tail: String
+            val fullWord: String
+            if (JboardCore.isNativeLoaded && coreHandle != 0L) {
+                val flushed = JboardCore.koFlush(coreHandle)
+                tail = flushed.flushedTail
+                fullWord = flushed.fullWord.ifEmpty { koWordBuffer.toString() }
+            } else {
+                tail = hangul.flush()
+                fullWord = (koCommittedPrefix.toString() + tail).ifEmpty { koWordBuffer.toString() }
+            }
+            val phrase = matchTextReplacement(raw = fullWord, composed = fullWord, triggerIsBoundary = true)
+            if (phrase != null) {
+                ic.beginBatchEdit()
+                if (koComposing.isNotEmpty()) ic.setComposingText("", 1)
+                ic.finishComposingText()
+                if (koCommittedPrefix.isNotEmpty()) ic.deleteSurroundingText(koCommittedPrefix.length, 0)
+                ic.commitText(phrase + separator, 1)
+                ic.endBatchEdit()
+                recordTextReplacementUndo(original = fullWord, expanded = phrase, separator = separator)
+                resetKoState()
+                clearCoreTouches()
+            } else {
+                ic.commitText(tail + separator, 1)
+                flushAcceptedCoreTouches()
+                resetKoState()
+            }
+            if (space) {
+                lastKeyWasSpace = true
+                spaceFollowedWord = true
+                lastSpacePressTime = android.os.SystemClock.uptimeMillis()
+            }
+            updateNextWordPredictions()
+            return space
+        }
+        if (!isComposing()) return false
         if (space && cjkCandidates.isNotEmpty()) { composeSelect(cjkCandidates.first().text); return true }
         resetComposition(commit = true)
         return space.also { if (it) ic.commitText(" ", 1) }
@@ -2533,8 +3181,30 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
 
     /** A candidate was picked: commit it and keep converting what's left of the reading. */
     private fun composeSelect(word: String): Boolean {
-        if (reading.isEmpty()) return false
         val ic = currentInputConnection ?: return false
+        if (currentLanguage == LanguageLayout.VIETNAMESE && viComposing.isNotEmpty()) {
+            ic.commitText("$word ", 1)
+            viComposing = ""
+            viRaw = ""
+            if (coreHandle != 0L) JboardCore.viReset(coreHandle)
+            clearCoreTouches()
+            updateNextWordPredictions()
+            refreshAutoCapitalization()
+            return true
+        }
+        if (currentLanguage == LanguageLayout.KOREAN && (koComposing.isNotEmpty() || koWordBuffer.isNotEmpty())) {
+            ic.beginBatchEdit()
+            if (koComposing.isNotEmpty()) ic.setComposingText("", 1)
+            ic.finishComposingText()
+            if (koCommittedPrefix.isNotEmpty()) ic.deleteSurroundingText(koCommittedPrefix.length, 0)
+            ic.commitText("$word ", 1)
+            ic.endBatchEdit()
+            resetKoState()
+            clearCoreTouches()
+            updateNextWordPredictions()
+            return true
+        }
+        if (reading.isEmpty()) return false
         val cand = cjkCandidates.firstOrNull { it.text == word } ?: return false
         val ja = currentLanguage == LanguageLayout.JAPANESE
         val fullKey = if (ja) org.iosclone.keyboard.ime.KanaConverter.toHiragana(reading.toString(), finish = true) else reading.toString()
@@ -2547,8 +3217,22 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
 
     private fun resetComposition(commit: Boolean) {
         val ic = currentInputConnection
-        if (currentLanguage == LanguageLayout.KOREAN || !hangul.isEmpty) {
-            val t = hangul.flush(); if (commit && t.isNotEmpty()) ic?.commitText(t, 1)
+        if (viComposing.isNotEmpty()) {
+            val t = (if (coreHandle != 0L) JboardCore.viCommitWord(coreHandle) else "").ifEmpty { viComposing }
+            viComposing = ""
+            viRaw = ""
+            if (commit && t.isNotEmpty()) ic?.commitText(t, 1) else ic?.setComposingText("", 1)
+        } else if (coreHandle != 0L) {
+            JboardCore.viReset(coreHandle)
+        }
+        if (currentLanguage == LanguageLayout.KOREAN || koComposing.isNotEmpty() || koWordBuffer.isNotEmpty() || !hangul.isEmpty) {
+            val t = if (JboardCore.isNativeLoaded && coreHandle != 0L) {
+                JboardCore.koFlush(coreHandle).flushedTail
+            } else {
+                hangul.flush()
+            }
+            resetKoState()
+            if (commit && t.isNotEmpty()) ic?.commitText(t, 1) else if (!commit) ic?.setComposingText("", 1)
         }
         if (reading.isNotEmpty()) {
             val t = if (currentLanguage == LanguageLayout.JAPANESE) org.iosclone.keyboard.ime.KanaConverter.toHiragana(reading.toString(), finish = true) else reading.toString()
@@ -2557,6 +3241,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         }
         ic?.finishComposingText()
         cjkCandidates = emptyList()
+        clearCoreTouches()
     }
 
     // ---------------------------------------------------------------- Translate
@@ -2576,7 +3261,14 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     fun isTranslateActive() = translateActive
 
     /** Tests: the dictionary for the active language has loaded. */
-    fun dictionaryReadyForTest() = dictionaryEngine.isReady
+    fun dictionaryReadyForTest() = dictionaryEngine.isReady ||
+        currentLanguage == LanguageLayout.VIETNAMESE ||
+        currentLanguage == LanguageLayout.KOREAN
+    fun activeLanguageForTest(): LanguageLayout = currentLanguage
+    fun voiceLocaleForTest(): String = voiceLocaleFor(currentLanguage)
+    fun koWordBufferForTest(): String = koWordBuffer.toString()
+    fun viStateForTest(): Pair<String, String> = viComposing to viRaw
+    fun syncCoreShortcutsForTest() = syncCoreShortcuts()
     fun panelImageForTest(): android.graphics.Bitmap? = panelDrawable?.image
 
     /** Tests: tap a word in the prediction bar. */
@@ -2910,9 +3602,16 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         }
     }
 
+    internal fun voiceLocaleFor(language: LanguageLayout = currentLanguage): String = when (language) {
+        LanguageLayout.QWERTY -> VoiceDictationEngine.LOCALE_EN_US
+        LanguageLayout.VIETNAMESE -> VoiceDictationEngine.LOCALE_VI_VN
+        LanguageLayout.KOREAN -> VoiceDictationEngine.LOCALE_KO_KR
+        else -> VoiceDictationEngine.normalizeLocale(language.localeCode)
+    }
+
     private fun startDictation() {
         showMainKeyboard()
-        voiceDictationEngine.startListening(currentLanguage.localeCode.replace('_', '-'))
+        voiceDictationEngine.startListening(voiceLocaleFor(currentLanguage))
         if (voiceDictationEngine.isDictationActive) {
             keyboardView?.dictationActive = true
         }
@@ -2963,6 +3662,10 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         }
         if (running?.get() === this) running = null
         translator.close()
+        if (coreHandle != 0L) {
+            JboardCore.destroy(coreHandle)
+            coreHandle = 0L
+        }
         super.onDestroy()
     }
 }

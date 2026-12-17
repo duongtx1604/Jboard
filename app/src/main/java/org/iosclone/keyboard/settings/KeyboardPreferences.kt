@@ -10,6 +10,11 @@ class KeyboardPreferences(context: Context) {
     companion object {
         private val RETIRED_MODELS = setOf("gemini-2.0-flash-lite", "gemini-1.5-flash", "gemini-1.5-flash-8b", "gemini-pro")
         val DEFAULT_TOOLS = listOf("globe", "emoji", "dictation", "clipboard", "float", "settings")
+        val DEFAULT_ENABLED_LANGUAGES = listOf(
+            LanguageLayout.QWERTY,
+            LanguageLayout.VIETNAMESE,
+            LanguageLayout.KOREAN
+        )
     }
 
     private val prefs: SharedPreferences =
@@ -450,7 +455,10 @@ class KeyboardPreferences(context: Context) {
         get() {
             val raw = prefs.getString("enabled_languages", null)
             val list = raw?.split(',')?.mapNotNull { n -> LanguageLayout.entries.firstOrNull { it.name == n } }
-            return if (list.isNullOrEmpty()) listOf(activeLanguage) else list
+            if (!list.isNullOrEmpty()) return list
+            val active = activeLanguage
+            return if (active in DEFAULT_ENABLED_LANGUAGES) DEFAULT_ENABLED_LANGUAGES
+            else listOf(active) + DEFAULT_ENABLED_LANGUAGES
         }
         set(value) = prefs.edit().putString("enabled_languages", value.distinct().joinToString(",") { it.name }).apply()
 

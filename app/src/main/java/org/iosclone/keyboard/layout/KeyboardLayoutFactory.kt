@@ -38,11 +38,27 @@ object KeyboardLayoutFactory {
         'ข' to listOf("ฃ")
     )
 
+    /** Complete Vietnamese long-press accent variants for iOS QWERTY Vietnamese layout. */
+    private val VIETNAMESE_ACCENTS_MAP = mapOf(
+        'a' to listOf("a", "ă", "â", "à", "á", "ả", "ã", "ạ", "ằ", "ắ", "ẳ", "ẵ", "ặ", "ầ", "ấ", "ẩ", "ẫ", "ậ"),
+        'e' to listOf("e", "ê", "è", "é", "ẻ", "ẽ", "ẹ", "ề", "ế", "ể", "ễ", "ệ"),
+        'i' to listOf("i", "ì", "í", "ỉ", "ĩ", "ị"),
+        'o' to listOf("o", "ô", "ơ", "ò", "ó", "ỏ", "õ", "ọ", "ồ", "ố", "ổ", "ỗ", "ộ", "ờ", "ớ", "ở", "ỡ", "ợ"),
+        'u' to listOf("u", "ư", "ù", "ú", "ủ", "ũ", "ụ", "ừ", "ứ", "ử", "ữ", "ự"),
+        'y' to listOf("y", "ỳ", "ý", "ỷ", "ỹ", "ỵ"),
+        'd' to listOf("d", "đ")
+    )
+
     /**
      * Accent variants for a key, localized: German (QWERTZ) puts the umlaut of the
-     * base key first so it is the quickest long-press to reach.
+     * base key first so it is the quickest long-press to reach; Vietnamese offers
+     * complete Vietnamese diacritics for a/e/i/o/u/y/d.
      */
     private fun accentsFor(language: LanguageLayout, c: Char, uppercase: Boolean): List<String> {
+        if (language == LanguageLayout.VIETNAMESE) {
+            val vi = VIETNAMESE_ACCENTS_MAP[c.lowercaseChar()]
+            if (vi != null) return vi.map { accentVariant(it, uppercase) }
+        }
         val raw = ACCENTS_MAP[c.lowercaseChar()] ?: return emptyList()
         // iOS 26 shows the plain letter inside the accent bar too (third slot), so a
         // long-press can always be released on the original character.
@@ -266,7 +282,7 @@ object KeyboardLayoutFactory {
      * InScript, Korean double consonants), like their iOS / standard layouts.
      */
     private fun letterRows(language: LanguageLayout, shifted: Boolean): List<String> = when (language) {
-        LanguageLayout.QWERTY, LanguageLayout.CHINESE_PINYIN, LanguageLayout.JAPANESE,
+        LanguageLayout.QWERTY, LanguageLayout.VIETNAMESE, LanguageLayout.CHINESE_PINYIN, LanguageLayout.JAPANESE,
         LanguageLayout.ITALIAN, LanguageLayout.PORTUGUESE, LanguageLayout.DUTCH, LanguageLayout.POLISH,
         LanguageLayout.INDONESIAN -> listOf("qwertyuiop", "asdfghjkl", "zxcvbnm")
         LanguageLayout.QWERTZ -> listOf("qwertzuiopü", "asdfghjklöä", "yxcvbnm")
