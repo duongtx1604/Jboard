@@ -21,3 +21,5 @@ keystore.properties
 .artifacts/
 keystore.properties
 *.jks
+__pycache__/
+*.pyc
