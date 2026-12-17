@@ -1,10 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!-- Haptic feedback vibration permission -->
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- Microphone permission for voice dictation -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Explicitly strip transitive network permissions injected by bundled libraries -->
+    <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
 
     <!-- Android 11+ Package Visibility Queries for zFont 3 & SpeechRecognizer RecognitionService -->
     <queries>

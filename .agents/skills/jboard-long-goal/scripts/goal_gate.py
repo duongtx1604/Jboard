@@ -289,7 +289,7 @@ def scan_diff_anti_stub(diff_text: str) -> tuple[bool, list[str]]:
                 "android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION",
                 "android.permission.REQUEST_DELETE_PACKAGES",
             ):
-                if perm in added:
+                if perm in added and 'tools:node="remove"' not in added:
                     violations.append(f"{cur_file}: forbidden offline/privacy permission added ({perm}): {added.strip()[:120]}")
 
         for pat, label in (

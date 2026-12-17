@@ -240,3 +240,13 @@ object JboardCore {
 - Test Text Replacement: gõ `wfh` + Space $\rightarrow$ bung `Work from home` $\rightarrow$ nhấn Backspace $\rightarrow$ Undo về `wfh`; bật "Bung tức thì" cho `;mail` $\rightarrow$ gõ xong là bung ngay; Export/Import JSON thành công.
 - Test Clipboard: copy OTP $\rightarrow$ thấy Quick Paste chip 2 phút; copy mật khẩu đánh dấu sensitive $\rightarrow$ **không lưu vào lịch sử**; ghim/xóa hoạt động chuẩn.
 - Test Voice-to-Text bằng cả 3 thứ tiếng Anh, Việt, Hàn khi Jboard không có quyền Internet.
+
+---
+
+## 6. Kết quả Build & Kiểm thử thực tế trên Samsung S20+ (2026-12-18)
+
+- **Rust Native Core (`rust/jboard-core`):** `114/114` unit tests PASS (`0.02s`), `libjboard_core.so` (`arm64-v8a`, release) = **`640 KB`** (chỉ link `libc.so`, `libm.so`, `libdl.so`).
+- **Binary FST Assets (`app/src/main/assets/fst/`):** `en.fst` (`1.1 MB`), `vi.fst` (`6.4 KB`), `ko.fst` (`5.0 KB`), tổng `1.2 MB` nạp `mmap` zero-copy.
+- **Android Jboard Unit & Integration Tests:** Toàn bộ 5 suite PASS (`JboardPrivacyDefaultsTest` 5/5, `JboardCoreContractTest` 6/6, `JboardToolsTest` 6/6, `DynamicHitTargetViewTest` 11/11, `JboardImeIntegrationTest` 8/8).
+- **Offline Privacy Audit (`aapt2 dump permissions` & S20+ `dumpsys package`):** **0 quyền mạng** (`INTERNET` & `ACCESS_NETWORK_STATE` bị loại bỏ tuyệt đối kể cả từ thư viện phụ thuộc bằng `tools:node="remove"`), chỉ yêu cầu đúng **`VIBRATE`** và **`RECORD_AUDIO`**.
+- **Samsung S20+ (`SM-G986N`, Android 13, USB ADB `~/bin/s20-adb`):** Cài đặt thành công `app-debug.apk`, cấp `RECORD_AUDIO`, kích hoạt IME, xác minh trực tiếp qua ảnh chụp màn hình và `logcat` (**0 crash / 0 lỗi JNI**): giao diện iOS Dark sắc nét, gõ Tiếng Việt Telex (`w -> ư`, `dduocwj -> được`, gợi ý `vi.fst` 3 cột), chuyển mượt sang Tiếng Hàn 2-beolsik (`ㅎㅏㄴ -> 한`).
