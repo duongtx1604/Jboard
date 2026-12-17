@@ -16,3 +16,8 @@ keystore.properties
 *.jks
 *.keystore
 .kotlin/
+
+# Jboard long-goal local artifacts & keystores
+.artifacts/
+keystore.properties
+*.jks
