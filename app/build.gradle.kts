@@ -95,10 +95,10 @@ android {
         )
     }
 
-    // Keep the 34 MB emoji font uncompressed so it is memory-mapped instead of being
-    // inflated into RAM every time the emoji keyboard opens.
+    // Keep the 34 MB emoji font and binary FST dictionaries uncompressed so they are
+    // memory-mapped directly via AssetFileDescriptor instead of inflated into RAM.
     androidResources {
-        noCompress += listOf("ttf")
+        noCompress += listOf("ttf", "fst")
     }
 
     // Single arm64-v8a personal build configured via defaultConfig.ndk.abiFilters.

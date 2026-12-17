@@ -1,0 +1,218 @@
+package org.iosclone.keyboard.core
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+import java.lang.reflect.Modifier
+
+class JboardCoreContractTest {
+
+    private fun resolveAppDir(): File {
+        val cwd = File(System.getProperty("user.dir") ?: ".")
+        return when {
+            File(cwd, "src/main/assets/fst").exists() -> cwd
+            File(cwd, "app/src/main/assets/fst").exists() -> File(cwd, "app")
+            else -> cwd
+        }
+    }
+
+    @Test
+    fun testNativeExternalSignaturesMatchJniBridge() {
+        val expectedNativeMethods = setOf(
+            "nativeInit",
+            "nativeDestroy",
+            "nativeUpdateKeyGrid",
+            "nativeResolveTouch",
+            "nativeRecordAcceptedTouches",
+            "nativeResetTouchOffsets",
+            "nativeViConfig",
+            "nativeViPush",
+            "nativeViBackspace",
+            "nativeViRebuild",
+            "nativeViCommitWord",
+            "nativeViReset",
+            "nativeKoPush",
+            "nativeKoBackspace",
+            "nativeKoFlush",
+            "nativeKoReset",
+            "nativeSuggest",
+            "nativeSyncShortcuts",
+            "nativeMatchShortcut"
+        )
+
+        val actualNativeMethods = JboardCore::class.java.declaredMethods
+            .filter { Modifier.isNative(it.modifiers) && Modifier.isStatic(it.modifiers) }
+            .map { it.name }
+            .toSet()
+
+        assertEquals(expectedNativeMethods, actualNativeMethods)
+    }
+
+    @Test
+    fun testFstAssetsExistAndRespectSizeBudget() {
+        val fstDir = File(resolveAppDir(), "src/main/assets/fst")
+        val enFst = File(fstDir, "en.fst")
+        val viFst = File(fstDir, "vi.fst")
+        val koFst = File(fstDir, "ko.fst")
+
+        assertTrue("en.fst must exist at ${enFst.absolutePath}", enFst.isFile && enFst.length() > 0L)
+        assertTrue("vi.fst must exist at ${viFst.absolutePath}", viFst.isFile && viFst.length() > 0L)
+        assertTrue("ko.fst must exist at ${koFst.absolutePath}", koFst.isFile && koFst.length() > 0L)
+
+        val totalBytes = enFst.length() + viFst.length() + koFst.length()
+        val maxBudgetBytes = 3L * 1024L * 1024L
+        assertTrue(
+            "Total FST assets ($totalBytes bytes) must be < 3MB ($maxBudgetBytes bytes)",
+            totalBytes < maxBudgetBytes
+        )
+    }
+
+    @Test
+    fun testArm64SharedLibraryExistsAndRespectsSizeBudget() {
+        val soFile = File(resolveAppDir(), "src/main/jniLibs/arm64-v8a/libjboard_core.so")
+        assertTrue("arm64-v8a libjboard_core.so must exist at ${soFile.absolutePath}", soFile.isFile)
+
+        val sizeBytes = soFile.length()
+        val maxSoBytes = (1.5 * 1024.0 * 1024.0).toLong()
+        assertTrue("libjboard_core.so ($sizeBytes bytes) must be > 0 and < 1.5MB", sizeBytes in 1 until maxSoBytes)
+
+        val header = soFile.inputStream().use { stream ->
+            ByteArray(4).also { assertEquals(4, stream.read(it)) }
+        }
+        assertEquals(0x7F.toByte(), header[0])
+        assertEquals('E'.code.toByte(), header[1])
+        assertEquals('L'.code.toByte(), header[2])
+        assertEquals('F'.code.toByte(), header[3])
+    }
+
+    @Test
+    fun testGracefulLifecycleAndSpatialFallbackOnHostJvm() {
+        val handle = JboardCore.init(stateDir = "")
+        assertTrue("init() must return a positive handle even in JVM fallback", handle > 0L)
+        try {
+            JboardCore.updateKeyGrid(
+                handle = handle,
+                langCode = JboardCore.LANG_EN,
+                chars = charArrayOf('a', 's', 'd'),
+                cx = floatArrayOf(100f, 200f, 300f),
+                cy = floatArrayOf(50f, 50f, 50f),
+                kw = 90f,
+                kh = 90f
+            )
+            assertEquals('a', JboardCore.resolveTouch(handle, JboardCore.LANG_EN, "", 105f, 48f, true))
+            assertEquals('s', JboardCore.resolveTouch(handle, JboardCore.LANG_EN, "", 195f, 52f, true))
+            assertEquals('d', JboardCore.resolveTouch(handle, JboardCore.LANG_EN, "", 310f, 50f, false))
+
+            JboardCore.recordAcceptedTouches(
+                handle,
+                JboardCore.LANG_EN,
+                charArrayOf('a'),
+                floatArrayOf(102f),
+                floatArrayOf(51f)
+            )
+            JboardCore.resetTouchOffsets(handle)
+        } finally {
+            JboardCore.destroy(handle)
+        }
+
+        // Destroyed or zero handle must safely no-op without throwing.
+        assertEquals('\u0000', JboardCore.resolveTouch(0L, JboardCore.LANG_EN, "", 100f, 50f, true))
+        assertEquals('\u0000', JboardCore.resolveTouch(handle, JboardCore.LANG_EN, "", 100f, 50f, true))
+    }
+
+    @Test
+    fun testVietnameseAndKoreanFallbackContracts() {
+        val handle = JboardCore.init()
+        try {
+            // Vietnamese w -> ư and ww -> w
+            JboardCore.viConfig(handle, modernIosTone = true, wToU = true, enPassthrough = true)
+            val r1 = JboardCore.viPush(handle, 'w')
+            assertEquals("ư", r1.composed)
+            assertEquals("w", r1.raw)
+
+            val r2 = JboardCore.viPush(handle, 'w')
+            assertEquals("w", r2.composed)
+            assertEquals("ww", r2.raw)
+
+            val committed = JboardCore.viCommitWord(handle)
+            assertEquals("w", committed)
+
+            val rebuilt = JboardCore.viRebuild(handle, "việt")
+            assertEquals("việt", rebuilt.composed)
+            val bs = JboardCore.viBackspace(handle)
+            assertEquals("việ", bs.composed)
+            JboardCore.viReset(handle)
+
+            // Korean buffer lifecycle
+            val k1 = JboardCore.koPush(handle, 'ㅎ')
+            assertEquals("ㅎ", k1.composing)
+            val k2 = JboardCore.koPush(handle, 'ㅏ')
+            assertEquals("ㅎ", k2.committedDelta)
+            assertEquals("ㅏ", k2.composing)
+            assertEquals("ㅎㅏ", k2.fullWord)
+
+            val kBs = JboardCore.koBackspace(handle)
+            assertTrue(kBs.handled)
+            assertEquals("ㅎ", kBs.fullWord)
+
+            val flushed = JboardCore.koFlush(handle)
+            assertEquals("ㅎ", flushed.fullWord)
+
+            val emptyBs = JboardCore.koBackspace(handle)
+            assertFalse(emptyBs.handled)
+            JboardCore.koReset(handle)
+        } finally {
+            JboardCore.destroy(handle)
+        }
+    }
+
+    @Test
+    fun testShortcutsDualLookupAndPersonalWordSuggestions() {
+        val handle = JboardCore.init()
+        try {
+            val payload = """
+                {
+                  "version": 1,
+                  "globalInstantExpand": false,
+                  "shortcuts": [
+                    {"key": "wfh", "phrase": "working from home", "instant": false},
+                    {"key": "omw", "phrase": "On my way!", "instant": true}
+                  ],
+                  "personalWords": [
+                    {"word": "Jboard", "lang": "en", "freq": 500},
+                    {"word": "Sài Gòn", "lang": "vi", "freq": 400}
+                  ]
+                }
+            """.trimIndent()
+            JboardCore.syncShortcuts(handle, payload)
+
+            // Raw 'wfh' matches even when Telex displays 'ưfh' on boundary trigger.
+            assertEquals(
+                "working from home",
+                JboardCore.matchShortcut(handle, raw = "wfh", composed = "ưfh", triggerIsBoundary = true)
+            )
+            // Non-instant shortcut must NOT expand mid-typing.
+            assertNull(
+                JboardCore.matchShortcut(handle, raw = "wfh", composed = "ưfh", triggerIsBoundary = false)
+            )
+            // Instant shortcut expands mid-typing.
+            assertEquals(
+                "On my way!",
+                JboardCore.matchShortcut(handle, raw = "omw", composed = "omw", triggerIsBoundary = false)
+            )
+
+            val enSuggestions = JboardCore.suggest(handle, JboardCore.LANG_EN, "jb", 3)
+            assertNotNull(enSuggestions)
+            assertEquals(listOf("Jboard"), enSuggestions)
+
+            val viSuggestions = JboardCore.suggest(handle, JboardCore.LANG_VI, "sà", 3)
+            assertEquals(listOf("Sài Gòn"), viSuggestions)
+        } finally {
+            JboardCore.destroy(handle)
+        }
+    }
+}

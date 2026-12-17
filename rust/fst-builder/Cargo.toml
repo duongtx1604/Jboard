@@ -1,0 +1,9 @@
+[package]
+name = "fst-builder"
+version = "0.1.0"
+edition = "2021"
+description = "CLI to compile EN/VI/KO binary FST lexicons for Jboard"
+license = "Apache-2.0"
+
+[dependencies]
+fst = "0.4"
