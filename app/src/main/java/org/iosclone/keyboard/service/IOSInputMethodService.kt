@@ -3109,23 +3109,32 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         if (currentLanguage == LanguageLayout.VIETNAMESE) {
             if (viComposing.isEmpty()) return false
             val separator = if (space) " " else ""
-            val phrase = matchTextReplacement(raw = viRaw, composed = viComposing, triggerIsBoundary = true)
+            val currentComposing = viComposing
+            val currentRaw = viRaw
+            val phrase = matchTextReplacement(raw = currentRaw, composed = currentComposing, triggerIsBoundary = true)
             if (phrase != null) {
-                val orig = viRaw.ifEmpty { viComposing }
-                ic.beginBatchEdit()
-                ic.commitText(phrase + separator, 1)
-                ic.endBatchEdit()
-                recordTextReplacementUndo(original = orig, expanded = phrase, separator = separator)
+                val orig = currentRaw.ifEmpty { currentComposing }
                 viComposing = ""
                 viRaw = ""
                 if (coreHandle != 0L) JboardCore.viReset(coreHandle)
                 clearCoreTouches()
+                ic.beginBatchEdit()
+                ic.commitText(phrase + separator, 1)
+                ic.endBatchEdit()
+                recordTextReplacementUndo(original = orig, expanded = phrase, separator = separator)
             } else {
-                val committed = (if (coreHandle != 0L) JboardCore.viCommitWord(coreHandle) else "").ifEmpty { viComposing }
-                ic.commitText(committed + separator, 1)
-                flushAcceptedCoreTouches()
+                val committed = (if (coreHandle != 0L) JboardCore.viCommitWord(coreHandle) else "").ifEmpty { currentComposing }
                 viComposing = ""
                 viRaw = ""
+                ic.beginBatchEdit()
+                if (committed == currentComposing) {
+                    ic.finishComposingText()
+                    if (separator.isNotEmpty()) ic.commitText(separator, 1)
+                } else {
+                    ic.commitText(committed + separator, 1)
+                }
+                ic.endBatchEdit()
+                flushAcceptedCoreTouches()
             }
             if (space) {
                 lastKeyWasSpace = true
@@ -3151,19 +3160,30 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             }
             val phrase = matchTextReplacement(raw = fullWord, composed = fullWord, triggerIsBoundary = true)
             if (phrase != null) {
+                val hadComposing = koComposing.isNotEmpty()
+                val prefixLen = koCommittedPrefix.length
+                resetKoState()
+                clearCoreTouches()
                 ic.beginBatchEdit()
-                if (koComposing.isNotEmpty()) ic.setComposingText("", 1)
+                if (hadComposing) ic.setComposingText("", 1)
                 ic.finishComposingText()
-                if (koCommittedPrefix.isNotEmpty()) ic.deleteSurroundingText(koCommittedPrefix.length, 0)
+                if (prefixLen > 0) ic.deleteSurroundingText(prefixLen, 0)
                 ic.commitText(phrase + separator, 1)
                 ic.endBatchEdit()
                 recordTextReplacementUndo(original = fullWord, expanded = phrase, separator = separator)
-                resetKoState()
-                clearCoreTouches()
             } else {
-                ic.commitText(tail + separator, 1)
-                flushAcceptedCoreTouches()
+                val hadComposing = koComposing.isNotEmpty()
+                val oldComposing = koComposing
                 resetKoState()
+                ic.beginBatchEdit()
+                if (hadComposing && tail == oldComposing) {
+                    ic.finishComposingText()
+                    if (separator.isNotEmpty()) ic.commitText(separator, 1)
+                } else {
+                    ic.commitText(tail + separator, 1)
+                }
+                ic.endBatchEdit()
+                flushAcceptedCoreTouches()
             }
             if (space) {
                 lastKeyWasSpace = true
@@ -3218,21 +3238,33 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     private fun resetComposition(commit: Boolean) {
         val ic = currentInputConnection
         if (viComposing.isNotEmpty()) {
-            val t = (if (coreHandle != 0L) JboardCore.viCommitWord(coreHandle) else "").ifEmpty { viComposing }
+            val oldComposing = viComposing
+            val t = (if (coreHandle != 0L) JboardCore.viCommitWord(coreHandle) else "").ifEmpty { oldComposing }
             viComposing = ""
             viRaw = ""
-            if (commit && t.isNotEmpty()) ic?.commitText(t, 1) else ic?.setComposingText("", 1)
+            if (commit) {
+                if (t == oldComposing) ic?.finishComposingText()
+                else if (t.isNotEmpty()) ic?.commitText(t, 1)
+            } else {
+                ic?.setComposingText("", 1)
+            }
         } else if (coreHandle != 0L) {
             JboardCore.viReset(coreHandle)
         }
         if (currentLanguage == LanguageLayout.KOREAN || koComposing.isNotEmpty() || koWordBuffer.isNotEmpty() || !hangul.isEmpty) {
+            val oldComposing = koComposing
             val t = if (JboardCore.isNativeLoaded && coreHandle != 0L) {
                 JboardCore.koFlush(coreHandle).flushedTail
             } else {
                 hangul.flush()
             }
             resetKoState()
-            if (commit && t.isNotEmpty()) ic?.commitText(t, 1) else if (!commit) ic?.setComposingText("", 1)
+            if (commit) {
+                if (oldComposing.isNotEmpty() && t == oldComposing) ic?.finishComposingText()
+                else if (t.isNotEmpty()) ic?.commitText(t, 1)
+            } else {
+                ic?.setComposingText("", 1)
+            }
         }
         if (reading.isNotEmpty()) {
             val t = if (currentLanguage == LanguageLayout.JAPANESE) org.iosclone.keyboard.ime.KanaConverter.toHiragana(reading.toString(), finish = true) else reading.toString()

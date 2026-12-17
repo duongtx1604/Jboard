@@ -43,14 +43,23 @@ class JboardPrivacyDefaultsTest {
 
         val nodes = doc.getElementsByTagName("uses-permission")
         val permissions = mutableSetOf<String>()
+        val removedPermissions = mutableSetOf<String>()
         for (i in 0 until nodes.length) {
             val attrs = nodes.item(i).attributes
             val nameAttr = attrs.getNamedItemNS("http://schemas.android.com/apk/res/android", "name")
                 ?: attrs.getNamedItem("android:name")
+            val toolsNode = attrs.getNamedItemNS("http://schemas.android.com/tools", "node")
+                ?: attrs.getNamedItem("tools:node")
             if (nameAttr != null) {
-                permissions += nameAttr.nodeValue
+                if (toolsNode?.nodeValue == "remove") {
+                    removedPermissions += nameAttr.nodeValue
+                } else {
+                    permissions += nameAttr.nodeValue
+                }
             }
         }
+        assertTrue("INTERNET must be explicitly stripped from transitive libs", "android.permission.INTERNET" in removedPermissions)
+        assertTrue("ACCESS_NETWORK_STATE must be explicitly stripped from transitive libs", "android.permission.ACCESS_NETWORK_STATE" in removedPermissions)
 
         val forbidden = setOf(
             "android.permission.INTERNET",
