@@ -35,11 +35,15 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "org.iosclone.keyboard"
+        applicationId = "com.jboard.keyboard"
         minSdk = 26
         targetSdk = 35
         versionCode = 26
         versionName = "1.6.3"
+
+        ndk {
+            abiFilters += "arm64-v8a"
+        }
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -97,15 +101,10 @@ android {
         noCompress += listOf("ttf")
     }
 
-    // One APK per phone type (64-bit arm64 for almost every phone since 2017, 32-bit
-    // armv7 for older ones): each carries only its own native libraries (Vosk, ML Kit),
-    // about 9 MB less to download. The in-app updater picks the right one.
+    // Single arm64-v8a personal build configured via defaultConfig.ndk.abiFilters.
     splits {
         abi {
-            isEnable = true
-            reset()
-            include("arm64-v8a", "armeabi-v7a")
-            isUniversalApk = false
+            isEnable = false
         }
     }
 
@@ -136,8 +135,14 @@ android {
             // Robolectric's Android runtime comes from Gradle (cached, retried) instead of
             // being downloaded by Robolectric at test time, which flaked in CI.
             it.dependsOn(copyRobolectricJars)
+            it.outputs.upToDateWhen { false }
             it.testLogging {
-                events("failed")
+                events("passed", "skipped", "failed")
+                info {
+                    events("passed", "skipped", "failed")
+                    exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+                    showCauses = true
+                }
                 exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
                 showCauses = true
             }

@@ -33,9 +33,22 @@ class ToolsBar(private val context: Context, private val theme: ThemeColors) {
     private var popup: PopupWindow? = null
     private val d = context.resources.displayMetrics.density
 
-    fun tool(icon: String, description: String, action: () -> Unit) = apply { tools += Tool(icon, description, action = action) }
+    private fun isOfflineHiddenTool(icon: String, description: String): Boolean {
+        val iconLower = icon.lowercase()
+        val descLower = description.lowercase()
+        if (iconLower == "ic_translate" || iconLower.startsWith("ic_wt_") || iconLower == "ic_writing_tools" || iconLower == "ic_ai") {
+            return true
+        }
+        return descLower.contains("translate") || descLower.contains("writing tools")
+    }
+
+    fun tool(icon: String, description: String, action: () -> Unit) = apply {
+        if (!isOfflineHiddenTool(icon, description)) tools += Tool(icon, description, action = action)
+    }
     fun tool(icon: String, description: String, keepOpen: Boolean, active: (() -> Boolean)? = null, action: () -> Unit) =
-        apply { tools += Tool(icon, description, keepOpen, active, action) }
+        apply {
+            if (!isOfflineHiddenTool(icon, description)) tools += Tool(icon, description, keepOpen, active, action)
+        }
     private val buttons = mutableListOf<Pair<ImageView, Tool>>()
 
     val isShowing: Boolean get() = popup?.isShowing == true
