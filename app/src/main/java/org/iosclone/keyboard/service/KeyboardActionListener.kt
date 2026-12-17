@@ -14,6 +14,8 @@ interface KeyboardActionListener {
 
     /** Globe tapped: switch to the next added keyboard. */
     fun onLanguageSwitch()
+    /** Space bar swiped left (-1) or right (+1): cycle active language immediately. */
+    fun onLanguageSwipe(direction: Int) {}
     fun onLanguageSelected(language: org.iosclone.keyboard.layout.LanguageLayout)
     fun onOneHandedModeChange(oneHandedMode: org.iosclone.keyboard.layout.OneHandedMode)
     fun onEmojiPickerRequested()

@@ -232,6 +232,7 @@ class DynamicHitTargetViewTest {
 
     @Test
     fun glideTypingUnaffectedByTouchResolver() {
+        prefs.gestureTypingEnabled = true
         val trie = Trie().apply {
             insert("hello", 1000)
             insert("help", 500)

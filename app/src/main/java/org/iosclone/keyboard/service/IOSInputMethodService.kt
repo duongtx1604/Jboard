@@ -702,7 +702,10 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
                 clipPasted(pasteText)
             }
             onClipboardRequested = { showClipboardDrawer() }
+            onMicRequested = { toggleDictation() }
             onToolsRequested = { showToolsBar(null) }
+            showOrb = false
+            showMicButton = preferences.dictationEnabled && preferences.showMicKey
             onStatusTapped = {
                 // tr("Download the offline voice model…") and similar hints open Settings.
                 if (!voiceDictationEngine.isDictationActive) openSettings()
@@ -1378,11 +1381,13 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             showNumberRow = preferences.showNumberRow,
             showPeriodKey = preferences.showPeriodKey,
             showCommaKey = preferences.showCommaKey,
-            // Tools Key: one ⋮ key (in the mic's place) instead of globe, emoji and mic in the row.
+            // Mic lives in the top suggestion strip (left, matching clipboard on the right)
+            // so the space bar stays wide even when keysBelowKeyboard is turned off.
             emojiInRow = !tools && (shortLand || emojiInRowPref || !preferences.keysBelowKeyboard),
-            dictationInRow = tools || (shortLand || !preferences.keysBelowKeyboard) && micSlotShown(),
-            // 2+ keyboards with the emoji key under the keys: the globe moves next to 123.
-            globeInRow = !tools && multi && !shortLand && (!preferences.keysBelowKeyboard || !emojiInRowPref),
+            dictationInRow = tools,
+            // When keysBelowKeyboard is off, hide Globe from the bottom row to keep Space wide
+            // (hold Emoji for the language menu or swipe left/right on Space to switch languages).
+            globeInRow = !tools && multi && !shortLand && preferences.keysBelowKeyboard && !emojiInRowPref,
             numberHints = preferences.longPressNumbers,
             split = split,
             remap = preferences.keyRemap,
@@ -1405,11 +1410,11 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
                 emojiInRowPref -> KeyType.GLOBE
                 else -> KeyType.EMOJI
             }
-            barShowsMic = micSlotShown() && preferences.keysBelowKeyboard
+            barShowsMic = false
             micIsTranslate = !tools && translateKeyOn()
             micIsTools = tools
             barShowsLayoutMenu = wide
-            // Nothing left in the bar under the keys (emoji key moved in, mic hidden): collapse it.
+            // Nothing left in the bar under the keys (emoji key moved in, mic in top strip): collapse it.
             if (!shortLand && barLeftKey == null && !barShowsMic && !wide) barHeightDp = 14f * preferences.spaceBelowPercent / 100f
             autoNarrow = wide && !preferences.keyboardWidthManual
             originalKeySize = preferences.originalKeySize
@@ -1488,6 +1493,10 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
                 clipPasted(text)
                 showMainKeyboard()
             }
+            onMediaClipSelected = { entry ->
+                commitMediaClip(entry)
+                showMainKeyboard()
+            }
             onCloseRequested = { showMainKeyboard() }
         }
 
@@ -1495,6 +1504,42 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         clipboardDrawerView!!.historyEnabled = preferences.clipboardHistoryEnabled
         clipboardDrawerView!!.applyTheme(currentTheme)
         return clipboardDrawerView!!
+    }
+
+    private fun commitMediaClip(entry: org.iosclone.keyboard.clipboard.ClipboardEntry) {
+        val path = entry.mediaPath ?: return
+        val file = java.io.File(path)
+        if (!file.exists()) return
+        try {
+            val contentUri = androidx.core.content.FileProvider.getUriForFile(
+                this,
+                "${packageName}.fileprovider",
+                file
+            )
+            val ic = currentInputConnection
+            val info = currentInputEditorInfo
+            val committed = if (ic != null && info != null) {
+                val contentInfo = androidx.core.view.inputmethod.InputContentInfoCompat(
+                    contentUri,
+                    android.content.ClipDescription(entry.text.ifBlank { "Image" }, arrayOf(entry.mimeType)),
+                    null
+                )
+                androidx.core.view.inputmethod.InputConnectionCompat.commitContent(
+                    ic,
+                    info,
+                    contentInfo,
+                    androidx.core.view.inputmethod.InputConnectionCompat.INPUT_CONTENT_GRANT_READ_URI_PERMISSION,
+                    null
+                )
+            } else false
+            if (!committed) {
+                val cm = getSystemService(CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                cm?.setPrimaryClip(android.content.ClipData.newUri(contentResolver, entry.text.ifBlank { "Image" }, contentUri))
+                android.widget.Toast.makeText(this, tr("Image copied to clipboard"), android.widget.Toast.LENGTH_SHORT).show()
+            }
+        } catch (e: Exception) {
+            android.util.Log.w("IOSInputMethodService", "Failed to paste media clip: ${e.message}")
+        }
     }
 
     private fun ensureWritingTools(): WritingToolsPanelView {
@@ -2007,6 +2052,15 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             return
         }
         val next = langs[(langs.indexOf(currentLanguage) + 1).mod(langs.size)]
+        onLanguageSelected(next)
+    }
+
+    override fun onLanguageSwipe(direction: Int) {
+        if (isComposing()) resetComposition(commit = true)
+        val langs = preferences.enabledLanguages
+        if (langs.size <= 1) return
+        val step = if (direction >= 0) 1 else -1
+        val next = langs[(langs.indexOf(currentLanguage) + step).mod(langs.size)]
         onLanguageSelected(next)
     }
 
@@ -2675,6 +2729,13 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         if (coreHandle != 0L) JboardCore.koReset(coreHandle)
     }
 
+    private fun activeShortcutLang(): String = when (currentLanguage) {
+        LanguageLayout.VIETNAMESE -> "vi"
+        LanguageLayout.KOREAN -> "ko"
+        LanguageLayout.QWERTY -> "en"
+        else -> org.iosclone.keyboard.dictionary.TextReplacementManager.LANG_ALL
+    }
+
     private fun matchTextReplacement(raw: String, composed: String, triggerIsBoundary: Boolean): String? {
         if (raw.isEmpty() && composed.isEmpty()) return null
         val suppressed = suppressedShortcutOnce
@@ -2684,8 +2745,9 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         return dictionaryEngine.textReplacementManager.findReplacement(
             rawInput = raw,
             composedInput = composed,
-            triggerIsBoundary = triggerIsBoundary
-        ) ?: JboardCore.matchShortcut(coreHandle, raw, composed, triggerIsBoundary)
+            triggerIsBoundary = triggerIsBoundary,
+            activeLang = activeShortcutLang()
+        )
     }
 
     private fun recordTextReplacementUndo(original: String, expanded: String, separator: String) {
@@ -3666,6 +3728,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     private fun setDictationUi(active: Boolean) {
         if (!active) liveDictation.stop()
         keyboardView?.dictationActive = active
+        suggestionStripView?.micActive = active
         suggestionStripView?.setDictationStatus(if (active) "Listening…" else null)
     }
 

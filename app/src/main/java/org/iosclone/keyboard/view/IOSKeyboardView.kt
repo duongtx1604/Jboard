@@ -418,6 +418,7 @@ class IOSKeyboardView @JvmOverloads constructor(
 
     /** Words selected by dragging left from ⌫ (-1 = not swiping). */
     private var deleteSwipeWords = -1
+    private var spaceLanguageSwiped = false
 
     // Space-bar trackpad
     var isTrackpadMode = false
@@ -459,6 +460,7 @@ class IOSKeyboardView @JvmOverloads constructor(
         if (isTrackpadMode) { isTrackpadMode = false; actionListener?.onTrackpadStateChanged(false) }
         pressedKey = null
         isGliding = false
+        spaceLanguageSwiped = false
         popupOverlay?.hideMagnifier()
         invalidate()
     }
@@ -1075,11 +1077,23 @@ class IOSKeyboardView @JvmOverloads constructor(
                     }
                     return true
                 }
-                // Swipe along the space bar: move the cursor straight away.
-                if (pk?.keyType == KeyType.SPACE && preferences.spaceSwipeCursor && preferences.spacebarTrackpadEnabled &&
-                    abs(x - downX) > 14f * d && abs(x - downX) > abs(y - downY)) {
-                    mainHandler.removeCallbacks(longPressRunnable)
-                    onLongPress()
+                // Swipe along the space bar: either move cursor immediately (if spaceSwipeCursor is on)
+                // or switch language cleanly on a horizontal swipe (keeping long-press for trackpad).
+                if (pk?.keyType == KeyType.SPACE) {
+                    if (preferences.spaceSwipeCursor && preferences.spacebarTrackpadEnabled &&
+                        abs(x - downX) > 14f * d && abs(x - downX) > abs(y - downY)) {
+                        mainHandler.removeCallbacks(longPressRunnable)
+                        onLongPress()
+                        return true
+                    }
+                    if (!spaceLanguageSwiped && abs(x - downX) >= 38f * d && abs(x - downX) > abs(y - downY) * 1.4f) {
+                        mainHandler.removeCallbacks(longPressRunnable)
+                        spaceLanguageSwiped = true
+                        playFeedback(SoundType.STANDARD, soundToo = false)
+                        actionListener?.onLanguageSwipe(if (x > downX) 1 else -1)
+                        return true
+                    }
+                    // Never slide from space bar onto letter keys.
                     return true
                 }
 
@@ -1138,6 +1152,13 @@ class IOSKeyboardView @JvmOverloads constructor(
                     if (isTrackpadSelecting) { isTrackpadSelecting = false; actionListener?.onTrackpadSelecting(false) }
                     pressedKey = null
                     actionListener?.onTrackpadStateChanged(false)
+                    invalidate()
+                    return true
+                }
+
+                if (spaceLanguageSwiped) {
+                    spaceLanguageSwiped = false
+                    pressedKey = null
                     invalidate()
                     return true
                 }

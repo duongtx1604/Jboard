@@ -25,6 +25,7 @@ enum class ClipKind(val icon: String, val tint: Int, val tint2: Int, val label: 
     CODE("ic_number", 0xFF48484A.toInt(), 0xFF8E8E93.toInt(), "Code"),
     PHONE("ic_number", 0xFF3A3A3C.toInt(), 0xFF7C7C80.toInt(), "Phone"),
     NUMBER("ic_number", 0xFF48484A.toInt(), 0xFF8E8E93.toInt(), "Number"),
+    IMAGE("ic_text_doc", 0xFF2C2C2E.toInt(), 0xFF5A5A5E.toInt(), "Image"),
     TEXT("ic_text_doc", 0xFF8E8E93.toInt(), 0xFFAEAEB2.toInt(), "Text");
 
     companion object {
@@ -69,6 +70,7 @@ class ClipboardDrawerView @JvmOverloads constructor(
 ) : LinearLayout(context, attrs, defStyleAttr) {
 
     var onClipSelected: ((String) -> Unit)? = null
+    var onMediaClipSelected: ((ClipboardEntry) -> Unit)? = null
     var onCloseRequested: (() -> Unit)? = null
     var historyEnabled: Boolean = true
 
@@ -206,8 +208,26 @@ class ClipboardDrawerView @JvmOverloads constructor(
         })
     }
 
+    private fun imageThumb(path: String): View {
+        val sizePx = ui.dp(44f)
+        val bmp = try {
+            val opts = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            android.graphics.BitmapFactory.decodeFile(path, opts)
+            var sample = 1
+            while (opts.outWidth / sample > sizePx * 2 || opts.outHeight / sample > sizePx * 2) sample *= 2
+            android.graphics.BitmapFactory.decodeFile(path, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample })
+        } catch (_: Exception) { null }
+        return ImageView(context).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            if (bmp != null) setImageBitmap(bmp) else setImageDrawable(ui.icon("ic_text_doc"))
+            background = ui.rounded(ui.cardColor(), 8f, ui.hairline())
+            clipToOutline = true
+            layoutParams = LayoutParams(sizePx, sizePx)
+        }
+    }
+
     private fun row(clip: ClipboardEntry): View {
-        val kind = ClipKind.of(clip.text)
+        val kind = if (clip.isImage) ClipKind.IMAGE else ClipKind.of(clip.text)
         return LinearLayout(context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -217,7 +237,7 @@ class ClipboardDrawerView @JvmOverloads constructor(
                 android.content.res.ColorStateList.valueOf(ui.pressColor()), null,
                 android.graphics.drawable.ColorDrawable(Color.WHITE)
             )
-            addView(tile(kind))
+            if (clip.isImage && clip.mediaPath != null) addView(imageThumb(clip.mediaPath)) else addView(tile(kind))
             val texts = LinearLayout(context).apply {
                 orientation = VERTICAL
                 setPadding(ui.dp(14f), 0, ui.dp(8f), 0)
@@ -246,7 +266,9 @@ class ClipboardDrawerView @JvmOverloads constructor(
                 layoutParams = LayoutParams(ui.dp(15f), ui.dp(15f))
             })
             isClickable = true
-            setOnClickListener { onClipSelected?.invoke(clip.text) }
+            setOnClickListener {
+                if (clip.isImage) onMediaClipSelected?.invoke(clip) else onClipSelected?.invoke(clip.text)
+            }
             setOnLongClickListener { showClipMenu(it, clip); true }
         }
     }
