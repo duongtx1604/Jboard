@@ -81,24 +81,27 @@ object EmojiStickerHelper {
 
             val size = 256
             val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-            val canvas = Canvas(bitmap)
+            try {
+                val canvas = Canvas(bitmap)
 
-            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                typeface = EmojiTextView.getBundledTypeface(context)
-                textSize = 180f
-                textAlign = Paint.Align.CENTER
+                val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    typeface = EmojiTextView.getBundledTypeface(context)
+                    textSize = 180f
+                    textAlign = Paint.Align.CENTER
+                }
+
+                val textBounds = Rect()
+                paint.getTextBounds(emoji, 0, emoji.length, textBounds)
+                val yPos = (size / 2f) - ((paint.descent() + paint.ascent()) / 2f)
+
+                canvas.drawText(emoji, size / 2f, yPos, paint)
+
+                FileOutputStream(file).use { out ->
+                    bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+                }
+            } finally {
+                bitmap.recycle()
             }
-
-            val textBounds = Rect()
-            paint.getTextBounds(emoji, 0, emoji.length, textBounds)
-            val yPos = (size / 2f) - ((paint.descent() + paint.ascent()) / 2f)
-
-            canvas.drawText(emoji, size / 2f, yPos, paint)
-
-            FileOutputStream(file).use { out ->
-                bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
-            }
-            bitmap.recycle()
             file
         } catch (e: Exception) {
             Log.e(TAG, "Failed to render emoji PNG: ${e.message}", e)
@@ -125,10 +128,20 @@ object EmojiStickerHelper {
                 val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, contentValues)
                     ?: return null
 
-                resolver.openOutputStream(uri)?.use { out ->
-                    (com.jboard.keyboard.settings.Packs.open(context, com.jboard.keyboard.settings.Packs.EMOJI_FONT) ?: return null).use { input ->
-                        input.copyTo(out)
+                val input = com.jboard.keyboard.settings.Packs.open(context, com.jboard.keyboard.settings.Packs.EMOJI_FONT)
+                if (input == null) {
+                    runCatching { resolver.delete(uri, null, null) }
+                    return null
+                }
+                var written = false
+                try {
+                    input.use { stream ->
+                        val out = resolver.openOutputStream(uri) ?: return null
+                        out.use { stream.copyTo(it) }
+                        written = true
                     }
+                } finally {
+                    if (!written) runCatching { resolver.delete(uri, null, null) }
                 }
                 "Downloads/$fileName"
             } else {

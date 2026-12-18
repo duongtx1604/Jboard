@@ -102,15 +102,9 @@ object ZFontAutomator {
         return try {
             val contentUri: Uri = FileProvider.getUriForFile(context, authority, fontFile)
 
-            // Explicitly grant permission to zFont 3 package
-            try {
-                context.grantUriPermission(ZFONT_PACKAGE, contentUri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            } catch (_: Throwable) {}
-
             val viewIntent = Intent(Intent.ACTION_VIEW).apply {
                 setDataAndType(contentUri, "font/ttf")
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 setPackage(ZFONT_PACKAGE)
             }
@@ -155,11 +149,19 @@ object ZFontAutomator {
      * earlier with zFont, or a phone that ships it)? Draws a few emoji both ways and compares.
      */
     fun systemEmojiLooksIOS(context: Context): Boolean {
-        val file = com.jboard.keyboard.settings.Packs.file(context, com.jboard.keyboard.settings.Packs.EMOJI_FONT) ?: return false
+        val stream = com.jboard.keyboard.settings.Packs.open(context, com.jboard.keyboard.settings.Packs.EMOJI_FONT) ?: return false
+        val tmp = File(context.cacheDir, "emoji_check_${System.nanoTime()}.ttf")
         return try {
-            val ios = android.graphics.Typeface.createFromFile(file)
+            stream.use { input ->
+                FileOutputStream(tmp).use { output -> input.copyTo(output) }
+            }
+            val ios = android.graphics.Typeface.createFromFile(tmp)
             listOf("\uD83D\uDE00", "\uD83D\uDC4D", "\u2764\uFE0F").all { similarity(it, ios, android.graphics.Typeface.DEFAULT) > 0.9 }
-        } catch (_: Throwable) { false }
+        } catch (_: Throwable) {
+            false
+        } finally {
+            tmp.delete()
+        }
     }
 
     /** 0..1: how alike [s] looks in two fonts (1 = same pixels). */

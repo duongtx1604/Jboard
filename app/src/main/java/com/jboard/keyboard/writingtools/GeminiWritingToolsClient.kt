@@ -36,17 +36,21 @@ class GeminiWritingToolsClient(private val context: Context) {
     class MissingApiKeyException(message: String = "Please set up your Google Gemini API Key first.") : Exception(message)
 
     fun isNetworkAvailable(): Boolean {
-        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            val network = cm.activeNetwork ?: return false
-            val caps = cm.getNetworkCapabilities(network) ?: return false
-            return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
-                   caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
-        } else {
-            @Suppress("DEPRECATION")
-            val netInfo = cm.activeNetworkInfo
-            @Suppress("DEPRECATION")
-            return netInfo != null && netInfo.isConnected
+        return try {
+            val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                val network = cm.activeNetwork ?: return false
+                val caps = cm.getNetworkCapabilities(network) ?: return false
+                caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                    caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+            } else {
+                @Suppress("DEPRECATION")
+                val netInfo = cm.activeNetworkInfo
+                @Suppress("DEPRECATION")
+                netInfo != null && netInfo.isConnected
+            }
+        } catch (_: SecurityException) {
+            false
         }
     }
 
@@ -61,12 +65,12 @@ class GeminiWritingToolsClient(private val context: Context) {
             return@withContext Result.failure(MissingApiKeyException())
         }
 
+        try {
         if (!skipNetworkCheck && !isNetworkAvailable()) {
             return@withContext Result.failure(NoInternetException())
         }
 
         val prompt = buildPrompt(task, text, instruction)
-        try {
         // Google retires dated model names regularly; the "-latest" aliases keep working.
         val models = (listOf(model) + FALLBACK_MODELS).filter { it.isNotBlank() }.distinct()
         var last: Exception? = null

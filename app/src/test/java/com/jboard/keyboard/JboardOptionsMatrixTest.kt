@@ -742,6 +742,29 @@ class JboardOptionsMatrixTest {
         )
     }
 
+    @Test
+    fun autoUpdateDefaultsFalseAndNotifyPersonalNgramsChangedUpdatesTimestamp() {
+        val rawPrefs = appContext.getSharedPreferences("jboard_prefs", Context.MODE_PRIVATE)
+        val prefs = KeyboardPreferences(appContext)
+
+        assertFalse("autoUpdateEnabled defaults to false", prefs.autoUpdateEnabled)
+        assertFalse("auto_update_enabled not written before toggle", rawPrefs.contains("auto_update_enabled"))
+        assertEquals("personal_ngrams_reload_at absent initially", 0L, rawPrefs.getLong("personal_ngrams_reload_at", 0L))
+
+        val before = System.currentTimeMillis()
+        prefs.notifyPersonalNgramsChanged()
+        val after = System.currentTimeMillis()
+        val firstTs = rawPrefs.getLong("personal_ngrams_reload_at", 0L)
+        assertTrue("first timestamp >= before ($firstTs >= $before)", firstTs >= before)
+        assertTrue("first timestamp <= after ($firstTs <= $after)", firstTs <= after)
+
+        rawPrefs.edit().putLong("personal_ngrams_reload_at", 1L).commit()
+        val beforeSecond = System.currentTimeMillis()
+        prefs.notifyPersonalNgramsChanged()
+        val secondTs = rawPrefs.getLong("personal_ngrams_reload_at", 0L)
+        assertTrue("second call updates timestamp beyond stale value ($secondTs >= $beforeSecond)", secondTs >= beforeSecond && secondTs > 1L)
+    }
+
     // =========================================================================
     // Reflection helpers for JVM fallback verification
     // =========================================================================

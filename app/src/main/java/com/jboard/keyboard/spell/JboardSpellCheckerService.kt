@@ -33,11 +33,18 @@ class JboardSpellCheckerService : SpellCheckerService() {
          * thread) for it to load: answering "correct" while loading would be remembered by
          * the app, and those typos would never be underlined.
          */
-        private val engine: DictionaryEngine get() {
+        private val engine: DictionaryEngine get() = resolveEngine(loadWaitMs)
+
+        private fun resolveEngine(waitMs: Long): DictionaryEngine {
             val shared = DictionaryEngine.shared(this@JboardSpellCheckerService)
             val e = if (shared.currentLanguage == wanted) shared
                 else own ?: DictionaryEngine(this@JboardSpellCheckerService).also { it.setLanguage(wanted); own = it }
-            val until = System.currentTimeMillis() + loadWaitMs
+            if (e.isReady) return e
+            val wordList = DictionaryEngine.wordListFor(wanted) ?: return e
+            if (!com.jboard.keyboard.settings.Packs.isAvailable(this@JboardSpellCheckerService, "dictionaries/$wordList")) {
+                return e
+            }
+            val until = System.currentTimeMillis() + waitMs
             while (!e.isReady && System.currentTimeMillis() < until) Thread.sleep(25)
             return e
         }
@@ -45,18 +52,25 @@ class JboardSpellCheckerService : SpellCheckerService() {
         override fun onGetSuggestions(textInfo: TextInfo?, suggestionsLimit: Int): SuggestionsInfo =
             check(textInfo?.text.orEmpty(), suggestionsLimit, textInfo?.cookie ?: 0, textInfo?.sequence ?: 0)
 
-        override fun onGetSentenceSuggestionsMultiple(textInfos: Array<out TextInfo>?, suggestionsLimit: Int): Array<SentenceSuggestionsInfo> =
-            (textInfos ?: emptyArray()).map { ti ->
+        override fun onGetSentenceSuggestionsMultiple(textInfos: Array<out TextInfo>?, suggestionsLimit: Int): Array<SentenceSuggestionsInfo> {
+            val items = textInfos ?: return emptyArray()
+            if (items.isEmpty()) return emptyArray()
+            val resolved = resolveEngine(sentenceLoadWaitMs.coerceAtMost(loadWaitMs))
+            return items.map { ti ->
                 val text = ti.text.orEmpty()
                 val infos = ArrayList<SuggestionsInfo>(); val offsets = ArrayList<Int>(); val lengths = ArrayList<Int>()
                 for (m in WORD.findAll(text)) {
-                    infos += check(m.value, suggestionsLimit, ti.cookie, ti.sequence); offsets += m.range.first; lengths += m.value.length
+                    infos += checkWithEngine(m.value, suggestionsLimit, ti.cookie, ti.sequence, resolved)
+                    offsets += m.range.first; lengths += m.value.length
                 }
                 SentenceSuggestionsInfo(infos.toTypedArray(), offsets.toIntArray(), lengths.toIntArray())
             }.toTypedArray()
+        }
 
-        fun check(word: String, limit: Int, cookie: Int, seq: Int): SuggestionsInfo {
-            val engine = engine
+        fun check(word: String, limit: Int, cookie: Int, seq: Int): SuggestionsInfo =
+            checkWithEngine(word, limit, cookie, seq, engine)
+
+        private fun checkWithEngine(word: String, limit: Int, cookie: Int, seq: Int, engine: DictionaryEngine): SuggestionsInfo {
             val w = word.trim()
             // Not loaded yet, numbers, very short words, names written with a capital: don't flag.
             if (!engine.isReady || w.length < 2 || w.any { it.isDigit() } || !w.all { it.isLetter() || it == '\'' } ||
@@ -71,6 +85,8 @@ class JboardSpellCheckerService : SpellCheckerService() {
     companion object {
         /** How long a check may wait for the dictionary to load (tests on a busy machine wait longer). */
         @Volatile var loadWaitMs = 10_000L
+        /** Short per-call wait budget for sentence checks when the dictionary is not yet ready. */
+        @Volatile var sentenceLoadWaitMs = 500L
         private val WORD = Regex("""[\p{L}']+""")
     }
 }
