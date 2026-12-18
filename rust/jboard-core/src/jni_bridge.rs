@@ -4,7 +4,7 @@
 use crate::glide_decoder::{decode_glide as run_glide_decode, GlideContext};
 use crate::ko_hangul::KoHangulEngine;
 use crate::lexicon_fst::{decompose_ko_jamo, fold_vi_ascii, LexiconFst};
-use crate::personal_ngram::{PersonalNgramStore, PERSONAL_BIGRAMS_FILE};
+use crate::personal_ngram::{write_bytes_atomic, PersonalNgramStore, PERSONAL_BIGRAMS_FILE};
 use crate::spatial_autocorrect::{autocorrect_word as run_spatial_autocorrect, AutocorrectContext};
 use crate::spatial_model::SpatialModel;
 use crate::text_replacement::TextReplacementEngine;
@@ -13,13 +13,88 @@ use crate::vi_telex::{ViInputMethod, ViTelexEngine};
 use jni::objects::{JCharArray, JClass, JFloatArray, JObject, JObjectArray, JString};
 use jni::sys::{jboolean, jchar, jint, jlong, jobjectArray, jstring, JNI_FALSE, JNI_TRUE};
 use jni::JNIEnv;
+use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{mpsc, Arc, Mutex, OnceLock, RwLock};
+use std::time::Duration;
 
 pub const LANG_EN: i32 = 0;
 pub const LANG_VI: i32 = 1;
 pub const LANG_KO: i32 = 2;
 
 const OFFSETS_FILE_NAME: &str = "touch_offsets.json";
+const MAX_SUGGEST_LIMIT: i32 = 128;
+const MAX_GLIDE_TOUCH_POINTS: usize = 256;
+const PERSIST_DEBOUNCE_OPS: u32 = 16;
+const PERSIST_DEBOUNCE_INTERVAL: Duration = Duration::from_secs(5);
+
+enum PersistJob {
+    WriteAtomic {
+        path: PathBuf,
+        bytes: Vec<u8>,
+        fallback_name: &'static str,
+    },
+    Drain(mpsc::Sender<()>),
+}
+
+static PERSIST_WORKER: OnceLock<Option<mpsc::Sender<PersistJob>>> = OnceLock::new();
+
+fn persist_worker() -> Option<&'static mpsc::Sender<PersistJob>> {
+    PERSIST_WORKER
+        .get_or_init(|| {
+            let (tx, rx) = mpsc::channel::<PersistJob>();
+            match std::thread::Builder::new()
+                .name("jboard-persist".to_owned())
+                .spawn(move || {
+                    for job in rx {
+                        match job {
+                            PersistJob::WriteAtomic {
+                                path,
+                                bytes,
+                                fallback_name,
+                            } => {
+                                let _ = write_bytes_atomic(&path, &bytes, fallback_name);
+                            }
+                            PersistJob::Drain(ack) => {
+                                let _ = ack.send(());
+                            }
+                        }
+                    }
+                }) {
+                Ok(_) => Some(tx),
+                Err(_) => None,
+            }
+        })
+        .as_ref()
+}
+
+fn enqueue_atomic_write(path: PathBuf, bytes: Vec<u8>, fallback_name: &'static str) {
+    if let Some(tx) = persist_worker() {
+        if let Err(mpsc::SendError(PersistJob::WriteAtomic {
+            path,
+            bytes,
+            fallback_name,
+        })) = tx.send(PersistJob::WriteAtomic {
+            path,
+            bytes,
+            fallback_name,
+        }) {
+            let _ = write_bytes_atomic(&path, &bytes, fallback_name);
+        }
+    } else {
+        let _ = write_bytes_atomic(&path, &bytes, fallback_name);
+    }
+}
+
+fn drain_persist_worker() {
+    if let Some(Some(tx)) = PERSIST_WORKER.get() {
+        let (ack_tx, ack_rx) = mpsc::channel();
+        if tx.send(PersistJob::Drain(ack_tx)).is_ok() {
+            let _ = ack_rx.recv();
+        }
+    }
+}
 
 /// Native state owned behind the opaque `Long` handle returned by `nativeInit`.
 pub struct JboardCoreState {
@@ -72,6 +147,95 @@ impl JboardCoreState {
         self.state_dir.join(PERSONAL_BIGRAMS_FILE)
     }
 
+    /// Reloads `personal_bigrams.json` from `state_dir`.
+    /// If `state_dir` is unset or the file does not exist, clears in-memory personal n-grams
+    /// and returns `Ok(())`. On read/parse error, preserves previous in-memory data.
+    pub fn reload_personal_ngrams(&mut self) -> std::io::Result<()> {
+        drain_persist_worker();
+        if self.state_dir.as_os_str().is_empty() {
+            self.personal_ngrams.clear();
+            self.personal_ngrams.mark_persisted();
+            return Ok(());
+        }
+        let path = self.personal_bigrams_path();
+        if !path.exists() {
+            self.personal_ngrams.clear();
+            self.personal_ngrams.mark_persisted();
+            return Ok(());
+        }
+        self.personal_ngrams.load_from_file(&path)?;
+        self.personal_ngrams.mark_persisted();
+        Ok(())
+    }
+
+    fn maybe_schedule_personal_ngrams_save(&mut self) {
+        if self.state_dir.as_os_str().is_empty() {
+            return;
+        }
+        self.personal_ngrams.mark_dirty();
+        if self
+            .personal_ngrams
+            .should_debounce_flush(PERSIST_DEBOUNCE_OPS, PERSIST_DEBOUNCE_INTERVAL)
+        {
+            if let Ok(json) = self.personal_ngrams.serialize_json() {
+                enqueue_atomic_write(
+                    self.personal_bigrams_path(),
+                    json.into_bytes(),
+                    PERSONAL_BIGRAMS_FILE,
+                );
+                self.personal_ngrams.mark_persisted();
+            }
+        }
+    }
+
+    fn maybe_schedule_offsets_save(&mut self) {
+        if self.state_dir.as_os_str().is_empty() {
+            return;
+        }
+        self.spatial.mark_dirty();
+        if self
+            .spatial
+            .should_debounce_flush(PERSIST_DEBOUNCE_OPS, PERSIST_DEBOUNCE_INTERVAL)
+        {
+            if let Ok(json) = self.spatial.serialize_offsets_json() {
+                enqueue_atomic_write(self.offsets_path(), json.into_bytes(), OFFSETS_FILE_NAME);
+                self.spatial.mark_persisted();
+            }
+        }
+    }
+
+    fn flush_personal_ngrams_now(&mut self) {
+        if self.state_dir.as_os_str().is_empty() {
+            return;
+        }
+        drain_persist_worker();
+        let path = self.personal_bigrams_path();
+        if self.personal_ngrams.save_atomic(&path).is_ok() {
+            self.personal_ngrams.mark_persisted();
+        }
+    }
+
+    /// Drains any pending background writes and synchronously flushes dirty personal n-grams
+    /// and touch offsets when `state_dir` is configured.
+    pub fn flush_persistence(&mut self) {
+        if self.state_dir.as_os_str().is_empty() {
+            return;
+        }
+        drain_persist_worker();
+        if self.personal_ngrams.is_dirty() {
+            let path = self.personal_bigrams_path();
+            if self.personal_ngrams.save_atomic(&path).is_ok() {
+                self.personal_ngrams.mark_persisted();
+            }
+        }
+        if self.spatial.is_dirty() {
+            let path = self.offsets_path();
+            if self.spatial.save_offsets_to_file(&path).is_ok() {
+                self.spatial.mark_persisted();
+            }
+        }
+    }
+
     /// Prefix suggestions merging personal dictionary + language FSTs:
     /// - `LANG_VI`: personal + exact `vi.fst` + tone-insensitive `vi_folded.fst`
     /// - `LANG_KO`: personal + Jamo-NFD `ko_jamo.fst` + `ko.fst`
@@ -108,6 +272,7 @@ impl JboardCoreState {
         prefix: &str,
         max_items: usize,
     ) -> Vec<String> {
+        let max_items = max_items.min(MAX_SUGGEST_LIMIT as usize);
         if prefix.is_empty() || max_items == 0 {
             return Vec::new();
         }
@@ -134,7 +299,7 @@ impl JboardCoreState {
         if merged.len() < max_items {
             let personal = self
                 .text_replacement
-                .suggest_personal_words(lang_tag, prefix, max_items + 4);
+                .suggest_personal_words(lang_tag, prefix, max_items.saturating_add(4));
             for w in personal {
                 if merged.len() >= max_items {
                     break;
@@ -149,7 +314,7 @@ impl JboardCoreState {
 
         // 3. Learned Personal Unigrams (words the user has actually committed >= 2 times).
         if merged.len() < max_items {
-            let learned = self.personal_ngrams.suggest_unigrams(lang_tag, max_items + 4, |w| {
+            let learned = self.personal_ngrams.suggest_unigrams(lang_tag, max_items.saturating_add(4), |w| {
                 Self::candidate_matches_prefix(lang_code, w, prefix)
             });
             for (w, cnt) in learned {
@@ -167,7 +332,7 @@ impl JboardCoreState {
 
         // 4. Fill remaining slots from FST lexicons.
         if merged.len() < max_items {
-            let base = self.suggest(lang_code, prefix, max_items + 4);
+            let base = self.suggest(lang_code, prefix, max_items.saturating_add(4));
             for w in base {
                 if merged.len() >= max_items {
                     break;
@@ -185,13 +350,14 @@ impl JboardCoreState {
 
     /// - `LANG_EN`: personal + `en.fst`
     pub fn suggest(&self, lang_code: i32, prefix: &str, max_items: usize) -> Vec<String> {
+        let max_items = max_items.min(MAX_SUGGEST_LIMIT as usize);
         if prefix.is_empty() || max_items == 0 {
             return Vec::new();
         }
 
         let mut merged: Vec<String> = Vec::with_capacity(max_items);
         let lang_tag = Self::lang_tag(lang_code);
-        let fetch_k = max_items + 6;
+        let fetch_k = max_items.saturating_add(6);
 
         // 1. Personal dictionary words take priority for exact/prefix matches.
         let personal = self.text_replacement.suggest_personal_words(
@@ -403,6 +569,7 @@ impl JboardCoreState {
         prev1: &str,
         max_items: usize,
     ) -> Vec<String> {
+        let max_items = max_items.min(MAX_SUGGEST_LIMIT as usize);
         if max_items == 0 {
             return Vec::new();
         }
@@ -413,7 +580,7 @@ impl JboardCoreState {
         if prev1.trim().is_empty() {
             let personal_starters =
                 self.personal_ngrams
-                    .predict_with_context(lang_tag, "", "", max_items + 6);
+                    .predict_with_context(lang_tag, "", "", max_items.saturating_add(6));
             for (w, _) in personal_starters {
                 if merged.len() >= max_items {
                     break;
@@ -437,7 +604,7 @@ impl JboardCoreState {
             return merged;
         }
 
-        let fetch_k = max_items + 6;
+        let fetch_k = max_items.saturating_add(6);
         let personal_hits =
             self.personal_ngrams
                 .predict_with_context(lang_tag, prev2, prev1, fetch_k);
@@ -518,9 +685,7 @@ impl JboardCoreState {
             word,
         );
         if recorded && !self.state_dir.as_os_str().is_empty() {
-            let _ = self
-                .personal_ngrams
-                .save_atomic(&self.personal_bigrams_path());
+            self.maybe_schedule_personal_ngrams_save();
         }
     }
 
@@ -530,9 +695,7 @@ impl JboardCoreState {
             .personal_ngrams
             .block_word(Self::lang_tag(lang_code), word);
         if blocked && !self.state_dir.as_os_str().is_empty() {
-            let _ = self
-                .personal_ngrams
-                .save_atomic(&self.personal_bigrams_path());
+            self.flush_personal_ngrams_now();
         }
     }
 
@@ -547,9 +710,7 @@ impl JboardCoreState {
             .personal_ngrams
             .unblock_word(Self::lang_tag(lang_code), word);
         if removed && !self.state_dir.as_os_str().is_empty() {
-            let _ = self
-                .personal_ngrams
-                .save_atomic(&self.personal_bigrams_path());
+            self.flush_personal_ngrams_now();
         }
         removed
     }
@@ -607,6 +768,7 @@ impl JboardCoreState {
         ys: &[f32],
         max_items: usize,
     ) -> Vec<String> {
+        let max_items = max_items.min(MAX_SUGGEST_LIMIT as usize);
         if max_items == 0 {
             return Vec::new();
         }
@@ -620,7 +782,7 @@ impl JboardCoreState {
             ko_jamo_fst: &self.ko_jamo_fst,
         };
         let lang_tag = Self::lang_tag(lang_code);
-        run_glide_decode(&ctx, xs, ys, max_items + 4)
+        run_glide_decode(&ctx, xs, ys, max_items.saturating_add(4))
             .into_iter()
             .filter(|w| !self.personal_ngrams.is_blocked(lang_tag, w))
             .take(max_items)
@@ -628,48 +790,127 @@ impl JboardCoreState {
     }
 }
 
+impl Drop for JboardCoreState {
+    fn drop(&mut self) {
+        self.flush_persistence();
+    }
+}
+
+type HandleMap = HashMap<u64, Arc<RwLock<JboardCoreState>>>;
+
+static HANDLE_REGISTRY: OnceLock<Mutex<HandleMap>> = OnceLock::new();
+static NEXT_HANDLE_ID: AtomicU64 = AtomicU64::new(1);
+
+const _: () = {
+    fn assert_send_sync<T: Send + Sync>() {}
+    let _ = assert_send_sync::<JboardCoreState>;
+};
+
 #[inline]
-unsafe fn state_mut<'a>(handle: jlong) -> Option<&'a mut JboardCoreState> {
-    if handle == 0 {
-        None
-    } else {
-        Some(&mut *(handle as *mut JboardCoreState))
+fn handle_registry() -> &'static Mutex<HandleMap> {
+    HANDLE_REGISTRY.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn register_handle(state: JboardCoreState) -> jlong {
+    let entry = Arc::new(RwLock::new(state));
+    let mut map = handle_registry().lock().unwrap_or_else(|e| e.into_inner());
+    loop {
+        let id = NEXT_HANDLE_ID.fetch_add(1, Ordering::Relaxed);
+        // Reserve 0 and negative jlong values as invalid handles, and avoid collisions on wrap.
+        if id == 0 || id > i64::MAX as u64 || map.contains_key(&id) {
+            continue;
+        }
+        map.insert(id, entry);
+        return id as jlong;
     }
 }
 
 #[inline]
-unsafe fn state_ref<'a>(handle: jlong) -> Option<&'a JboardCoreState> {
-    if handle == 0 {
-        None
-    } else {
-        Some(&*(handle as *const JboardCoreState))
+fn get_handle(handle: jlong) -> Option<Arc<RwLock<JboardCoreState>>> {
+    if handle <= 0 {
+        return None;
     }
+    let id = handle as u64;
+    let map = handle_registry().lock().unwrap_or_else(|e| e.into_inner());
+    map.get(&id).cloned()
+}
+
+fn remove_handle(handle: jlong) -> Option<Arc<RwLock<JboardCoreState>>> {
+    if handle <= 0 {
+        return None;
+    }
+    let id = handle as u64;
+    let mut map = handle_registry().lock().unwrap_or_else(|e| e.into_inner());
+    map.remove(&id)
+}
+
+#[inline]
+fn clamp_limit(limit: jint) -> usize {
+    limit.clamp(0, MAX_SUGGEST_LIMIT) as usize
 }
 
 fn read_jstring(env: &mut JNIEnv, s: &JString) -> String {
     if s.is_null() {
         return String::new();
     }
-    env.get_string(s)
-        .map(|js| js.into())
-        .unwrap_or_default()
+    match env.get_string(s) {
+        Ok(js) => js.into(),
+        Err(_) => {
+            let _ = env.exception_clear();
+            String::new()
+        }
+    }
+}
+
+fn new_jstring_or_null(env: &JNIEnv, s: &str) -> jstring {
+    match env.new_string(s) {
+        Ok(js) => js.into_raw(),
+        Err(_) => {
+            let _ = env.exception_clear();
+            std::ptr::null_mut()
+        }
+    }
 }
 
 fn new_string_array(env: &mut JNIEnv, items: &[&str]) -> jobjectArray {
-    let Ok(str_class) = env.find_class("java/lang/String") else {
-        return std::ptr::null_mut();
+    let str_class = match env.find_class("java/lang/String") {
+        Ok(c) => c,
+        Err(_) => {
+            let _ = env.exception_clear();
+            return std::ptr::null_mut();
+        }
     };
-    let Ok(empty) = env.new_string("") else {
-        return std::ptr::null_mut();
+    let empty = match env.new_string("") {
+        Ok(s) => s,
+        Err(_) => {
+            let _ = env.exception_clear();
+            let _ = env.delete_local_ref(str_class);
+            return std::ptr::null_mut();
+        }
     };
-    let Ok(arr): Result<JObjectArray, _> =
-        env.new_object_array(items.len() as i32, str_class, empty)
-    else {
-        return std::ptr::null_mut();
+    let len = i32::try_from(items.len()).unwrap_or(i32::MAX);
+    let arr: JObjectArray = match env.new_object_array(len, &str_class, &empty) {
+        Ok(a) => a,
+        Err(_) => {
+            let _ = env.exception_clear();
+            let _ = env.delete_local_ref(empty);
+            let _ = env.delete_local_ref(str_class);
+            return std::ptr::null_mut();
+        }
     };
-    for (i, item) in items.iter().enumerate() {
-        if let Ok(js) = env.new_string(item) {
-            let _ = env.set_object_array_element(&arr, i as i32, js);
+    let _ = env.delete_local_ref(empty);
+    let _ = env.delete_local_ref(str_class);
+    for (i, item) in items.iter().take(len as usize).enumerate() {
+        match env.new_string(item) {
+            Ok(js) => {
+                if env.set_object_array_element(&arr, i as i32, &js).is_err() {
+                    let _ = env.exception_clear();
+                }
+                let _ = env.delete_local_ref(js);
+            }
+            Err(_) => {
+                let _ = env.exception_clear();
+            }
         }
     }
     arr.into_raw()
@@ -721,7 +962,7 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeInit(
         let _ = personal_ngrams.load_from_file(&dir_path.join(PERSONAL_BIGRAMS_FILE));
     }
 
-    let state = Box::new(JboardCoreState {
+    let state = JboardCoreState {
         en_fst: load_fst_from_fd(en_fd, en_off, en_len),
         vi_fst: load_fst_from_fd(vi_fd, vi_off, vi_len),
         ko_fst: load_fst_from_fd(ko_fd, ko_off, ko_len),
@@ -736,9 +977,9 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeInit(
         text_replacement: TextReplacementEngine::new(),
         state_dir: dir_path,
         bilingual_en_vi: false,
-    });
+    };
 
-    Box::into_raw(state) as jlong
+    register_handle(state)
 }
 
 #[no_mangle]
@@ -760,13 +1001,18 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeInitExtraF
     ko_ngram_off: jlong,
     ko_ngram_len: jlong,
 ) {
-    let Some(state) = (unsafe { state_mut(handle) }) else {
+    let Some(arc) = get_handle(handle) else {
         return;
     };
-    state.vi_folded_fst = load_fst_from_fd(vi_folded_fd, vi_folded_off, vi_folded_len);
-    state.ko_jamo_fst = load_fst_from_fd(ko_jamo_fd, ko_jamo_off, ko_jamo_len);
-    state.vi_ngram_fst = load_fst_from_fd(vi_ngram_fd, vi_ngram_off, vi_ngram_len);
-    state.ko_ngram_fst = load_fst_from_fd(ko_ngram_fd, ko_ngram_off, ko_ngram_len);
+    let vi_folded_fst = load_fst_from_fd(vi_folded_fd, vi_folded_off, vi_folded_len);
+    let ko_jamo_fst = load_fst_from_fd(ko_jamo_fd, ko_jamo_off, ko_jamo_len);
+    let vi_ngram_fst = load_fst_from_fd(vi_ngram_fd, vi_ngram_off, vi_ngram_len);
+    let ko_ngram_fst = load_fst_from_fd(ko_ngram_fd, ko_ngram_off, ko_ngram_len);
+    let mut state = arc.write().unwrap_or_else(|e| e.into_inner());
+    state.vi_folded_fst = vi_folded_fst;
+    state.ko_jamo_fst = ko_jamo_fst;
+    state.vi_ngram_fst = vi_ngram_fst;
+    state.ko_ngram_fst = ko_ngram_fst;
 }
 
 #[no_mangle]
@@ -775,9 +1021,25 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeDestroy(
     _class: JClass,
     handle: jlong,
 ) {
-    if handle != 0 {
-        // SAFETY: `handle` was created by `Box::into_raw` in `nativeInit`.
-        let _ = unsafe { Box::from_raw(handle as *mut JboardCoreState) };
+    if let Some(arc) = remove_handle(handle) {
+        let mut state = arc.write().unwrap_or_else(|e| e.into_inner());
+        state.flush_persistence();
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeReloadPersonalNgrams(
+    _env: JNIEnv,
+    _class: JClass,
+    handle: jlong,
+) -> jboolean {
+    let Some(arc) = get_handle(handle) else {
+        return JNI_FALSE;
+    };
+    let mut state = arc.write().unwrap_or_else(|e| e.into_inner());
+    match state.reload_personal_ngrams() {
+        Ok(()) => JNI_TRUE,
+        Err(_) => JNI_FALSE,
     }
 }
 
@@ -798,16 +1060,22 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeUpdateKeyG
     kw: f32,
     kh: f32,
 ) {
-    let Some(state) = (unsafe { state_mut(handle) }) else {
+    if chars.is_null() || cx.is_null() || cy.is_null() {
+        return;
+    }
+    let Some(arc) = get_handle(handle) else {
         return;
     };
     let Ok(char_len) = env.get_array_length(&chars) else {
+        let _ = env.exception_clear();
         return;
     };
     let Ok(cx_len) = env.get_array_length(&cx) else {
+        let _ = env.exception_clear();
         return;
     };
     let Ok(cy_len) = env.get_array_length(&cy) else {
+        let _ = env.exception_clear();
         return;
     };
     let n = char_len.min(cx_len).min(cy_len).max(0) as usize;
@@ -822,6 +1090,7 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeUpdateKeyG
         || env.get_float_array_region(&cx, 0, &mut cx_vec).is_err()
         || env.get_float_array_region(&cy, 0, &mut cy_vec).is_err()
     {
+        let _ = env.exception_clear();
         return;
     }
 
@@ -829,6 +1098,7 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeUpdateKeyG
         .into_iter()
         .map(|u| char::from_u32(u as u32).unwrap_or('\0'))
         .collect();
+    let mut state = arc.write().unwrap_or_else(|e| e.into_inner());
     state
         .spatial
         .update_key_grid(lang_code, &rust_chars, &cx_vec, &cy_vec, kw, kh);
@@ -846,17 +1116,18 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeResolveTou
     y: f32,
     dynamic_enabled: jboolean,
 ) -> jchar {
-    let Some(state) = (unsafe { state_ref(handle) }) else {
+    let Some(arc) = get_handle(handle) else {
         return 0;
     };
     let prefix_str = read_jstring(&mut env, &prefix);
+    let state = arc.read().unwrap_or_else(|e| e.into_inner());
     let lexicon = state.lexicon_for_lang(lang_code);
     let resolved = state.spatial.resolve_touch(
         lang_code,
         &prefix_str,
         x as f64,
         y as f64,
-        dynamic_enabled == JNI_TRUE,
+        dynamic_enabled != JNI_FALSE,
         |ch| lexicon.next_char_probability(&prefix_str, ch),
     );
     resolved.map(|c| c as jchar).unwrap_or(0)
@@ -872,16 +1143,22 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeRecordAcce
     tx: JFloatArray,
     ty: JFloatArray,
 ) {
-    let Some(state) = (unsafe { state_mut(handle) }) else {
+    if chars.is_null() || tx.is_null() || ty.is_null() {
+        return;
+    }
+    let Some(arc) = get_handle(handle) else {
         return;
     };
     let Ok(char_len) = env.get_array_length(&chars) else {
+        let _ = env.exception_clear();
         return;
     };
     let Ok(tx_len) = env.get_array_length(&tx) else {
+        let _ = env.exception_clear();
         return;
     };
     let Ok(ty_len) = env.get_array_length(&ty) else {
+        let _ = env.exception_clear();
         return;
     };
     let n = char_len.min(tx_len).min(ty_len).max(0) as usize;
@@ -896,6 +1173,7 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeRecordAcce
         || env.get_float_array_region(&tx, 0, &mut tx_vec).is_err()
         || env.get_float_array_region(&ty, 0, &mut ty_vec).is_err()
     {
+        let _ = env.exception_clear();
         return;
     }
     let rust_chars: Vec<char> = raw_chars
@@ -903,13 +1181,12 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeRecordAcce
         .map(|u| char::from_u32(u as u32).unwrap_or('\0'))
         .collect();
 
+    let mut state = arc.write().unwrap_or_else(|e| e.into_inner());
     state
         .spatial
         .record_accepted_touches(lang_code, &rust_chars, &tx_vec, &ty_vec);
 
-    if !state.state_dir.as_os_str().is_empty() {
-        let _ = state.spatial.save_offsets_to_file(&state.offsets_path());
-    }
+    state.maybe_schedule_offsets_save();
 }
 
 #[no_mangle]
@@ -918,13 +1195,16 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeResetTouch
     _class: JClass,
     handle: jlong,
 ) {
-    let Some(state) = (unsafe { state_mut(handle) }) else {
+    let Some(arc) = get_handle(handle) else {
         return;
     };
+    let mut state = arc.write().unwrap_or_else(|e| e.into_inner());
+    drain_persist_worker();
     state.spatial.reset_offsets();
     if !state.state_dir.as_os_str().is_empty() {
         let _ = std::fs::remove_file(state.offsets_path());
     }
+    state.spatial.mark_persisted();
 }
 
 // ============================================================================
@@ -940,13 +1220,14 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeViConfig(
     w_to_u: jboolean,
     en_passthrough: jboolean,
 ) {
-    let Some(state) = (unsafe { state_mut(handle) }) else {
+    let Some(arc) = get_handle(handle) else {
         return;
     };
+    let mut state = arc.write().unwrap_or_else(|e| e.into_inner());
     state.vi_telex.set_config(
-        modern_ios_tone == JNI_TRUE,
-        w_to_u == JNI_TRUE,
-        en_passthrough == JNI_TRUE,
+        modern_ios_tone != JNI_FALSE,
+        w_to_u != JNI_FALSE,
+        en_passthrough != JNI_FALSE,
     );
 }
 
@@ -957,14 +1238,15 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeViInputMet
     handle: jlong,
     is_vni: jboolean,
 ) {
-    let Some(state) = (unsafe { state_mut(handle) }) else {
+    let Some(arc) = get_handle(handle) else {
         return;
     };
-    let method = if is_vni == JNI_TRUE {
+    let method = if is_vni != JNI_FALSE {
         ViInputMethod::Vni
     } else {
         ViInputMethod::Telex
     };
+    let mut state = arc.write().unwrap_or_else(|e| e.into_inner());
     state.vi_telex.set_input_method(method);
 }
 
@@ -975,9 +1257,10 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeViPush(
     handle: jlong,
     ch: jchar,
 ) -> jobjectArray {
-    let Some(state) = (unsafe { state_mut(handle) }) else {
+    let Some(arc) = get_handle(handle) else {
         return new_string_array(&mut env, &["", ""]);
     };
+    let mut state = arc.write().unwrap_or_else(|e| e.into_inner());
     if let Some(c) = char::from_u32(ch as u32) {
         state.vi_telex.push_char_in_place(c);
     }
@@ -992,9 +1275,10 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeViBackspac
     _class: JClass,
     handle: jlong,
 ) -> jobjectArray {
-    let Some(state) = (unsafe { state_mut(handle) }) else {
+    let Some(arc) = get_handle(handle) else {
         return new_string_array(&mut env, &["", ""]);
     };
+    let mut state = arc.write().unwrap_or_else(|e| e.into_inner());
     state.vi_telex.backspace_in_place();
     let composed = state.vi_telex.composed_text();
     let raw = state.vi_telex.raw_buffer();
@@ -1008,11 +1292,14 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeViRebuild(
     handle: jlong,
     existing_word: JString,
 ) -> jobjectArray {
-    let Some(state) = (unsafe { state_mut(handle) }) else {
+    let Some(arc) = get_handle(handle) else {
         return new_string_array(&mut env, &["", ""]);
     };
     let word = read_jstring(&mut env, &existing_word);
-    let res = state.vi_telex.rebuild_from_text(&word);
+    let res = {
+        let mut state = arc.write().unwrap_or_else(|e| e.into_inner());
+        state.vi_telex.rebuild_from_text(&word)
+    };
     new_string_array(&mut env, &[&res.composed, &res.raw])
 }
 
@@ -1022,16 +1309,15 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeViCommitWo
     _class: JClass,
     handle: jlong,
 ) -> jstring {
-    let Some(state) = (unsafe { state_mut(handle) }) else {
-        return env
-            .new_string("")
-            .map(|s| s.into_raw())
-            .unwrap_or(std::ptr::null_mut());
+    let Some(arc) = get_handle(handle) else {
+        return new_jstring_or_null(&env, "");
     };
-    let committed = state.vi_telex.commit_word_with_en_fst(Some(&state.en_fst));
-    env.new_string(committed)
-        .map(|s| s.into_raw())
-        .unwrap_or(std::ptr::null_mut())
+    let committed = {
+        let mut guard = arc.write().unwrap_or_else(|e| e.into_inner());
+        let state = &mut *guard;
+        state.vi_telex.commit_word_with_en_fst(Some(&state.en_fst))
+    };
+    new_jstring_or_null(&env, &committed)
 }
 
 #[no_mangle]
@@ -1040,7 +1326,8 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeViReset(
     _class: JClass,
     handle: jlong,
 ) {
-    if let Some(state) = unsafe { state_mut(handle) } {
+    if let Some(arc) = get_handle(handle) {
+        let mut state = arc.write().unwrap_or_else(|e| e.into_inner());
         state.vi_telex.reset();
     }
 }
@@ -1056,9 +1343,10 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeKoPush(
     handle: jlong,
     ch: jchar,
 ) -> jobjectArray {
-    let Some(state) = (unsafe { state_mut(handle) }) else {
+    let Some(arc) = get_handle(handle) else {
         return new_string_array(&mut env, &["", "", ""]);
     };
+    let mut state = arc.write().unwrap_or_else(|e| e.into_inner());
     if let Some(c) = char::from_u32(ch as u32) {
         state.ko_hangul.push_char_in_place(c);
     }
@@ -1074,9 +1362,10 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeKoBackspac
     _class: JClass,
     handle: jlong,
 ) -> jobjectArray {
-    let Some(state) = (unsafe { state_mut(handle) }) else {
+    let Some(arc) = get_handle(handle) else {
         return new_string_array(&mut env, &["", "", "0"]);
     };
+    let mut state = arc.write().unwrap_or_else(|e| e.into_inner());
     let handled = state.ko_hangul.backspace_in_place();
     let composing = state.ko_hangul.composing();
     let full = state.ko_hangul.full_word();
@@ -1090,10 +1379,13 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeKoFlush(
     _class: JClass,
     handle: jlong,
 ) -> jobjectArray {
-    let Some(state) = (unsafe { state_mut(handle) }) else {
+    let Some(arc) = get_handle(handle) else {
         return new_string_array(&mut env, &["", ""]);
     };
-    let res = state.ko_hangul.flush();
+    let res = {
+        let mut state = arc.write().unwrap_or_else(|e| e.into_inner());
+        state.ko_hangul.flush()
+    };
     new_string_array(&mut env, &[&res.flushed_tail, &res.full_word])
 }
 
@@ -1103,7 +1395,8 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeKoReset(
     _class: JClass,
     handle: jlong,
 ) {
-    if let Some(state) = unsafe { state_mut(handle) } {
+    if let Some(arc) = get_handle(handle) {
+        let mut state = arc.write().unwrap_or_else(|e| e.into_inner());
         state.ko_hangul.reset();
     }
 }
@@ -1121,12 +1414,15 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeSuggest(
     prefix: JString,
     limit: jint,
 ) -> jobjectArray {
-    let Some(state) = (unsafe { state_ref(handle) }) else {
+    let Some(arc) = get_handle(handle) else {
         return new_string_array(&mut env, &[]);
     };
+    let max_items = clamp_limit(limit);
     let prefix_str = read_jstring(&mut env, &prefix);
-    let max_items = limit.max(0) as usize;
-    let merged = state.suggest(lang_code, &prefix_str, max_items);
+    let merged = {
+        let state = arc.read().unwrap_or_else(|e| e.into_inner());
+        state.suggest(lang_code, &prefix_str, max_items)
+    };
     let refs: Vec<&str> = merged.iter().map(String::as_str).collect();
     new_string_array(&mut env, &refs)
 }
@@ -1142,14 +1438,17 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeSuggestInC
     prefix: JString,
     limit: jint,
 ) -> jobjectArray {
-    let Some(state) = (unsafe { state_ref(handle) }) else {
+    let Some(arc) = get_handle(handle) else {
         return new_string_array(&mut env, &[]);
     };
+    let max_items = clamp_limit(limit);
     let prev2_str = read_jstring(&mut env, &prev2);
     let prev1_str = read_jstring(&mut env, &prev1);
     let prefix_str = read_jstring(&mut env, &prefix);
-    let max_items = limit.max(0) as usize;
-    let merged = state.suggest_in_context(lang_code, &prev2_str, &prev1_str, &prefix_str, max_items);
+    let merged = {
+        let state = arc.read().unwrap_or_else(|e| e.into_inner());
+        state.suggest_in_context(lang_code, &prev2_str, &prev1_str, &prefix_str, max_items)
+    };
     let refs: Vec<&str> = merged.iter().map(String::as_str).collect();
     new_string_array(&mut env, &refs)
 }
@@ -1164,12 +1463,13 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeRecordComm
     prev1: JString,
     word: JString,
 ) {
-    let Some(state) = (unsafe { state_mut(handle) }) else {
+    let Some(arc) = get_handle(handle) else {
         return;
     };
     let prev2_str = read_jstring(&mut env, &prev2);
     let prev1_str = read_jstring(&mut env, &prev1);
     let word_str = read_jstring(&mut env, &word);
+    let mut state = arc.write().unwrap_or_else(|e| e.into_inner());
     state.record_committed_context(lang_code, &prev2_str, &prev1_str, &word_str);
 }
 
@@ -1181,10 +1481,11 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeBlockSugge
     lang_code: jint,
     word: JString,
 ) {
-    let Some(state) = (unsafe { state_mut(handle) }) else {
+    let Some(arc) = get_handle(handle) else {
         return;
     };
     let word_str = read_jstring(&mut env, &word);
+    let mut state = arc.write().unwrap_or_else(|e| e.into_inner());
     state.block_suggestion(lang_code, &word_str);
 }
 
@@ -1195,10 +1496,13 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeListBlocke
     handle: jlong,
     lang_code: jint,
 ) -> jobjectArray {
-    let Some(state) = (unsafe { state_ref(handle) }) else {
+    let Some(arc) = get_handle(handle) else {
         return new_string_array(&mut env, &[]);
     };
-    let blocked = state.list_blocked_suggestions(lang_code);
+    let blocked = {
+        let state = arc.read().unwrap_or_else(|e| e.into_inner());
+        state.list_blocked_suggestions(lang_code)
+    };
     let refs: Vec<&str> = blocked.iter().map(String::as_str).collect();
     new_string_array(&mut env, &refs)
 }
@@ -1211,10 +1515,11 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeUnblockSug
     lang_code: jint,
     word: JString,
 ) -> jboolean {
-    let Some(state) = (unsafe { state_mut(handle) }) else {
+    let Some(arc) = get_handle(handle) else {
         return JNI_FALSE;
     };
     let word_str = read_jstring(&mut env, &word);
+    let mut state = arc.write().unwrap_or_else(|e| e.into_inner());
     if state.unblock_suggestion(lang_code, &word_str) {
         JNI_TRUE
     } else {
@@ -1229,10 +1534,11 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeSetBilingu
     handle: jlong,
     enabled: jboolean,
 ) {
-    let Some(state) = (unsafe { state_mut(handle) }) else {
+    let Some(arc) = get_handle(handle) else {
         return;
     };
-    state.set_bilingual_en_vi(enabled == JNI_TRUE);
+    let mut state = arc.write().unwrap_or_else(|e| e.into_inner());
+    state.set_bilingual_en_vi(enabled != JNI_FALSE);
 }
 
 #[no_mangle]
@@ -1245,13 +1551,16 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativePredictNex
     prev1: JString,
     limit: jint,
 ) -> jobjectArray {
-    let Some(state) = (unsafe { state_ref(handle) }) else {
+    let Some(arc) = get_handle(handle) else {
         return new_string_array(&mut env, &[]);
     };
+    let max_items = clamp_limit(limit);
     let prev2_str = read_jstring(&mut env, &prev2);
     let prev1_str = read_jstring(&mut env, &prev1);
-    let max_items = limit.max(0) as usize;
-    let predicted = state.predict_next(lang_code, &prev2_str, &prev1_str, max_items);
+    let predicted = {
+        let state = arc.read().unwrap_or_else(|e| e.into_inner());
+        state.predict_next(lang_code, &prev2_str, &prev1_str, max_items)
+    };
     let refs: Vec<&str> = predicted.iter().map(String::as_str).collect();
     new_string_array(&mut env, &refs)
 }
@@ -1265,11 +1574,12 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeRecordComm
     prev_word: JString,
     word: JString,
 ) {
-    let Some(state) = (unsafe { state_mut(handle) }) else {
+    let Some(arc) = get_handle(handle) else {
         return;
     };
     let prev_str = read_jstring(&mut env, &prev_word);
     let word_str = read_jstring(&mut env, &word);
+    let mut state = arc.write().unwrap_or_else(|e| e.into_inner());
     state.record_committed_word(lang_code, &prev_str, &word_str);
 }
 
@@ -1280,10 +1590,11 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeSyncShortc
     handle: jlong,
     json: JString,
 ) {
-    let Some(state) = (unsafe { state_mut(handle) }) else {
+    let Some(arc) = get_handle(handle) else {
         return;
     };
     let json_str = read_jstring(&mut env, &json);
+    let mut state = arc.write().unwrap_or_else(|e| e.into_inner());
     let _ = state.text_replacement.sync_from_json(&json_str);
 }
 
@@ -1297,22 +1608,20 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeMatchShort
     trigger_is_boundary: jboolean,
     active_lang: JString,
 ) -> jstring {
-    let Some(state) = (unsafe { state_ref(handle) }) else {
+    let Some(arc) = get_handle(handle) else {
         return JObject::null().into_raw();
     };
     let raw_str = read_jstring(&mut env, &raw);
     let composed_str = read_jstring(&mut env, &composed);
     let active_lang_str = read_jstring(&mut env, &active_lang);
+    let state = arc.read().unwrap_or_else(|e| e.into_inner());
     match state.text_replacement.match_shortcut_for_lang(
         &raw_str,
         &composed_str,
-        trigger_is_boundary == JNI_TRUE,
+        trigger_is_boundary != JNI_FALSE,
         &active_lang_str,
     ) {
-        Some(phrase) => env
-            .new_string(phrase)
-            .map(|s| s.into_raw())
-            .unwrap_or_else(|_| JObject::null().into_raw()),
+        Some(phrase) => new_jstring_or_null(&env, phrase),
         None => JObject::null().into_raw(),
     }
 }
@@ -1331,7 +1640,7 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeAutocorrec
     touch_x: JFloatArray,
     touch_y: JFloatArray,
 ) -> jstring {
-    let Some(state) = (unsafe { state_ref(handle) }) else {
+    let Some(arc) = get_handle(handle) else {
         return JObject::null().into_raw();
     };
     let prev2_str = read_jstring(&mut env, &prev2);
@@ -1344,30 +1653,44 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeAutocorrec
     let mut n_touches = 0usize;
 
     if !touch_x.is_null() && !touch_y.is_null() {
-        if let (Ok(lx), Ok(ly)) = (env.get_array_length(&touch_x), env.get_array_length(&touch_y)) {
-            let n = lx.min(ly).clamp(0, 64) as usize;
-            if n > 0
-                && env.get_float_array_region(&touch_x, 0, &mut tx_buf[..n]).is_ok()
-                && env.get_float_array_region(&touch_y, 0, &mut ty_buf[..n]).is_ok()
-            {
-                n_touches = n;
+        match env.get_array_length(&touch_x) {
+            Ok(lx) => match env.get_array_length(&touch_y) {
+                Ok(ly) => {
+                    let n = lx.min(ly).clamp(0, 64) as usize;
+                    if n > 0 {
+                        if env.get_float_array_region(&touch_x, 0, &mut tx_buf[..n]).is_ok()
+                            && env.get_float_array_region(&touch_y, 0, &mut ty_buf[..n]).is_ok()
+                        {
+                            n_touches = n;
+                        } else {
+                            let _ = env.exception_clear();
+                        }
+                    }
+                }
+                Err(_) => {
+                    let _ = env.exception_clear();
+                }
+            },
+            Err(_) => {
+                let _ = env.exception_clear();
             }
         }
     }
 
-    match state.autocorrect_word(
-        lang_code,
-        &prev2_str,
-        &prev1_str,
-        &typed_str,
-        &raw_str,
-        &tx_buf[..n_touches],
-        &ty_buf[..n_touches],
-    ) {
-        Some(corrected) => env
-            .new_string(corrected)
-            .map(|s| s.into_raw())
-            .unwrap_or_else(|_| JObject::null().into_raw()),
+    let corrected = {
+        let state = arc.read().unwrap_or_else(|e| e.into_inner());
+        state.autocorrect_word(
+            lang_code,
+            &prev2_str,
+            &prev1_str,
+            &typed_str,
+            &raw_str,
+            &tx_buf[..n_touches],
+            &ty_buf[..n_touches],
+        )
+    };
+    match corrected {
+        Some(corrected) => new_jstring_or_null(&env, &corrected),
         None => JObject::null().into_raw(),
     }
 }
@@ -1382,16 +1705,22 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeDecodeGlid
     ys: JFloatArray,
     max_items: jint,
 ) -> jobjectArray {
-    let Some(state) = (unsafe { state_ref(handle) }) else {
+    let Some(arc) = get_handle(handle) else {
         return new_string_array(&mut env, &[]);
     };
-    if xs.is_null() || ys.is_null() || max_items <= 0 {
+    let max_items = clamp_limit(max_items);
+    if xs.is_null() || ys.is_null() || max_items == 0 {
         return new_string_array(&mut env, &[]);
     }
-    let (Ok(lx), Ok(ly)) = (env.get_array_length(&xs), env.get_array_length(&ys)) else {
+    let Ok(lx) = env.get_array_length(&xs) else {
+        let _ = env.exception_clear();
         return new_string_array(&mut env, &[]);
     };
-    let n = lx.min(ly).max(0) as usize;
+    let Ok(ly) = env.get_array_length(&ys) else {
+        let _ = env.exception_clear();
+        return new_string_array(&mut env, &[]);
+    };
+    let n = lx.min(ly).clamp(0, MAX_GLIDE_TOUCH_POINTS as i32) as usize;
     if n < 2 {
         return new_string_array(&mut env, &[]);
     }
@@ -1400,10 +1729,283 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeDecodeGlid
     if env.get_float_array_region(&xs, 0, &mut xs_vec).is_err()
         || env.get_float_array_region(&ys, 0, &mut ys_vec).is_err()
     {
+        let _ = env.exception_clear();
         return new_string_array(&mut env, &[]);
     }
 
-    let decoded = state.decode_glide(lang_code, &xs_vec, &ys_vec, max_items as usize);
+    let decoded = {
+        let state = arc.read().unwrap_or_else(|e| e.into_inner());
+        state.decode_glide(lang_code, &xs_vec, &ys_vec, max_items)
+    };
     let refs: Vec<&str> = decoded.iter().map(String::as_str).collect();
     new_string_array(&mut env, &refs)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Barrier;
+    use std::thread;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    fn make_empty_state(state_dir: PathBuf) -> JboardCoreState {
+        JboardCoreState {
+            en_fst: LexiconFst::empty(),
+            vi_fst: LexiconFst::empty(),
+            ko_fst: LexiconFst::empty(),
+            vi_folded_fst: LexiconFst::empty(),
+            ko_jamo_fst: LexiconFst::empty(),
+            vi_ngram_fst: LexiconFst::empty(),
+            ko_ngram_fst: LexiconFst::empty(),
+            personal_ngrams: PersonalNgramStore::new(),
+            spatial: SpatialModel::new(),
+            vi_telex: ViTelexEngine::new(),
+            ko_hangul: KoHangulEngine::new(),
+            text_replacement: TextReplacementEngine::new(),
+            state_dir,
+            bilingual_en_vi: false,
+        }
+    }
+
+    fn unique_temp_dir(label: &str) -> PathBuf {
+        static COUNTER: AtomicU64 = AtomicU64::new(0);
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos();
+        let seq = COUNTER.fetch_add(1, Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!(
+            "jboard_jni_test_{}_{}_{}_{}",
+            label,
+            std::process::id(),
+            nanos,
+            seq
+        ));
+        let _ = std::fs::create_dir_all(&dir);
+        dir
+    }
+
+    #[test]
+    fn test_handle_registry_create_and_lookup() {
+        let h1 = register_handle(make_empty_state(PathBuf::new()));
+        let h2 = register_handle(make_empty_state(PathBuf::new()));
+        assert!(h1 > 0);
+        assert!(h2 > 0);
+        assert_ne!(h1, h2);
+        assert!(get_handle(h1).is_some());
+        assert!(get_handle(h2).is_some());
+
+        assert!(remove_handle(h1).is_some());
+        assert!(remove_handle(h2).is_some());
+    }
+
+    #[test]
+    fn test_handle_registry_invalid_and_forged_handles() {
+        for bad in [0, -1, i64::MIN, i64::MAX, 0x0123_4567_89ab_cdef_i64] {
+            assert!(get_handle(bad).is_none());
+            assert!(remove_handle(bad).is_none());
+        }
+    }
+
+    #[test]
+    fn test_handle_registry_double_destroy_and_inflight_arc() {
+        let handle = register_handle(make_empty_state(PathBuf::new()));
+        let inflight = get_handle(handle).expect("handle should exist");
+
+        // First destroy removes the entry from the registry.
+        assert!(remove_handle(handle).is_some());
+        assert!(get_handle(handle).is_none());
+
+        // Second destroy is a harmless no-op (no double-free).
+        assert!(remove_handle(handle).is_none());
+
+        // In-flight Arc clone remains completely valid until dropped.
+        {
+            let mut guard = inflight.write().unwrap_or_else(|e| e.into_inner());
+            guard.set_bilingual_en_vi(true);
+            assert!(guard.bilingual_en_vi);
+        }
+        drop(inflight);
+    }
+
+    #[test]
+    fn test_handle_registry_concurrent_read_write_and_destroy() {
+        let handle = register_handle(make_empty_state(PathBuf::new()));
+        let readers = 4;
+        let writers = 2;
+        let barrier = Arc::new(Barrier::new(readers + writers + 1));
+        let mut threads = Vec::with_capacity(readers + writers);
+
+        for _ in 0..readers {
+            let b = Arc::clone(&barrier);
+            threads.push(thread::spawn(move || {
+                b.wait();
+                for _ in 0..200 {
+                    if let Some(arc) = get_handle(handle) {
+                        let guard = arc.read().unwrap_or_else(|e| e.into_inner());
+                        let _ = guard.bilingual_en_vi;
+                        let _ = guard.suggest(LANG_EN, "he", 4);
+                        let _ = guard.predict_next(LANG_EN, "", "hello", 4);
+                    } else {
+                        break;
+                    }
+                }
+            }));
+        }
+
+        for w in 0..writers {
+            let b = Arc::clone(&barrier);
+            threads.push(thread::spawn(move || {
+                b.wait();
+                for i in 0..200 {
+                    if let Some(arc) = get_handle(handle) {
+                        let mut guard = arc.write().unwrap_or_else(|e| e.into_inner());
+                        guard.set_bilingual_en_vi((i + w) % 2 == 0);
+                        guard.vi_telex.push_char_in_place('w');
+                        if i % 5 == 0 {
+                            guard.vi_telex.reset();
+                        }
+                    } else {
+                        break;
+                    }
+                }
+            }));
+        }
+
+        // Release all workers concurrently, then destroy the handle mid-flight.
+        barrier.wait();
+        for _ in 0..20 {
+            thread::yield_now();
+        }
+        assert!(remove_handle(handle).is_some());
+        assert!(remove_handle(handle).is_none());
+
+        for t in threads {
+            t.join().expect("worker thread must not panic");
+        }
+        assert!(get_handle(handle).is_none());
+    }
+
+    #[test]
+    fn test_reload_personal_ngrams_round_trip() {
+        let dir = unique_temp_dir("reload_ngrams");
+        let file_path = dir.join(PERSONAL_BIGRAMS_FILE);
+
+        // 1. Writer state persists a learned bigram to disk on flush/drop.
+        {
+            let mut writer = make_empty_state(dir.clone());
+            writer.record_committed_word(LANG_EN, "hello", "world");
+            writer.record_committed_word(LANG_EN, "hello", "world");
+        }
+        assert!(file_path.exists());
+
+        // 2. Reader state starts empty, then reloads via the handle registry.
+        let handle = register_handle(make_empty_state(dir.clone()));
+        {
+            let arc = get_handle(handle).unwrap();
+            let state = arc.read().unwrap_or_else(|e| e.into_inner());
+            assert!(!state
+                .predict_next(LANG_EN, "", "hello", 5)
+                .iter()
+                .any(|w| w == "world"));
+        }
+        {
+            let arc = get_handle(handle).unwrap();
+            let mut state = arc.write().unwrap_or_else(|e| e.into_inner());
+            state.reload_personal_ngrams().expect("reload should succeed");
+            assert!(state
+                .predict_next(LANG_EN, "", "hello", 5)
+                .iter()
+                .any(|w| w == "world"));
+        }
+
+        // 3. Corrupt file returns Err and preserves existing in-memory data.
+        std::fs::write(&file_path, "{not valid json").expect("write corrupt file");
+        {
+            let arc = get_handle(handle).unwrap();
+            let mut state = arc.write().unwrap_or_else(|e| e.into_inner());
+            assert!(state.reload_personal_ngrams().is_err());
+            assert!(state
+                .predict_next(LANG_EN, "", "hello", 5)
+                .iter()
+                .any(|w| w == "world"));
+        }
+
+        // 4. Missing file clears in-memory personal n-grams and returns Ok(()).
+        std::fs::remove_file(&file_path).expect("remove file");
+        {
+            let arc = get_handle(handle).unwrap();
+            let mut state = arc.write().unwrap_or_else(|e| e.into_inner());
+            state
+                .reload_personal_ngrams()
+                .expect("missing file should clear cleanly");
+            assert!(state.personal_ngrams.is_empty());
+        }
+
+        // 5. Empty state_dir clears in-memory state cleanly without touching CWD.
+        let mut ephemeral = make_empty_state(PathBuf::new());
+        ephemeral.record_committed_word(LANG_EN, "foo", "bar");
+        assert!(!ephemeral.personal_ngrams.is_empty());
+        ephemeral.reload_personal_ngrams().expect("empty dir clears cleanly");
+        assert!(ephemeral.personal_ngrams.is_empty());
+
+        let _ = remove_handle(handle);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_limit_clamping_and_saturating_math() {
+        assert_eq!(clamp_limit(-100), 0);
+        assert_eq!(clamp_limit(0), 0);
+        assert_eq!(clamp_limit(10), 10);
+        assert_eq!(clamp_limit(128), 128);
+        assert_eq!(clamp_limit(i32::MAX), 128);
+
+        let state = make_empty_state(PathBuf::new());
+        assert!(state.suggest(LANG_EN, "a", usize::MAX).is_empty());
+        assert!(state
+            .suggest_in_context(LANG_EN, "a", "b", "c", usize::MAX)
+            .is_empty());
+        assert!(state.predict_next(LANG_EN, "a", "b", usize::MAX).is_empty());
+        assert!(state
+            .decode_glide(LANG_EN, &[0.0, 1.0], &[0.0, 1.0], usize::MAX)
+            .is_empty());
+    }
+
+    #[test]
+    fn test_debounced_persistence_flushes_on_drop_block_and_background_batch() {
+        let dir = unique_temp_dir("debounce_persist");
+        let file_path = dir.join(PERSONAL_BIGRAMS_FILE);
+
+        // Single commit is debounced (not synchronously written yet), then flushed on Drop.
+        {
+            let mut state = make_empty_state(dir.clone());
+            state.record_committed_word(LANG_EN, "good", "morning");
+            assert!(!file_path.exists(), "single commit should be debounced");
+        }
+        assert!(file_path.exists(), "Drop must flush dirty personal n-grams");
+        let _ = std::fs::remove_file(&file_path);
+
+        // block_suggestion flushes immediately without waiting for Drop or debounce threshold.
+        {
+            let mut state = make_empty_state(dir.clone());
+            state.block_suggestion(LANG_EN, "spam");
+            assert!(file_path.exists(), "block_suggestion must flush immediately");
+        }
+        let _ = std::fs::remove_file(&file_path);
+
+        // Batch exceeding PERSIST_DEBOUNCE_OPS triggers background mpsc write drained on Drop.
+        {
+            let mut state = make_empty_state(dir.clone());
+            for i in 0..(PERSIST_DEBOUNCE_OPS + 2) {
+                state.record_committed_word(LANG_EN, "batch", &format!("w{i}"));
+            }
+        }
+        assert!(file_path.exists(), "batched writes must be drained on Drop");
+        let mut check = PersonalNgramStore::new();
+        check.load_from_file(&file_path).unwrap();
+        assert_eq!(check.len(), (PERSIST_DEBOUNCE_OPS + 2) as usize);
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

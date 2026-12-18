@@ -15,7 +15,7 @@ use crate::lexicon_fst::{decompose_ko_jamo, fold_vi_ascii, LexiconFst};
 use crate::personal_ngram::PersonalNgramStore;
 use crate::spatial_model::SpatialModel;
 use crate::text_replacement::TextReplacementEngine;
-use crate::vi_telex::{ViTelexConfig, ViTelexEngine};
+use crate::vi_telex::{ViInputMethod, ViTelexConfig, ViTelexEngine};
 
 /// Maximum word length (in Unicode scalar values) considered for autocorrection.
 const MAX_WORD_CHARS: usize = 32;
@@ -73,19 +73,28 @@ pub fn autocorrect_word(ctx: &AutocorrectContext<'_>) -> Option<String> {
         return None;
     }
 
-    // 1. Character-level guardrails (length, digits/symbols, ALL-CAPS).
+    // 1. Character-level guardrails (length, digits/symbols, ALL-CAPS, camelCase).
+    let allow_vni_digits =
+        ctx.lang_code == LANG_VI && ctx.vi_telex_config.input_method == ViInputMethod::Vni;
     let mut char_count = 0usize;
     let mut upper_count = 0usize;
     let mut first_is_upper = false;
+    let mut has_internal_upper = false;
+    let mut has_alpha = false;
 
     for (idx, ch) in typed.chars().enumerate() {
-        if !ch.is_alphabetic() {
-            // Reject any word containing digits, underscores, hyphens, punctuation, or symbols.
+        let is_alpha = ch.is_alphabetic();
+        let is_vni_digit = allow_vni_digits && ch.is_ascii_digit();
+        if !is_alpha && !is_vni_digit {
+            // Reject any word containing digits (except VNI 0..=9), underscores, hyphens, punctuation, or symbols.
             return None;
         }
+        has_alpha |= is_alpha;
         let is_up = ch.is_uppercase();
         if idx == 0 {
             first_is_upper = is_up;
+        } else if is_up {
+            has_internal_upper = true;
         }
         if is_up {
             upper_count += 1;
@@ -94,6 +103,9 @@ pub fn autocorrect_word(ctx: &AutocorrectContext<'_>) -> Option<String> {
         if char_count > MAX_WORD_CHARS {
             return None;
         }
+    }
+    if !has_alpha {
+        return None;
     }
 
     // Strict length guardrails:
@@ -114,6 +126,11 @@ pub fn autocorrect_word(ctx: &AutocorrectContext<'_>) -> Option<String> {
 
     // NEVER correct ALL-CAPS words (e.g. ASAP, NASA, TPHCM, HTML).
     if char_count >= 2 && upper_count == char_count {
+        return None;
+    }
+
+    // NEVER correct camelCase / mixedCase words (e.g. myVar, gitHub, MyVar, iPhone).
+    if upper_count > 0 && upper_count < char_count && (!first_is_upper || has_internal_upper) {
         return None;
     }
 
@@ -174,6 +191,14 @@ pub fn autocorrect_word(ctx: &AutocorrectContext<'_>) -> Option<String> {
     if is_in_personal_dict(ctx.text_replacement, lang_tag, &lower_typed) {
         return None;
     }
+    if ctx.lang_code == LANG_VI && ctx.bilingual_en_vi {
+        if ctx.personal_ngrams.unigram_count("en", &lower_typed) > 0 {
+            return None;
+        }
+        if is_in_personal_dict(ctx.text_replacement, "en", &lower_typed) {
+            return None;
+        }
+    }
 
     // NEVER correct valid English words (en.fst) when in VI mode.
     if ctx.lang_code == LANG_VI
@@ -191,6 +216,13 @@ pub fn autocorrect_word(ctx: &AutocorrectContext<'_>) -> Option<String> {
     let personal_ctx = if !prev1_norm.is_empty() {
         ctx.personal_ngrams
             .predict_with_context(lang_tag, &prev2_norm, &prev1_norm, 16)
+    } else {
+        Vec::new()
+    };
+    let en_personal_ctx = if ctx.lang_code == LANG_VI && ctx.bilingual_en_vi && !prev1_norm.is_empty()
+    {
+        ctx.personal_ngrams
+            .predict_with_context("en", &prev2_norm, &prev1_norm, 16)
     } else {
         Vec::new()
     };
@@ -301,7 +333,7 @@ pub fn autocorrect_word(ctx: &AutocorrectContext<'_>) -> Option<String> {
                 "en",
                 &prev2_norm,
                 &prev1_norm,
-                &[],
+                &en_personal_ctx,
                 ctx_word,
             )
         } else {
@@ -329,9 +361,7 @@ pub fn autocorrect_word(ctx: &AutocorrectContext<'_>) -> Option<String> {
 
 #[inline]
 fn is_in_personal_dict(tr: &TextReplacementEngine, lang_tag: &str, lower_word: &str) -> bool {
-    tr.suggest_personal_words(lang_tag, lower_word, 6)
-        .into_iter()
-        .any(|w| w.to_lowercase() == lower_word)
+    tr.contains_personal_word(lang_tag, lower_word)
 }
 
 #[inline]
@@ -1115,8 +1145,28 @@ fn collect_vi_folded_matches(
     }
 }
 
+#[inline]
+fn replay_key_neighbors(ch: char, is_vni: bool) -> &'static [char] {
+    if is_vni && ch.is_ascii_digit() {
+        return match ch {
+            '1' => &['2'],
+            '2' => &['1', '3'],
+            '3' => &['2', '4'],
+            '4' => &['3', '5'],
+            '5' => &['4', '6'],
+            '6' => &['5', '7'],
+            '7' => &['6', '8'],
+            '8' => &['7', '9'],
+            '9' => &['8', '0'],
+            '0' => &['9'],
+            _ => &[],
+        };
+    }
+    qwerty_neighbors(ch)
+}
+
 /// Re-runs a reusable [`ViTelexEngine`] on 1-edit neighbors of `raw_lower`
-/// (adjacent substitution, transposition, deletion, and targeted Telex modifier insertion).
+/// (adjacent substitution, transposition, deletion, and targeted Telex/VNI modifier insertion).
 fn generate_vi_telex_replay_candidates(
     ctx: &AutocorrectContext<'_>,
     engine: &mut ViTelexEngine,
@@ -1125,6 +1175,7 @@ fn generate_vi_telex_replay_candidates(
 ) {
     let raw_bytes = raw_lower.as_bytes();
     let n = raw_bytes.len();
+    let is_vni = ctx.vi_telex_config.input_method == ViInputMethod::Vni;
 
     let mut try_replay = |candidates: &mut Vec<Candidate>, seq: &[u8], cost: f64| {
         engine.reset();
@@ -1141,14 +1192,18 @@ fn generate_vi_telex_replay_candidates(
 
     let mut scratch = [0u8; MAX_RAW_CHARS + 2];
 
-    // 1. Raw adjacent-key 1-1 substitution (e.g. duwock -> duwocj -> được, khoomg -> khoong -> không).
+    // 1. Raw adjacent-key 1-1 substitution (e.g. duwock -> duwocj -> được, khoomg -> khoong -> không, khong7 -> khong6 -> không).
     for i in 0..n {
         let orig = raw_bytes[i] as char;
         let touch_pt = touch_at(ctx.touch_x, ctx.touch_y, i);
         scratch[..n].copy_from_slice(raw_bytes);
-        for &nb in qwerty_neighbors(orig) {
+        for &nb in replay_key_neighbors(orig, is_vni) {
             scratch[i] = nb as u8;
-            let cost = spatial_key_sub_cost(ctx.spatial, LANG_VI, orig, nb, touch_pt) * 0.85;
+            let cost = if is_vni && orig.is_ascii_digit() && nb.is_ascii_digit() {
+                0.48
+            } else {
+                spatial_key_sub_cost(ctx.spatial, LANG_VI, orig, nb, touch_pt) * 0.85
+            };
             try_replay(candidates, &scratch[..n], cost);
         }
     }
@@ -1176,22 +1231,34 @@ fn generate_vi_telex_replay_candidates(
         }
     }
 
-    // 4. Raw single insertion of Telex modifiers & common coda letters (only when no strong match yet).
+    // 4. Raw single insertion of Telex/VNI modifiers & common coda letters (only when no strong match yet).
     if n < MAX_RAW_CHARS && !candidates.iter().any(|c| c.edit_cost < 0.65) {
-        // Tone keys use free_tone_marking(true) so appending at end covers all positions.
+        // Tone/mark keys use free_tone_marking(true) so appending at end covers all positions.
         const TELEX_TONES: &[u8] = b"sfrxj";
+        const VNI_TONES_AND_MARKS: &[u8] = b"123456789";
+        let tone_keys = if is_vni {
+            VNI_TONES_AND_MARKS
+        } else {
+            TELEX_TONES
+        };
         scratch[..n].copy_from_slice(raw_bytes);
-        for &tone in TELEX_TONES {
+        for &tone in tone_keys {
             scratch[n] = tone;
             try_replay(candidates, &scratch[..n + 1], 0.56);
         }
         // Vowel/coda insertions only when tone-append didn't already find a match.
         if !candidates.iter().any(|c| c.edit_cost < 0.65) {
             const TELEX_NON_TONE_INSERT: &[u8] = b"waeondghtcmp";
+            const VNI_NON_TONE_INSERT: &[u8] = b"aeondghtcmp6789";
+            let non_tone_keys = if is_vni {
+                VNI_NON_TONE_INSERT
+            } else {
+                TELEX_NON_TONE_INSERT
+            };
             for i in 0..=n {
                 scratch[..i].copy_from_slice(&raw_bytes[..i]);
                 scratch[i + 1..n + 1].copy_from_slice(&raw_bytes[i..n]);
-                for &ins in TELEX_NON_TONE_INSERT {
+                for &ins in non_tone_keys {
                     scratch[i] = ins;
                     try_replay(candidates, &scratch[..n + 1], 0.56);
                 }
@@ -1763,5 +1830,180 @@ mod tests {
         let d_right = vi_diacritic_distance("ngưòi", "người");
         let d_wrong_tone = vi_diacritic_distance("ngưòi", "nguội");
         assert!(d_right < d_wrong_tone);
+    }
+
+    #[test]
+    fn test_camelcase_protection_preserves_title_case() {
+        let en_fst = LexiconFst::build_from_pairs(&[
+            ("hello", 50_000),
+            ("github", 50_000),
+            ("mycar", 50_000),
+            ("iphone", 50_000),
+        ])
+        .unwrap();
+        let empty = LexiconFst::empty();
+        let personal = PersonalNgramStore::new();
+        let tr = TextReplacementEngine::new();
+        let spatial = SpatialModel::new();
+        let run = |word: &str| {
+            autocorrect_word(&AutocorrectContext {
+                lang_code: LANG_EN,
+                prev2: "",
+                prev1: "",
+                typed_word: word,
+                raw_word: word,
+                touch_x: &[],
+                touch_y: &[],
+                en_fst: &en_fst,
+                vi_fst: &empty,
+                ko_fst: &empty,
+                vi_folded_fst: &empty,
+                ko_jamo_fst: &empty,
+                vi_ngram_fst: &empty,
+                ko_ngram_fst: &empty,
+                personal_ngrams: &personal,
+                text_replacement: &tr,
+                spatial: &spatial,
+                vi_telex_config: ViTelexConfig::default(),
+                bilingual_en_vi: false,
+            })
+        };
+
+        assert_eq!(run("myVar"), None);
+        assert_eq!(run("gitHub"), None);
+        assert_eq!(run("MyVar"), None);
+        assert_eq!(run("heLlo"), None);
+        assert_eq!(run("iPhone"), None);
+        // Title case is still autocorrected.
+        assert_eq!(run("Helo"), Some("Hello".to_string()));
+    }
+
+    #[test]
+    fn test_vni_digits_allowed_and_replayed() {
+        let vi_fst = LexiconFst::build_from_pairs(&[("không", 90_000), ("việt", 80_000)]).unwrap();
+        let empty = LexiconFst::empty();
+        let personal = PersonalNgramStore::new();
+        let tr = TextReplacementEngine::new();
+        let spatial = SpatialModel::new();
+        let mut vni_cfg = ViTelexConfig::default();
+        vni_cfg.input_method = ViInputMethod::Vni;
+
+        let run = |cfg: ViTelexConfig, typed: &str, raw: &str| {
+            autocorrect_word(&AutocorrectContext {
+                lang_code: LANG_VI,
+                prev2: "",
+                prev1: "",
+                typed_word: typed,
+                raw_word: raw,
+                touch_x: &[],
+                touch_y: &[],
+                en_fst: &empty,
+                vi_fst: &vi_fst,
+                ko_fst: &empty,
+                vi_folded_fst: &empty,
+                ko_jamo_fst: &empty,
+                vi_ngram_fst: &empty,
+                ko_ngram_fst: &empty,
+                personal_ngrams: &personal,
+                text_replacement: &tr,
+                spatial: &spatial,
+                vi_telex_config: cfg,
+                bilingual_en_vi: false,
+            })
+        };
+
+        // In VNI mode, adjacent digit slip "khong7" -> "khong6" -> "không".
+        assert_eq!(run(vni_cfg, "khong7", "khong7"), Some("không".to_string()));
+        // Missing VNI mark "khong" -> append "6" -> "không" (even without vi_folded_fst).
+        assert_eq!(run(vni_cfg, "khong", "khong"), Some("không".to_string()));
+        // Pure digits are still rejected.
+        assert_eq!(run(vni_cfg, "1234", "1234"), None);
+        // In Telex mode, digits in typed_word remain rejected.
+        assert_eq!(run(ViTelexConfig::default(), "khong7", "khong7"), None);
+    }
+
+    #[test]
+    fn test_bilingual_en_personal_protection_and_context_and_exact_dict() {
+        let vi_fst = LexiconFst::build_from_pairs(&[("không", 90_000)]).unwrap();
+        let en_fst = LexiconFst::build_from_pairs(&[
+            ("hello", 50_000),
+            ("kapy", 50_000),
+            ("bat", 15_000),
+            ("bet", 10_000),
+        ])
+        .unwrap();
+        let empty = LexiconFst::empty();
+        let empty_personal = PersonalNgramStore::new();
+        let empty_tr = TextReplacementEngine::new();
+
+        let mut personal = PersonalNgramStore::new();
+        // Record equal unigram counts for "bat" and "bet" so only en_personal_ctx ("sharp -> bet")
+        // can flip "bst" from "bat" to "bet".
+        personal.record("en", "other", "bat");
+        personal.record("en", "other", "bat");
+        personal.record("en", "sharp", "bet");
+        personal.record("en", "sharp", "bet");
+        // "kapu" is an adjacent-key neighbor of "kapy" ('u' neighbors 'y').
+        personal.record("en", "my", "kapu");
+
+        let mut tr = TextReplacementEngine::new();
+        // "helo" is a true prefix of "helo1".."helo7" (7 higher-freq entries), so
+        // suggest_personal_words("en", "helo", 6) would miss it while exact lookup finds it.
+        tr.sync_from_json(
+            r#"{
+                "version": 1,
+                "shortcuts": [],
+                "personalWords": [
+                    {"word": "helo1", "lang": "en", "freq": 100},
+                    {"word": "helo2", "lang": "en", "freq": 99},
+                    {"word": "helo3", "lang": "en", "freq": 98},
+                    {"word": "helo4", "lang": "en", "freq": 97},
+                    {"word": "helo5", "lang": "en", "freq": 96},
+                    {"word": "helo6", "lang": "en", "freq": 95},
+                    {"word": "helo7", "lang": "en", "freq": 94},
+                    {"word": "helo", "lang": "en", "freq": 1}
+                ]
+            }"#,
+        )
+        .unwrap();
+        let spatial = SpatialModel::new();
+        let run_with = |p: &PersonalNgramStore, t: &TextReplacementEngine, prev1: &str, typed: &str| {
+            autocorrect_word(&AutocorrectContext {
+                lang_code: LANG_VI,
+                prev2: "",
+                prev1,
+                typed_word: typed,
+                raw_word: typed,
+                touch_x: &[],
+                touch_y: &[],
+                en_fst: &en_fst,
+                vi_fst: &vi_fst,
+                ko_fst: &empty,
+                vi_folded_fst: &empty,
+                ko_jamo_fst: &empty,
+                vi_ngram_fst: &empty,
+                ko_ngram_fst: &empty,
+                personal_ngrams: p,
+                text_replacement: t,
+                spatial: &spatial,
+                vi_telex_config: ViTelexConfig::default(),
+                bilingual_en_vi: true,
+            })
+        };
+
+        // Control: without EN personal n-gram, "kapu" genuinely autocorrects to "kapy".
+        assert_eq!(run_with(&empty_personal, &empty_tr, "", "kapu"), Some("kapy".to_string()));
+        // With EN personal n-gram, "kapu" is protected in bilingual VI mode.
+        assert_eq!(run_with(&personal, &empty_tr, "", "kapu"), None);
+
+        // Control: without EN personal dict, "helo" genuinely autocorrects to "hello".
+        assert_eq!(run_with(&empty_personal, &empty_tr, "", "helo"), Some("hello".to_string()));
+        // With EN personal dict (>6 higher-freq prefix matches), "helo" is protected via exact lookup.
+        assert_eq!(run_with(&empty_personal, &tr, "", "helo"), None);
+
+        // Baseline: "bst" ('s' neighbors both 'a' and 'e') picks higher-freq/closer "bat" without context.
+        assert_eq!(run_with(&personal, &empty_tr, "", "bst"), Some("bat".to_string()));
+        // With EN personal context "sharp -> bet", "bst" flips to "bet" in bilingual VI mode.
+        assert_eq!(run_with(&personal, &empty_tr, "sharp", "bst"), Some("bet".to_string()));
     }
 }
