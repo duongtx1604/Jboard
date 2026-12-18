@@ -2833,10 +2833,19 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         if (currentLanguage == LanguageLayout.VIETNAMESE || currentLanguage == LanguageLayout.KOREAN) {
             val prev1 = previousWords.lastOrNull() ?: ""
             val prev2 = if (previousWords.size >= 2) previousWords[previousWords.size - 2] else ""
-            val nextWords = if (coreHandle != 0L && prev1.isNotEmpty()) {
+            val rawNextWords = if (coreHandle != 0L) {
                 JboardCore.predictNext(coreHandle, coreLangCode(), prev2, prev1, 3)
             } else {
                 emptyList()
+            }
+            val atSentenceStart = currentLanguage == LanguageLayout.VIETNAMESE &&
+                preferences.autoCapitalizationEnabled &&
+                isAtSentenceStart(textBefore)
+            val viLocale = java.util.Locale("vi", "VN")
+            val nextWords = if (atSentenceStart) {
+                rawNextWords.map { w -> w.replaceFirstChar { it.titlecase(viLocale) } }
+            } else {
+                rawNextWords
             }
             if (nextWords.isEmpty()) {
                 suggestionStripView?.clearSuggestions()
@@ -3114,6 +3123,24 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         updateVietnameseSuggestions()
     }
 
+    private fun previousTwoWordsBeforeComposing(composing: String): Pair<String, String> {
+        val ic = currentInputConnection ?: return "" to ""
+        var textBefore = try { ic.getTextBeforeCursor(100, 0)?.toString() ?: "" } catch (_: Exception) { "" }
+        if (composing.isNotEmpty() && textBefore.endsWith(composing)) {
+            textBefore = textBefore.dropLast(composing.length)
+        }
+        val prevWords = extractPreviousWords(textBefore)
+        val prev1 = prevWords.lastOrNull() ?: ""
+        val prev2 = if (prevWords.size >= 2) prevWords[prevWords.size - 2] else ""
+        return prev2 to prev1
+    }
+
+    private fun matchSuggestionCase(suggestion: String, typed: String): String {
+        if (suggestion.isEmpty() || typed.isEmpty()) return suggestion
+        val locale = if (currentLanguage == LanguageLayout.VIETNAMESE) java.util.Locale("vi", "VN") else java.util.Locale.ROOT
+        return org.iosclone.keyboard.dictionary.TextReplacementManager.applyShortcutCase(suggestion, typed, typed, locale)
+    }
+
     private fun updateVietnameseSuggestions() {
         if (!preferences.predictiveTextEnabled || viComposing.isEmpty()) {
             suggestionStripView?.clearSuggestions()
@@ -3125,9 +3152,11 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             candidates.add(shortcut)
         }
         if (coreHandle != 0L) {
-            for (s in JboardCore.suggest(coreHandle, JboardCore.LANG_VI, viComposing, 3)) {
-                if (s.isNotBlank() && candidates.none { it.equals(s, ignoreCase = true) }) {
-                    candidates.add(s)
+            val (prev2, prev1) = previousTwoWordsBeforeComposing(viComposing)
+            for (s in JboardCore.suggestInContext(coreHandle, JboardCore.LANG_VI, prev2, prev1, viComposing, 3)) {
+                val styled = matchSuggestionCase(s, viComposing)
+                if (styled.isNotBlank() && candidates.none { it.equals(styled, ignoreCase = true) }) {
+                    candidates.add(styled)
                 }
             }
         }
@@ -3179,7 +3208,8 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             candidates.add(shortcut)
         }
         if (coreHandle != 0L) {
-            for (s in JboardCore.suggest(coreHandle, JboardCore.LANG_KO, word, 3)) {
+            val (prev2, prev1) = previousTwoWordsBeforeComposing(word)
+            for (s in JboardCore.suggestInContext(coreHandle, JboardCore.LANG_KO, prev2, prev1, word, 3)) {
                 if (s.isNotBlank() && candidates.none { it.equals(s, ignoreCase = true) }) {
                     candidates.add(s)
                 }
@@ -3485,17 +3515,19 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         val committedParts = trimmed.split(WORD_SPLIT).filter { it.isNotBlank() }
         if (committedParts.isEmpty()) return
         val prevIdx = words.size - committedParts.size - 1
-        var prev = if (prevIdx >= 0) words[prevIdx] else ""
+        var prev1 = if (prevIdx >= 0) words[prevIdx] else ""
+        var prev2 = if (prevIdx - 1 >= 0) words[prevIdx - 1] else ""
         val langCode = coreLangCode()
         val langName = currentLanguage.name
         for (part in committedParts) {
-            if (coreHandle != 0L && prev.isNotEmpty()) {
-                JboardCore.recordCommittedWord(coreHandle, langCode, prev, part)
+            if (coreHandle != 0L) {
+                JboardCore.recordCommittedContext(coreHandle, langCode, prev2, prev1, part)
             }
             if (::userDictionaryDb.isInitialized && part.any { it.isLetter() }) {
                 userDictionaryDb.insertOrIncrementWord(part, langName)
             }
-            prev = part
+            prev2 = prev1
+            prev1 = part
         }
     }
 

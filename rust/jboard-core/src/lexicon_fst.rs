@@ -16,10 +16,27 @@ use std::os::unix::io::FromRawFd;
 
 /// Maximum word length supported by stack-allocated Weighted Damerau-Levenshtein (`63` chars).
 pub const MAX_DL_LEN: usize = 63;
-/// Maximum number of FST prefix entries scanned per query to keep latency `< 0.2ms`.
-const MAX_PREFIX_SCAN: usize = 2048;
+/// Maximum number of FST prefix entries scanned per query (high enough that 1-char prefixes
+/// like 't', 'c', 'h', 'ㅇ' never truncate alphabetically before high-frequency words).
+const MAX_PREFIX_SCAN: usize = 16_000;
 /// Maximum number of mapped (`<key>\t<value>`) FST entries scanned per prefix query.
-const MAX_MAPPED_PREFIX_SCAN: usize = 4096;
+const MAX_MAPPED_PREFIX_SCAN: usize = 16_000;
+
+/// Smoothly ranks prefix matches by frequency while boosting exact matches and gently penalizing
+/// overly long tail completions so natural everyday words surface ahead of obscure compounds.
+#[inline]
+fn rank_prefix_score(freq: u64, prefix_chars: usize, candidate_chars: usize) -> u64 {
+    let extra = candidate_chars.saturating_sub(prefix_chars);
+    if extra == 0 {
+        freq.saturating_mul(3) / 2
+    } else if extra <= 2 {
+        freq
+    } else {
+        // Gentle denominator: +25% penalty per extra char beyond +2.
+        let denom = 4u64.saturating_add((extra - 2) as u64);
+        freq.saturating_mul(4) / denom
+    }
+}
 
 const HANGUL_BASE: u32 = 0xAC00;
 const HANGUL_END: u32 = 0xD7A3;
@@ -228,15 +245,17 @@ impl LexiconFst {
         }
 
         let lower = prefix.to_lowercase();
+        let prefix_chars = lower.chars().count();
         let aut = Str::new(&lower).starts_with();
         let mut stream = map.search(aut).into_stream();
 
         let mut results: Vec<(String, u64)> = Vec::with_capacity(limit.min(32));
         let mut scanned = 0usize;
 
-        while let Some((key_bytes, freq)) = stream.next() {
+        while let Some((key_bytes, raw_freq)) = stream.next() {
             scanned += 1;
             if let Ok(word) = std::str::from_utf8(key_bytes) {
+                let freq = rank_prefix_score(raw_freq, prefix_chars, word.chars().count());
                 if results.len() < limit {
                     results.push((word.to_owned(), freq));
                     if results.len() == limit {
@@ -278,17 +297,29 @@ impl LexiconFst {
             Cow::Borrowed(folded_prefix)
         };
 
+        let query_chars = query.chars().count();
         let aut = Str::new(query.as_ref()).starts_with();
         let mut stream = map.search(aut).into_stream();
 
         let mut results: Vec<(String, u64)> = Vec::with_capacity(limit.min(32));
         let mut scanned = 0usize;
 
-        while let Some((key_bytes, freq)) = stream.next() {
+        while let Some((key_bytes, raw_freq)) = stream.next() {
             scanned += 1;
             if let Ok(key_str) = std::str::from_utf8(key_bytes) {
-                if let Some((_mapped_key, value)) = key_str.split_once('\t') {
+                if let Some((mapped_key, value)) = key_str.split_once('\t') {
                     if !value.is_empty() {
+                        let freq = if mapped_key.chars().count() == query_chars {
+                            raw_freq.saturating_mul(3) / 2
+                        } else {
+                            let val_chars = value.chars().count();
+                            if val_chars <= 5 {
+                                raw_freq
+                            } else {
+                                let denom = 8u64.saturating_add((val_chars - 5) as u64);
+                                raw_freq.saturating_mul(8) / denom
+                            }
+                        };
                         if let Some(existing) = results.iter_mut().find(|(w, _)| w == value) {
                             if freq > existing.1 {
                                 existing.1 = freq;
@@ -764,12 +795,14 @@ mod tests {
         .unwrap();
 
         let hits = vi_folded.suggest_mapped_prefix("tieng", 3);
-        assert_eq!(hits[0], ("tiếng".to_string(), 900));
-        assert_eq!(hits[1], ("tiêng".to_string(), 100));
+        assert_eq!(hits[0].0, "tiếng");
+        assert_eq!(hits[1].0, "tiêng");
+        assert!(hits[0].1 > hits[1].1);
 
         let di_hits = vi_folded.suggest_mapped_prefix("di", 2);
-        assert_eq!(di_hits[0], ("đi".to_string(), 950));
-        assert_eq!(di_hits[1], ("di".to_string(), 200));
+        assert_eq!(di_hits[0].0, "đi");
+        assert_eq!(di_hits[1].0, "di");
+        assert!(di_hits[0].1 > di_hits[1].1);
 
         let ko_jamo = LexiconFst::build_from_pairs(&[
             ("ㅎㅏㄴㄱㅜㄱ\t한국", 900),

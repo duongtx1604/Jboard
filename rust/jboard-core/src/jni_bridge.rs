@@ -72,6 +72,106 @@ impl JboardCoreState {
     /// Prefix suggestions merging personal dictionary + language FSTs:
     /// - `LANG_VI`: personal + exact `vi.fst` + tone-insensitive `vi_folded.fst`
     /// - `LANG_KO`: personal + Jamo-NFD `ko_jamo.fst` + `ko.fst`
+    /// Checks whether `candidate` matches `prefix` for `lang_code` (exact, VI tone-folded, or KO Jamo-NFD).
+    fn candidate_matches_prefix(lang_code: i32, candidate: &str, prefix: &str) -> bool {
+        let cand_lower = candidate.to_lowercase();
+        let pref_lower = prefix.to_lowercase();
+        if cand_lower.starts_with(&pref_lower) {
+            return true;
+        }
+        match lang_code {
+            LANG_VI => {
+                let p_fold = fold_vi_ascii(&pref_lower);
+                !p_fold.is_empty() && fold_vi_ascii(&cand_lower).starts_with(&p_fold)
+            }
+            LANG_KO => {
+                let p_jamo = decompose_ko_jamo(&pref_lower);
+                !p_jamo.is_empty() && decompose_ko_jamo(&cand_lower).starts_with(&p_jamo)
+            }
+            _ => false,
+        }
+    }
+
+    /// Context-aware current-word suggestion:
+    /// 1. Context candidates from `(prev2, prev1)` n-grams (personal + static) filtered by `prefix`
+    ///    (exact, VI tone-folded, or KO Jamo-NFD) — e.g. `"xin c"` -> `"chào"`, `"안녕 ㅎ"` -> `"하세요"`.
+    /// 2. Personal learned unigrams (`count >= 2`) + explicit Personal Dictionary words.
+    /// 3. Language-specific FST lexicon (`vi.fst`/`vi_folded.fst`, `ko_jamo.fst`/`ko.fst`, `en.fst`).
+    pub fn suggest_in_context(
+        &self,
+        lang_code: i32,
+        prev2: &str,
+        prev1: &str,
+        prefix: &str,
+        max_items: usize,
+    ) -> Vec<String> {
+        if prefix.is_empty() || max_items == 0 {
+            return Vec::new();
+        }
+        let mut merged: Vec<String> = Vec::with_capacity(max_items);
+        let lang_tag = Self::lang_tag(lang_code);
+
+        // 1. Context-aware prefix matches from `(prev2, prev1)` next-word predictions!
+        if !prev1.trim().is_empty() {
+            let ctx_candidates = self.predict_next(lang_code, prev2, prev1, 16);
+            for w in ctx_candidates {
+                if merged.len() >= max_items {
+                    break;
+                }
+                if Self::candidate_matches_prefix(lang_code, &w, prefix)
+                    && !merged.iter().any(|e| e.eq_ignore_ascii_case(&w))
+                {
+                    merged.push(w);
+                }
+            }
+        }
+
+        // 2. Explicit Personal Dictionary words.
+        if merged.len() < max_items {
+            let personal = self
+                .text_replacement
+                .suggest_personal_words(lang_tag, prefix, max_items);
+            for w in personal {
+                if merged.len() >= max_items {
+                    break;
+                }
+                if !merged.iter().any(|e| e.eq_ignore_ascii_case(&w)) {
+                    merged.push(w);
+                }
+            }
+        }
+
+        // 3. Learned Personal Unigrams (words the user has actually committed >= 2 times).
+        if merged.len() < max_items {
+            let learned = self.personal_ngrams.suggest_unigrams(lang_tag, max_items, |w| {
+                Self::candidate_matches_prefix(lang_code, w, prefix)
+            });
+            for (w, cnt) in learned {
+                if merged.len() >= max_items {
+                    break;
+                }
+                if cnt >= 2 && !merged.iter().any(|e| e.eq_ignore_ascii_case(&w)) {
+                    merged.push(w);
+                }
+            }
+        }
+
+        // 4. Fill remaining slots from FST lexicons.
+        if merged.len() < max_items {
+            let base = self.suggest(lang_code, prefix, max_items);
+            for w in base {
+                if merged.len() >= max_items {
+                    break;
+                }
+                if !merged.iter().any(|e| e.eq_ignore_ascii_case(&w)) {
+                    merged.push(w);
+                }
+            }
+        }
+
+        merged
+    }
+
     /// - `LANG_EN`: personal + `en.fst`
     pub fn suggest(&self, lang_code: i32, prefix: &str, max_items: usize) -> Vec<String> {
         if prefix.is_empty() || max_items == 0 {
@@ -203,8 +303,18 @@ impl JboardCoreState {
         merged
     }
 
-    /// Predicts up to `max_items` next words given `(prev2, prev1)`, prioritizing on-device
-    /// learned personal bigrams and backing off to static language n-gram FSTs (trigram -> bigram).
+    fn default_sentence_starters(lang_code: i32) -> &'static [&'static str] {
+        match lang_code {
+            LANG_VI => &["tôi", "mình", "không"],
+            LANG_KO => &["안녕", "오늘", "지금"],
+            _ => &["I", "The", "We"],
+        }
+    }
+
+    /// Predicts up to `max_items` next words given `(prev2, prev1)`:
+    /// - At sentence start (`prev1` empty): learned personal sentence starters -> natural defaults.
+    /// - Mid-sentence: blends personal trigrams/bigrams (`count >= 2` prioritized; `count == 1`
+    ///   backed off behind top-1 static n-gram so one-off typos never hijack common phrases).
     pub fn predict_next(
         &self,
         lang_code: i32,
@@ -212,17 +322,75 @@ impl JboardCoreState {
         prev1: &str,
         max_items: usize,
     ) -> Vec<String> {
-        if prev1.trim().is_empty() || max_items == 0 {
+        if max_items == 0 {
             return Vec::new();
         }
-
+        let lang_tag = Self::lang_tag(lang_code);
         let mut merged: Vec<String> = Vec::with_capacity(max_items);
 
-        // 1. Personal on-device learned bigrams take priority.
+        // Start of sentence (`prev1` empty): personal starters first, then natural language defaults.
+        if prev1.trim().is_empty() {
+            let personal_starters =
+                self.personal_ngrams
+                    .predict_with_context(lang_tag, "", "", max_items);
+            for (w, _) in personal_starters {
+                if merged.len() >= max_items {
+                    break;
+                }
+                if !merged.iter().any(|e| e.eq_ignore_ascii_case(&w)) {
+                    merged.push(w);
+                }
+            }
+            for &def in Self::default_sentence_starters(lang_code) {
+                if merged.len() >= max_items {
+                    break;
+                }
+                if !merged.iter().any(|e| e.eq_ignore_ascii_case(def)) {
+                    merged.push(def.to_owned());
+                }
+            }
+            return merged;
+        }
+
         let personal_hits =
             self.personal_ngrams
-                .predict(Self::lang_tag(lang_code), prev1, max_items);
-        for (w, _) in personal_hits {
+                .predict_with_context(lang_tag, prev2, prev1, max_items);
+        let static_hits = self
+            .ngram_for_lang(lang_code)
+            .map(|fst| fst.predict_ngram(prev2, prev1, max_items))
+            .unwrap_or_default();
+
+        // 1. Established personal habits (`count >= 2`) take top priority.
+        for (w, cnt) in &personal_hits {
+            if merged.len() >= max_items {
+                break;
+            }
+            if *cnt >= 2 && !merged.iter().any(|e| e.eq_ignore_ascii_case(w)) {
+                merged.push(w.clone());
+            }
+        }
+
+        // 2. Top static n-gram candidate (prevents a single accidental typo from hijacking slot #1).
+        if merged.len() < max_items {
+            if let Some((w, _)) = static_hits.first() {
+                if !merged.iter().any(|e| e.eq_ignore_ascii_case(w)) {
+                    merged.push(w.clone());
+                }
+            }
+        }
+
+        // 3. Remaining personal hits (`count == 1`).
+        for (w, _) in &personal_hits {
+            if merged.len() >= max_items {
+                break;
+            }
+            if !merged.iter().any(|e| e.eq_ignore_ascii_case(w)) {
+                merged.push(w.clone());
+            }
+        }
+
+        // 4. Remaining static n-gram hits.
+        for (w, _) in static_hits {
             if merged.len() >= max_items {
                 break;
             }
@@ -231,30 +399,30 @@ impl JboardCoreState {
             }
         }
 
-        // 2. Fill remaining slots from static n-gram FST (trigram first, then bigram).
-        if merged.len() < max_items {
-            if let Some(ngram_fst) = self.ngram_for_lang(lang_code) {
-                let fst_hits = ngram_fst.predict_ngram(prev2, prev1, max_items);
-                for (w, _) in fst_hits {
-                    if merged.len() >= max_items {
-                        break;
-                    }
-                    if !merged.iter().any(|e| e.eq_ignore_ascii_case(&w)) {
-                        merged.push(w);
-                    }
-                }
-            }
-        }
-
         merged
     }
 
-    /// Records a committed `(prev_word, word)` transition into on-device personal bigrams
+    /// Records a committed `(prev_word, word)` transition into on-device personal language model
     /// and atomically persists `personal_bigrams.json` when `state_dir` is configured.
     pub fn record_committed_word(&mut self, lang_code: i32, prev_word: &str, word: &str) {
-        let recorded = self
-            .personal_ngrams
-            .record(Self::lang_tag(lang_code), prev_word, word);
+        self.record_committed_context(lang_code, "", prev_word, word);
+    }
+
+    /// Records full `(prev2, prev1, word)` context into on-device personal unigrams, starters,
+    /// bigrams, and trigrams.
+    pub fn record_committed_context(
+        &mut self,
+        lang_code: i32,
+        prev2: &str,
+        prev1: &str,
+        word: &str,
+    ) {
+        let recorded = self.personal_ngrams.record_with_context(
+            Self::lang_tag(lang_code),
+            prev2,
+            prev1,
+            word,
+        );
         if recorded && !self.state_dir.as_os_str().is_empty() {
             let _ = self
                 .personal_ngrams
@@ -745,6 +913,48 @@ pub extern "system" fn Java_org_iosclone_keyboard_core_JboardCore_nativeSuggest(
     let merged = state.suggest(lang_code, &prefix_str, max_items);
     let refs: Vec<&str> = merged.iter().map(String::as_str).collect();
     new_string_array(&mut env, &refs)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_org_iosclone_keyboard_core_JboardCore_nativeSuggestInContext(
+    mut env: JNIEnv,
+    _class: JClass,
+    handle: jlong,
+    lang_code: jint,
+    prev2: JString,
+    prev1: JString,
+    prefix: JString,
+    limit: jint,
+) -> jobjectArray {
+    let Some(state) = (unsafe { state_ref(handle) }) else {
+        return new_string_array(&mut env, &[]);
+    };
+    let prev2_str = read_jstring(&mut env, &prev2);
+    let prev1_str = read_jstring(&mut env, &prev1);
+    let prefix_str = read_jstring(&mut env, &prefix);
+    let max_items = limit.max(0) as usize;
+    let merged = state.suggest_in_context(lang_code, &prev2_str, &prev1_str, &prefix_str, max_items);
+    let refs: Vec<&str> = merged.iter().map(String::as_str).collect();
+    new_string_array(&mut env, &refs)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_org_iosclone_keyboard_core_JboardCore_nativeRecordCommittedContext(
+    mut env: JNIEnv,
+    _class: JClass,
+    handle: jlong,
+    lang_code: jint,
+    prev2: JString,
+    prev1: JString,
+    word: JString,
+) {
+    let Some(state) = (unsafe { state_mut(handle) }) else {
+        return;
+    };
+    let prev2_str = read_jstring(&mut env, &prev2);
+    let prev1_str = read_jstring(&mut env, &prev1);
+    let word_str = read_jstring(&mut env, &word);
+    state.record_committed_context(lang_code, &prev2_str, &prev1_str, &word_str);
 }
 
 #[no_mangle]
