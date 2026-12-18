@@ -1,6 +1,7 @@
 package org.iosclone.keyboard.service
 
 import android.content.Context
+import android.view.inputmethod.EditorInfo
 import org.iosclone.keyboard.core.JboardCore
 import org.iosclone.keyboard.dictionary.TextReplacementManager
 import org.iosclone.keyboard.dictionary.UserDictionaryDb
@@ -12,6 +13,7 @@ import org.iosclone.keyboard.settings.KeyboardPreferences
 import org.iosclone.keyboard.settings.ui.TouchOffsetResetter
 import org.iosclone.keyboard.ui.TypingHarness
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -38,9 +40,10 @@ class JboardImeIntegrationTest {
 
     private inline fun withHarness(
         noinline configure: KeyboardPreferences.() -> Unit = {},
+        inputType: Int = EditorInfo.TYPE_CLASS_TEXT or EditorInfo.TYPE_TEXT_FLAG_CAP_SENTENCES,
         block: (TypingHarness) -> Unit
     ) {
-        val h = TypingHarness(configure = configure)
+        val h = TypingHarness(inputType = inputType, configure = configure)
         try {
             block(h)
         } finally {
@@ -431,5 +434,340 @@ class JboardImeIntegrationTest {
         helper.copyToClipboard("fresh samsung style clip")
         helper.checkCurrentClip()
         assertEquals("fresh samsung style clip", offered)
+    }
+
+    @Test
+    fun spatialAutocorrectViKoEnOnSpaceAndPunctuationAndSurfacedInStrip() {
+        // Vietnamese: Space + punctuation + strip surfacing
+        withHarness(configure = {
+            enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.VIETNAMESE, LanguageLayout.KOREAN)
+            activeLanguage = LanguageLayout.VIETNAMESE
+            autocorrectEnabled = true
+            viKoSpatialAutocorrectEnabled = true
+            predictiveTextEnabled = true
+            autoCapitalizationEnabled = false
+            autoSpaceAfterPunctuation = false
+        }) { h ->
+            h.forceCase = true
+            h.raw("khômg")
+            assertTrue(
+                "Expected VI spatial fix 'không' in suggestion strip, got: ${h.suggestions}",
+                h.suggestions.any { it.equals("không", ignoreCase = true) }
+            )
+            h.space()
+            assertEquals("không ", h.text)
+
+            h.raw("khômg")
+            h.raw(",")
+            assertEquals("không không,", h.text)
+        }
+
+        // Korean: Space + punctuation + strip surfacing
+        withHarness(configure = {
+            enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.VIETNAMESE, LanguageLayout.KOREAN)
+            activeLanguage = LanguageLayout.KOREAN
+            autocorrectEnabled = true
+            viKoSpatialAutocorrectEnabled = true
+            predictiveTextEnabled = true
+            autoSpaceAfterPunctuation = false
+        }) { h ->
+            h.raw("ㅇㅏㄴㄴㅓㅇ")
+            assertEquals("안넝", h.text)
+            assertTrue(
+                "Expected KO spatial fix '안녕' in suggestion strip, got: ${h.suggestions}",
+                h.suggestions.any { it == "안녕" }
+            )
+            h.space()
+            assertEquals("안녕 ", h.text)
+
+            h.raw("ㅇㅏㄴㄴㅓㅇ")
+            h.raw(",")
+            assertEquals("안녕 안녕,", h.text)
+        }
+
+        // English: Space + punctuation
+        withHarness(configure = {
+            enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.VIETNAMESE, LanguageLayout.KOREAN)
+            activeLanguage = LanguageLayout.QWERTY
+            autocorrectEnabled = true
+            autoCapitalizationEnabled = false
+            autoSpaceAfterPunctuation = false
+        }) { h ->
+            h.forceCase = true
+            h.raw("teh")
+            h.space()
+            assertEquals("the ", h.text)
+
+            h.raw("teh")
+            h.raw(",")
+            assertEquals("the the,", h.text)
+        }
+    }
+
+    @Test
+    fun twoStrikeBackspaceUndoSuppressionNoDoubleSpacePeriodAndStaleSelectionGuard() {
+        // Vietnamese 2-strike undo + stale onUpdateSelection + no false double-space period
+        withHarness(configure = {
+            enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.VIETNAMESE, LanguageLayout.KOREAN)
+            activeLanguage = LanguageLayout.VIETNAMESE
+            autocorrectEnabled = true
+            viKoSpatialAutocorrectEnabled = true
+            doubleSpacePeriodEnabled = true
+            autoCapitalizationEnabled = false
+        }) { h ->
+            h.forceCase = true
+            // Strike 1
+            h.raw("khômg")
+            h.space()
+            assertEquals("không ", h.text)
+
+            h.backspace()
+            // Simulate stale async onUpdateSelection right after Backspace undo
+            h.service.onUpdateSelection(6, 6, 5, 5, -1, -1)
+            assertEquals("khômg", h.text)
+            assertTrue("Backspace undo must set manualEditNoAutocorrect", h.service.isManualEditNoAutocorrectForTest())
+            assertTrue("Strike 1 must set suppressedOnce", h.service.undoManagerForTest().isSuppressedOnce("khômg"))
+            assertFalse("Strike 1 must not permanently ignore yet", h.service.undoManagerForTest().isIgnored("khômg"))
+
+            // Immediate Space must preserve "khômg " verbatim and NOT trigger double-space period ("khômg. ")
+            h.space()
+            assertEquals("khômg ", h.text)
+
+            // Strike 2: fresh typing of "khômg" autocorrects again, second undo permanently ignores
+            h.raw("khômg")
+            h.space()
+            assertEquals("khômg không ", h.text)
+
+            h.backspace()
+            h.service.onUpdateSelection(12, 12, 11, 11, -1, -1)
+            assertEquals("khômg khômg", h.text)
+            assertTrue("Strike 2 must permanently ignore 'khômg'", h.service.undoManagerForTest().isIgnored("khômg"))
+
+            h.space()
+            assertEquals("khômg khômg ", h.text)
+
+            // 3rd typing must stay literal permanently
+            h.raw("khômg")
+            h.space()
+            assertEquals("khômg khômg khômg ", h.text)
+        }
+
+        // Korean 2-strike undo
+        withHarness(configure = {
+            enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.VIETNAMESE, LanguageLayout.KOREAN)
+            activeLanguage = LanguageLayout.KOREAN
+            autocorrectEnabled = true
+            viKoSpatialAutocorrectEnabled = true
+            doubleSpacePeriodEnabled = true
+        }) { h ->
+            h.raw("ㅇㅏㄴㄴㅓㅇ")
+            h.space()
+            assertEquals("안녕 ", h.text)
+
+            h.backspace()
+            h.service.onUpdateSelection(3, 3, 2, 2, -1, -1)
+            assertEquals("안넝", h.text)
+            assertTrue(h.service.isManualEditNoAutocorrectForTest())
+
+            h.space()
+            assertEquals("안넝 ", h.text)
+
+            // 2nd strike
+            h.raw("ㅇㅏㄴㄴㅓㅇ")
+            h.space()
+            assertEquals("안넝 안녕 ", h.text)
+
+            h.backspace()
+            assertEquals("안넝 안넝", h.text)
+            assertTrue(h.service.undoManagerForTest().isIgnored("안넝"))
+
+            h.space()
+            h.raw("ㅇㅏㄴㄴㅓㅇ")
+            h.space()
+            assertEquals("안넝 안넝 안넝 ", h.text)
+        }
+
+        // English 2-strike undo + no double-space period
+        withHarness(configure = {
+            enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.VIETNAMESE, LanguageLayout.KOREAN)
+            activeLanguage = LanguageLayout.QWERTY
+            autocorrectEnabled = true
+            doubleSpacePeriodEnabled = true
+            autoCapitalizationEnabled = false
+        }) { h ->
+            h.forceCase = true
+            h.raw("teh")
+            h.space()
+            assertEquals("the ", h.text)
+
+            h.backspace()
+            h.service.onUpdateSelection(4, 4, 3, 3, -1, -1)
+            assertEquals("teh", h.text)
+            assertTrue(h.service.isManualEditNoAutocorrectForTest())
+
+            h.space()
+            assertEquals("teh ", h.text)
+
+            // 2nd strike
+            h.raw("teh")
+            h.space()
+            assertEquals("teh the ", h.text)
+
+            h.backspace()
+            assertEquals("teh teh", h.text)
+            assertTrue(h.service.undoManagerForTest().isIgnored("teh"))
+
+            h.space()
+            h.raw("teh")
+            h.space()
+            assertEquals("teh teh teh ", h.text)
+        }
+    }
+
+    @Test
+    fun manualEditLockPreservesBackspacedWordWhileKeepingSuggestionsOnStrip() {
+        // Vietnamese: backspace into committed word sets manualEditNoAutocorrect, keeps strip suggestions, preserves verbatim on Space
+        withHarness(configure = {
+            enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.VIETNAMESE, LanguageLayout.KOREAN)
+            activeLanguage = LanguageLayout.VIETNAMESE
+            autocorrectEnabled = true
+            viKoSpatialAutocorrectEnabled = true
+            predictiveTextEnabled = true
+            autoCapitalizationEnabled = false
+        }) { h ->
+            h.forceCase = true
+            h.field.setText("khômg ")
+            h.field.setSelection(6)
+            h.service.onUpdateSelection(0, 0, 6, 6, -1, -1)
+
+            // Backspace across space reopens "khômg"
+            h.backspace()
+            assertEquals("khômg", h.text)
+            assertTrue("Reopening existing VI word must set manualEditNoAutocorrect", h.service.isManualEditNoAutocorrectForTest())
+            assertTrue(
+                "Suggestions must still appear on strip during manual edit lock, got: ${h.suggestions}",
+                h.suggestions.any { it.equals("không", ignoreCase = true) }
+            )
+
+            // Space preserves the manual edit verbatim
+            h.space()
+            assertEquals("khômg ", h.text)
+            assertFalse("Committing Space must clear manualEditNoAutocorrect", h.service.isManualEditNoAutocorrectForTest())
+
+            // Next fresh word autocorrects normally
+            h.raw("khômg")
+            h.space()
+            assertEquals("khômg không ", h.text)
+        }
+
+        // English: backspace into committed word sets manualEditNoAutocorrect and preserves verbatim on punctuation
+        withHarness(configure = {
+            enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.VIETNAMESE, LanguageLayout.KOREAN)
+            activeLanguage = LanguageLayout.QWERTY
+            autocorrectEnabled = true
+            predictiveTextEnabled = true
+            autoCapitalizationEnabled = false
+            autoSpaceAfterPunctuation = false
+        }) { h ->
+            h.forceCase = true
+            h.field.setText("teh ")
+            h.field.setSelection(4)
+            h.service.onUpdateSelection(0, 0, 4, 4, -1, -1)
+
+            h.backspace()
+            assertEquals("teh", h.text)
+            assertTrue("Reopening existing EN word must set manualEditNoAutocorrect", h.service.isManualEditNoAutocorrectForTest())
+
+            h.raw(",")
+            assertEquals("teh,", h.text)
+            assertFalse(h.service.isManualEditNoAutocorrectForTest())
+        }
+    }
+
+    @Test
+    fun spatialAutocorrectRespectsPreferencesFieldGuardrailsAndTextReplacementPriority() {
+        // 1. viKoSpatialAutocorrectEnabled = false disables VI/KO spatial autocorrect while EN still works
+        withHarness(configure = {
+            enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.VIETNAMESE, LanguageLayout.KOREAN)
+            activeLanguage = LanguageLayout.VIETNAMESE
+            autocorrectEnabled = true
+            viKoSpatialAutocorrectEnabled = false
+            autoCapitalizationEnabled = false
+        }) { h ->
+            h.forceCase = true
+            h.raw("khômg")
+            h.space()
+            assertEquals("khômg ", h.text)
+
+            h.service.onLanguageSelected(LanguageLayout.KOREAN)
+            h.idle(20)
+            h.raw("ㅇㅏㄴㄴㅓㅇ")
+            h.space()
+            assertEquals("khômg 안넝 ", h.text)
+
+            h.service.onLanguageSelected(LanguageLayout.QWERTY)
+            h.idle(20)
+            h.raw("teh")
+            h.space()
+            assertEquals("khômg 안넝 the ", h.text)
+        }
+
+        // 2. autocorrectEnabled = false disables all autocorrect
+        withHarness(configure = {
+            enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.VIETNAMESE, LanguageLayout.KOREAN)
+            activeLanguage = LanguageLayout.QWERTY
+            autocorrectEnabled = false
+            viKoSpatialAutocorrectEnabled = true
+            autoCapitalizationEnabled = false
+        }) { h ->
+            h.forceCase = true
+            h.raw("teh")
+            h.space()
+            assertEquals("teh ", h.text)
+        }
+
+        // 3. URL / Email / Password field guardrails block autocorrect
+        val restrictedInputTypes = listOf(
+            EditorInfo.TYPE_CLASS_TEXT or EditorInfo.TYPE_TEXT_VARIATION_URI,
+            EditorInfo.TYPE_CLASS_TEXT or EditorInfo.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
+            EditorInfo.TYPE_CLASS_TEXT or EditorInfo.TYPE_TEXT_VARIATION_PASSWORD
+        )
+        for (restrictedType in restrictedInputTypes) {
+            withHarness(inputType = restrictedType, configure = {
+                enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.VIETNAMESE, LanguageLayout.KOREAN)
+                activeLanguage = LanguageLayout.VIETNAMESE
+                autocorrectEnabled = true
+                viKoSpatialAutocorrectEnabled = true
+                autoCapitalizationEnabled = false
+            }) { h ->
+                h.forceCase = true
+                h.raw("khômg")
+                h.space()
+                assertEquals("Guardrail failed for inputType=$restrictedType", "khômg ", h.text)
+
+                h.service.onLanguageSelected(LanguageLayout.QWERTY)
+                h.idle(20)
+                h.raw("teh")
+                h.space()
+                assertEquals("Guardrail failed for EN inputType=$restrictedType", "khômg teh ", h.text)
+            }
+        }
+
+        // 4. Text Replacement priority beats spatial autocorrect
+        val trm = TextReplacementManager(appContext)
+        trm.addOrUpdateShortcut("khômg", "CUSTOM_PHRASE", instant = false, lang = "vi")
+        withHarness(configure = {
+            enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.VIETNAMESE, LanguageLayout.KOREAN)
+            activeLanguage = LanguageLayout.VIETNAMESE
+            autocorrectEnabled = true
+            viKoSpatialAutocorrectEnabled = true
+            autoCapitalizationEnabled = false
+        }) { h ->
+            h.forceCase = true
+            h.service.syncCoreShortcutsForTest()
+            h.raw("khômg")
+            h.space()
+            assertEquals("CUSTOM_PHRASE ", h.text)
+        }
     }
 }
