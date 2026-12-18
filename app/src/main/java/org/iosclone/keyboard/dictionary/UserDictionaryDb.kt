@@ -292,6 +292,15 @@ class UserDictionaryDb(private val appContext: Context) :
 
     /** Forgets everything learned: words, phrases and corrections the user undid. */
     @Synchronized
+    fun deleteWord(word: String, language: String) {
+        val norm = word.trim().lowercase()
+        if (norm.isEmpty()) return
+        try {
+            writableDatabase.delete("words", "word = ? AND language = ?", arrayOf(norm, language))
+            writableDatabase.delete("bigrams", "prev_word = ? OR next_word = ?", arrayOf(norm, norm))
+        } catch (_: Exception) {}
+    }
+
     fun clearAll() {
         try {
             val db = writableDatabase

@@ -741,6 +741,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         suggestionStripView = SuggestionStripView(this).apply {
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, (46 * density).toInt())
             onCandidateSelected = { candidate -> commitCandidate(candidate) }
+            onCandidateLongPressed = { candidate, anchor -> showRemoveSuggestionMenu(candidate, anchor) }
             onQuickPasteSelected = { pasteText ->
                 currentInputConnection?.commitText(pasteText, 1)
                 clipPasted(pasteText)
@@ -2320,6 +2321,38 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     }
 
     fun buildPeriodContextMenuForTest(): IOSContextMenu = buildPeriodContextMenu()
+
+    private fun showRemoveSuggestionMenu(word: String, anchor: RectF) {
+        val strip = suggestionStripView ?: return
+        val clean = word.trim()
+        if (clean.isEmpty()) return
+        openMenu?.dismiss()
+        val menu = IOSContextMenu(this, currentTheme)
+            .item("${tr("Remove suggestion")} “$clean”") {
+                blockSuggestionWord(clean)
+            }
+            .item(tr("Cancel")) {}
+        openMenu = menu
+        menu.show(strip, anchor.left, anchor.bottom, widthDp = 240, below = true)
+    }
+
+    fun blockSuggestionWord(word: String) {
+        val clean = word.trim()
+        if (clean.isEmpty()) return
+        if (coreHandle != 0L) {
+            JboardCore.blockSuggestion(coreHandle, coreLangCode(), clean)
+        }
+        if (::userDictionaryDb.isInitialized) {
+            userDictionaryDb.deleteWord(clean, currentLanguage.name)
+            userDictionaryDb.addIgnoredWord(clean)
+        }
+        when {
+            currentLanguage == LanguageLayout.VIETNAMESE && viComposing.isNotEmpty() -> updateVietnameseSuggestions()
+            currentLanguage == LanguageLayout.KOREAN && koWordBuffer.isNotEmpty() -> updateKoreanSuggestions()
+            wordBuffer.isNotEmpty() -> updateSuggestions()
+            else -> updateNextWordPredictions()
+        }
+    }
 
     /** Tests: ordered labels of the Globe long-press menu for the current preferences. */
     fun globeMenuLabelsForTest(): List<String> = buildGlobeContextMenu().titlesForTest()
