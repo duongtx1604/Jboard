@@ -49,6 +49,7 @@ import org.iosclone.keyboard.layout.LanguageLayout
 import org.iosclone.keyboard.layout.OneHandedMode
 import org.iosclone.keyboard.settings.KeyboardPreferences
 import org.iosclone.keyboard.settings.SettingsActivity
+import org.iosclone.keyboard.settings.ui.TouchOffsetResetter
 import org.iosclone.keyboard.theme.KeyboardTheme
 import org.iosclone.keyboard.theme.ThemeColors
 import org.iosclone.keyboard.view.ClipboardDrawerView
@@ -130,7 +131,12 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     private var returnActionLabel = "return"
 
     /** Settings changed while the keyboard is up (e.g. from the settings preview): restyle live. */
-    private val prefListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+    private val prefListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == TouchOffsetResetter.PREF_RESET_AT && coreHandle != 0L) {
+            JboardCore.resetTouchOffsets(coreHandle)
+            clearCoreTouches()
+            touchOffsetResetCountForTest++
+        }
         mainHandler.removeCallbacks(refreshFromPrefs)
         mainHandler.postDelayed(refreshFromPrefs, 120)
     }
@@ -199,6 +205,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
                     put("key", entry.shortcut)
                     put("phrase", entry.phrase)
                     put("instant", entry.instant)
+                    put("lang", entry.lang)
                 })
             }
             root.put("shortcuts", shortcutsArr)
@@ -311,6 +318,17 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         } else {
             JboardCore.init(
                 stateDir = java.io.File(filesDir, "jboard_core").apply { mkdirs() }.absolutePath
+            )
+        }
+        if (JboardCore.isNativeLoaded && coreHandle != 0L) {
+            Log.i(tag, "JboardCore native library loaded (handle=$coreHandle)")
+        } else if (JboardCore.isNativeLoaded) {
+            Log.e(tag, "JboardCore native library loaded but initFromAssets returned handle=0")
+        } else {
+            Log.w(
+                tag,
+                "JboardCore native library unavailable; running JVM fallback (handle=$coreHandle)",
+                JboardCore.nativeLoadError
             )
         }
         applyCoreConfig()
@@ -2762,11 +2780,21 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         if (suppressed != null && (raw.trim().equals(suppressed, ignoreCase = true) || composed.trim().equals(suppressed, ignoreCase = true))) {
             return null
         }
+        val lang = activeShortcutLang()
+        if (JboardCore.isNativeLoaded && coreHandle != 0L) {
+            return JboardCore.matchShortcut(
+                handle = coreHandle,
+                raw = raw,
+                composed = composed,
+                triggerIsBoundary = triggerIsBoundary,
+                activeLang = lang
+            )
+        }
         return dictionaryEngine.textReplacementManager.findReplacement(
             rawInput = raw,
             composedInput = composed,
             triggerIsBoundary = triggerIsBoundary,
-            activeLang = activeShortcutLang()
+            activeLang = lang
         )
     }
 
@@ -3397,6 +3425,9 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     fun koWordBufferForTest(): String = koWordBuffer.toString()
     fun viStateForTest(): Pair<String, String> = viComposing to viRaw
     fun syncCoreShortcutsForTest() = syncCoreShortcuts()
+    fun coreHandleForTest(): Long = coreHandle
+    var touchOffsetResetCountForTest: Int = 0
+        private set
     fun panelImageForTest(): android.graphics.Bitmap? = panelDrawable?.image
 
     /** Tests: tap a word in the prediction bar. */

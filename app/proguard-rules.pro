@@ -10,8 +10,5 @@
 # Coroutines debug metadata is not needed at runtime.
 -dontwarn kotlinx.coroutines.debug.**
 
-# Vosk / JNA use reflection and native callbacks.
--keep class org.vosk.** { *; }
--keep class com.sun.jna.** { *; }
--keepclassmembers class * extends com.sun.jna.** { public *; }
--dontwarn java.awt.**
+# Keep Rust JNI bridge class and all native entry points for libjboard_core.so.
+-keep class org.iosclone.keyboard.core.JboardCore { native <methods>; }

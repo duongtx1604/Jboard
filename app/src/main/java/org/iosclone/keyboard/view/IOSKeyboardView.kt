@@ -1004,6 +1004,7 @@ class IOSKeyboardView @JvmOverloads constructor(
             MotionEvent.ACTION_DOWN -> {
                 downX = x; downY = y
                 isGliding = false
+                spaceLanguageSwiped = false
                 gestureTrailRenderer.clear()
                 gestureStrokePoints.clear()
                 gestureStrokePoints.add(org.iosclone.keyboard.gesture.GesturePoint(x, y, System.currentTimeMillis()))
