@@ -4,7 +4,7 @@
 use crate::glide_decoder::{decode_glide as run_glide_decode, GlideContext};
 use crate::ko_hangul::KoHangulEngine;
 use crate::lexicon_fst::{decompose_ko_jamo, fold_vi_ascii, LexiconFst};
-use crate::personal_ngram::{PersonalNgramStore, PERSONAL_BIGRAMS_FILE};
+use crate::personal_ngram::{write_bytes_atomic, PersonalNgramStore, PERSONAL_BIGRAMS_FILE};
 use crate::spatial_autocorrect::{autocorrect_word as run_spatial_autocorrect, AutocorrectContext};
 use crate::spatial_model::SpatialModel;
 use crate::text_replacement::TextReplacementEngine;
@@ -16,7 +16,8 @@ use jni::JNIEnv;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, OnceLock, RwLock};
+use std::sync::{mpsc, Arc, Mutex, OnceLock, RwLock};
+use std::time::Duration;
 
 pub const LANG_EN: i32 = 0;
 pub const LANG_VI: i32 = 1;
@@ -25,6 +26,75 @@ pub const LANG_KO: i32 = 2;
 const OFFSETS_FILE_NAME: &str = "touch_offsets.json";
 const MAX_SUGGEST_LIMIT: i32 = 128;
 const MAX_GLIDE_TOUCH_POINTS: usize = 256;
+const PERSIST_DEBOUNCE_OPS: u32 = 16;
+const PERSIST_DEBOUNCE_INTERVAL: Duration = Duration::from_secs(5);
+
+enum PersistJob {
+    WriteAtomic {
+        path: PathBuf,
+        bytes: Vec<u8>,
+        fallback_name: &'static str,
+    },
+    Drain(mpsc::Sender<()>),
+}
+
+static PERSIST_WORKER: OnceLock<Option<mpsc::Sender<PersistJob>>> = OnceLock::new();
+
+fn persist_worker() -> Option<&'static mpsc::Sender<PersistJob>> {
+    PERSIST_WORKER
+        .get_or_init(|| {
+            let (tx, rx) = mpsc::channel::<PersistJob>();
+            match std::thread::Builder::new()
+                .name("jboard-persist".to_owned())
+                .spawn(move || {
+                    for job in rx {
+                        match job {
+                            PersistJob::WriteAtomic {
+                                path,
+                                bytes,
+                                fallback_name,
+                            } => {
+                                let _ = write_bytes_atomic(&path, &bytes, fallback_name);
+                            }
+                            PersistJob::Drain(ack) => {
+                                let _ = ack.send(());
+                            }
+                        }
+                    }
+                }) {
+                Ok(_) => Some(tx),
+                Err(_) => None,
+            }
+        })
+        .as_ref()
+}
+
+fn enqueue_atomic_write(path: PathBuf, bytes: Vec<u8>, fallback_name: &'static str) {
+    if let Some(tx) = persist_worker() {
+        if let Err(mpsc::SendError(PersistJob::WriteAtomic {
+            path,
+            bytes,
+            fallback_name,
+        })) = tx.send(PersistJob::WriteAtomic {
+            path,
+            bytes,
+            fallback_name,
+        }) {
+            let _ = write_bytes_atomic(&path, &bytes, fallback_name);
+        }
+    } else {
+        let _ = write_bytes_atomic(&path, &bytes, fallback_name);
+    }
+}
+
+fn drain_persist_worker() {
+    if let Some(Some(tx)) = PERSIST_WORKER.get() {
+        let (ack_tx, ack_rx) = mpsc::channel();
+        if tx.send(PersistJob::Drain(ack_tx)).is_ok() {
+            let _ = ack_rx.recv();
+        }
+    }
+}
 
 /// Native state owned behind the opaque `Long` handle returned by `nativeInit`.
 pub struct JboardCoreState {
@@ -81,16 +151,89 @@ impl JboardCoreState {
     /// If `state_dir` is unset or the file does not exist, clears in-memory personal n-grams
     /// and returns `Ok(())`. On read/parse error, preserves previous in-memory data.
     pub fn reload_personal_ngrams(&mut self) -> std::io::Result<()> {
+        drain_persist_worker();
         if self.state_dir.as_os_str().is_empty() {
             self.personal_ngrams.clear();
+            self.personal_ngrams.mark_persisted();
             return Ok(());
         }
         let path = self.personal_bigrams_path();
         if !path.exists() {
             self.personal_ngrams.clear();
+            self.personal_ngrams.mark_persisted();
             return Ok(());
         }
-        self.personal_ngrams.load_from_file(&path)
+        self.personal_ngrams.load_from_file(&path)?;
+        self.personal_ngrams.mark_persisted();
+        Ok(())
+    }
+
+    fn maybe_schedule_personal_ngrams_save(&mut self) {
+        if self.state_dir.as_os_str().is_empty() {
+            return;
+        }
+        self.personal_ngrams.mark_dirty();
+        if self
+            .personal_ngrams
+            .should_debounce_flush(PERSIST_DEBOUNCE_OPS, PERSIST_DEBOUNCE_INTERVAL)
+        {
+            if let Ok(json) = self.personal_ngrams.serialize_json() {
+                enqueue_atomic_write(
+                    self.personal_bigrams_path(),
+                    json.into_bytes(),
+                    PERSONAL_BIGRAMS_FILE,
+                );
+                self.personal_ngrams.mark_persisted();
+            }
+        }
+    }
+
+    fn maybe_schedule_offsets_save(&mut self) {
+        if self.state_dir.as_os_str().is_empty() {
+            return;
+        }
+        self.spatial.mark_dirty();
+        if self
+            .spatial
+            .should_debounce_flush(PERSIST_DEBOUNCE_OPS, PERSIST_DEBOUNCE_INTERVAL)
+        {
+            if let Ok(json) = self.spatial.serialize_offsets_json() {
+                enqueue_atomic_write(self.offsets_path(), json.into_bytes(), OFFSETS_FILE_NAME);
+                self.spatial.mark_persisted();
+            }
+        }
+    }
+
+    fn flush_personal_ngrams_now(&mut self) {
+        if self.state_dir.as_os_str().is_empty() {
+            return;
+        }
+        drain_persist_worker();
+        let path = self.personal_bigrams_path();
+        if self.personal_ngrams.save_atomic(&path).is_ok() {
+            self.personal_ngrams.mark_persisted();
+        }
+    }
+
+    /// Drains any pending background writes and synchronously flushes dirty personal n-grams
+    /// and touch offsets when `state_dir` is configured.
+    pub fn flush_persistence(&mut self) {
+        if self.state_dir.as_os_str().is_empty() {
+            return;
+        }
+        drain_persist_worker();
+        if self.personal_ngrams.is_dirty() {
+            let path = self.personal_bigrams_path();
+            if self.personal_ngrams.save_atomic(&path).is_ok() {
+                self.personal_ngrams.mark_persisted();
+            }
+        }
+        if self.spatial.is_dirty() {
+            let path = self.offsets_path();
+            if self.spatial.save_offsets_to_file(&path).is_ok() {
+                self.spatial.mark_persisted();
+            }
+        }
     }
 
     /// Prefix suggestions merging personal dictionary + language FSTs:
@@ -542,9 +685,7 @@ impl JboardCoreState {
             word,
         );
         if recorded && !self.state_dir.as_os_str().is_empty() {
-            let _ = self
-                .personal_ngrams
-                .save_atomic(&self.personal_bigrams_path());
+            self.maybe_schedule_personal_ngrams_save();
         }
     }
 
@@ -554,9 +695,7 @@ impl JboardCoreState {
             .personal_ngrams
             .block_word(Self::lang_tag(lang_code), word);
         if blocked && !self.state_dir.as_os_str().is_empty() {
-            let _ = self
-                .personal_ngrams
-                .save_atomic(&self.personal_bigrams_path());
+            self.flush_personal_ngrams_now();
         }
     }
 
@@ -571,9 +710,7 @@ impl JboardCoreState {
             .personal_ngrams
             .unblock_word(Self::lang_tag(lang_code), word);
         if removed && !self.state_dir.as_os_str().is_empty() {
-            let _ = self
-                .personal_ngrams
-                .save_atomic(&self.personal_bigrams_path());
+            self.flush_personal_ngrams_now();
         }
         removed
     }
@@ -650,6 +787,12 @@ impl JboardCoreState {
             .filter(|w| !self.personal_ngrams.is_blocked(lang_tag, w))
             .take(max_items)
             .collect()
+    }
+}
+
+impl Drop for JboardCoreState {
+    fn drop(&mut self) {
+        self.flush_persistence();
     }
 }
 
@@ -878,7 +1021,10 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeDestroy(
     _class: JClass,
     handle: jlong,
 ) {
-    let _ = remove_handle(handle);
+    if let Some(arc) = remove_handle(handle) {
+        let mut state = arc.write().unwrap_or_else(|e| e.into_inner());
+        state.flush_persistence();
+    }
 }
 
 #[no_mangle]
@@ -1040,10 +1186,7 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeRecordAcce
         .spatial
         .record_accepted_touches(lang_code, &rust_chars, &tx_vec, &ty_vec);
 
-    if !state.state_dir.as_os_str().is_empty() {
-        let path = state.offsets_path();
-        let _ = state.spatial.save_offsets_to_file(&path);
-    }
+    state.maybe_schedule_offsets_save();
 }
 
 #[no_mangle]
@@ -1056,10 +1199,12 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeResetTouch
         return;
     };
     let mut state = arc.write().unwrap_or_else(|e| e.into_inner());
+    drain_persist_worker();
     state.spatial.reset_offsets();
     if !state.state_dir.as_os_str().is_empty() {
         let _ = std::fs::remove_file(state.offsets_path());
     }
+    state.spatial.mark_persisted();
 }
 
 // ============================================================================
@@ -1746,10 +1891,12 @@ mod tests {
         let dir = unique_temp_dir("reload_ngrams");
         let file_path = dir.join(PERSONAL_BIGRAMS_FILE);
 
-        // 1. Writer state persists a learned bigram to disk.
-        let mut writer = make_empty_state(dir.clone());
-        writer.record_committed_word(LANG_EN, "hello", "world");
-        writer.record_committed_word(LANG_EN, "hello", "world");
+        // 1. Writer state persists a learned bigram to disk on flush/drop.
+        {
+            let mut writer = make_empty_state(dir.clone());
+            writer.record_committed_word(LANG_EN, "hello", "world");
+            writer.record_committed_word(LANG_EN, "hello", "world");
+        }
         assert!(file_path.exists());
 
         // 2. Reader state starts empty, then reloads via the handle registry.
@@ -1823,5 +1970,42 @@ mod tests {
         assert!(state
             .decode_glide(LANG_EN, &[0.0, 1.0], &[0.0, 1.0], usize::MAX)
             .is_empty());
+    }
+
+    #[test]
+    fn test_debounced_persistence_flushes_on_drop_block_and_background_batch() {
+        let dir = unique_temp_dir("debounce_persist");
+        let file_path = dir.join(PERSONAL_BIGRAMS_FILE);
+
+        // Single commit is debounced (not synchronously written yet), then flushed on Drop.
+        {
+            let mut state = make_empty_state(dir.clone());
+            state.record_committed_word(LANG_EN, "good", "morning");
+            assert!(!file_path.exists(), "single commit should be debounced");
+        }
+        assert!(file_path.exists(), "Drop must flush dirty personal n-grams");
+        let _ = std::fs::remove_file(&file_path);
+
+        // block_suggestion flushes immediately without waiting for Drop or debounce threshold.
+        {
+            let mut state = make_empty_state(dir.clone());
+            state.block_suggestion(LANG_EN, "spam");
+            assert!(file_path.exists(), "block_suggestion must flush immediately");
+        }
+        let _ = std::fs::remove_file(&file_path);
+
+        // Batch exceeding PERSIST_DEBOUNCE_OPS triggers background mpsc write drained on Drop.
+        {
+            let mut state = make_empty_state(dir.clone());
+            for i in 0..(PERSIST_DEBOUNCE_OPS + 2) {
+                state.record_committed_word(LANG_EN, "batch", &format!("w{i}"));
+            }
+        }
+        assert!(file_path.exists(), "batched writes must be drained on Drop");
+        let mut check = PersonalNgramStore::new();
+        check.load_from_file(&file_path).unwrap();
+        assert_eq!(check.len(), (PERSIST_DEBOUNCE_OPS + 2) as usize);
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
