@@ -15,6 +15,17 @@ class KeyboardPreferences(context: Context) {
             LanguageLayout.VIETNAMESE,
             LanguageLayout.KOREAN
         )
+        val ALL_GLOBE_MENU_ITEMS = listOf(
+            "languages",
+            "settings",
+            "one_handed",
+            "clipboard",
+            "floating",
+            "incognito",
+            "dictation",
+            "emoji"
+        )
+        val DEFAULT_GLOBE_MENU_ITEMS = listOf("languages", "settings", "one_handed")
     }
 
     private val prefs: SharedPreferences =
@@ -543,6 +554,25 @@ class KeyboardPreferences(context: Context) {
     var toolbarTools: List<String>
         get() = prefs.getString("toolbar_tools", null)?.split(',')?.filter { it.isNotBlank() } ?: DEFAULT_TOOLS
         set(value) = prefs.edit().putString("toolbar_tools", value.distinct().joinToString(",")).apply()
+
+    /** Ordered items shown in the Globe long-press menu (IDs from [ALL_GLOBE_MENU_ITEMS]). */
+    var globeMenuItems: List<String>
+        get() {
+            val raw = prefs.getString("globe_menu_items", null) ?: return DEFAULT_GLOBE_MENU_ITEMS
+            return raw.split(',')
+                .map { it.trim() }
+                .filter { it in ALL_GLOBE_MENU_ITEMS }
+                .distinct()
+                .ifEmpty { listOf("languages") }
+        }
+        set(value) {
+            val cleaned = value
+                .map { it.trim() }
+                .filter { it in ALL_GLOBE_MENU_ITEMS }
+                .distinct()
+                .ifEmpty { listOf("languages") }
+            prefs.edit().putString("globe_menu_items", cleaned.joinToString(",")).apply()
+        }
 
     /** A ⋮ button in the prediction bar that opens the tools bar. */
     var toolsButtonInBar: Boolean

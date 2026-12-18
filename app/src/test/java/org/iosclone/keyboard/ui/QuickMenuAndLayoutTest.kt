@@ -28,12 +28,18 @@ class QuickMenuAndLayoutTest {
     private fun labels(h: TypingHarness) = h.keyboard.layout!!.rows.map { r -> r.filter { it.keyType == KeyType.CHARACTER }.joinToString("") { it.label } }
 
     @Test fun globeHeld_inRow_opensQuickMenu() {
-        val h = TypingHarness { translationEnabled = true; keysBelowKeyboard = false
-            enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.SPANISH) }
+        val h = TypingHarness {
+            keysBelowKeyboard = true
+            emojiKeyInRow = false
+            enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.SPANISH)
+            globeMenuItems = listOf("languages", "settings", "emoji", "floating")
+        }
         h.service.onModeChange(KeyboardMode.LOWERCASE); h.settle()
         h.gesture(h.keyOf(KeyType.GLOBE), emptyList(), holdMs = 700)
         val titles = IOSContextMenu.lastForTest()!!.titlesForTest()
-        for (t in listOf("Emoji", "Translate", "Floating Keyboard")) assertTrue("$t in $titles", t in titles)
+        for (t in listOf(LanguageLayout.QWERTY.localName, LanguageLayout.SPANISH.localName, "Keyboard Settings…", "Emoji", "Floating Keyboard")) {
+            assertTrue("$t in $titles", t in titles)
+        }
         // A tap still switches language (the globe's normal job).
         IOSContextMenu.lastForTest()!!.popupForTest()!!.dismiss()
         h.tapKey(h.keyOf(KeyType.GLOBE)); h.settle()
@@ -46,7 +52,9 @@ class QuickMenuAndLayoutTest {
         val bar = h.keyboard.layout!!.barLeftKeyDefinition!!
         assertEquals(KeyType.GLOBE, bar.keyType)
         h.gesture(bar, emptyList(), holdMs = 700)
-        assertTrue("Emoji" in IOSContextMenu.lastForTest()!!.titlesForTest())
+        val titles = IOSContextMenu.lastForTest()!!.titlesForTest()
+        assertTrue("Keyboard Settings…" in titles)
+        assertTrue(LanguageLayout.QWERTY.localName in titles)
     }
 
     @Test fun iosSymbolsByDefault() {
