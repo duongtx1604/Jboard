@@ -2,6 +2,7 @@ package org.iosclone.keyboard
 
 import org.iosclone.keyboard.dictionary.AutocorrectUndoManager
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -21,7 +22,13 @@ class AutocorrectUndoManagerTest {
         assertNotNull(record)
         assertEquals("teh", record?.originalTyped)
 
-        // After undo, "teh" is temporarily marked ignored so typing space doesn't immediately re-correct
+        // 1st undo suppresses once (iOS 2-strike rule) without permanently ignoring yet
+        assertTrue(undoManager.isSuppressedOnce("teh"))
+        assertFalse(undoManager.isIgnored("teh"))
+
+        // 2nd undo of the same word permanently ignores it
+        undoManager.recordReplacement("teh", "the")
+        assertNotNull(undoManager.shouldUndoOnDelete("I saw the "))
         assertTrue(undoManager.isIgnored("teh"))
     }
 
