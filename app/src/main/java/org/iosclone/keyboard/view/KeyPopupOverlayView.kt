@@ -155,12 +155,15 @@ class KeyPopupOverlayView(context: Context) : View(context) {
         canvas.drawRoundRect(accentRect, radius, radius, accentEdgePaint)
 
         accentTextPaint.textSize = 20f * d
+        // Always use authentic iOS Blue for the active selection pill so white text is
+        // unmistakably crisp in both Light and Dark modes (even when graphite theme sets accentBlue to near-white).
+        val selBg = if (currentTheme.isDark) 0xFF0A84FF.toInt() else 0xFF007AFF.toInt()
         for ((i, s) in items.withIndex()) {
             val cLeft = left + padH + i * cellW
             accentCellRect.set(cLeft + 1.5f * d, top + 4f * d, cLeft + cellW - 1.5f * d, top + popupH - 4f * d)
             val sel = i == accentSelected
             if (sel) {
-                accentFillPaint.color = currentTheme.accentBlue
+                accentFillPaint.color = selBg
                 canvas.drawRoundRect(accentCellRect, 8f * d, 8f * d, accentFillPaint)
             }
             accentTextPaint.color = if (sel) android.graphics.Color.WHITE else currentTheme.textPrimary

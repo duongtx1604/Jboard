@@ -111,7 +111,7 @@ class IOSContextMenu(
     }
 
     private fun hoverPill(isChip: Boolean) = GradientDrawable().apply {
-        setColor(theme.accentBlue)
+        setColor(if (theme.isDark) 0xFF0A84FF.toInt() else 0xFF007AFF.toInt())
         cornerRadius = (if (isChip) 14f else 22f) * d
     }
 

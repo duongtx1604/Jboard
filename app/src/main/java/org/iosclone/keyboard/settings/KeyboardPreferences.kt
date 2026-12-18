@@ -61,6 +61,11 @@ class KeyboardPreferences(context: Context) {
         get() = prefs.getInt("top_spacing_dp", 14)
         set(value) = prefs.edit().putInt("top_spacing_dp", value.coerceIn(0, 32)).apply()
 
+    /** Top corner radius of the keyboard panel in dp (0 = completely square flush with edges, default 26). */
+    var topCornerRadiusDp: Int
+        get() = prefs.getInt("top_corner_radius_dp", 26)
+        set(value) = prefs.edit().putInt("top_corner_radius_dp", value.coerceIn(0, 32)).apply()
+
     /** Automatically check GitHub releases for updates and download/install them. */
     var autoUpdateEnabled: Boolean
         get() = prefs.getBoolean("auto_update_enabled", true)

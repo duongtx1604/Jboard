@@ -359,6 +359,8 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         suggestionStripView?.showClipboardButton = preferences.showClipboardButton
         suggestionStripView?.showToolsButton = preferences.toolsButtonInBar
         updateTopBarVisibility()
+        panelDrawable?.cornerRadius = preferences.topCornerRadiusDp * resources.displayMetrics.density
+        updateBlurBackdrop()
         suggestionStripView?.invalidate()
         // Keep the language inside the user's keyboard list.
         val langs = preferences.enabledLanguages
@@ -656,7 +658,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         val wasShowing = blurBackdrop.isShowing
         val loc = IntArray(2); content.getLocationOnScreen(loc)
         val r = android.graphics.Rect(loc[0], loc[1], loc[0] + content.width, loc[1] + content.height)
-        if (!blurBackdrop.show(window?.window?.decorView?.windowToken ?: backdropTokenForTest, r, 26f * resources.displayMetrics.density, blurRadiusPx())) {
+        if (!blurBackdrop.show(window?.window?.decorView?.windowToken ?: backdropTokenForTest, r, preferences.topCornerRadiusDp * resources.displayMetrics.density, blurRadiusPx())) {
             blurDebug += ", backdrop refused"
             backdropRefused = true
             applyCurrentTheme()
@@ -739,7 +741,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     /** Transparent window background whose rounded shape the system blur follows. */
     private fun blurShapeDrawable() = android.graphics.drawable.GradientDrawable().apply {
         setColor(0x01FFFFFF)
-        cornerRadius = 26f * resources.displayMetrics.density
+        cornerRadius = preferences.topCornerRadiusDp * resources.displayMetrics.density
     }
 
     @Suppress("DEPRECATION")
@@ -775,7 +777,9 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         }
         rootFrame = frame
 
-        panelDrawable = LiquidGlassPanelDrawable(density)
+        panelDrawable = LiquidGlassPanelDrawable(density).apply {
+            cornerRadius = preferences.topCornerRadiusDp * density
+        }
         rootLayout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             clipChildren = false

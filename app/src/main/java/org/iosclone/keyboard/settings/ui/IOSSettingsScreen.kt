@@ -149,6 +149,7 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
     var showMicKey by remember { mutableStateOf(prefs.showMicKey) }
     var showTopBar by remember { mutableStateOf(prefs.showTopBar) }
     var topSpacing by remember { mutableIntStateOf(prefs.topSpacingDp) }
+    var topCornerRadius by remember { mutableIntStateOf(prefs.topCornerRadiusDp) }
     var toolsButtonInBar by remember { mutableStateOf(prefs.toolsButtonInBar) }
     var multilingual by remember { mutableStateOf(prefs.multilingualTyping) }
     var keysBelow by remember { mutableStateOf(prefs.keysBelowKeyboard) }
@@ -1137,6 +1138,16 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
                         valueDisplay = "${topSpacing}dp"
                     )
                 }
+                IOSSettingsSliderRow(
+                    title = "Top Corner Radius",
+                    value = topCornerRadius.toFloat(),
+                    valueRange = 0f..32f,
+                    onValueChange = {
+                        topCornerRadius = it.toInt()
+                        prefs.topCornerRadiusDp = it.toInt()
+                    },
+                    valueDisplay = if (topCornerRadius == 0) "0dp" else "${topCornerRadius}dp"
+                )
                 IOSSettingsToggleRow(
                     title = "Predictive Text",
                     subtitle = "Show word suggestions while typing",
