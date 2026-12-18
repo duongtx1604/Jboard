@@ -25,7 +25,8 @@ class KeyboardPreferences(context: Context) {
             "dictation",
             "top_bar",
             "undo",
-            "emoji"
+            "emoji",
+            "text_edit"
         )
         val DEFAULT_GLOBE_MENU_ITEMS = listOf("languages", "settings", "one_handed")
         const val SPACE_SWIPE_LANGUAGE = "language"

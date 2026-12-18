@@ -513,7 +513,8 @@ object GlobeMenuCatalog {
         Item("dictation", "Dictation", "ic_dictation"),
         Item("top_bar", "Top Bar", "ic_more_vert"),
         Item("undo", "Undo", "ic_undo"),
-        Item("emoji", "Emoji", "ic_emoji")
+        Item("emoji", "Emoji", "ic_emoji"),
+        Item("text_edit", "Text Editing", "ic_t_left")
     )
 
     fun byId(id: String): Item? = ALL.firstOrNull { it.id == id }

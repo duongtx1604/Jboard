@@ -27,12 +27,17 @@ interface KeyboardActionListener {
     fun getGlideDecoder(): com.jboard.keyboard.gesture.GlideTypingDecoder? = null
     /** Bigram counts after the previous word, to rank glide candidates. */
     fun getGlideContext(): ((String) -> Long)? = null
+    /** Native Rust glide decoder hook for VI/KO (returns empty list if unhandled). */
+    fun decodeNativeGlide(xs: FloatArray, ys: FloatArray, maxItems: Int = 3): List<String> = emptyList()
 
     /** Globe or emoji key held: show the keyboard menu anchored at [anchor] (view coordinates). */
     fun onGlobeLongPress(anchor: RectF) {}
 
     /** Period (.) key held: show the floating quick punctuation & actions menu anchored at [anchor]. */
     fun onPeriodLongPress(anchor: RectF) {}
+
+    /** 123 key held: toggle the 3x4 calculator Numpad layout. */
+    fun onNumpadToggleRequested() {}
 
     /** "⋯" tapped on a wide screen: show Split / Full. */
     fun onLayoutMenuRequested(anchor: RectF) {}

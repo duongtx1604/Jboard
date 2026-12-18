@@ -997,6 +997,14 @@ class JboardKeyboardView @JvmOverloads constructor(
                 invalidate()
                 actionListener?.onPeriodLongPress(anchor)
             }
+            key.keyType == KeyType.SWITCH_NUMERIC && !previewMode -> {
+                longPressConsumed = true
+                popupOverlay?.hideMagnifier()
+                longPressHaptic()
+                pressedKey = null
+                invalidate()
+                actionListener?.onNumpadToggleRequested()
+            }
             key.accents.size > 1 -> {
                 val items = key.accents
                 accentItems = items
@@ -1425,13 +1433,17 @@ class JboardKeyboardView @JvmOverloads constructor(
     private fun decodeGlide(l: KeyboardLayout): List<String> {
         val decoder = actionListener?.getGlideDecoder()
         val letters = l.mode == KeyboardMode.LOWERCASE || l.mode == KeyboardMode.UPPERCASE || l.mode == KeyboardMode.CAPS_LOCK
-        if (decoder != null && letters && gestureStrokePoints.size >= 2) {
-            val keyWidth = l.rows.flatten().firstOrNull { it.keyType == KeyType.CHARACTER && it.label.length == 1 && it.label[0].isLetter() }
-                ?.bounds?.width() ?: (32f * density)
+        if (letters && gestureStrokePoints.size >= 2) {
             val xs = FloatArray(gestureStrokePoints.size) { gestureStrokePoints[it].x }
             val ys = FloatArray(gestureStrokePoints.size) { gestureStrokePoints[it].y }
-            val result = decoder.decode(xs, ys, l.keyMatrix, keyWidth, context = actionListener?.getGlideContext())
-            if (result.isNotEmpty()) return result
+            val nativeResult = actionListener?.decodeNativeGlide(xs, ys, 3).orEmpty()
+            if (nativeResult.isNotEmpty()) return nativeResult
+            if (decoder != null) {
+                val keyWidth = l.rows.flatten().firstOrNull { it.keyType == KeyType.CHARACTER && it.label.length == 1 && it.label[0].isLetter() }
+                    ?.bounds?.width() ?: (32f * density)
+                val result = decoder.decode(xs, ys, l.keyMatrix, keyWidth, context = actionListener?.getGlideContext())
+                if (result.isNotEmpty()) return result
+            }
         }
         return gestureMatcher.match(gestureStrokePoints, l, actionListener?.getDictionaryTrie())
     }

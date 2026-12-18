@@ -1,7 +1,12 @@
 package com.jboard.keyboard.service
 
 import android.content.Context
+import android.os.SystemClock
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
+import android.widget.TextView
 import com.jboard.keyboard.core.JboardCore
 import com.jboard.keyboard.dictionary.TextReplacementManager
 import com.jboard.keyboard.dictionary.UserDictionaryDb
@@ -12,6 +17,9 @@ import com.jboard.keyboard.layout.LanguageLayout
 import com.jboard.keyboard.settings.KeyboardPreferences
 import com.jboard.keyboard.settings.ui.TouchOffsetResetter
 import com.jboard.keyboard.ui.TypingHarness
+import com.jboard.keyboard.view.TextEditPanelView
+import com.jboard.keyboard.view.ToolCatalog
+import com.jboard.keyboard.view.ToolsBar
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -802,6 +810,300 @@ class JboardImeIntegrationTest {
             h.field.setSelection(3)
             h.raw("w")
             assertEquals("2w ư", h.text)
+        }
+    }
+
+    private fun findTextViewByText(root: View, text: String): TextView? {
+        if (root is TextView && root.text?.toString() == text) return root
+        if (root is ViewGroup) {
+            for (i in 0 until root.childCount) {
+                findTextViewByText(root.getChildAt(i), text)?.let { return it }
+            }
+        }
+        return null
+    }
+
+    @Test
+    fun textEditPanelActionsCursorSelectionClipboardAndMenus() {
+        assertNotNull("text_edit must be registered in ToolCatalog.ALL", ToolCatalog.byId("text_edit"))
+        assertTrue("text_edit must be in KeyboardPreferences.ALL_GLOBE_MENU_ITEMS", "text_edit" in KeyboardPreferences.ALL_GLOBE_MENU_ITEMS)
+
+        withHarness(configure = {
+            enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.VIETNAMESE, LanguageLayout.KOREAN)
+            activeLanguage = LanguageLayout.QWERTY
+            globeMenuItems = listOf("languages", "text_edit", "settings")
+            toolbarTools = listOf("text_edit", "numpad", "clipboard")
+        }) { h ->
+            // Emoji/Globe menu retains "text_edit", displays "Text Editing", and opens TextEditPanelView
+            assertTrue("globeMenuItems must retain text_edit", "text_edit" in h.prefs.globeMenuItems)
+            assertTrue("Emoji/Globe menu must offer Text Editing", "Text Editing" in h.service.globeMenuLabelsForTest())
+            val globeContent = h.service.buildGlobeContextMenuForTest().buildContent()
+            val globeTextEditRow = findTextViewByText(globeContent, "Text Editing")
+            assertNotNull("Text Editing row must exist in Emoji/Globe menu", globeTextEditRow)
+            globeTextEditRow!!.performClick()
+            h.idle(20)
+            val panelFromGlobe = h.service.textEditPanelForTest()
+            assertNotNull("TextEditPanelView must open from Emoji/Globe menu", panelFromGlobe)
+            assertEquals(View.VISIBLE, panelFromGlobe!!.visibility)
+            panelFromGlobe.findViewWithTag<View>(TextEditPanelView.TAG_CLOSE).performClick()
+            h.idle(10)
+            assertEquals(View.GONE, panelFromGlobe.visibility)
+
+            // Period menu exposes Text Editing trigger
+            val periodMenu = h.service.buildPeriodContextMenuForTest()
+            assertTrue("Period menu must offer Text Editing", "Text Editing" in periodMenu.titlesForTest())
+
+            // Tools bar exposes Text Editing trigger when configured
+            h.service.showToolsBar(null)
+            h.idle(20)
+            val bar = ToolsBar.lastForTest()
+            assertNotNull("ToolsBar should be visible", bar)
+            assertTrue("ToolsBar should include Text Editing", "Text Editing" in bar!!.descriptionsForTest())
+            bar.tapForTest("Text Editing")
+            h.idle(20)
+            ToolsBar.dismissAll()
+
+            val panel = h.service.textEditPanelForTest()
+            assertNotNull("TextEditPanelView must be created", panel)
+            assertEquals(View.VISIBLE, panel!!.visibility)
+
+            h.field.setText("hello world")
+            h.field.setSelection(5) // "hello| world"
+
+            // Left / Right cursor movement
+            panel.findViewWithTag<View>(TextEditPanelView.TAG_ARROW_LEFT).performClick()
+            h.idle(10)
+            assertEquals(4, h.field.selectionStart)
+            assertEquals(4, h.field.selectionEnd)
+
+            panel.findViewWithTag<View>(TextEditPanelView.TAG_ARROW_RIGHT).performClick()
+            h.idle(10)
+            assertEquals(5, h.field.selectionStart)
+
+            // Home / End line edges
+            panel.findViewWithTag<View>(TextEditPanelView.TAG_HOME).performClick()
+            h.idle(10)
+            assertEquals(0, h.field.selectionStart)
+
+            panel.findViewWithTag<View>(TextEditPanelView.TAG_END).performClick()
+            h.idle(10)
+            assertEquals(11, h.field.selectionStart)
+
+            // Select toggle + Left extends selection
+            panel.findViewWithTag<View>(TextEditPanelView.TAG_SELECT).performClick()
+            assertTrue(panel.isSelecting)
+            repeat(5) {
+                panel.findViewWithTag<View>(TextEditPanelView.TAG_ARROW_LEFT).performClick()
+            }
+            h.idle(10)
+            assertEquals(6, h.field.selectionStart)
+            assertEquals(11, h.field.selectionEnd)
+
+            // Select All selects entire field
+            panel.findViewWithTag<View>(TextEditPanelView.TAG_SELECT_ALL).performClick()
+            h.idle(10)
+            assertEquals(0, h.field.selectionStart)
+            assertEquals(11, h.field.selectionEnd)
+
+            // Up / Down / Copy / Cut / Paste do not crash and reset selecting state on Cut/Copy/Paste
+            panel.findViewWithTag<View>(TextEditPanelView.TAG_ARROW_UP).performClick()
+            panel.findViewWithTag<View>(TextEditPanelView.TAG_ARROW_DOWN).performClick()
+            panel.findViewWithTag<View>(TextEditPanelView.TAG_COPY).performClick()
+            assertFalse(panel.isSelecting)
+            panel.findViewWithTag<View>(TextEditPanelView.TAG_PASTE).performClick()
+            panel.findViewWithTag<View>(TextEditPanelView.TAG_CUT).performClick()
+
+            // Close returns to main keyboard
+            panel.findViewWithTag<View>(TextEditPanelView.TAG_CLOSE).performClick()
+            h.idle(10)
+            assertEquals(View.GONE, panel.visibility)
+        }
+    }
+
+    @Test
+    fun numpadToggleFrom123PeriodMenuAndToolsBar() {
+        assertNotNull("numpad must be registered in ToolCatalog.ALL", ToolCatalog.byId("numpad"))
+
+        withHarness(configure = {
+            enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.VIETNAMESE, LanguageLayout.KOREAN)
+            activeLanguage = LanguageLayout.QWERTY
+            toolbarTools = listOf("numpad", "clipboard")
+        }) { h ->
+            assertEquals(KeyboardMode.UPPERCASE, h.service.currentModeForTest())
+
+            // Real UI trigger: long-pressing the 123 (KeyType.SWITCH_NUMERIC) key on JboardKeyboardView toggles NUMPAD
+            val key123 = h.keyboard.layout!!.rows.flatten().first { it.keyType == KeyType.SWITCH_NUMERIC }
+            val downTime = SystemClock.uptimeMillis()
+            val down = MotionEvent.obtain(downTime, downTime, MotionEvent.ACTION_DOWN, key123.bounds.centerX(), key123.bounds.centerY(), 0)
+            h.keyboard.onTouchEvent(down)
+            down.recycle()
+            h.idle(h.prefs.longPressDelayMs.toLong() + 60L)
+            val up = MotionEvent.obtain(downTime, SystemClock.uptimeMillis(), MotionEvent.ACTION_UP, key123.bounds.centerX(), key123.bounds.centerY(), 0)
+            h.keyboard.onTouchEvent(up)
+            up.recycle()
+            h.idle(20)
+            assertEquals(KeyboardMode.NUMPAD, h.service.currentModeForTest())
+
+            val labels = h.keyboard.layout!!.rows.flatten().map { it.label }
+            assertTrue("Numpad must contain digits 0..9", listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0").all { it in labels })
+            assertTrue("Numpad must contain ABC and 123 keys", "ABC" in labels && "123" in labels)
+
+            // Typing digits in Numpad stays in Numpad and commits digits
+            h.raw("1234")
+            assertEquals("1234", h.text)
+            assertEquals(KeyboardMode.NUMPAD, h.service.currentModeForTest())
+
+            // ABC returns to LOWERCASE
+            h.service.onModeChange(KeyboardMode.LOWERCASE)
+            h.idle(10)
+            assertEquals(KeyboardMode.LOWERCASE, h.service.currentModeForTest())
+
+            // Period menu exposes Numpad
+            val periodMenu = h.service.buildPeriodContextMenuForTest()
+            assertTrue("Period menu must offer Numpad", "Numpad" in periodMenu.titlesForTest())
+
+            // Tools bar toggles Numpad
+            h.service.showToolsBar(null)
+            h.idle(20)
+            val bar = ToolsBar.lastForTest()!!
+            assertTrue("ToolsBar should include Numpad", "Numpad" in bar.descriptionsForTest())
+            bar.tapForTest("Numpad")
+            h.idle(10)
+            ToolsBar.dismissAll()
+            assertEquals(KeyboardMode.NUMPAD, h.service.currentModeForTest())
+        }
+    }
+
+    @Test
+    fun cheonjiinKoreanLayoutTypingAndBackspace() {
+        withHarness(configure = {
+            enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.VIETNAMESE, LanguageLayout.KOREAN)
+            activeLanguage = LanguageLayout.KOREAN
+            koLayoutStyle = KeyboardPreferences.KO_LAYOUT_CHEONJIIN
+            autoCapitalizationEnabled = false
+        }) { h ->
+            assertEquals(LanguageLayout.KOREAN, h.service.activeLanguageForTest())
+            val layout = h.keyboard.layout!!
+            assertEquals(4, layout.rows.size)
+            val labels = layout.rows.flatten().map { it.label }
+            assertTrue("Cheonjiin layout must have ㅣ ㆍ ㅡ", listOf("ㅣ", "ㆍ", "ㅡ").all { it in labels })
+            assertTrue("Cheonjiin layout must have consonant groups", listOf("ㄱㅋ", "ㄴㄹ", "ㄷㅌ", "ㅂㅍ", "ㅅㅎ", "ㅈㅊ", "ㅇㅁ").all { it in labels })
+
+            // Type "한글" via Cheonjiin key labels:
+            // ㅎ = ㅅㅎ x2, ㅏ = ㅣ + ㆍ, ㄴ = ㄴㄹ
+            // ㄱ = ㄱㅋ, ㅡ = ㅡ, ㄹ = ㄴㄹ x2
+            for (keyLabel in listOf("ㅅㅎ", "ㅅㅎ", "ㅣ", "ㆍ", "ㄴㄹ", "ㄱㅋ", "ㅡ", "ㄴㄹ", "ㄴㄹ")) {
+                h.service.onText(keyLabel, -1f, -1f)
+                h.idle(5)
+            }
+            assertEquals("한글", h.text)
+            h.space()
+            assertEquals("한글 ", h.text)
+
+            // Jamo-level Backspace: ㅎ + ㅣ + ㆍ = "하" -> BS -> "히" -> BS -> "ㅎ"
+            for (keyLabel in listOf("ㅅㅎ", "ㅅㅎ", "ㅣ", "ㆍ")) {
+                h.service.onText(keyLabel, -1f, -1f)
+                h.idle(5)
+            }
+            assertEquals("한글 하", h.text)
+            h.backspace()
+            assertEquals("한글 히", h.text)
+            h.backspace()
+            assertEquals("한글 ㅎ", h.text)
+        }
+    }
+
+    @Test
+    fun vietnameseVniConfigAndBilingualSync() {
+        withHarness(configure = {
+            enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.VIETNAMESE, LanguageLayout.KOREAN)
+            activeLanguage = LanguageLayout.VIETNAMESE
+            viInputMethod = KeyboardPreferences.VI_INPUT_VNI
+            bilingualEnViEnabled = true
+            autoCapitalizationEnabled = false
+        }) { h ->
+            h.forceCase = true
+            // In VNI mode, 'w' stays 'w' (not Telex 'ư')
+            h.raw("w")
+            assertEquals("w", h.text)
+            h.space()
+            assertEquals("w ", h.text)
+
+            // In VNI mode, 'd' + '9' -> 'đ'
+            h.raw("d9")
+            assertEquals("w đ", h.text)
+            h.space()
+            assertEquals("w đ ", h.text)
+
+            // Bilingual EN+VI allows EN autocorrect in VI mode
+            val handle = h.service.coreHandleForTest()
+            assertEquals("the", JboardCore.autocorrectWord(handle, JboardCore.LANG_VI, "", "", "teh"))
+
+            // Switching preference back to Telex immediately re-enables w -> ư
+            h.prefs.viInputMethod = KeyboardPreferences.VI_INPUT_TELEX
+            h.idle(150)
+            h.raw("w")
+            assertEquals("w đ ư", h.text)
+        }
+    }
+
+    @Test
+    fun vietnameseAndKoreanOfflineEmojiPredictionsAndNativeGlide() {
+        // 1. Vietnamese single-word and 2-word phrase emoji prediction in right slot
+        withHarness(configure = {
+            enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.VIETNAMESE, LanguageLayout.KOREAN)
+            activeLanguage = LanguageLayout.VIETNAMESE
+            predictiveTextEnabled = true
+            autoCapitalizationEnabled = false
+        }) { h ->
+            h.forceCase = true
+            // "yêu" -> ❤️
+            h.raw("yêu")
+            assertTrue("Expected ❤️ in VI suggestions for 'yêu', got: ${h.suggestions}", "❤️" in h.suggestions)
+            h.space()
+            assertTrue("Expected ❤️ in VI next-word suggestions after 'yêu ', got: ${h.suggestions}", "❤️" in h.suggestions)
+
+            // 2-word phrase "cà phê" -> ☕
+            h.raw("cà")
+            h.space()
+            h.raw("phê")
+            assertTrue("Expected ☕ in VI suggestions for 'cà phê', got: ${h.suggestions}", "☕" in h.suggestions)
+
+            // VI native glide decoding via JboardCore.decodeGlide
+            val handle = h.service.coreHandleForTest()
+            JboardCore.updateKeyGrid(
+                handle,
+                JboardCore.LANG_VI,
+                chars = charArrayOf('x', 'i', 'n'),
+                cx = floatArrayOf(100f, 200f, 300f),
+                cy = floatArrayOf(50f, 50f, 50f),
+                kw = 90f,
+                kh = 90f
+            )
+            val glideCandidates = h.service.decodeNativeGlide(
+                floatArrayOf(100f, 200f, 300f),
+                floatArrayOf(50f, 50f, 50f),
+                3
+            )
+            assertEquals(listOf("xin"), glideCandidates)
+            h.service.onGlideTypingCompleted(glideCandidates)
+            h.idle(10)
+            assertTrue("Glided VI word 'xin' must be committed", h.text.endsWith("xin "))
+        }
+
+        // 2. Korean Hangul emoji prediction in right slot
+        withHarness(configure = {
+            enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.VIETNAMESE, LanguageLayout.KOREAN)
+            activeLanguage = LanguageLayout.KOREAN
+            koLayoutStyle = KeyboardPreferences.KO_LAYOUT_2BEOLSIK
+            predictiveTextEnabled = true
+            autoCapitalizationEnabled = false
+        }) { h ->
+            h.raw("ㅅㅏㄹㅏㅇ")
+            assertEquals("사랑", h.text)
+            assertTrue("Expected ❤️ in KO suggestions for '사랑', got: ${h.suggestions}", "❤️" in h.suggestions)
+            h.space()
+            assertTrue("Expected ❤️ in KO next-word suggestions after '사랑 ', got: ${h.suggestions}", "❤️" in h.suggestions)
         }
     }
 }
