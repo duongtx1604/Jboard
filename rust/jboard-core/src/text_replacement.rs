@@ -213,6 +213,20 @@ impl TextReplacementEngine {
                 return Some(entry);
             }
         }
+        // Vietnamese Telex fallback: when bamboo-core reverts an invalid syllable like "đc" -> "ddc",
+        // normalize Telex "dd" -> "đ" so shortcuts like "đc" -> "được" still expand reliably.
+        if raw.contains("dd") || raw.contains("DD") || raw.contains("Dd") {
+            let telex_d = raw.to_lowercase().replace("dd", "đ");
+            if let Some(entry) = self.shortcuts.get(&telex_d) {
+                return Some(entry);
+            }
+        }
+        if composed.contains("dd") || composed.contains("DD") || composed.contains("Dd") {
+            let telex_d = composed.to_lowercase().replace("dd", "đ");
+            if let Some(entry) = self.shortcuts.get(&telex_d) {
+                return Some(entry);
+            }
+        }
         None
     }
 }

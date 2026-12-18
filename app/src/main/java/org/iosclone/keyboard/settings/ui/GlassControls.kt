@@ -57,8 +57,9 @@ import org.iosclone.keyboard.i18n.tr
 @Composable
 fun IOSGlassSwitch(checked: Boolean, enabled: Boolean = true, pressed: Boolean = false, modifier: Modifier = Modifier) {
     val dark = isSystemInDarkTheme()
-    val trackOn = if (dark) Color(0xFF8E8E93) else Color(0xFF3A3A3C)
-    val trackOff = if (dark) Color(0x52787880) else Color(0x29787880)
+    // Authentic Apple iOS green for ON, crisp neutral grey for OFF so states are unmistakable.
+    val trackOn = if (dark) Color(0xFF30D158) else Color(0xFF34C759)
+    val trackOff = if (dark) Color(0xFF39393D) else Color(0xFFE5E5EA)
     val track by animateColorAsState(if (checked) trackOn else trackOff, tween(220), label = "track")
     val thumbW by animateDpAsState(if (pressed) 36.dp else 27.dp, spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMedium), label = "thumbW")
     val travel by animateFloatAsState(if (checked) 1f else 0f, spring(dampingRatio = 0.62f, stiffness = 520f), label = "thumbX")

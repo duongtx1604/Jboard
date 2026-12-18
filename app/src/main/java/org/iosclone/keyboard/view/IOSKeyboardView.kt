@@ -1009,17 +1009,28 @@ class IOSKeyboardView @JvmOverloads constructor(
                 accentStartX = downX
                 popupOverlay?.hideMagnifier()
                 longPressHaptic()
-                actionListener?.onAccentBar(items, accentSelected)
+                val overlay = popupOverlay
+                if (overlay != null) {
+                    overlay.showAccentPopup(key, this, items, accentSelected)
+                } else {
+                    actionListener?.onAccentBar(items, accentSelected)
+                }
                 invalidate()
             }
             key.accents.size == 1 -> {
-                // Single alternative (e.g. "0" -> "°"): show it as a one-item bar.
-                accentItems = listOf(key.label) + key.accents
+                // Single alternative (e.g. "0" -> "°"): show it as a floating popup above the key.
+                val items = listOf(key.label) + key.accents
+                accentItems = items
                 accentBaseIndex = 0; accentSelected = 1
                 accentStartX = downX
                 popupOverlay?.hideMagnifier()
                 longPressHaptic()
-                actionListener?.onAccentBar(accentItems, accentSelected)
+                val overlay = popupOverlay
+                if (overlay != null) {
+                    overlay.showAccentPopup(key, this, items, accentSelected)
+                } else {
+                    actionListener?.onAccentBar(items, accentSelected)
+                }
             }
             else -> Unit
         }
@@ -1029,6 +1040,7 @@ class IOSKeyboardView @JvmOverloads constructor(
     private fun endAccentBar() {
         if (accentItems != null) {
             accentItems = null
+            popupOverlay?.hideAccentPopup()
             actionListener?.onAccentBar(null, -1)
         }
     }
@@ -1181,14 +1193,19 @@ class IOSKeyboardView @JvmOverloads constructor(
                     // prediction bar, not centred on the key). Until the finger really moves,
                     // the pressed letter stays selected.
                     val moved = abs(x - accentStartX) > 10f * d
-                    val under = if (moved) actionListener?.accentIndexAt(event.rawX) else null
+                    val under = if (moved) (popupOverlay?.accentIndexAtScreenX(event.rawX) ?: actionListener?.accentIndexAt(event.rawX)) else null
                     val idx = under
                         ?: if (!moved) accentSelected
                         else (accentBaseIndex + ((x - accentStartX) / (30f * d)).roundToInt()).coerceIn(0, items.lastIndex)
                     if (idx != accentSelected) {
                         accentSelected = idx
                         playFeedback(SoundType.STANDARD, soundToo = false)
-                        actionListener?.onAccentBar(items, idx)
+                        val overlay = popupOverlay
+                        if (overlay != null) {
+                            overlay.updateAccentSelection(idx)
+                        } else {
+                            actionListener?.onAccentBar(items, idx)
+                        }
                     }
                     return true
                 }

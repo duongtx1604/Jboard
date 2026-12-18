@@ -56,6 +56,11 @@ class KeyboardPreferences(context: Context) {
         get() = prefs.getInt("bottom_spacing_dp", 0)
         set(value) = prefs.edit().putInt("bottom_spacing_dp", value).apply()
 
+    /** Extra padding above the top key row when the Top Bar is hidden (prevents rounded corners clipping Q/P). */
+    var topSpacingDp: Int
+        get() = prefs.getInt("top_spacing_dp", 14)
+        set(value) = prefs.edit().putInt("top_spacing_dp", value.coerceIn(0, 32)).apply()
+
     /** Automatically check GitHub releases for updates and download/install them. */
     var autoUpdateEnabled: Boolean
         get() = prefs.getBoolean("auto_update_enabled", true)

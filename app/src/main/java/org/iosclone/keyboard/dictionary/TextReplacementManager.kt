@@ -199,6 +199,8 @@ class TextReplacementManager(context: Context) {
 
         val entry = (if (composedKey.isNotEmpty()) userShortcuts[composedKey] else null)
             ?: (if (rawKey.isNotEmpty() && rawKey != composedKey) userShortcuts[rawKey] else null)
+            ?: (if (composedKey.contains("dd")) userShortcuts[composedKey.replace("dd", "đ")] else null)
+            ?: (if (rawKey.contains("dd")) userShortcuts[rawKey.replace("dd", "đ")] else null)
             ?: return null
 
         val normActive = normalizeLang(activeLang)
