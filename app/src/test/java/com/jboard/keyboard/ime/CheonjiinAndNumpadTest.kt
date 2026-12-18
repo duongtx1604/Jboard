@@ -250,6 +250,211 @@ class CheonjiinAndNumpadTest {
         }
     }
 
+    @Test
+    fun testWeightedGridSpansFullRowWidthForNumpadAndCheonjiin() {
+        val configs = listOf(
+            Triple(1080f, 720f, 3f),   // 360dp phone
+            Triple(2520f, 900f, 3f)    // 840dp tablet/foldable
+        )
+        for ((viewWidth, viewHeight, density) in configs) {
+            val wide = (viewWidth / density) >= 600f
+            val sideMargin = (if (wide) 6f else 3.5f) * density
+
+            val layouts = listOf(
+                "Numpad" to KeyboardLayoutFactory.createLayout(LanguageLayout.QWERTY, KeyboardMode.NUMPAD),
+                "Cheonjiin" to KeyboardLayoutFactory.createCheonjiinLayout()
+            )
+            for ((name, layout) in layouts) {
+                layout.measure(viewWidth, viewHeight, density)
+                val rowWidth = layout.keyArea.width() - sideMargin * 2f
+                assertEquals(4, layout.rows.size)
+                for ((ri, row) in layout.rows.withIndex()) {
+                    val span = row.last().bounds.right - row.first().bounds.left
+                    assertTrue(
+                        "$name row $ri span $span must be >= 95% of rowWidth $rowWidth (width=$viewWidth)",
+                        span >= rowWidth * 0.95f
+                    )
+                    assertEquals(
+                        "$name row $ri left edge",
+                        layout.keyArea.left + sideMargin,
+                        row.first().bounds.left,
+                        1f
+                    )
+                    for (ki in 0 until row.lastIndex) {
+                        assertTrue(
+                            "$name row $ri key $ki overlaps next key",
+                            row[ki].bounds.right < row[ki + 1].bounds.left
+                        )
+                    }
+                    for (k in row) {
+                        assertEquals("$name row $ri height", layout.rowHeight, k.bounds.height(), 0.5f)
+                    }
+                }
+            }
+        }
+
+        // Standard QWERTY (>5 keys in a row) keeps its existing centered/indented row 2 geometry
+        val qwerty = KeyboardLayoutFactory.createLayout(LanguageLayout.QWERTY, KeyboardMode.LOWERCASE)
+        qwerty.measure(1080f, 720f, 3f)
+        val qRowSpan = qwerty.rows[0].last().bounds.right - qwerty.rows[0].first().bounds.left
+        val aRowSpan = qwerty.rows[1].last().bounds.right - qwerty.rows[1].first().bounds.left
+        assertTrue("QWERTY middle row should stay indented/narrower than top row", aRowSpan < qRowSpan * 0.95f)
+    }
+
+    @Test
+    fun testNumpadRow4WeightsAndUrlAndSplitGuards() {
+        val numpad = KeyboardLayoutFactory.createLayout(LanguageLayout.QWERTY, KeyboardMode.NUMPAD)
+        assertEquals(4, numpad.rows.size)
+        for ((ri, row) in numpad.rows.withIndex()) {
+            val weightSum = row.sumOf { it.weight.toDouble() }.toFloat()
+            assertEquals("Numpad row $ri weights should sum to 4.2f", 4.2f, weightSum, 1e-5f)
+        }
+
+        // '.' stays numeric (not WEB_ENDINGS) in FIELD_URL and FIELD_EMAIL
+        for (fieldKind in listOf(KeyboardLayoutFactory.FIELD_URL, KeyboardLayoutFactory.FIELD_EMAIL)) {
+            val layout = KeyboardLayoutFactory.createLayout(
+                language = LanguageLayout.QWERTY,
+                mode = KeyboardMode.NUMPAD,
+                fieldKind = fieldKind
+            )
+            val dotKey = layout.rows.flatten().first { it.label == "." }
+            assertEquals(listOf(".", ",", ":"), dotKey.accents)
+            assertFalse("Numpad '.' must not get .com in fieldKind=$fieldKind", ".com" in dotKey.accents)
+        }
+
+        // split=true does not split Numpad
+        val splitNumpad = KeyboardLayoutFactory.createLayout(
+            language = LanguageLayout.QWERTY,
+            mode = KeyboardMode.NUMPAD,
+            split = true
+        )
+        assertFalse("Numpad layout must not be split", splitNumpad.split)
+    }
+
+    @Test
+    fun testCheonjiinCycleBreakByTimeoutAndExplicitCall() {
+        fun typeWithTimeout(segments: List<String>, pauseMs: Long): String {
+            var now = 0L
+            val engine = CheonjiinEngine(nowMs = { now }, cycleTimeoutMs = 1000L)
+            val out = StringBuilder()
+            for ((i, seg) in segments.withIndex()) {
+                if (i > 0) now += pauseMs
+                for (ch in seg) {
+                    out.append(engine.input(ch))
+                }
+            }
+            out.append(engine.flush())
+            return out.toString()
+        }
+
+        fun typeWithBreak(segments: List<String>): String {
+            val engine = CheonjiinEngine(nowMs = { 0L }, cycleTimeoutMs = 1000L)
+            val out = StringBuilder()
+            for ((i, seg) in segments.withIndex()) {
+                if (i > 0) engine.breakConsonantCycle()
+                for (ch in seg) {
+                    out.append(engine.input(ch))
+                }
+            }
+            out.append(engine.flush())
+            return out.toString()
+        }
+
+        val words = listOf(
+            "학교" to listOf("ㅅㅅㅣㆍㄱ", "ㄱㆍㆍㅡ"),
+            "먹고" to listOf("ㅇㅇㆍㅣㄱ", "ㄱㆍㅡ"),
+            "엄마" to listOf("ㅇㆍㅣㅇㅇ", "ㅇㅇㅣㆍ"),
+            "언니" to listOf("ㅇㆍㅣㄴ", "ㄴㅣ")
+        )
+        for ((expected, segments) in words) {
+            assertEquals("Timeout typing failed for $expected", expected, typeWithTimeout(segments, 1000L))
+            assertEquals("Explicit break typing failed for $expected", expected, typeWithBreak(segments))
+        }
+
+        // Below timeout (999ms) still cycles the consonant instead of breaking
+        assertEquals("하코", typeWithTimeout(listOf("ㅅㅅㅣㆍㄱ", "ㄱㆍㅡ"), 999L))
+    }
+
+    @Test
+    fun testCheonjiinIsCyclingConsonantState() {
+        var now = 100L
+        val engine = CheonjiinEngine(nowMs = { now }, cycleTimeoutMs = 1000L)
+
+        assertFalse(engine.isCyclingConsonant)
+
+        engine.input('ㄱ')
+        assertTrue(engine.isCyclingConsonant)
+
+        // Still active just before timeout
+        now = 1099L
+        assertTrue(engine.isCyclingConsonant)
+
+        // Cycling refreshes the timeout window
+        engine.input('ㄱ')
+        assertEquals("ㅋ", engine.composing)
+        assertTrue(engine.isCyclingConsonant)
+
+        now = 2098L
+        assertTrue(engine.isCyclingConsonant)
+
+        // Expires at >= cycleTimeoutMs
+        now = 2099L
+        assertFalse(engine.isCyclingConsonant)
+
+        // Explicit breakConsonantCycle clears active cycling state
+        engine.input('ㄴ')
+        assertTrue(engine.isCyclingConsonant)
+        engine.breakConsonantCycle()
+        assertFalse(engine.isCyclingConsonant)
+
+        // Vowel clears cycling state
+        engine.input('ㄷ')
+        assertTrue(engine.isCyclingConsonant)
+        engine.input('ㅣ')
+        assertFalse(engine.isCyclingConsonant)
+
+        // Backspace clears cycling state
+        engine.input('ㄱ')
+        assertTrue(engine.isCyclingConsonant)
+        assertTrue(engine.backspace())
+        assertFalse(engine.isCyclingConsonant)
+
+        // Flush clears cycling state
+        engine.input('ㅂ')
+        assertTrue(engine.isCyclingConsonant)
+        engine.flush()
+        assertFalse(engine.isCyclingConsonant)
+
+        // Reset clears cycling state
+        engine.input('ㅅ')
+        assertTrue(engine.isCyclingConsonant)
+        engine.reset()
+        assertFalse(engine.isCyclingConsonant)
+    }
+
+    @Test
+    fun testCheonjiinInputKeyLabelSurrogatePairSafety() {
+        val engine = CheonjiinEngine(nowMs = { 0L })
+        assertEquals("", engine.inputKeyLabel(""))
+
+        val emoji = "\uD83D\uDE00" // 😀
+        assertEquals(emoji, engine.inputKeyLabel(emoji))
+        assertTrue(engine.isEmpty)
+
+        // While composing, a surrogate-pair label flushes composing text intact + full emoji
+        for (ch in listOf('ㅅ', 'ㅅ', 'ㅣ', 'ㆍ', 'ㄴ')) {
+            engine.input(ch)
+        }
+        assertEquals("한", engine.composing)
+        assertEquals("한$emoji", engine.inputKeyLabel(emoji))
+        assertTrue(engine.isEmpty)
+        assertEquals("", engine.composing)
+
+        // Non-surrogate multi-char key labels still use their leading consonant key
+        assertEquals("", engine.inputKeyLabel("ㄱㅋ"))
+        assertEquals("ㄱ", engine.composing)
+    }
+
     // -------------------------------------------------------------------------
     // 4. TextEditPanelView Tests (Light/Dark + All Controls)
     // -------------------------------------------------------------------------
