@@ -10,7 +10,7 @@ class ClipboardDatabase(context: Context) : SQLiteOpenHelper(context, DATABASE_N
 
     /** Settings › Clipboard › Delete Old Items: removes unpinned clips older than that (0 = keep). */
     fun removeExpired(now: Long = System.currentTimeMillis()) {
-        val minutes = settings.getInt("clipboard_expiry_minutes", 0)
+        val minutes = settings.getInt("clipboard_expiry_minutes", 60)
         if (minutes <= 0) return
         try {
             writableDatabase.delete(TABLE_NAME, "$COLUMN_PINNED = 0 AND $COLUMN_TIMESTAMP < ?", arrayOf((now - minutes * 60_000L).toString()))
