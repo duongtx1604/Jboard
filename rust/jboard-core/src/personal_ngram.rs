@@ -10,9 +10,10 @@
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File};
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Duration, Instant};
 
 /// Canonical filename inside `state_dir` for persisted personal language model.
 pub const PERSONAL_BIGRAMS_FILE: &str = "personal_bigrams.json";
@@ -24,8 +25,51 @@ const MAX_STARTER_ENTRIES: usize = 512;
 const MAX_BLOCKED_WORDS: usize = 1024;
 const DECAY_INTERVAL: u64 = 5000;
 const MAX_WORD_CHARS: usize = 48;
+const MAX_PERSISTED_FILE_BYTES: u64 = 8 * 1024 * 1024;
 
 static TMP_COUNTER: AtomicU64 = AtomicU64::new(0);
+
+/// Atomically writes `bytes` to `path` via a sibling `.tmp.<pid>.<seq>` file, `sync_all`, and
+/// `rename`, removing the temporary file if any step fails.
+pub(crate) fn write_bytes_atomic(
+    path: &Path,
+    bytes: &[u8],
+    fallback_name: &str,
+) -> std::io::Result<()> {
+    let parent = path.parent().unwrap_or_else(|| Path::new("."));
+    if !parent.as_os_str().is_empty() {
+        fs::create_dir_all(parent)?;
+    }
+
+    let seq = TMP_COUNTER.fetch_add(1, Ordering::Relaxed);
+    let file_name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or(fallback_name);
+    let tmp_dir = if parent.as_os_str().is_empty() {
+        Path::new(".")
+    } else {
+        parent
+    };
+    let tmp_path = tmp_dir.join(format!(".{file_name}.tmp.{}.{seq}", std::process::id()));
+
+    let write_res = (|| -> std::io::Result<()> {
+        let mut file = File::create(&tmp_path)?;
+        file.write_all(bytes)?;
+        file.sync_all()?;
+        Ok(())
+    })();
+    if let Err(e) = write_res {
+        let _ = fs::remove_file(&tmp_path);
+        return Err(e);
+    }
+
+    if let Err(e) = fs::rename(&tmp_path, path) {
+        let _ = fs::remove_file(&tmp_path);
+        return Err(e);
+    }
+    Ok(())
+}
 
 #[derive(Debug, Default, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 pub struct LearnedStat {
@@ -73,6 +117,18 @@ struct PersistedModelV2 {
     blocked: BTreeMap<String, BTreeSet<String>>,
 }
 
+#[derive(Serialize)]
+struct PersistedModelV2Ref<'a> {
+    version: u32,
+    seq: u64,
+    bigrams: &'a BTreeMap<String, BTreeMap<String, BTreeMap<String, u32>>>,
+    bigrams_v2: &'a BTreeMap<String, BTreeMap<String, BTreeMap<String, LearnedStat>>>,
+    trigrams: &'a BTreeMap<String, BTreeMap<String, BTreeMap<String, LearnedStat>>>,
+    unigrams: &'a BTreeMap<String, BTreeMap<String, LearnedStat>>,
+    starters: &'a BTreeMap<String, BTreeMap<String, LearnedStat>>,
+    blocked: &'a BTreeMap<String, BTreeSet<String>>,
+}
+
 /// On-device adaptive personal language model (unigrams, starters, bigrams, trigrams, blocklist).
 #[derive(Debug, Default, Clone)]
 pub struct PersonalNgramStore {
@@ -87,6 +143,9 @@ pub struct PersonalNgramStore {
     unigram_count: usize,
     starter_count: usize,
     blocked_count: usize,
+    dirty: bool,
+    dirty_ops: u32,
+    last_persist: Option<Instant>,
 }
 
 impl PersonalNgramStore {
@@ -128,6 +187,37 @@ impl PersonalNgramStore {
         )
     }
 
+    #[inline]
+    pub(crate) fn is_dirty(&self) -> bool {
+        self.dirty
+    }
+
+    #[inline]
+    pub(crate) fn mark_dirty(&mut self) {
+        if !self.dirty && self.last_persist.is_none() {
+            self.last_persist = Some(Instant::now());
+        }
+        self.dirty = true;
+        self.dirty_ops = self.dirty_ops.saturating_add(1);
+    }
+
+    #[inline]
+    pub(crate) fn should_debounce_flush(&self, max_ops: u32, min_interval: Duration) -> bool {
+        self.dirty
+            && (self.dirty_ops >= max_ops
+                || self
+                    .last_persist
+                    .map(|t| t.elapsed() >= min_interval)
+                    .unwrap_or(false))
+    }
+
+    #[inline]
+    pub(crate) fn mark_persisted(&mut self) {
+        self.dirty = false;
+        self.dirty_ops = 0;
+        self.last_persist = Some(Instant::now());
+    }
+
     /// Permanently hides `word` from suggestions for `lang` and purges it from all learned tables.
     pub fn block_word(&mut self, lang: &str, word: &str) -> bool {
         let lang_norm = lang.trim().to_lowercase();
@@ -159,30 +249,49 @@ impl PersonalNgramStore {
             }
             prev_map.retain(|_, v| !v.is_empty());
         }
-        // Purge from trigrams (as next)
+        // Purge from trigrams (as prev2, prev1, or next)
         if let Some(tri_map) = self.trigrams.get_mut(&lang_norm) {
-            for next_map in tri_map.values_mut() {
-                if next_map.remove(&word_norm).is_some() {
-                    self.trigram_count = self.trigram_count.saturating_sub(1);
+            let mut removed_tri = 0usize;
+            tri_map.retain(|tri_key, next_map| {
+                if let Some((p2, p1)) = tri_key.split_once(' ') {
+                    if p2 == word_norm || p1 == word_norm {
+                        removed_tri += next_map.len();
+                        return false;
+                    }
                 }
-            }
-            tri_map.retain(|_, v| !v.is_empty());
+                if next_map.remove(&word_norm).is_some() {
+                    removed_tri += 1;
+                }
+                !next_map.is_empty()
+            });
+            self.trigram_count = self.trigram_count.saturating_sub(removed_tri);
         }
 
-        let set = self.blocked.entry(lang_norm).or_default();
-        if set.insert(word_norm) {
+        let inserted = self
+            .blocked
+            .entry(lang_norm.clone())
+            .or_default()
+            .insert(word_norm.clone());
+        if inserted {
             self.blocked_count += 1;
-            if self.blocked_count > MAX_BLOCKED_WORDS {
-                if let Some((drop_lang, drop_word)) = self
-                    .blocked
-                    .iter()
-                    .find_map(|(l, s)| s.iter().next().map(|w| (l.clone(), w.clone())))
-                {
-                    if let Some(s) = self.blocked.get_mut(&drop_lang) {
-                        if s.remove(&drop_word) {
-                            self.blocked_count = self.blocked_count.saturating_sub(1);
-                        }
+            while self.blocked_count > MAX_BLOCKED_WORDS {
+                let victim = self.blocked.iter().find_map(|(l, s)| {
+                    s.iter()
+                        .find(|w| !(l == &lang_norm && w.as_str() == word_norm.as_str()))
+                        .map(|w| (l.clone(), w.clone()))
+                });
+                let Some((drop_lang, drop_word)) = victim else {
+                    break;
+                };
+                let mut now_empty = false;
+                if let Some(s) = self.blocked.get_mut(&drop_lang) {
+                    if s.remove(&drop_word) {
+                        self.blocked_count = self.blocked_count.saturating_sub(1);
                     }
+                    now_empty = s.is_empty();
+                }
+                if now_empty {
+                    self.blocked.remove(&drop_lang);
                 }
             }
         }
@@ -192,12 +301,27 @@ impl PersonalNgramStore {
     /// Returns `true` if `word` was explicitly hidden/removed by the user for `lang`.
     #[inline]
     pub fn is_blocked(&self, lang: &str, word: &str) -> bool {
-        let lang_norm = lang.trim().to_lowercase();
-        let word_norm = word.trim().to_lowercase();
-        self.blocked
-            .get(&lang_norm)
-            .map(|s| s.contains(&word_norm))
-            .unwrap_or(false)
+        if self.blocked.is_empty() {
+            return false;
+        }
+        let lang_trim = lang.trim();
+        let set = if let Some(s) = self.blocked.get(lang_trim) {
+            s
+        } else if lang_trim.is_ascii() && !lang_trim.bytes().any(|b| b.is_ascii_uppercase()) {
+            return false;
+        } else {
+            let lang_norm = lang_trim.to_lowercase();
+            match self.blocked.get(&lang_norm) {
+                Some(s) => s,
+                None => return false,
+            }
+        };
+        let word_trim = word.trim();
+        if word_trim.is_ascii() && !word_trim.bytes().any(|b| b.is_ascii_uppercase()) {
+            set.contains(word_trim)
+        } else {
+            set.contains(&word_trim.to_lowercase())
+        }
     }
 
     /// Lists all blocked/hidden suggestion words for `lang` in deterministic sorted order.
@@ -319,7 +443,7 @@ impl PersonalNgramStore {
             if is_new {
                 self.unigram_count += 1;
                 if self.unigram_count > MAX_UNIGRAM_ENTRIES {
-                    self.evict_lowest_flat(&mut self.unigrams.clone());
+                    self.evict_lowest_flat();
                 }
             }
         }
@@ -508,48 +632,137 @@ impl PersonalNgramStore {
             .unwrap_or(0)
     }
 
-    /// Persists learned model atomically to `path` (write temp file in same directory + rename).
-    pub fn save_atomic(&self, path: &Path) -> std::io::Result<()> {
-        let persisted = PersistedModelV2 {
+    pub(crate) fn serialize_json(&self) -> std::io::Result<String> {
+        let empty_v1 = BTreeMap::new();
+        let persisted = PersistedModelV2Ref {
             version: 2,
             seq: self.seq,
-            bigrams: BTreeMap::new(),
-            bigrams_v2: self.bigrams.clone(),
-            trigrams: self.trigrams.clone(),
-            unigrams: self.unigrams.clone(),
-            starters: self.starters.clone(),
-            blocked: self.blocked.clone(),
+            bigrams: &empty_v1,
+            bigrams_v2: &self.bigrams,
+            trigrams: &self.trigrams,
+            unigrams: &self.unigrams,
+            starters: &self.starters,
+            blocked: &self.blocked,
         };
-        let json = serde_json::to_string(&persisted)
-            .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
+        serde_json::to_string(&persisted)
+            .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))
+    }
 
-        let parent = path.parent().unwrap_or_else(|| Path::new("."));
-        if !parent.as_os_str().is_empty() {
-            fs::create_dir_all(parent)?;
+    /// Persists learned model atomically to `path` (write temp file in same directory + rename).
+    pub fn save_atomic(&self, path: &Path) -> std::io::Result<()> {
+        let json = self.serialize_json()?;
+        write_bytes_atomic(path, json.as_bytes(), PERSONAL_BIGRAMS_FILE)
+    }
+
+    fn load_flat_capped(
+        src: BTreeMap<String, BTreeMap<String, LearnedStat>>,
+        cap: usize,
+    ) -> (BTreeMap<String, BTreeMap<String, LearnedStat>>, usize) {
+        let mut out = BTreeMap::new();
+        let mut count = 0usize;
+        for (lang, words) in src {
+            if count >= cap {
+                break;
+            }
+            if words.is_empty() {
+                continue;
+            }
+            let rem = cap - count;
+            let inner = if words.len() <= rem {
+                words
+            } else {
+                words.into_iter().take(rem).collect()
+            };
+            count += inner.len();
+            out.insert(lang, inner);
         }
+        (out, count)
+    }
 
-        let seq = TMP_COUNTER.fetch_add(1, Ordering::Relaxed);
-        let file_name = path
-            .file_name()
-            .and_then(|n| n.to_str())
-            .unwrap_or(PERSONAL_BIGRAMS_FILE);
-        let tmp_path = parent.join(format!(".{file_name}.tmp.{}.{seq}", std::process::id()));
-
-        {
-            let mut file = File::create(&tmp_path)?;
-            file.write_all(json.as_bytes())?;
-            file.sync_all()?;
+    fn load_nested_capped(
+        src: BTreeMap<String, BTreeMap<String, BTreeMap<String, LearnedStat>>>,
+        cap: usize,
+    ) -> (
+        BTreeMap<String, BTreeMap<String, BTreeMap<String, LearnedStat>>>,
+        usize,
+    ) {
+        let mut out = BTreeMap::new();
+        let mut count = 0usize;
+        for (lang, prev_map) in src {
+            if count >= cap {
+                break;
+            }
+            let mut out_prev = BTreeMap::new();
+            for (prev, next_map) in prev_map {
+                if count >= cap {
+                    break;
+                }
+                if next_map.is_empty() {
+                    continue;
+                }
+                let rem = cap - count;
+                let inner = if next_map.len() <= rem {
+                    next_map
+                } else {
+                    next_map.into_iter().take(rem).collect()
+                };
+                count += inner.len();
+                out_prev.insert(prev, inner);
+            }
+            if !out_prev.is_empty() {
+                out.insert(lang, out_prev);
+            }
         }
+        (out, count)
+    }
 
-        fs::rename(&tmp_path, path)
+    fn load_blocked_capped(
+        src: BTreeMap<String, BTreeSet<String>>,
+        cap: usize,
+    ) -> (BTreeMap<String, BTreeSet<String>>, usize) {
+        let mut out = BTreeMap::new();
+        let mut count = 0usize;
+        for (lang, words) in src {
+            if count >= cap {
+                break;
+            }
+            if words.is_empty() {
+                continue;
+            }
+            let rem = cap - count;
+            let inner = if words.len() <= rem {
+                words
+            } else {
+                words.into_iter().take(rem).collect()
+            };
+            count += inner.len();
+            out.insert(lang, inner);
+        }
+        (out, count)
     }
 
     /// Loads previously persisted personal model from `path` (supports both v1 and v2 JSON).
     pub fn load_from_file(&mut self, path: &Path) -> std::io::Result<()> {
-        if !path.exists() {
-            return Ok(());
+        let file = match File::open(path) {
+            Ok(f) => f,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+            Err(e) => return Err(e),
+        };
+        if file.metadata()?.len() > MAX_PERSISTED_FILE_BYTES {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                "personal ngram file exceeds 8 MB cap",
+            ));
         }
-        let data = fs::read_to_string(path)?;
+        let mut data = String::new();
+        file.take(MAX_PERSISTED_FILE_BYTES + 1)
+            .read_to_string(&mut data)?;
+        if data.len() as u64 > MAX_PERSISTED_FILE_BYTES {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                "personal ngram file exceeds 8 MB cap",
+            ));
+        }
         let persisted: PersistedModelV2 = serde_json::from_str(&data)
             .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
 
@@ -557,46 +770,55 @@ impl PersonalNgramStore {
         self.seq = persisted.seq;
 
         if persisted.version >= 2 || !persisted.bigrams_v2.is_empty() {
-            self.bigrams = persisted.bigrams_v2;
-            self.trigrams = persisted.trigrams;
-            self.unigrams = persisted.unigrams;
-            self.starters = persisted.starters;
-            self.blocked = persisted.blocked;
+            let (bigrams, b_cnt) = Self::load_nested_capped(persisted.bigrams_v2, MAX_BIGRAM_ENTRIES);
+            let (trigrams, t_cnt) = Self::load_nested_capped(persisted.trigrams, MAX_TRIGRAM_ENTRIES);
+            let (unigrams, u_cnt) = Self::load_flat_capped(persisted.unigrams, MAX_UNIGRAM_ENTRIES);
+            let (starters, s_cnt) = Self::load_flat_capped(persisted.starters, MAX_STARTER_ENTRIES);
+            let (blocked, blk_cnt) = Self::load_blocked_capped(persisted.blocked, MAX_BLOCKED_WORDS);
+            self.bigrams = bigrams;
+            self.trigrams = trigrams;
+            self.unigrams = unigrams;
+            self.starters = starters;
+            self.blocked = blocked;
+            self.bigram_count = b_cnt;
+            self.trigram_count = t_cnt;
+            self.unigram_count = u_cnt;
+            self.starter_count = s_cnt;
+            self.blocked_count = blk_cnt;
         } else {
-            // Migrate v1 bigrams cleanly.
+            // Migrate v1 bigrams cleanly while enforcing MAX_BIGRAM_ENTRIES.
+            let mut b_cnt = 0usize;
             for (lang, prev_map) in persisted.bigrams {
+                if b_cnt >= MAX_BIGRAM_ENTRIES {
+                    break;
+                }
+                let mut out_prev = BTreeMap::new();
                 for (prev, next_map) in prev_map {
+                    if b_cnt >= MAX_BIGRAM_ENTRIES {
+                        break;
+                    }
+                    let mut out_next = BTreeMap::new();
                     for (next, cnt) in next_map {
-                        self.bigrams
-                            .entry(lang.clone())
-                            .or_default()
-                            .entry(prev.clone())
-                            .or_default()
-                            .insert(next, LearnedStat { count: cnt, last_seq: 0 });
+                        if b_cnt >= MAX_BIGRAM_ENTRIES {
+                            break;
+                        }
+                        out_next.insert(next, LearnedStat { count: cnt, last_seq: 0 });
+                        b_cnt += 1;
+                    }
+                    if !out_next.is_empty() {
+                        out_prev.insert(prev, out_next);
                     }
                 }
+                if !out_prev.is_empty() {
+                    self.bigrams.insert(lang, out_prev);
+                }
             }
+            self.bigram_count = b_cnt;
         }
-
-        self.bigram_count = self
-            .bigrams
-            .values()
-            .flat_map(|m| m.values())
-            .map(|m| m.len())
-            .sum();
-        self.trigram_count = self
-            .trigrams
-            .values()
-            .flat_map(|m| m.values())
-            .map(|m| m.len())
-            .sum();
-        self.unigram_count = self.unigrams.values().map(|m| m.len()).sum();
-        self.starter_count = self.starters.values().map(|m| m.len()).sum();
-        self.blocked_count = self.blocked.values().map(|s| s.len()).sum();
         Ok(())
     }
 
-    fn evict_lowest_flat(&mut self, _unused: &mut BTreeMap<String, BTreeMap<String, LearnedStat>>) {
+    fn evict_lowest_flat(&mut self) {
         Self::evict_lowest_map(&mut self.unigrams, &mut self.unigram_count);
     }
 
@@ -605,7 +827,7 @@ impl PersonalNgramStore {
         total: &mut usize,
     ) {
         let mut victim: Option<(String, String, u32, u64)> = None;
-        for (lang, words) in map.iter() {
+        'outer: for (lang, words) in map.iter() {
             for (w, &st) in words {
                 let replace = match &victim {
                     None => true,
@@ -614,7 +836,7 @@ impl PersonalNgramStore {
                 if replace {
                     victim = Some((lang.clone(), w.clone(), st.count, st.last_seq));
                     if st.count <= 1 && st.last_seq == 0 {
-                        break;
+                        break 'outer;
                     }
                 }
             }
@@ -636,7 +858,7 @@ impl PersonalNgramStore {
         total: &mut usize,
     ) {
         let mut victim: Option<(String, String, String, u32, u64)> = None;
-        for (lang, prev_map) in map.iter() {
+        'outer: for (lang, prev_map) in map.iter() {
             for (prev, next_map) in prev_map {
                 for (next, &st) in next_map {
                     let replace = match &victim {
@@ -648,7 +870,7 @@ impl PersonalNgramStore {
                     if replace {
                         victim = Some((lang.clone(), prev.clone(), next.clone(), st.count, st.last_seq));
                         if st.count <= 1 && st.last_seq == 0 {
-                            break;
+                            break 'outer;
                         }
                     }
                 }
@@ -792,6 +1014,144 @@ mod tests {
         assert!(reloaded.unblock_word("en", "teh"));
         assert!(reloaded.list_blocked("en").is_empty());
         assert_eq!(reloaded.memory_counts().4, 1);
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_block_word_purges_trigram_prev1_prev2_and_eviction_keeps_new_word() {
+        let mut store = PersonalNgramStore::new();
+        assert!(store.record_with_context("en", "bad", "x", "y"));
+        assert!(store.record_with_context("en", "x", "bad", "z"));
+        assert!(store.record_with_context("en", "x", "y", "bad"));
+        assert!(store.record_with_context("en", "good", "x", "y"));
+        assert_eq!(store.memory_counts().3, 4);
+
+        assert!(store.block_word("en", "bad"));
+        assert_eq!(store.memory_counts().3, 1);
+        let en_tri = store.trigrams.get("en").expect("good trigram should remain");
+        assert!(!en_tri.contains_key("bad x"), "trigram with blocked prev2 must be purged");
+        assert!(!en_tri.contains_key("x bad"), "trigram with blocked prev1 must be purged");
+        assert!(!en_tri.contains_key("x y"), "trigram with blocked next must be purged");
+        assert_eq!(en_tri.get("good x").and_then(|m| m.get("y")).map(|s| s.count), Some(1));
+        assert!(store.predict_with_context("en", "x", "bad", 5).is_empty());
+        assert_eq!(store.predict_with_context("en", "good", "x", 5)[0].0, "y");
+
+        // Never immediately evict the word just inserted when over MAX_BLOCKED_WORDS.
+        let mut capped = PersonalNgramStore::new();
+        for i in 0..MAX_BLOCKED_WORDS {
+            assert!(capped.block_word("en", &format!("m{i:04}")));
+        }
+        assert_eq!(capped.memory_counts().4, MAX_BLOCKED_WORDS);
+        assert!(capped.block_word("en", "aaa_just_inserted"));
+        assert_eq!(capped.memory_counts().4, MAX_BLOCKED_WORDS);
+        assert!(capped.is_blocked("en", "aaa_just_inserted"));
+
+        // Evicting the sole word of a language removes its empty language set.
+        let mut empty_lang = PersonalNgramStore::new();
+        assert!(empty_lang.block_word("aa", "only"));
+        for i in 0..(MAX_BLOCKED_WORDS - 1) {
+            assert!(empty_lang.block_word("en", &format!("w{i:04}")));
+        }
+        assert!(empty_lang.block_word("en", "extra"));
+        assert_eq!(empty_lang.memory_counts().4, MAX_BLOCKED_WORDS);
+        assert!(!empty_lang.blocked.contains_key("aa"));
+        assert!(empty_lang.is_blocked("en", "extra"));
+    }
+
+    #[test]
+    fn test_is_blocked_missing_lang_and_case_insensitive() {
+        let mut store = PersonalNgramStore::new();
+        assert!(!store.is_blocked("en", "anything"));
+        assert!(store.block_word("en", "secret"));
+        assert!(!store.is_blocked("vi", "secret"));
+        assert!(!store.is_blocked("VI", "secret"));
+        assert!(store.is_blocked("en", "secret"));
+        assert!(store.is_blocked("EN", "SECRET"));
+    }
+
+    #[test]
+    fn test_load_from_file_enforces_size_and_entry_caps() {
+        let dir = std::env::temp_dir().join(format!(
+            "jboard_personal_caps_test_{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+
+        // 1. Oversized file (> 8 MB) is rejected without clobbering existing store state.
+        let big_path = dir.join("too_big.json");
+        let big_file = File::create(&big_path).unwrap();
+        big_file.set_len(MAX_PERSISTED_FILE_BYTES + 1).unwrap();
+        drop(big_file);
+
+        let mut store = PersonalNgramStore::new();
+        store.record("en", "keep", "me");
+        assert!(store.load_from_file(&big_path).is_err());
+        assert_eq!(store.predict("en", "keep", 1)[0].0, "me");
+
+        // 2. Entry counts exceeding MAX_* are capped on load.
+        let mut over = PersonalNgramStore::new();
+        let stat = LearnedStat {
+            count: 2,
+            last_seq: 1,
+        };
+        for i in 0..(MAX_UNIGRAM_ENTRIES + 25) {
+            over.unigrams
+                .entry("en".to_owned())
+                .or_default()
+                .insert(format!("u{i:05}"), stat);
+        }
+        for i in 0..(MAX_STARTER_ENTRIES + 25) {
+            over.starters
+                .entry("en".to_owned())
+                .or_default()
+                .insert(format!("s{i:05}"), stat);
+        }
+        for i in 0..(MAX_BIGRAM_ENTRIES + 25) {
+            over.bigrams
+                .entry("en".to_owned())
+                .or_default()
+                .entry("p".to_owned())
+                .or_default()
+                .insert(format!("b{i:05}"), stat);
+        }
+        for i in 0..(MAX_TRIGRAM_ENTRIES + 25) {
+            over.trigrams
+                .entry("en".to_owned())
+                .or_default()
+                .entry("p1 p2".to_owned())
+                .or_default()
+                .insert(format!("t{i:05}"), stat);
+        }
+        for i in 0..(MAX_BLOCKED_WORDS + 25) {
+            over.blocked
+                .entry("en".to_owned())
+                .or_default()
+                .insert(format!("k{i:05}"));
+        }
+        let over_path = dir.join("over_cap.json");
+        over.save_atomic(&over_path).unwrap();
+
+        let mut loaded = PersonalNgramStore::new();
+        loaded.load_from_file(&over_path).unwrap();
+        let (u, s, b, t, blk) = loaded.memory_counts();
+        assert_eq!(u, MAX_UNIGRAM_ENTRIES);
+        assert_eq!(s, MAX_STARTER_ENTRIES);
+        assert_eq!(b, MAX_BIGRAM_ENTRIES);
+        assert_eq!(t, MAX_TRIGRAM_ENTRIES);
+        assert_eq!(blk, MAX_BLOCKED_WORDS);
+
+        // 3. save_atomic cleans up temp file when rename fails (target is a directory).
+        let target_dir = dir.join("as_dir");
+        fs::create_dir_all(&target_dir).unwrap();
+        assert!(loaded.save_atomic(&target_dir).is_err());
+        let leftovers: Vec<_> = fs::read_dir(&dir)
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .filter(|e| e.file_name().to_string_lossy().contains(".tmp."))
+            .collect();
+        assert!(leftovers.is_empty(), "leftover tmp files: {leftovers:?}");
 
         let _ = fs::remove_dir_all(&dir);
     }
