@@ -523,11 +523,12 @@ fun ClipboardExpiryRow(prefs: KeyboardPreferences, dialogs: SettingsDialogs) {
 fun KeysPopupsSection(
     prefs: KeyboardPreferences, dialogs: SettingsDialogs,
     popupDelay: Int = prefs.longPressDelayMs, onPopupDelay: (Int) -> Unit = { prefs.longPressDelayMs = it },
+    symbolHints: Boolean = prefs.symbolHints, onSymbolHints: (Boolean) -> Unit = { prefs.symbolHints = it },
     onQuickSymbols: () -> Unit = {}
 ) {
     var spaceText by remember { mutableStateOf(prefs.spaceBarText) }
     var webKeys by remember { mutableStateOf(prefs.webKeys) }
-    var hints by remember { mutableStateOf(prefs.symbolHints) }
+    var hints by remember(symbolHints) { mutableStateOf(symbolHints) }
     var order by remember { mutableStateOf(prefs.popupOrder) }
     var layoutsTick by remember { mutableIntStateOf(0) }
     val orders = listOf("hint" to "Hint First", "accents" to "Accents First", "mine" to "Yours First")
@@ -544,6 +545,7 @@ fun KeysPopupsSection(
                 prefs.symbolHints = true
                 prefs.longPressDelayMs = 200
                 hints = true
+                onSymbolHints(true)
                 onPopupDelay(200)
                 onQuickSymbols()
                 toast(context, "Numbers and symbols are now on the letter keys")
@@ -576,7 +578,7 @@ fun KeysPopupsSection(
             title = "Symbol Hints",
             subtitle = "Small symbols on the letter keys; hold a key for its symbol (Gboard style)",
             checked = hints,
-            onCheckedChange = { hints = it; prefs.symbolHints = it }
+            onCheckedChange = { hints = it; onSymbolHints(it) }
         )
         IOSSettingsActionRow(
             title = "Popup Order",
@@ -867,6 +869,35 @@ fun VietnameseTelexSection(prefs: KeyboardPreferences) {
             onCheckedChange = {
                 modernIosTone = it
                 prefs.viModernIosTone = it
+            },
+            showDivider = false
+        )
+    }
+}
+
+/** Korean 2-beolsik tense consonant shortcuts in the Languages tab. */
+@Composable
+fun KoreanKeyboardSection(prefs: KeyboardPreferences) {
+    var longPressTense by remember { mutableStateOf(prefs.koreanLongPressTense) }
+    var doubleTapTense by remember { mutableStateOf(prefs.koreanDoubleTapTense) }
+    IOSSectionHeader(title = "Korean (2-Beolsik)")
+    IOSGroupedCard {
+        IOSSettingsToggleRow(
+            title = "Long-Press for Tense Consonants",
+            subtitle = "Hold ㅂ ㅈ ㄷ ㄱ ㅅ ㅐ ㅔ to type ㅃ ㅉ ㄸ ㄲ ㅆ ㅒ ㅖ",
+            checked = longPressTense,
+            onCheckedChange = {
+                longPressTense = it
+                prefs.koreanLongPressTense = it
+            }
+        )
+        IOSSettingsToggleRow(
+            title = "Double-Tap for Tense Consonants",
+            subtitle = "Tap ㅂ ㅈ ㄷ ㄱ ㅅ twice quickly to type ㅃ ㅉ ㄸ ㄲ ㅆ",
+            checked = doubleTapTense,
+            onCheckedChange = {
+                doubleTapTense = it
+                prefs.koreanDoubleTapTense = it
             },
             showDivider = false
         )

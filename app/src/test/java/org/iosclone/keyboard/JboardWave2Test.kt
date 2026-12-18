@@ -8,7 +8,12 @@ import org.iosclone.keyboard.layout.KeyboardLayoutFactory
 import org.iosclone.keyboard.layout.KeyboardMode
 import org.iosclone.keyboard.layout.LanguageLayout
 import org.iosclone.keyboard.settings.KeyboardPreferences
+import org.iosclone.keyboard.settings.ui.RowIcon
+import org.iosclone.keyboard.settings.ui.SettingsTab
+import org.iosclone.keyboard.settings.ui.rowIconFor
+import org.iosclone.keyboard.settings.ui.tabOfSection
 import org.iosclone.keyboard.ui.TypingHarness
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -546,5 +551,43 @@ class JboardWave2Test {
         val qWithoutNumRow = withoutNumRow.rows[0].first { it.label == "q" }
         assertEquals("1", qWithoutNumRow.secondaryLabel)
         assertEquals("1", qWithoutNumRow.accents.first())
+    }
+
+    @Test
+    fun wave2SettingsI18nAndTabIconMappingsAreComplete() {
+        val newKeys = listOf(
+            "Long-Press for Symbols",
+            "Hold letter keys for symbols, with small hints on the keys",
+            "Auto-Space After Punctuation",
+            "Automatically insert a space after punctuation like , . ! ? ; :",
+            "Korean (2-Beolsik)",
+            "Long-Press for Tense Consonants",
+            "Hold ㅂ ㅈ ㄷ ㄱ ㅅ ㅐ ㅔ to type ㅃ ㅉ ㄸ ㄲ ㅆ ㅒ ㅖ",
+            "Double-Tap for Tense Consonants",
+            "Tap ㅂ ㅈ ㄷ ㄱ ㅅ twice quickly to type ㅃ ㅉ ㄸ ㄲ ㅆ"
+        )
+
+        val keysTxt = appContext.assets.open("i18n/keys.txt")
+            .bufferedReader()
+            .useLines { seq -> seq.filter { it.isNotEmpty() }.toSet() }
+        val viJson = JSONObject(
+            appContext.assets.open("i18n/vi.json")
+                .bufferedReader()
+                .use { it.readText() }
+        )
+
+        for (key in newKeys) {
+            assertTrue("keys.txt missing key: $key", key in keysTxt)
+            assertTrue("vi.json missing key: $key", viJson.has(key))
+            val vi = viJson.optString(key, "").trim()
+            assertTrue("vi.json has blank translation for: $key", vi.isNotEmpty())
+            assertTrue("vi.json translation should be localized for: $key", vi != key)
+        }
+
+        assertEquals(SettingsTab.LANGUAGES, tabOfSection("Korean (2-Beolsik)"))
+        assertEquals(RowIcon.Res(R.drawable.ic_number), rowIconFor("Long-Press for Symbols"))
+        assertEquals(RowIcon.Res(R.drawable.ic_kb_full), rowIconFor("Auto-Space After Punctuation"))
+        assertEquals(RowIcon.Res(R.drawable.ic_globe), rowIconFor("Long-Press for Tense Consonants"))
+        assertEquals(RowIcon.Res(R.drawable.ic_globe), rowIconFor("Double-Tap for Tense Consonants"))
     }
 }

@@ -106,6 +106,7 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
     var predictiveText by remember { mutableStateOf(prefs.predictiveTextEnabled) }
     var gestureTyping by remember { mutableStateOf(prefs.gestureTypingEnabled) }
     var doubleSpacePeriod by remember { mutableStateOf(prefs.doubleSpacePeriodEnabled) }
+    var autoSpaceAfterPunctuation by remember { mutableStateOf(prefs.autoSpaceAfterPunctuation) }
     var spacebarTrackpad by remember { mutableStateOf(prefs.spacebarTrackpadEnabled) }
     var writingTools by remember { mutableStateOf(prefs.writingToolsEnabled) }
     var dictationAutoPunctuation by remember { mutableStateOf(prefs.dictationAutoPunctuation) }
@@ -153,6 +154,7 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
     var swipeUndo by remember { mutableStateOf(prefs.swipeUndoRedo) }
     var dragSel by remember { mutableStateOf(prefs.dragSelectedText) }
     var longPressNumbers by remember { mutableStateOf(prefs.longPressNumbers) }
+    var symbolHints by remember { mutableStateOf(prefs.symbolHints) }
     var spaceBelow by remember { mutableStateOf(prefs.spaceBelowPercent) }
     var floating by remember { mutableStateOf(prefs.floatingKeyboard) }
     var floatingWidth by remember { mutableStateOf(prefs.floatingWidthPercent) }
@@ -884,6 +886,15 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
                     }
                 )
                 IOSSettingsToggleRow(
+                    title = "Auto-Space After Punctuation",
+                    subtitle = "Automatically insert a space after punctuation like , . ! ? ; :",
+                    checked = autoSpaceAfterPunctuation,
+                    onCheckedChange = {
+                        autoSpaceAfterPunctuation = it
+                        prefs.autoSpaceAfterPunctuation = it
+                    }
+                )
+                IOSSettingsToggleRow(
                     title = "Spacebar Cursor Trackpad",
                     subtitle = "Hold spacebar and drag to smoothly move cursor",
                     checked = spacebarTrackpad,
@@ -1072,6 +1083,12 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
                     onCheckedChange = { longPressNumbers = it; prefs.longPressNumbers = it }
                 )
                 IOSSettingsToggleRow(
+                    title = "Long-Press for Symbols",
+                    subtitle = "Hold letter keys for symbols, with small hints on the keys",
+                    checked = symbolHints,
+                    onCheckedChange = { symbolHints = it; prefs.symbolHints = it }
+                )
+                IOSSettingsToggleRow(
                     title = "Emoji Key in Keyboard",
                     subtitle = if (keysBelow) "Next to 123 in the bottom row instead of below the keys"
                         else if (toolsKey) "In the ⋮ Tools key (Keys Below the Keyboard is off)"
@@ -1095,9 +1112,12 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
                 )
             }
             VietnameseTelexSection(prefs)
+            KoreanKeyboardSection(prefs)
             KeysPopupsSection(prefs, dialogs, popupDelay = longPressDelay,
                 onPopupDelay = { longPressDelay = it; prefs.longPressDelayMs = it },
-                onQuickSymbols = { longPressNumbers = true; longPressDelay = prefs.longPressDelayMs })
+                symbolHints = symbolHints,
+                onSymbolHints = { symbolHints = it; prefs.symbolHints = it },
+                onQuickSymbols = { longPressNumbers = true; symbolHints = true; longPressDelay = prefs.longPressDelayMs })
             WordListsSection(prefs, dialogs)
 
             }
