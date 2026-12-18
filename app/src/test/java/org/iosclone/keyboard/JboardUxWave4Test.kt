@@ -17,8 +17,13 @@ import org.iosclone.keyboard.layout.LanguageLayout
 import org.iosclone.keyboard.layout.OneHandedMode
 import org.iosclone.keyboard.service.KeyboardActionListener
 import org.iosclone.keyboard.settings.KeyboardPreferences
+import org.iosclone.keyboard.settings.ui.GlobeMenuCatalog
+import org.iosclone.keyboard.settings.ui.RowIcon
+import org.iosclone.keyboard.settings.ui.rowIconFor
 import org.iosclone.keyboard.ui.TypingHarness
 import org.iosclone.keyboard.view.IOSKeyboardView
+import org.json.JSONObject
+import org.junit.AfterClass
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -35,6 +40,42 @@ import java.time.Duration
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w393dp-h852dp-xxhdpi")
 class JboardUxWave4Test {
+
+    companion object {
+        private var sharedHarness: TypingHarness? = null
+
+        private fun getSharedHarness(configure: KeyboardPreferences.() -> Unit = {}): TypingHarness {
+            val h = sharedHarness ?: TypingHarness(
+                inputType = EditorInfo.TYPE_CLASS_TEXT or EditorInfo.TYPE_TEXT_FLAG_CAP_SENTENCES
+            ) {
+                enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.VIETNAMESE, LanguageLayout.KOREAN)
+                keysBelowKeyboard = true
+                dictationEnabled = true
+                showMicKey = true
+            }.also { sharedHarness = it }
+            h.prefs.enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.VIETNAMESE, LanguageLayout.KOREAN)
+            h.prefs.globeMenuItems = KeyboardPreferences.DEFAULT_GLOBE_MENU_ITEMS
+            h.prefs.keysBelowKeyboard = true
+            h.prefs.dictationEnabled = true
+            h.prefs.showMicKey = true
+            h.prefs.floatingKeyboard = false
+            h.prefs.incognitoMode = false
+            h.prefs.apply(configure)
+            h.settle()
+            return h
+        }
+
+        @AfterClass
+        @JvmStatic
+        fun tearDownSharedHarness() {
+            sharedHarness?.let { h ->
+                h.service.onDestroy()
+                h.activity.finish()
+            }
+            sharedHarness = null
+            System.gc()
+        }
+    }
 
     private lateinit var appContext: Context
 
@@ -96,73 +137,71 @@ class JboardUxWave4Test {
 
     @Test
     fun emojiPickerShowsBottomBarWhenKeysBelowKeyboardEnabledAndRestoresAfterSearch() {
-        withHarness({
+        val h = getSharedHarness {
             enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.VIETNAMESE)
             keysBelowKeyboard = true
             dictationEnabled = true
             showMicKey = true
-        }) { h ->
-            h.service.onEmojiPickerRequested()
-            h.settle()
-
-            val picker = h.service.emojiPickerForTest()
-            assertNotNull("EmojiPickerView should be created when opened", picker)
-            picker!!
-            assertEquals("Emoji picker should be visible", View.VISIBLE, picker.visibility)
-            assertTrue("showBottomBar should be true when keysBelowKeyboard is true", picker.showBottomBar)
-            assertTrue("showGlobe should be true with multiple languages", picker.showGlobe)
-            assertTrue("showMic should be true with dictation + mic key enabled", picker.showMic)
-            assertEquals("bottomBar should be VISIBLE initially", View.VISIBLE, picker.bottomBarVisibilityForTest())
-
-            // Enter emoji search -> hides bottomBar while searching
-            picker.onSearchRequested?.invoke()
-            h.settle()
-            assertTrue("Emoji picker should enter search mode", picker.isSearching)
-            assertEquals("bottomBar should be GONE during search", View.GONE, picker.bottomBarVisibilityForTest())
-
-            // Exit emoji search -> restores bottomBar to VISIBLE
-            picker.onSearchClosed?.invoke()
-            h.settle()
-            assertFalse("Emoji picker should exit search mode", picker.isSearching)
-            assertEquals("bottomBar should be restored to VISIBLE after search", View.VISIBLE, picker.bottomBarVisibilityForTest())
         }
+        h.service.onEmojiPickerRequested()
+        h.settle()
+
+        val picker = h.service.emojiPickerForTest()
+        assertNotNull("EmojiPickerView should be created when opened", picker)
+        picker!!
+        assertEquals("Emoji picker should be visible", View.VISIBLE, picker.visibility)
+        assertTrue("showBottomBar should be true when keysBelowKeyboard is true", picker.showBottomBar)
+        assertTrue("showGlobe should be true with multiple languages", picker.showGlobe)
+        assertTrue("showMic should be true with dictation + mic key enabled", picker.showMic)
+        assertEquals("bottomBar should be VISIBLE initially", View.VISIBLE, picker.bottomBarVisibilityForTest())
+
+        // Enter emoji search -> hides bottomBar while searching
+        picker.onSearchRequested?.invoke()
+        h.settle()
+        assertTrue("Emoji picker should enter search mode", picker.isSearching)
+        assertEquals("bottomBar should be GONE during search", View.GONE, picker.bottomBarVisibilityForTest())
+
+        // Exit emoji search -> restores bottomBar to VISIBLE
+        picker.onSearchClosed?.invoke()
+        h.settle()
+        assertFalse("Emoji picker should exit search mode", picker.isSearching)
+        assertEquals("bottomBar should be restored to VISIBLE after search", View.VISIBLE, picker.bottomBarVisibilityForTest())
     }
 
     @Test
     fun emojiPickerSyncsBottomBarLiveWhenKeysBelowKeyboardToggled() {
-        withHarness({
+        val h = getSharedHarness {
             enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.VIETNAMESE)
             keysBelowKeyboard = true
             dictationEnabled = true
             showMicKey = true
-        }) { h ->
-            h.service.onEmojiPickerRequested()
-            h.settle()
-
-            val picker = h.service.emojiPickerForTest()!!
-            assertEquals(View.VISIBLE, picker.bottomBarVisibilityForTest())
-
-            // Live toggle OFF
-            h.prefs.keysBelowKeyboard = false
-            h.settle()
-            assertFalse(picker.showBottomBar)
-            assertFalse(picker.showGlobe)
-            assertFalse(picker.showMic)
-            assertEquals(View.GONE, picker.bottomBarVisibilityForTest())
-
-            // Live toggle ON while searching must keep bottomBar GONE until search ends
-            picker.onSearchRequested?.invoke()
-            h.settle()
-            h.prefs.keysBelowKeyboard = true
-            h.settle()
-            assertTrue(picker.showBottomBar)
-            assertEquals("bottomBar stays GONE while searching", View.GONE, picker.bottomBarVisibilityForTest())
-
-            // Exiting search restores VISIBLE now that showBottomBar is true
-            picker.onSearchClosed?.invoke()
-            h.settle()
-            assertEquals(View.VISIBLE, picker.bottomBarVisibilityForTest())
         }
+        h.service.onEmojiPickerRequested()
+        h.settle()
+
+        val picker = h.service.emojiPickerForTest()!!
+        assertEquals(View.VISIBLE, picker.bottomBarVisibilityForTest())
+
+        // Live toggle OFF
+        h.prefs.keysBelowKeyboard = false
+        h.settle()
+        assertFalse(picker.showBottomBar)
+        assertFalse(picker.showGlobe)
+        assertFalse(picker.showMic)
+        assertEquals(View.GONE, picker.bottomBarVisibilityForTest())
+
+        // Live toggle ON while searching must keep bottomBar GONE until search ends
+        picker.onSearchRequested?.invoke()
+        h.settle()
+        h.prefs.keysBelowKeyboard = true
+        h.settle()
+        assertTrue(picker.showBottomBar)
+        assertEquals("bottomBar stays GONE while searching", View.GONE, picker.bottomBarVisibilityForTest())
+
+        // Exiting search restores VISIBLE now that showBottomBar is true
+        picker.onSearchClosed?.invoke()
+        h.settle()
+        assertEquals(View.VISIBLE, picker.bottomBarVisibilityForTest())
     }
 
     private fun collectImageDescriptions(view: View): List<String> {
@@ -199,30 +238,29 @@ class JboardUxWave4Test {
             KeyboardPreferences.DEFAULT_GLOBE_MENU_ITEMS
         )
 
-        withHarness({
+        val h = getSharedHarness {
             enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.VIETNAMESE, LanguageLayout.KOREAN)
-        }) { h ->
-            assertEquals(KeyboardPreferences.DEFAULT_GLOBE_MENU_ITEMS, h.prefs.globeMenuItems)
-
-            val labels = h.service.globeMenuLabelsForTest()
-            assertEquals(
-                listOf(
-                    LanguageLayout.QWERTY.localName,
-                    LanguageLayout.VIETNAMESE.localName,
-                    LanguageLayout.KOREAN.localName,
-                    "Keyboard Settings…"
-                ),
-                labels
-            )
-            assertFalse("Upstream Keyboard Feedback link must be removed", labels.any { it.contains("Feedback", ignoreCase = true) })
-
-            val content = h.service.buildGlobeContextMenuForTest().buildContent()
-            val iconDescriptions = collectImageDescriptions(content)
-            assertEquals(
-                listOf("Left-handed keyboard", "Full keyboard", "Right-handed keyboard"),
-                iconDescriptions
-            )
         }
+        assertEquals(KeyboardPreferences.DEFAULT_GLOBE_MENU_ITEMS, h.prefs.globeMenuItems)
+
+        val labels = h.service.globeMenuLabelsForTest()
+        assertEquals(
+            listOf(
+                LanguageLayout.QWERTY.localName,
+                LanguageLayout.VIETNAMESE.localName,
+                LanguageLayout.KOREAN.localName,
+                "Keyboard Settings…"
+            ),
+            labels
+        )
+        assertFalse("Upstream Keyboard Feedback link must be removed", labels.any { it.contains("Feedback", ignoreCase = true) })
+
+        val content = h.service.buildGlobeContextMenuForTest().buildContent()
+        val iconDescriptions = collectImageDescriptions(content)
+        assertEquals(
+            listOf("Left-handed keyboard", "Full keyboard", "Right-handed keyboard"),
+            iconDescriptions
+        )
     }
 
     @Test
@@ -231,22 +269,21 @@ class JboardUxWave4Test {
         prefs.globeMenuItems = listOf("settings", "unknown_id", "languages", "settings")
         assertEquals(listOf("settings", "languages"), prefs.globeMenuItems)
 
-        withHarness({
+        val h = getSharedHarness {
             enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.VIETNAMESE)
             globeMenuItems = listOf("settings", "languages")
-        }) { h ->
-            val labels = h.service.globeMenuLabelsForTest()
-            assertEquals(
-                listOf(
-                    "Keyboard Settings…",
-                    LanguageLayout.QWERTY.localName,
-                    LanguageLayout.VIETNAMESE.localName
-                ),
-                labels
-            )
-            val content = h.service.buildGlobeContextMenuForTest().buildContent()
-            assertTrue("one_handed icon row should be omitted when removed", collectImageDescriptions(content).isEmpty())
         }
+        val labels = h.service.globeMenuLabelsForTest()
+        assertEquals(
+            listOf(
+                "Keyboard Settings…",
+                LanguageLayout.QWERTY.localName,
+                LanguageLayout.VIETNAMESE.localName
+            ),
+            labels
+        )
+        val content = h.service.buildGlobeContextMenuForTest().buildContent()
+        assertTrue("one_handed icon row should be omitted when removed", collectImageDescriptions(content).isEmpty())
 
         // Empty list falls back safely to keeping at least "languages"
         prefs.globeMenuItems = emptyList()
@@ -255,51 +292,50 @@ class JboardUxWave4Test {
 
     @Test
     fun globeMenuSupportsAddingAndRemovingOptionalItemsAndActions() {
-        withHarness({
+        val h = getSharedHarness {
             enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.VIETNAMESE)
             dictationEnabled = true
             floatingKeyboard = false
             incognitoMode = false
             globeMenuItems = listOf("clipboard", "incognito", "floating", "dictation", "emoji", "languages", "settings")
-        }) { h ->
-            val labels = h.service.globeMenuLabelsForTest()
-            assertEquals(
-                listOf(
-                    "Clipboard",
-                    "Incognito Mode",
-                    "Floating Keyboard",
-                    "Dictation",
-                    "Emoji",
-                    LanguageLayout.QWERTY.localName,
-                    LanguageLayout.VIETNAMESE.localName,
-                    "Keyboard Settings…"
-                ),
-                labels
-            )
-            assertFalse("Upstream Keyboard Feedback must never appear", labels.any { it.contains("Feedback", ignoreCase = true) })
-
-            // Clicking Incognito Mode toggles incognito state
-            val content = h.service.buildGlobeContextMenuForTest().buildContent()
-            val incognitoRow = findTextView(content, "Incognito Mode")
-            assertNotNull("Incognito Mode row should exist in menu", incognitoRow)
-            assertFalse(h.service.isIncognito())
-            incognitoRow!!.performClick()
-            assertTrue("Clicking Incognito Mode should enable incognito", h.service.isIncognito())
-
-            // Disabling dictation hides Dictation item; enabling floating switches label to Dock Keyboard
-            h.prefs.dictationEnabled = false
-            h.prefs.floatingKeyboard = true
-            val updatedLabels = h.service.globeMenuLabelsForTest()
-            assertFalse("Dictation must be hidden when dictationEnabled is false", "Dictation" in updatedLabels)
-            assertTrue("Floating label should become Dock Keyboard when floating", "Dock Keyboard" in updatedLabels)
-            assertFalse("Floating Keyboard label should be replaced by Dock Keyboard", "Floating Keyboard" in updatedLabels)
-
-            // Removing clipboard & incognito omits them from menu
-            h.prefs.globeMenuItems = listOf("languages", "settings")
-            val trimmedLabels = h.service.globeMenuLabelsForTest()
-            assertFalse("Clipboard should be removed", "Clipboard" in trimmedLabels)
-            assertFalse("Incognito Mode should be removed", "Incognito Mode" in trimmedLabels)
         }
+        val labels = h.service.globeMenuLabelsForTest()
+        assertEquals(
+            listOf(
+                "Clipboard",
+                "Incognito Mode",
+                "Floating Keyboard",
+                "Dictation",
+                "Emoji",
+                LanguageLayout.QWERTY.localName,
+                LanguageLayout.VIETNAMESE.localName,
+                "Keyboard Settings…"
+            ),
+            labels
+        )
+        assertFalse("Upstream Keyboard Feedback must never appear", labels.any { it.contains("Feedback", ignoreCase = true) })
+
+        // Clicking Incognito Mode toggles incognito state
+        val content = h.service.buildGlobeContextMenuForTest().buildContent()
+        val incognitoRow = findTextView(content, "Incognito Mode")
+        assertNotNull("Incognito Mode row should exist in menu", incognitoRow)
+        assertFalse(h.service.isIncognito())
+        incognitoRow!!.performClick()
+        assertTrue("Clicking Incognito Mode should enable incognito", h.service.isIncognito())
+
+        // Disabling dictation hides Dictation item; enabling floating switches label to Dock Keyboard
+        h.prefs.dictationEnabled = false
+        h.prefs.floatingKeyboard = true
+        val updatedLabels = h.service.globeMenuLabelsForTest()
+        assertFalse("Dictation must be hidden when dictationEnabled is false", "Dictation" in updatedLabels)
+        assertTrue("Floating label should become Dock Keyboard when floating", "Dock Keyboard" in updatedLabels)
+        assertFalse("Floating Keyboard label should be replaced by Dock Keyboard", "Floating Keyboard" in updatedLabels)
+
+        // Removing clipboard & incognito omits them from menu
+        h.prefs.globeMenuItems = listOf("languages", "settings")
+        val trimmedLabels = h.service.globeMenuLabelsForTest()
+        assertFalse("Clipboard should be removed", "Clipboard" in trimmedLabels)
+        assertFalse("Incognito Mode should be removed", "Incognito Mode" in trimmedLabels)
     }
 
     @Test
@@ -463,5 +499,59 @@ class JboardUxWave4Test {
         swipeSpace(emptyList(), holdMs = 700L)
         assertEquals("off mode long-press still opens trackpad when enabled", listOf(true, false), recorder.trackpadStates)
         assertTrue("off mode long-press trackpad does not type Space", recorder.keys.isEmpty())
+    }
+
+    @Test
+    fun wave4SettingsCatalogRowIconsAndVietnameseI18nAreComplete() {
+        // Quick Menu catalog must stay 1:1 with KeyboardPreferences.ALL_GLOBE_MENU_ITEMS
+        assertEquals(
+            KeyboardPreferences.ALL_GLOBE_MENU_ITEMS,
+            GlobeMenuCatalog.ALL.map { it.id }
+        )
+        for (item in GlobeMenuCatalog.ALL) {
+            assertTrue("Catalog item '${item.id}' label must not be blank", item.label.isNotBlank())
+            val resId = appContext.resources.getIdentifier(item.icon, "drawable", appContext.packageName)
+            assertTrue("Catalog item '${item.id}' drawable '${item.icon}' must exist", resId != 0)
+        }
+
+        // Explicit rowIconFor(...) mappings for new Settings rows
+        assertEquals(RowIcon.Res(R.drawable.ic_kb_full), rowIconFor("Spacebar Swipe Action"))
+        assertEquals(RowIcon.Res(R.drawable.ic_more_vert), rowIconFor("Quick Menu (Hold Emoji / Globe)"))
+
+        // Verify all new Wave 4 i18n keys exist in keys.txt and vi.json with non-empty Vietnamese translations
+        val keys = appContext.assets.open("i18n/keys.txt")
+            .bufferedReader()
+            .useLines { seq -> seq.filter { it.isNotEmpty() }.map { it.replace("\\n", "\n") }.toSet() }
+        val viJson = JSONObject(
+            appContext.assets.open("i18n/vi.json").bufferedReader().use { it.readText() }
+        )
+
+        val requiredWave4Keys = listOf(
+            "Spacebar Swipe Action",
+            "Switch Language",
+            "Move Cursor",
+            "Off",
+            "Swipe spacebar left/right to switch languages. Hold spacebar still opens cursor trackpad.",
+            "Swipe spacebar left/right to switch languages (enable 2+ keyboards in Keyboards). Hold spacebar still opens cursor trackpad.",
+            "Slide along the spacebar to move the cursor immediately, without holding first. Hold spacebar also opens trackpad.",
+            "Horizontal spacebar swipe is off. Hold spacebar still opens cursor trackpad when enabled.",
+            "Quick Menu (Hold Emoji / Globe)",
+            "Choose and reorder items shown when holding Emoji or Globe",
+            "Quick Menu",
+            "Tap to add or remove. ↑ ↓ change the order. At least one item stays active.",
+            "One-Handed Mode",
+            "Languages",
+            "Keyboard Settings…",
+            "Clipboard",
+            "Floating Keyboard",
+            "Incognito Mode",
+            "Dictation",
+            "Emoji"
+        )
+        for (k in requiredWave4Keys) {
+            assertTrue("keys.txt must include '$k'", k in keys)
+            assertTrue("vi.json must include '$k'", viJson.has(k))
+            assertTrue("vi.json translation for '$k' must be non-empty", viJson.optString(k, "").isNotBlank())
+        }
     }
 }

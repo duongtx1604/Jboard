@@ -756,3 +756,15 @@ Long-Press for Tense Consonants
 Hold ㅂ ㅈ ㄷ ㄱ ㅅ ㅐ ㅔ to type ㅃ ㅉ ㄸ ㄲ ㅆ ㅒ ㅖ
 Double-Tap for Tense Consonants
 Tap ㅂ ㅈ ㄷ ㄱ ㅅ twice quickly to type ㅃ ㅉ ㄸ ㄲ ㅆ
+Spacebar Swipe Action
+Switch Language
+Move Cursor
+Swipe spacebar left/right to switch languages. Hold spacebar still opens cursor trackpad.
+Swipe spacebar left/right to switch languages (enable 2+ keyboards in Keyboards). Hold spacebar still opens cursor trackpad.
+Slide along the spacebar to move the cursor immediately, without holding first. Hold spacebar also opens trackpad.
+Horizontal spacebar swipe is off. Hold spacebar still opens cursor trackpad when enabled.
+Quick Menu (Hold Emoji / Globe)
+Choose and reorder items shown when holding Emoji or Globe
+Quick Menu
+Tap to add or remove. ↑ ↓ change the order. At least one item stays active.
+One-Handed Mode
