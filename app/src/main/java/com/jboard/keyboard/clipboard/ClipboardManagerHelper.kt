@@ -118,10 +118,11 @@ class ClipboardManagerHelper(private val context: Context) {
 
                 // 1. Copied image (or rich media URI)
                 if (uri != null && resolvedMime.startsWith("image/")) {
+                    if (!historyEnabled()) return
                     val cachedPath = saveMediaToLocalCache(uri, resolvedMime)
                     if (cachedPath != null) {
                         val label = description?.label?.toString()?.takeIf { it.isNotBlank() } ?: "Image"
-                        val id = if (historyEnabled()) db.addMediaClip(label, resolvedMime, cachedPath, uri.toString()) else -1L
+                        val id = db.addMediaClip(label, resolvedMime, cachedPath, uri.toString())
                         val copiedAt = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && description != null)
                             description.timestamp.takeIf { it > 0 } else null
                         val age = clipAgeMs(copiedAt)

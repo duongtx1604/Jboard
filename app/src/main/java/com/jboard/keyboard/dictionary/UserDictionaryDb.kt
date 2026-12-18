@@ -9,7 +9,7 @@ import android.util.Log
 /**
  * SQLite Persistent Storage for user vocabulary, bigrams, and autocorrect habits.
  * Stored locally in app database directory so app updates never erase learned habits.
- * Automatically backs up and restores from Documents/iOSKeyboard to survive app uninstalls.
+ * Automatically backs up and restores from app-private storage.
  */
 class UserDictionaryDb(private val appContext: Context) :
     SQLiteOpenHelper(appContext.applicationContext, DATABASE_NAME, null, DATABASE_VERSION) {
@@ -97,18 +97,18 @@ class UserDictionaryDb(private val appContext: Context) :
             val db = writableDatabase
             db.beginTransaction()
             try {
-                val cursor = db.query(
+                val currentFreq = db.query(
                     TABLE_WORDS,
                     arrayOf(COLUMN_FREQUENCY),
                     "$COLUMN_WORD = ? AND $COLUMN_LANGUAGE = ?",
                     arrayOf(lower, language),
                     null, null, null
-                )
+                ).use { cursor ->
+                    if (cursor.moveToFirst()) cursor.getInt(0) else null
+                }
 
                 val now = System.currentTimeMillis()
-                if (cursor.moveToFirst()) {
-                    val currentFreq = cursor.getInt(0)
-                    cursor.close()
+                if (currentFreq != null) {
                     val values = ContentValues().apply {
                         put(COLUMN_FREQUENCY, currentFreq + 1)
                         put(COLUMN_LAST_USED, now)
@@ -120,7 +120,6 @@ class UserDictionaryDb(private val appContext: Context) :
                         arrayOf(lower, language)
                     )
                 } else {
-                    cursor.close()
                     val values = ContentValues().apply {
                         put(COLUMN_WORD, lower)
                         put(COLUMN_FREQUENCY, 100)
@@ -175,17 +174,17 @@ class UserDictionaryDb(private val appContext: Context) :
             val db = writableDatabase
             db.beginTransaction()
             try {
-                val cursor = db.query(
+                val freq = db.query(
                     TABLE_BIGRAMS,
                     arrayOf(COLUMN_BIGRAM_FREQ),
                     "$COLUMN_PREV_WORD = ? AND $COLUMN_NEXT_WORD = ?",
                     arrayOf(p, n),
                     null, null, null
-                )
+                ).use { cursor ->
+                    if (cursor.moveToFirst()) cursor.getInt(0) else null
+                }
 
-                if (cursor.moveToFirst()) {
-                    val freq = cursor.getInt(0)
-                    cursor.close()
+                if (freq != null) {
                     val values = ContentValues().apply {
                         put(COLUMN_BIGRAM_FREQ, freq + 1)
                     }
@@ -196,7 +195,6 @@ class UserDictionaryDb(private val appContext: Context) :
                         arrayOf(p, n)
                     )
                 } else {
-                    cursor.close()
                     val values = ContentValues().apply {
                         put(COLUMN_PREV_WORD, p)
                         put(COLUMN_NEXT_WORD, n)
@@ -290,23 +288,134 @@ class UserDictionaryDb(private val appContext: Context) :
         return set
     }
 
-    /** Forgets everything learned: words, phrases and corrections the user undid. */
+    /** Batch-restores (word, language, frequency) rows in a single transaction, preserving exact frequency. */
+    @Synchronized
+    fun restoreWords(words: List<Triple<String, String, Int>>): Int {
+        if (words.isEmpty()) return 0
+        var count = 0
+        try {
+            val db = writableDatabase
+            val now = System.currentTimeMillis()
+            val values = ContentValues(4)
+            db.beginTransaction()
+            try {
+                for ((rawWord, rawLang, freq) in words) {
+                    val lower = rawWord.trim().lowercase()
+                    val lang = rawLang.trim()
+                    if (lower.isEmpty() || lang.isEmpty()) continue
+                    values.clear()
+                    values.put(COLUMN_WORD, lower)
+                    values.put(COLUMN_LANGUAGE, lang)
+                    values.put(COLUMN_FREQUENCY, freq)
+                    values.put(COLUMN_LAST_USED, now)
+                    db.insertWithOnConflict(TABLE_WORDS, null, values, SQLiteDatabase.CONFLICT_REPLACE)
+                    count++
+                }
+                db.setTransactionSuccessful()
+            } finally {
+                db.endTransaction()
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "restoreWords error: ${e.message}")
+            return 0
+        }
+        return count
+    }
+
+    /** Batch-restores (prevWord, nextWord, frequency) bigram rows in a single transaction. */
+    @Synchronized
+    fun restoreBigrams(bigrams: List<Triple<String, String, Int>>): Int {
+        if (bigrams.isEmpty()) return 0
+        var count = 0
+        try {
+            val db = writableDatabase
+            val values = ContentValues(3)
+            db.beginTransaction()
+            try {
+                for ((rawPrev, rawNext, freq) in bigrams) {
+                    val p = rawPrev.trim().lowercase()
+                    val n = rawNext.trim().lowercase()
+                    if (p.isEmpty() || n.isEmpty()) continue
+                    values.clear()
+                    values.put(COLUMN_PREV_WORD, p)
+                    values.put(COLUMN_NEXT_WORD, n)
+                    values.put(COLUMN_BIGRAM_FREQ, freq)
+                    db.insertWithOnConflict(TABLE_BIGRAMS, null, values, SQLiteDatabase.CONFLICT_REPLACE)
+                    count++
+                }
+                db.setTransactionSuccessful()
+            } finally {
+                db.endTransaction()
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "restoreBigrams error: ${e.message}")
+            return 0
+        }
+        return count
+    }
+
+    /** Deletes a learned word for [language] and any bigrams referencing it. */
     @Synchronized
     fun deleteWord(word: String, language: String) {
         val norm = word.trim().lowercase()
         if (norm.isEmpty()) return
         try {
-            writableDatabase.delete("words", "word = ? AND language = ?", arrayOf(norm, language))
-            writableDatabase.delete("bigrams", "prev_word = ? OR next_word = ?", arrayOf(norm, norm))
-        } catch (_: Exception) {}
+            val db = writableDatabase
+            db.beginTransaction()
+            try {
+                db.delete(TABLE_WORDS, "$COLUMN_WORD = ? AND $COLUMN_LANGUAGE = ?", arrayOf(norm, language))
+                db.delete(TABLE_BIGRAMS, "$COLUMN_PREV_WORD = ? OR $COLUMN_NEXT_WORD = ?", arrayOf(norm, norm))
+                db.setTransactionSuccessful()
+            } finally {
+                db.endTransaction()
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "deleteWord error: ${e.message}")
+        }
     }
 
+    /** Deletes all learned words and bigrams while keeping ignored autocorrect words intact. */
+    @Synchronized
+    fun clearWordsAndBigrams() {
+        try {
+            val db = writableDatabase
+            db.beginTransaction()
+            try {
+                db.delete(TABLE_WORDS, null, null)
+                db.delete(TABLE_BIGRAMS, null, null)
+                db.setTransactionSuccessful()
+            } finally {
+                db.endTransaction()
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "clearWordsAndBigrams error: ${e.message}")
+        }
+    }
+
+    /** Deletes all ignored autocorrect words while keeping learned words and bigrams intact. */
+    @Synchronized
+    fun clearIgnoredWords() {
+        try {
+            writableDatabase.delete(TABLE_IGNORED, null, null)
+        } catch (e: Exception) {
+            Log.e(TAG, "clearIgnoredWords error: ${e.message}")
+        }
+    }
+
+    /** Forgets everything learned: words, phrases and corrections the user undid. */
+    @Synchronized
     fun clearAll() {
         try {
             val db = writableDatabase
-            db.delete(TABLE_WORDS, null, null)
-            db.delete(TABLE_BIGRAMS, null, null)
-            db.delete(TABLE_IGNORED, null, null)
+            db.beginTransaction()
+            try {
+                db.delete(TABLE_WORDS, null, null)
+                db.delete(TABLE_BIGRAMS, null, null)
+                db.delete(TABLE_IGNORED, null, null)
+                db.setTransactionSuccessful()
+            } finally {
+                db.endTransaction()
+            }
         } catch (e: Exception) {
             Log.e(TAG, "clearAll error: ${e.message}")
         }

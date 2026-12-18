@@ -1,7 +1,13 @@
 package com.jboard.keyboard.dictionary
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.ContentValues
 import android.content.Context
+import android.net.Uri
+import android.os.Environment
 import com.jboard.keyboard.clipboard.ClipboardDatabase
+import com.jboard.keyboard.clipboard.ClipboardManagerHelper
 import com.jboard.keyboard.layout.LanguageLayout
 import com.jboard.keyboard.settings.FullBackupManager
 import com.jboard.keyboard.settings.KeyboardPreferences
@@ -19,7 +25,12 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.io.ByteArrayInputStream
+import java.io.File
+import java.io.RandomAccessFile
+import java.text.Normalizer
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -47,6 +58,8 @@ class FullBackupAndViKoEmojiTest {
         if (bigramsFile.exists()) {
             bigramsFile.delete()
         }
+        UserDictionaryBackupHelper.deleteBackup(context)
+        File(context.filesDir, "clipboard_media").deleteRecursively()
     }
 
     @Test
@@ -338,5 +351,228 @@ class FullBackupAndViKoEmojiTest {
         assertNull(PredictiveEmojiEngine.getSuggestedEmojis(""))
         assertNull(PredictiveEmojiEngine.getSuggestedEmojis("   !!!   "))
         assertNull(PredictiveEmojiEngine.getSuggestedEmojis("xyzunknownword123"))
+    }
+
+    @Test
+    fun userDictionaryDbDeleteWordClearAndBatchRestore() {
+        val db = UserDictionaryDb.getInstance(context)
+        db.insertOrIncrementWord("deleteme", LanguageLayout.QWERTY.name)
+        db.insertOrIncrementWord("keepme", LanguageLayout.QWERTY.name)
+        db.insertOrIncrementWord("xinchaoviet", LanguageLayout.VIETNAMESE.name)
+        db.learnBigram("deleteme", "soon")
+        db.learnBigram("see", "deleteme")
+        db.learnBigram("keepme", "always")
+        db.addIgnoredWord("keepignored")
+
+        db.deleteWord("  DeleteMe ", LanguageLayout.QWERTY.name)
+
+        val enWords = db.getAllWordsForLanguage(LanguageLayout.QWERTY.name).map { it.first }
+        assertFalse("deleteWord must remove 'deleteme' from user_words", "deleteme" in enWords)
+        assertTrue("'keepme' must remain after deleteWord", "keepme" in enWords)
+        val bigrams = db.getAllBigrams()
+        assertFalse("Bigrams starting with deleted word must be removed", bigrams.containsKey("deleteme"))
+        assertTrue(
+            "Bigrams ending with deleted word must be removed",
+            bigrams.values.flatten().none { it.first == "deleteme" }
+        )
+        assertEquals(listOf("always" to 1), bigrams["keepme"])
+
+        db.clearWordsAndBigrams()
+        assertTrue(db.getAllWordsForLanguage(LanguageLayout.QWERTY.name).isEmpty())
+        assertTrue(db.getAllWordsForLanguage(LanguageLayout.VIETNAMESE.name).isEmpty())
+        assertTrue(db.getAllBigrams().isEmpty())
+        assertEquals(setOf("keepignored"), db.getAllIgnoredWords())
+
+        db.restoreWords(
+            listOf(
+                Triple("customvi", LanguageLayout.VIETNAMESE.name, 321),
+                Triple("한글단어", LanguageLayout.KOREAN.name, 42)
+            )
+        )
+        db.restoreBigrams(listOf(Triple("hello", "world", 17)))
+
+        assertEquals(listOf("customvi" to 321), db.getAllWordsForLanguage(LanguageLayout.VIETNAMESE.name))
+        assertEquals(listOf("한글단어" to 42), db.getAllWordsForLanguage(LanguageLayout.KOREAN.name))
+        assertEquals(listOf("world" to 17), db.getAllBigrams()["hello"])
+
+        db.clearIgnoredWords()
+        assertTrue(db.getAllIgnoredWords().isEmpty())
+        assertEquals(2, db.learnedWordCount())
+    }
+
+    @Test
+    fun clipboardDatabaseDeletesMediaFilesAndSupportsPinnedReadOnlyHelpers() {
+        val db = ClipboardDatabase(context)
+        val mediaDir = File(context.filesDir, "clipboard_media").apply { mkdirs() }
+        val deletedFile = File(mediaDir, "clip_delete.png").apply { writeBytes(byteArrayOf(1, 2, 3)) }
+        val expiredFile = File(mediaDir, "clip_expired.png").apply { writeBytes(byteArrayOf(4, 5, 6)) }
+        val clearedFile = File(mediaDir, "clip_cleared.png").apply { writeBytes(byteArrayOf(7, 8, 9)) }
+        val pinnedFile = File(mediaDir, "clip_pinned.png").apply { writeBytes(byteArrayOf(10, 11, 12)) }
+        val prunedFile = File(mediaDir, "clip_pruned.png").apply { writeBytes(byteArrayOf(13, 14, 15)) }
+        val outsideFile = File(context.filesDir, "outside_clip.png").apply { writeBytes(byteArrayOf(16, 17)) }
+
+        try {
+            val deleteId = db.addMediaClip("Del", "image/png", deletedFile.absolutePath, null)
+            db.deleteClip(deleteId)
+            assertFalse("deleteClip must remove file inside clipboard_media/", deletedFile.exists())
+
+            val outsideId = db.addMediaClip("Outside", "image/png", outsideFile.absolutePath, null)
+            db.deleteClip(outsideId)
+            assertTrue("deleteClip must not delete files outside clipboard_media/", outsideFile.exists())
+
+            val pinnedId = db.addMediaClip("Pinned", "image/png", pinnedFile.absolutePath, null)
+            db.setPinned(pinnedId, true)
+            db.addMediaClip("Cleared", "image/png", clearedFile.absolutePath, null)
+            db.clearAll()
+            assertFalse("clearAll must delete unpinned media file", clearedFile.exists())
+            assertTrue("clearAll must keep pinned media file", pinnedFile.exists())
+
+            // Expired clip must survive getPinnedClipsReadOnly() and be removed with its file by removeExpired()
+            val expiredId = db.addMediaClip("Expired", "image/png", expiredFile.absolutePath, null)
+            val oldTimestamp = System.currentTimeMillis() - 3 * 60 * 60_000L
+            db.writableDatabase.update(
+                "clips",
+                ContentValues().apply { put("timestamp", oldTimestamp) },
+                "id = ?",
+                arrayOf(expiredId.toString())
+            )
+            val pinnedOnly = db.getPinnedClipsReadOnly()
+            assertEquals(1, pinnedOnly.size)
+            assertTrue(pinnedOnly[0].isPinned)
+            assertTrue("getPinnedClipsReadOnly must not expire clips", expiredFile.exists())
+
+            db.removeExpired()
+            assertFalse("removeExpired must delete expired media file", expiredFile.exists())
+
+            // restorePinnedClip preserves exact timestamp and mimeType
+            val restoredTs = 1700000000123L
+            val restoredId = db.restorePinnedClip("Restored pinned", restoredTs, "text/html")
+            assertTrue(restoredId > 0L)
+            val restoredEntry = db.getPinnedClipsReadOnly().firstOrNull { it.id == restoredId }
+            assertNotNull(restoredEntry)
+            assertEquals(restoredTs, restoredEntry!!.timestamp)
+            assertEquals("text/html", restoredEntry.mimeType)
+            assertTrue(restoredEntry.isPinned)
+
+            // pruneOldClips deletes media file of oldest unpinned clip beyond limit 50
+            val prunedId = db.addMediaClip("Oldest", "image/png", prunedFile.absolutePath, null)
+            db.writableDatabase.update(
+                "clips",
+                ContentValues().apply { put("timestamp", 1L) },
+                "id = ?",
+                arrayOf(prunedId.toString())
+            )
+            for (i in 1..50) {
+                db.addClip("Recent clip $i")
+            }
+            assertFalse("pruneOldClips must delete pruned media file", prunedFile.exists())
+        } finally {
+            outsideFile.delete()
+        }
+    }
+
+    @Test
+    fun clipboardManagerHelperSkipsMediaCacheWhenHistoryDisabled() {
+        val mediaDir = File(context.filesDir, "clipboard_media").apply { deleteRecursively() }
+        val uri = Uri.parse("content://com.jboard.test/image.png")
+        shadowOf(context.contentResolver).registerInputStream(
+            uri,
+            ByteArrayInputStream(byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47))
+        )
+        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        cm.setPrimaryClip(ClipData("Image", arrayOf("image/png"), ClipData.Item(uri)))
+
+        val helper = ClipboardManagerHelper(context)
+        helper.historyEnabled = { false }
+        helper.checkCurrentClip()
+
+        val cached = mediaDir.listFiles()
+        assertTrue("Media must not be cached when history is disabled", cached == null || cached.isEmpty())
+    }
+
+    @Test
+    fun userDictionaryBackupHelperUsesPrivateStorageIncludesViKoDeletesLegacyAndCapsSize() {
+        val db = UserDictionaryDb.getInstance(context)
+        db.restoreWords(
+            listOf(
+                Triple("enword", LanguageLayout.QWERTY.name, 150),
+                Triple("viword", LanguageLayout.VIETNAMESE.name, 210),
+                Triple("한국어", LanguageLayout.KOREAN.name, 88)
+            )
+        )
+        db.restoreBigrams(listOf(Triple("good", "night", 9)))
+
+        val publicLegacyFile = File(
+            File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS), "iOSKeyboard"),
+            "autocorrect_backup.json"
+        )
+        publicLegacyFile.delete()
+
+        val expectedPrivateFile = File(File(context.filesDir, "jboard_backup"), "autocorrect_backup.json")
+        assertEquals(expectedPrivateFile.absolutePath, UserDictionaryBackupHelper.getBackupFile(context).absolutePath)
+
+        val backedUpCount = UserDictionaryBackupHelper.backup(context, db)
+        assertEquals(4, backedUpCount)
+        assertTrue("Backup must be written to app-private jboard_backup dir", expectedPrivateFile.exists())
+        assertFalse("Backup must not be written to public Documents/iOSKeyboard", publicLegacyFile.exists())
+
+        db.clearAll()
+        val restoredCount = UserDictionaryBackupHelper.restoreIfAvailable(context, db)
+        assertEquals(4, restoredCount)
+        assertEquals(listOf("enword" to 150), db.getAllWordsForLanguage(LanguageLayout.QWERTY.name))
+        assertEquals(listOf("viword" to 210), db.getAllWordsForLanguage(LanguageLayout.VIETNAMESE.name))
+        assertEquals(listOf("한국어" to 88), db.getAllWordsForLanguage(LanguageLayout.KOREAN.name))
+        assertEquals(listOf("night" to 9), db.getAllBigrams()["good"])
+
+        // deleteBackup removes both internal backup and legacy filesDir/iOSKeyboard backup
+        val legacyInternalFile = File(File(context.filesDir, "iOSKeyboard"), "autocorrect_backup.json")
+        legacyInternalFile.parentFile?.mkdirs()
+        legacyInternalFile.writeText("{}")
+        assertTrue(legacyInternalFile.exists())
+
+        assertTrue(UserDictionaryBackupHelper.deleteBackup(context))
+        assertFalse(expectedPrivateFile.exists())
+        assertFalse(legacyInternalFile.exists())
+
+        // Files larger than 16 MB are rejected without reading
+        expectedPrivateFile.parentFile?.mkdirs()
+        RandomAccessFile(expectedPrivateFile, "rw").use { raf ->
+            raf.setLength(UserDictionaryBackupHelper.MAX_BACKUP_BYTES + 1L)
+        }
+        try {
+            db.clearAll()
+            assertEquals(0, UserDictionaryBackupHelper.restoreIfAvailable(context, db))
+            assertEquals(0, db.learnedWordCount())
+        } finally {
+            expectedPrivateFile.delete()
+        }
+    }
+
+    @Test
+    fun koreanEmojiPhraseNoPrefixHijackingAndActiveLangAndNfd() {
+        // Two-word Korean phrases must not prefix-match the first word's stem
+        assertNull(PredictiveEmojiEngine.getSuggestedEmojisForPhrase("커피", "아니야"))
+        val birthdayBread = PredictiveEmojiEngine.getSuggestedEmojisForPhrase("생일", "빵")
+        assertNotNull(birthdayBread)
+        assertTrue("Expected bread emoji for ('생일', '빵'), got $birthdayBread", birthdayBread!!.contains("🍞"))
+
+        // Single-word conjugated Korean stem matching still works
+        assertTrue(PredictiveEmojiEngine.getSuggestedEmojis("사랑해요")!!.contains("❤️"))
+
+        // Active language "en" avoids cross-language Vietnamese ASCII-only false positives
+        assertNull(PredictiveEmojiEngine.getSuggestedEmojis("tim", activeLang = "en"))
+        assertNull(PredictiveEmojiEngine.getSuggestedEmojis("cam", activeLang = "en"))
+        assertNull(PredictiveEmojiEngine.getSuggestedEmojis("bia", activeLang = "en"))
+        assertNull(PredictiveEmojiEngine.getSuggestedEmojis("hoa", activeLang = "en"))
+        assertTrue(PredictiveEmojiEngine.getSuggestedEmojis("fire", activeLang = "en")!!.contains("🔥"))
+        assertTrue(PredictiveEmojiEngine.getSuggestedEmojis("cà phê", activeLang = "en")!!.contains("☕"))
+        assertTrue(PredictiveEmojiEngine.getSuggestedEmojis("tim", activeLang = "vi")!!.contains("❤️"))
+        assertTrue(PredictiveEmojiEngine.getSuggestedEmojis("tim")!!.contains("❤️"))
+
+        // NFD Vietnamese with combining marks is normalized to NFC instead of stripped
+        val nfdCoffee = Normalizer.normalize("cà phê", Normalizer.Form.NFD)
+        assertTrue(PredictiveEmojiEngine.getSuggestedEmojis(nfdCoffee)!!.contains("☕"))
+        val nfdLove = Normalizer.normalize("yêu", Normalizer.Form.NFD)
+        assertTrue(PredictiveEmojiEngine.getSuggestedEmojis(nfdLove)!!.contains("❤️"))
     }
 }
