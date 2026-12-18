@@ -181,8 +181,23 @@ pub fn autocorrect_word(ctx: &AutocorrectContext<'_>) -> Option<String> {
         return None;
     }
 
-    // 2. Generate candidates for the active language across all 4 error classes.
-    let mut candidates: Vec<Candidate> = Vec::with_capacity(16);
+    // 2. Generate candidates for the active language across all 4 error classes
+    //    + Context-Driven Candidate Generation (mining n-gram FST & personal habits).
+    let prev1_norm = ctx.prev1.trim().to_lowercase();
+    let prev2_norm = ctx.prev2.trim().to_lowercase();
+    let personal_ctx = if !prev1_norm.is_empty() {
+        ctx.personal_ngrams
+            .predict_with_context(lang_tag, &prev2_norm, &prev1_norm, 16)
+    } else {
+        Vec::new()
+    };
+    let ngram_fst = match ctx.lang_code {
+        LANG_VI => Some(ctx.vi_ngram_fst),
+        LANG_KO => Some(ctx.ko_ngram_fst),
+        _ => None,
+    };
+
+    let mut candidates: Vec<Candidate> = Vec::with_capacity(24);
     match ctx.lang_code {
         LANG_VI => {
             if let Some(ref mut eng) = vi_engine {
@@ -193,26 +208,28 @@ pub fn autocorrect_word(ctx: &AutocorrectContext<'_>) -> Option<String> {
         _ => generate_en_candidates(ctx, &lower_typed, &mut candidates),
     }
 
+    // Mine context-expected words from n-gram FST + personal n-grams using spatial weighted DL.
+    // This leverages the full suggestion lexicon so contextually expected words within 1-2 close
+    // spatial/diacritic edits are always proposed and prioritized (e.g. "tiếng viêt" -> "việt",
+    // "hôm nau" -> "nay", user's custom project names after habitual preceding words).
+    if !prev1_norm.is_empty() {
+        generate_context_candidates(
+            ctx,
+            active_fst,
+            ngram_fst,
+            &prev2_norm,
+            &prev1_norm,
+            &personal_ctx,
+            &lower_typed,
+            &mut candidates,
+        );
+    }
+
     if candidates.is_empty() {
         return None;
     }
 
     // 3. Score and context re-rank candidates via n-gram FST + personal_ngrams.
-    let prev1_norm = ctx.prev1.trim().to_lowercase();
-    let prev2_norm = ctx.prev2.trim().to_lowercase();
-    let personal_ctx = if !prev1_norm.is_empty() {
-        ctx.personal_ngrams
-            .predict_with_context(lang_tag, &prev2_norm, &prev1_norm, 16)
-    } else {
-        Vec::new()
-    };
-
-    let ngram_fst = match ctx.lang_code {
-        LANG_VI => Some(ctx.vi_ngram_fst),
-        LANG_KO => Some(ctx.ko_ngram_fst),
-        _ => None,
-    };
-
     let mut best_idx: Option<usize> = None;
     let mut best_score = f64::NEG_INFINITY;
 
@@ -227,11 +244,15 @@ pub fn autocorrect_word(ctx: &AutocorrectContext<'_>) -> Option<String> {
             continue;
         }
         if let Some(ref mut eng) = vi_engine {
-            if !is_valid_vi_syllable(eng, &cand.word) {
+            let is_personal_habit = ctx.personal_ngrams.unigram_count(lang_tag, &cand.word) >= 2;
+            if !is_personal_habit && !is_valid_vi_syllable(eng, &cand.word) {
                 continue;
             }
             if let Some(noise_freq) = vi_noise_freq {
-                if cand.freq < noise_freq.saturating_mul(5) {
+                // lower_typed is phonotactically IMPOSSIBLE in Vietnamese (e.g. "chúgn", "đag",
+                // "khômg"), so any valid Vietnamese candidate strictly more frequent than the
+                // web-corpus typo entry is eligible.
+                if !is_personal_habit && cand.freq <= noise_freq {
                     continue;
                 }
             }
@@ -336,26 +357,103 @@ fn context_score_bonus(
                 if !prev2.is_empty() {
                     let tri_key = format!("{prev2} {prev1}\t{cand}");
                     if let Some(w) = nfst.get(&tri_key) {
-                        bonus += 4.5 + 0.45 * ((w as f64) + 1.0).ln();
+                        bonus += 5.5 + 0.50 * ((w as f64) + 1.0).ln();
                     }
                 }
                 let bi_key = format!("{prev1}\t{cand}");
                 if let Some(w) = nfst.get(&bi_key) {
-                    bonus += 3.0 + 0.35 * ((w as f64) + 1.0).ln();
+                    bonus += 4.2 + 0.45 * ((w as f64) + 1.0).ln();
                 }
             }
         }
         if let Some((_, cnt)) = personal_ctx.iter().find(|(w, _)| w == cand) {
-            bonus += 3.5 + 0.55 * ((*cnt as f64) + 1.0).ln();
+            bonus += 4.5 + 0.60 * ((*cnt as f64) + 1.0).ln();
         }
     }
 
     let uni_cnt = personal.unigram_count(lang_tag, cand);
     if uni_cnt > 0 {
-        bonus += 0.75 + 0.25 * ((uni_cnt as f64) + 1.0).ln();
+        bonus += 0.85 + 0.25 * ((uni_cnt as f64) + 1.0).ln();
     }
 
     bonus
+}
+
+/// Mines contextually expected next words from `ngram_fst` and `personal_ctx` and scores
+/// them against `lower_typed` via spatial weighted Damerau-Levenshtein (plus folded VI
+/// diacritic distance), bringing suggestion-grade intelligence into autocorrection.
+#[allow(clippy::too_many_arguments)]
+fn generate_context_candidates(
+    ctx: &AutocorrectContext<'_>,
+    active_fst: &LexiconFst,
+    ngram_fst: Option<&LexiconFst>,
+    prev2: &str,
+    prev1: &str,
+    personal_ctx: &[(String, u32)],
+    lower_typed: &str,
+    candidates: &mut Vec<Candidate>,
+) {
+    let typed_len = lower_typed.chars().count();
+    let typed_folded = if ctx.lang_code == LANG_VI {
+        fold_vi_ascii(lower_typed)
+    } else {
+        String::new()
+    };
+
+    let mut consider = |pred_raw: &str, personal_boost: bool| {
+        let pred = pred_raw.trim().to_lowercase();
+        if pred.is_empty() || pred == lower_typed {
+            return;
+        }
+        let pred_len = pred.chars().count();
+        if pred_len < 2 || pred_len.abs_diff(typed_len) > 2 {
+            return;
+        }
+        let dist = if ctx.lang_code == LANG_VI {
+            let pred_folded = fold_vi_ascii(&pred);
+            let folded_dl = crate::lexicon_fst::weighted_damerau_levenshtein(
+                &typed_folded,
+                &pred_folded,
+                |a, b| spatial_key_sub_cost(ctx.spatial, LANG_VI, a, b, None),
+            );
+            let dia = vi_diacritic_distance(lower_typed, &pred);
+            folded_dl + dia
+        } else if ctx.lang_code == LANG_KO {
+            let typed_jamo = decompose_ko_jamo(lower_typed);
+            let pred_jamo = decompose_ko_jamo(&pred);
+            crate::lexicon_fst::weighted_damerau_levenshtein(&typed_jamo, &pred_jamo, |a, b| {
+                if a == b {
+                    0.0
+                } else {
+                    (ko_2beolsik_distance(a, b) * 0.45).min(1.0)
+                }
+            })
+        } else {
+            crate::lexicon_fst::weighted_damerau_levenshtein(lower_typed, &pred, |a, b| {
+                spatial_key_sub_cost(ctx.spatial, LANG_EN, a, b, None)
+            })
+        };
+
+        if dist <= 1.15 {
+            let freq = active_fst
+                .get(&pred)
+                .unwrap_or(if personal_boost { 5_000 } else { 0 });
+            if freq > 0 {
+                push_candidate(candidates, &pred, freq, (dist * 0.85).min(MAX_EDIT_COST));
+            }
+        }
+    };
+
+    if let Some(nfst) = ngram_fst {
+        if !nfst.is_empty() {
+            for (word, _) in nfst.predict_ngram(prev2, prev1, 24) {
+                consider(&word, false);
+            }
+        }
+    }
+    for (word, _) in personal_ctx.iter().take(12) {
+        consider(word, true);
+    }
 }
 
 // ============================================================================
