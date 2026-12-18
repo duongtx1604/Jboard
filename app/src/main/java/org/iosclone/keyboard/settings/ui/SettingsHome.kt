@@ -88,7 +88,7 @@ enum class SettingsTab(val label: String, @DrawableRes val iconRes: Int? = null,
 fun tabOfSection(section: String): SettingsTab = when {
     section in setOf("App Language", "Setup", "Appearance", "Keyboard Style", "Colours & Background", "Size & Position", "Key Sounds & Haptics") -> SettingsTab.KEYBOARD
     section in setOf("Typing & Autocorrect", "Touch Accuracy", "Text Replacement & Backup", "Incognito", "Dictation") -> SettingsTab.TYPING
-    section in setOf("Languages & Layouts", "Vietnamese Telex", "Korean (2-Beolsik)", "Keys & Popups", "Word Lists") -> SettingsTab.LANGUAGES
+    section in setOf("Languages & Layouts", "Top Bar", "Bottom Bar", "Vietnamese Telex", "Korean (2-Beolsik)", "Keys & Popups", "Word Lists") -> SettingsTab.LANGUAGES
     section in setOf("Clipboard Manager", "Toolbar", "Share Setup") || section.startsWith("iOS 26.4 Emojis") -> SettingsTab.TOOLS
     else -> SettingsTab.ABOUT
 }
@@ -249,7 +249,7 @@ fun rowIconFor(title: String): RowIcon {
     fun has(vararg k: String) = k.any { t.contains(it) }
     return when {
         has("incognito") -> RowIcon.Res(R.drawable.ic_t_incognito)
-        has("toolbar", "in the prediction bar") -> RowIcon.Res(R.drawable.ic_more_vert)
+        has("toolbar", "in the prediction bar", "top bar", "tools button") -> RowIcon.Res(R.drawable.ic_more_vert)
         has("quick menu") -> RowIcon.Res(R.drawable.ic_more_vert)
         has("spacebar swipe") -> RowIcon.Res(R.drawable.ic_kb_full)
         has("link & email") -> RowIcon.Res(R.drawable.ic_link)

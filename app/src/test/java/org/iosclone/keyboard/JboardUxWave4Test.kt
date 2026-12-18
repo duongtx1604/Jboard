@@ -554,4 +554,66 @@ class JboardUxWave4Test {
             assertTrue("vi.json translation for '$k' must be non-empty", viJson.optString(k, "").isNotBlank())
         }
     }
+
+    @Test
+    fun topBarVisibilityTogglesCleanlyAndRevealsTemporarilyForAccentBar() {
+        val h = TypingHarness(configure = { showTopBar = false })
+        try {
+            assertEquals("Top bar must be GONE when showTopBar=false", View.GONE, h.service.topBarVisibilityForTest())
+
+            // Holding a key for accents temporarily reveals the top bar, then hides it again on release.
+            h.service.onAccentBar(listOf("à", "á", "â"), 0)
+            assertEquals("Top bar must reveal temporarily while accent bar is active", View.VISIBLE, h.service.topBarVisibilityForTest())
+
+            h.service.onAccentBar(null, -1)
+            assertEquals("Top bar must hide again once accent bar closes", View.GONE, h.service.topBarVisibilityForTest())
+
+            // Turning showTopBar ON live shows the bar immediately.
+            h.prefs.showTopBar = true
+            h.settle()
+            assertEquals("Top bar must become VISIBLE when showTopBar=true", View.VISIBLE, h.service.topBarVisibilityForTest())
+
+            // Turning showTopBar OFF live hides the bar immediately.
+            h.prefs.showTopBar = false
+            h.settle()
+            assertEquals("Top bar must hide live when showTopBar toggled off", View.GONE, h.service.topBarVisibilityForTest())
+        } finally {
+            h.service.onDestroy()
+        }
+    }
+
+    @Test
+    fun topBarAndBottomBarSectionsMapToLanguagesTabAndViJson() {
+        assertEquals(
+            org.iosclone.keyboard.settings.ui.SettingsTab.LANGUAGES,
+            org.iosclone.keyboard.settings.ui.tabOfSection("Top Bar")
+        )
+        assertEquals(
+            org.iosclone.keyboard.settings.ui.SettingsTab.LANGUAGES,
+            org.iosclone.keyboard.settings.ui.tabOfSection("Bottom Bar")
+        )
+        assertEquals(RowIcon.Res(R.drawable.ic_more_vert), rowIconFor("Show Top Bar"))
+        assertEquals(RowIcon.Res(R.drawable.ic_more_vert), rowIconFor("Tools Button (⋮) in Top Bar"))
+
+        val keys = appContext.assets.open("i18n/keys.txt")
+            .bufferedReader()
+            .useLines { seq -> seq.filter { it.isNotEmpty() }.map { it.replace("\\n", "\n") }.toSet() }
+        val viJson = JSONObject(
+            appContext.assets.open("i18n/vi.json").bufferedReader().use { it.readText() }
+        )
+        val requiredTopBottomKeys = listOf(
+            "Top Bar",
+            "Bottom Bar",
+            "Show Top Bar",
+            "Show the bar above the keys for suggestions, mic, and clipboard. Off: hides the entire top bar cleanly",
+            "Microphone Button",
+            "Clipboard Button",
+            "Tools Button (⋮) in Top Bar"
+        )
+        for (k in requiredTopBottomKeys) {
+            assertTrue("keys.txt must include '$k'", k in keys)
+            assertTrue("vi.json must include '$k'", viJson.has(k))
+            assertTrue("vi.json translation for '$k' must be non-empty", viJson.optString(k, "").isNotBlank())
+        }
+    }
 }

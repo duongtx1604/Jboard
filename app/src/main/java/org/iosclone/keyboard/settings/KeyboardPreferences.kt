@@ -685,6 +685,11 @@ class KeyboardPreferences(context: Context) {
         get() = prefs.getBoolean("adaptive_touch_offset", true)
         set(value) = prefs.edit().putBoolean("adaptive_touch_offset", value).apply()
 
+    /** Show the top bar above the keys (suggestions, mic, clipboard, tools). When off, hides the bar cleanly except temporarily while holding a key for accents. */
+    var showTopBar: Boolean
+        get() = prefs.getBoolean("show_top_bar", true)
+        set(value) = prefs.edit().putBoolean("show_top_bar", value).apply()
+
     /** Expand Text Replacement shortcuts immediately without waiting for Space/punctuation. */
     var globalInstantExpand: Boolean
         get() = prefs.getBoolean("global_instant_expand", false)

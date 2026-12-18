@@ -768,3 +768,14 @@ Choose and reorder items shown when holding Emoji or Globe
 Quick Menu
 Tap to add or remove. ↑ ↓ change the order. At least one item stays active.
 One-Handed Mode
+Top Bar
+Bottom Bar
+Show Top Bar
+Show the bar above the keys for suggestions, mic, and clipboard. Off: hides the entire top bar cleanly
+Show word suggestions while typing
+Microphone Button
+Show the dictation button on the left of the top bar
+Show the clipboard button on the right of the top bar
+Tools Button (⋮) in Top Bar
+Show a ⋮ button on the top bar for quick tools
+Globe, emoji and mic under the keys like iOS. Off: hides the bottom bar on both keyboard and emoji
