@@ -1414,7 +1414,8 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             append(tools).append('|').append(globeInRowFlag).append('|')
             append(preferences.longPressNumbers).append('|').append(split).append('|')
             append(preferences.gboardSymbols).append('|').append(effectiveFieldKind).append('|')
-            append(preferences.symbolHints).append('|').append(preferences.keyRemap.hashCode()).append('|')
+            append(preferences.symbolHints).append('|').append(preferences.koreanLongPressTense).append('|')
+            append(preferences.keyRemap.hashCode()).append('|')
             append(preferences.customSymbols.hashCode()).append('|').append(preferences.customHints.hashCode())
         }
         val layout = (layoutCache[cacheKey] ?: KeyboardLayoutFactory.createLayout(
@@ -1443,7 +1444,8 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             customHints = preferences.customHints,
             customLetters = preferences.customPage("letters_" + currentLanguage.name),
             customNumbers = preferences.customPage("numbers"),
-            customSymbolPage = preferences.customPage("symbols")
+            customSymbolPage = preferences.customPage("symbols"),
+            koreanLongPressTense = preferences.koreanLongPressTense
         ).also { layoutCache[cacheKey] = it }).apply {
             // Space Below the Keys also tightens the bar of icons under the keys (46 → 32 dp;
             // the icons shrink with it).
@@ -2775,6 +2777,15 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     private var koComposing: String = ""
     private val koCommittedPrefix = StringBuilder()
     private val koWordBuffer = StringBuilder()
+    private var lastKoConsonantChar: Char = '\u0000'
+    private var lastKoConsonantTime: Long = 0L
+    private val koDoubleTapMap = mapOf(
+        'ㅂ' to 'ㅃ',
+        'ㅈ' to 'ㅉ',
+        'ㄷ' to 'ㄸ',
+        'ㄱ' to 'ㄲ',
+        'ㅅ' to 'ㅆ'
+    )
     /** Japanese: romaji (and leftover kana) being typed; Chinese: pinyin letters. */
     private val reading = StringBuilder()
     private var cjkCandidates: List<org.iosclone.keyboard.ime.CjkConverter.Candidate> = emptyList()
@@ -2792,6 +2803,8 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         koComposing = ""
         koCommittedPrefix.setLength(0)
         koWordBuffer.setLength(0)
+        lastKoConsonantChar = '\u0000'
+        lastKoConsonantTime = 0L
         hangul.flush()
         if (coreHandle != 0L) JboardCore.koReset(coreHandle)
     }
@@ -3161,9 +3174,22 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
                 }
                 return false
             }
-            recordCoreTouch(c, touchX, touchY)
+            val now = android.os.SystemClock.uptimeMillis()
+            val tenseChar = koDoubleTapMap[c]
+            val isDoubleTapTense = preferences.koreanDoubleTapTense &&
+                tenseChar != null &&
+                c == lastKoConsonantChar &&
+                (now - lastKoConsonantTime) <= 320L &&
+                koComposing.length == 1 &&
+                koComposing[0] == c
+            val effectiveChar = if (isDoubleTapTense) tenseChar!! else c
+            if (isDoubleTapTense) popCoreTouch()
+            recordCoreTouch(effectiveChar, touchX, touchY)
             if (JboardCore.isNativeLoaded && coreHandle != 0L) {
-                val res = JboardCore.koPush(coreHandle, c)
+                if (isDoubleTapTense) {
+                    JboardCore.koBackspace(coreHandle)
+                }
+                val res = JboardCore.koPush(coreHandle, effectiveChar)
                 ic.beginBatchEdit()
                 if (res.committedDelta.isNotEmpty()) {
                     ic.commitText(res.committedDelta, 1)
@@ -3175,7 +3201,10 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
                 koWordBuffer.setLength(0)
                 koWordBuffer.append(res.fullWord)
             } else {
-                val done = hangul.input(c)
+                if (isDoubleTapTense) {
+                    hangul.backspace()
+                }
+                val done = hangul.input(effectiveChar)
                 ic.beginBatchEdit()
                 if (done.isNotEmpty()) {
                     ic.commitText(done, 1)
@@ -3186,6 +3215,16 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
                 ic.endBatchEdit()
                 koWordBuffer.setLength(0)
                 koWordBuffer.append(koCommittedPrefix).append(koComposing)
+            }
+            if (isDoubleTapTense) {
+                lastKoConsonantChar = '\u0000'
+                lastKoConsonantTime = 0L
+            } else if (tenseChar != null && koComposing.length == 1 && koComposing[0] == c) {
+                lastKoConsonantChar = c
+                lastKoConsonantTime = now
+            } else {
+                lastKoConsonantChar = '\u0000'
+                lastKoConsonantTime = 0L
             }
             val fullWord = koWordBuffer.toString()
             val instantPhrase = matchTextReplacement(raw = fullWord, composed = fullWord, triggerIsBoundary = false)
@@ -3234,6 +3273,8 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             return true
         }
         if (currentLanguage == LanguageLayout.KOREAN) {
+            lastKoConsonantChar = '\u0000'
+            lastKoConsonantTime = 0L
             if (koComposing.isNotEmpty()) {
                 if (JboardCore.isNativeLoaded && coreHandle != 0L) {
                     val res = JboardCore.koBackspace(coreHandle)

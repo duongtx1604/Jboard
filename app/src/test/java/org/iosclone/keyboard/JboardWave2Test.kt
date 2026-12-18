@@ -3,11 +3,15 @@ package org.iosclone.keyboard
 import android.content.Context
 import org.iosclone.keyboard.dictionary.TextReplacementManager
 import org.iosclone.keyboard.layout.KeyType
+import org.iosclone.keyboard.layout.KeyboardLayoutFactory
 import org.iosclone.keyboard.layout.KeyboardMode
 import org.iosclone.keyboard.layout.LanguageLayout
 import org.iosclone.keyboard.settings.KeyboardPreferences
 import org.iosclone.keyboard.ui.TypingHarness
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -224,6 +228,137 @@ class JboardWave2Test {
             h.space()
             assertEquals("hello. ", h.text)
             assertEquals(KeyboardMode.LOWERCASE, h.keyboard.layout!!.mode)
+        }
+    }
+
+    @Test
+    fun koreanLongPressTensePopulatesAccentsAndHintsOnAllSevenKeys() {
+        val prefs = KeyboardPreferences(appContext)
+        assertTrue(prefs.koreanLongPressTense)
+        assertFalse(prefs.koreanDoubleTapTense)
+
+        val expected = mapOf(
+            "ㅂ" to "ㅃ",
+            "ㅈ" to "ㅉ",
+            "ㄷ" to "ㄸ",
+            "ㄱ" to "ㄲ",
+            "ㅅ" to "ㅆ",
+            "ㅐ" to "ㅒ",
+            "ㅔ" to "ㅖ"
+        )
+
+        withHarness({
+            enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.VIETNAMESE, LanguageLayout.KOREAN)
+            activeLanguage = LanguageLayout.KOREAN
+        }) { h ->
+            val layout = h.keyboard.layout!!
+            assertEquals(KeyboardMode.LOWERCASE, layout.mode)
+            val keysByLabel = layout.rows.flatten()
+                .filter { it.keyType == KeyType.CHARACTER }
+                .associateBy { it.label }
+
+            for ((plain, tense) in expected) {
+                val key = keysByLabel[plain] ?: error("Missing Korean key $plain")
+                assertEquals("accents for $plain", listOf(tense, plain), key.accents)
+                assertEquals("secondaryLabel for $plain", tense, key.secondaryLabel)
+            }
+
+            // Non-tense Korean keys should not get tense hints
+            val other = keysByLabel["ㅁ"] ?: error("Missing Korean key ㅁ")
+            assertTrue(other.accents.isEmpty())
+            assertNull(other.secondaryLabel)
+        }
+
+        // Shifted Korean layer should not add unshifted tense accents/secondaryLabel
+        val shifted = KeyboardLayoutFactory.createLayout(
+            language = LanguageLayout.KOREAN,
+            mode = KeyboardMode.UPPERCASE,
+            koreanLongPressTense = true
+        )
+        val shiftedS = shifted.rows.flatten().first { it.label == "ㅆ" }
+        assertTrue(shiftedS.accents.isEmpty())
+        assertNull(shiftedS.secondaryLabel)
+
+        // Number hints take precedence over tense secondaryLabel on top row
+        val withNumbers = KeyboardLayoutFactory.createLayout(
+            language = LanguageLayout.KOREAN,
+            mode = KeyboardMode.LOWERCASE,
+            numberHints = true,
+            koreanLongPressTense = true
+        )
+        val topS = withNumbers.rows.flatten().first { it.label == "ㅅ" }
+        assertEquals("5", topS.secondaryLabel)
+        assertEquals("5", topS.accents.first())
+    }
+
+    @Test
+    fun koreanLongPressTenseCanBeToggledOff() {
+        val seven = listOf("ㅂ", "ㅈ", "ㄷ", "ㄱ", "ㅅ", "ㅐ", "ㅔ")
+        withHarness({
+            enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.VIETNAMESE, LanguageLayout.KOREAN)
+            activeLanguage = LanguageLayout.KOREAN
+            koreanLongPressTense = true
+        }) { h ->
+            // Initially enabled
+            val sOn = h.keyboard.layout!!.rows.flatten().first { it.label == "ㅅ" }
+            assertEquals("ㅆ", sOn.secondaryLabel)
+            assertEquals(listOf("ㅆ", "ㅅ"), sOn.accents)
+
+            // Toggle off and verify layout cache updates cleanly
+            h.prefs.koreanLongPressTense = false
+            h.idle(250)
+
+            val keysByLabel = h.keyboard.layout!!.rows.flatten()
+                .filter { it.keyType == KeyType.CHARACTER }
+                .associateBy { it.label }
+            for (plain in seven) {
+                val key = keysByLabel[plain] ?: error("Missing Korean key $plain")
+                assertTrue("accents should be empty when disabled for $plain", key.accents.isEmpty())
+                assertNull("secondaryLabel should be null when disabled for $plain", key.secondaryLabel)
+            }
+        }
+    }
+
+    @Test
+    fun koreanDoubleTapTenseConvertsBareConsonantWithin320Ms() {
+        // Enabled: bare ㅅ + ㅅ within 320ms -> ㅆ, followed by ㅏ -> 싸
+        withHarness({
+            enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.VIETNAMESE, LanguageLayout.KOREAN)
+            activeLanguage = LanguageLayout.KOREAN
+            koreanDoubleTapTense = true
+        }) { h ->
+            h.service.onText("ㅅ", -1f, -1f)
+            h.idle(50)
+            assertEquals("ㅅ", h.text)
+
+            h.service.onText("ㅅ", -1f, -1f)
+            h.idle(50)
+            assertEquals("ㅆ", h.text)
+
+            h.service.onText("ㅏ", -1f, -1f)
+            h.idle(50)
+            assertEquals("싸", h.text)
+
+            // Space then verify slow double-tap (> 320ms) stays two bare consonants
+            h.space()
+            h.service.onText("ㅅ", -1f, -1f)
+            h.idle(400)
+            h.service.onText("ㅅ", -1f, -1f)
+            h.idle(50)
+            assertEquals("싸 ㅅㅅ", h.text)
+        }
+
+        // Disabled (default): bare ㅅ + ㅅ within 50ms stays ㅅㅅ
+        withHarness({
+            enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.VIETNAMESE, LanguageLayout.KOREAN)
+            activeLanguage = LanguageLayout.KOREAN
+            koreanDoubleTapTense = false
+        }) { h ->
+            h.service.onText("ㅅ", -1f, -1f)
+            h.idle(50)
+            h.service.onText("ㅅ", -1f, -1f)
+            h.idle(50)
+            assertEquals("ㅅㅅ", h.text)
         }
     }
 }
