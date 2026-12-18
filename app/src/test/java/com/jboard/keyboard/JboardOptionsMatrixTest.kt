@@ -679,6 +679,69 @@ class JboardOptionsMatrixTest {
         )
     }
 
+    @Test
+    fun v2LanguageAndInputMethodPreferences_defaultsAndRoundTrips() {
+        val rawPrefs = appContext.getSharedPreferences("jboard_prefs", Context.MODE_PRIVATE)
+        val prefs = KeyboardPreferences(appContext)
+
+        // 1) bilingualEnViEnabled: default false, toggles cleanly and persists across instances
+        assertFalse("bilingualEnViEnabled defaults to false", prefs.bilingualEnViEnabled)
+        assertFalse("bilingual_en_vi_enabled not yet written before toggle", rawPrefs.contains("bilingual_en_vi_enabled"))
+
+        prefs.bilingualEnViEnabled = true
+        assertTrue("bilingualEnViEnabled reads back true", prefs.bilingualEnViEnabled)
+        assertTrue("raw pref stores true", rawPrefs.getBoolean("bilingual_en_vi_enabled", false))
+        assertTrue(
+            "fresh KeyboardPreferences instance reads true",
+            KeyboardPreferences(appContext).bilingualEnViEnabled
+        )
+
+        prefs.bilingualEnViEnabled = false
+        assertFalse("bilingualEnViEnabled reads back false", prefs.bilingualEnViEnabled)
+        assertFalse(
+            "fresh KeyboardPreferences instance reads false",
+            KeyboardPreferences(appContext).bilingualEnViEnabled
+        )
+
+        // 2) viInputMethod: default "telex", switches to "vni" and back, normalizes unknown values to "telex"
+        assertEquals("viInputMethod defaults to telex", KeyboardPreferences.VI_INPUT_TELEX, prefs.viInputMethod)
+        prefs.viInputMethod = KeyboardPreferences.VI_INPUT_VNI
+        assertEquals("viInputMethod reads back vni", "vni", prefs.viInputMethod)
+        assertEquals("raw pref stores vni", "vni", rawPrefs.getString("vi_input_method", null))
+        assertEquals(
+            "fresh KeyboardPreferences instance reads vni",
+            "vni",
+            KeyboardPreferences(appContext).viInputMethod
+        )
+
+        prefs.viInputMethod = "invalid_method"
+        assertEquals("invalid viInputMethod normalizes to telex", "telex", prefs.viInputMethod)
+        assertEquals(
+            "fresh KeyboardPreferences instance reads normalized telex",
+            "telex",
+            KeyboardPreferences(appContext).viInputMethod
+        )
+
+        // 3) koLayoutStyle: default "2beolsik", switches to "cheonjiin" and back, normalizes unknown values to "2beolsik"
+        assertEquals("koLayoutStyle defaults to 2beolsik", KeyboardPreferences.KO_LAYOUT_2BEOLSIK, prefs.koLayoutStyle)
+        prefs.koLayoutStyle = KeyboardPreferences.KO_LAYOUT_CHEONJIIN
+        assertEquals("koLayoutStyle reads back cheonjiin", "cheonjiin", prefs.koLayoutStyle)
+        assertEquals("raw pref stores cheonjiin", "cheonjiin", rawPrefs.getString("ko_layout_style", null))
+        assertEquals(
+            "fresh KeyboardPreferences instance reads cheonjiin",
+            "cheonjiin",
+            KeyboardPreferences(appContext).koLayoutStyle
+        )
+
+        prefs.koLayoutStyle = "unknown_layout"
+        assertEquals("invalid koLayoutStyle normalizes to 2beolsik", "2beolsik", prefs.koLayoutStyle)
+        assertEquals(
+            "fresh KeyboardPreferences instance reads normalized 2beolsik",
+            "2beolsik",
+            KeyboardPreferences(appContext).koLayoutStyle
+        )
+    }
+
     // =========================================================================
     // Reflection helpers for JVM fallback verification
     // =========================================================================
