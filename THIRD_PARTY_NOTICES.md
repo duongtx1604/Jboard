@@ -2,7 +2,7 @@
 
 ## SymSpell
 Spelling-correction algorithm (Symmetric Delete) ported to Kotlin in
-`app/src/main/java/org/iosclone/keyboard/dictionary/SymSpellLexicon.kt`, and the
+`app/src/main/java/com/jboard/keyboard/dictionary/SymSpellLexicon.kt`, and the
 frequency word lists it ships with.
 https://github.com/wolfgarbe/SymSpell — MIT License, Copyright (c) 2018 Wolf Garbe
 

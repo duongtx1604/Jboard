@@ -16,8 +16,8 @@ APK="${1:-$SCRIPT_DIR/app/build/outputs/apk/release/app-release.apk}"
 command -v adb >/dev/null 2>&1 || { echo "adb not found (install Android platform-tools)"; exit 1; }
 [ -f "$APK" ] || { echo "APK not found: $APK (run ./build.sh first)"; exit 1; }
 
-PKG="org.iosclone.keyboard"
-if [[ "$APK" == *debug* ]]; then PKG="org.iosclone.keyboard.debug"; fi
+PKG="com.jboard.keyboard"
+if [[ "$APK" == *debug* ]]; then PKG="com.jboard.keyboard.debug"; fi
 
 echo "--> Installing $APK"
 OUT="$(adb install -r -d "$APK" 2>&1)"; echo "$OUT"

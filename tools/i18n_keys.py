@@ -4,8 +4,8 @@ Writes app/src/main/assets/i18n/keys.txt. Kotlin "$x"/"${x}" parts become {0}, {
 import re, glob, json, sys
 from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
-SRC = ROOT / "app/src/main/java/org/iosclone/keyboard"
-WHOLE = [SRC / "settings/ui/IOSSettingsScreen.kt", SRC / "settings/ui/UpdateSheet.kt", SRC / "settings/ui/AppearanceSettings.kt", SRC / "settings/KeyCustomizationActivity.kt",
+SRC = ROOT / "app/src/main/java/com/jboard/keyboard"
+WHOLE = [SRC / "settings/ui/JboardSettingsScreen.kt", SRC / "settings/ui/UpdateSheet.kt", SRC / "settings/ui/AppearanceSettings.kt", SRC / "settings/KeyCustomizationActivity.kt",
          SRC / "emoji/EmojiCategory.kt", SRC / "settings/ui/SettingsComponents.kt", SRC / "settings/ui/ExtraSettings.kt"]
 LIT = re.compile(r'"((?:[^"\\$]|\\.|\$\{[^}]*\}|\$[A-Za-z_][A-Za-z0-9_]*)*)"')
 CODEY = re.compile(r'^(https?:|www\.|[a-z_]+(\.[a-z_]+)+|#|ic_|sans-serif|fonts/|dictionaries/|[a-z]+_[a-z_]+$|[a-z]+$|%)')

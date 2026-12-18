@@ -30,11 +30,11 @@
 ```mermaid
 flowchart TD
     subgraph UI["Kotlin Layer — Direct Canvas UI (<8.3ms @ 120Hz)"]
-        Touch["onTouchEvent (x, y, time)"] --> View["IOSKeyboardView\n(iOS 17–18 Classic / Liquid Glass)"]
+        Touch["onTouchEvent (x, y, time)"] --> View["JboardKeyboardView\n(iOS 17–18 Classic / Liquid Glass)"]
         View --> Audio["AudioHapticFeedback\n(SoundPool PCM + Taptic OneShot)"]
         Strip["SuggestionStripView\n(3 cột chuẩn iOS + Quick Paste/OTP Chip)"]
         Tools["Gboard Tools\n(ClipboardDrawer + VoiceDictation EN/VI/KO + Glide + NumberRow)"]
-        IME["IOSInputMethodService\n(InputConnection, AutoCap, Space-Hug Punct, Trackpad)"]
+        IME["JboardInputMethodService\n(InputConnection, AutoCap, Space-Hug Punct, Trackpad)"]
     end
 
     subgraph Rust["Rust Native Core — libjboard_core.so (Zero GC, <0.2ms, arm64-v8a)"]
@@ -65,7 +65,7 @@ flowchart TD
 ```
 
 ### Tại sao tách ranh giới Kotlin vs Rust như trên?
-- **Kotlin** chỉ xử lý giao diện Direct Canvas (`IOSKeyboardView`), cảm giác bấm (`AudioHapticFeedback`), Android `InputConnection`, Clipboard, Voice-to-Text và màn hình Settings.
+- **Kotlin** chỉ xử lý giao diện Direct Canvas (`JboardKeyboardView`), cảm giác bấm (`AudioHapticFeedback`), Android `InputConnection`, Clipboard, Voice-to-Text và màn hình Settings.
 - **Rust (`libjboard_core.so`)** gánh toàn bộ đường nóng (hot path) và cấu trúc dữ liệu lớn:
   - **Zero GC pause:** Thay thế `NoisyChannel.cost()` gốc (đang cấp phát mảng 2D `Array<DoubleArray>` + `Normalizer.normalize()` trên Java Heap hàng trăm lần mỗi phím) bằng stack buffer `[f64; 64]` không cấp phát Heap.
   - **Tiết kiệm ~30–50 MB RAM:** Thay thế 16 MB text thuần trong `assets/dictionaries/` (đang parse thành Java `Trie`/`HashMap`) bằng file nhị phân `.fst` nén chặt nạp qua **`memmap2` (`mmap`) zero-copy** $\rightarrow$ khởi động `<2ms`, tốn `<2 MB` RAM thực.
@@ -200,11 +200,11 @@ object JboardCore {
 | **Core Bridge** | `.../core/JboardCore.kt` | `[NEW]` | Wrapper Kotlin gọi `libjboard_core.so`, quản lý lifecycle `nativeInit` và `AssetFileDescriptor` cho `en.fst`/`vi.fst`/`ko.fst`. |
 | **Ngôn ngữ & Layout** | `.../layout/LanguageLayout.kt` & `KeyboardLayoutFactory.kt` | `[MODIFY]` | Thêm `VIETNAMESE("Tiếng Việt (Telex)", "vi_VN")` dùng QWERTY iOS + đầy đủ long-press dấu tiếng Việt. |
 | **Cài đặt mặc định** | `.../settings/KeyboardPreferences.kt` | `[MODIFY]` | Mặc định: `enabledLanguages = [QWERTY, VIETNAMESE, KOREAN]`, giao diện mặc định **iOS 17–18 Classic** (auto Light/Dark), `translationEnabled = false`, `writingToolsEnabled = false`, `clipboardExpiryMinutes = 60`, thêm flags `viModernIosTone = true`, `dynamicHitTarget = true`, `adaptiveTouchOffset = true`, `globalInstantExpand = false`. |
-| **IME Pipeline** | `.../service/IOSInputMethodService.kt` | `[MODIFY]` | 1) Tích hợp `VIETNAMESE` & `KOREAN` qua `JboardCore` (dùng `setComposingText` ổn định cho cả Zalo/Messenger/Chrome/Termux).<br>2) **Vá bug gốc ở `composeEnd()`:** cả `VIETNAMESE` và `KOREAN` đều đi qua `TextReplacementManager` (trước khi commit) + ghi `AutocorrectUndoManager` để 1-tap Backspace Undo.<br>3) Hỗ trợ `reopenWordOrPredict()` gọi `nativeViRebuild` khi xóa Space quay lại từ tiếng Việt.<br>4) Ở chế độ `VIETNAMESE`: hiện gợi ý từ `vi.fst` + `UserDictionaryDb` + Text Replacement, **không tự ép autocorrect khi nhấn Space**. |
-| **Touch & Hit-Target** | `.../view/IOSKeyboardView.kt` | `[MODIFY]` | Gửi lưới tọa độ tâm phím xuống `JboardCore.nativeUpdateKeyGrid` sau mỗi `measure()`; gọi `nativeResolveTouch` trong `findKeyAt` khi đang gõ chữ cái. |
+| **IME Pipeline** | `.../service/JboardInputMethodService.kt` | `[MODIFY]` | 1) Tích hợp `VIETNAMESE` & `KOREAN` qua `JboardCore` (dùng `setComposingText` ổn định cho cả Zalo/Messenger/Chrome/Termux).<br>2) **Vá bug gốc ở `composeEnd()`:** cả `VIETNAMESE` và `KOREAN` đều đi qua `TextReplacementManager` (trước khi commit) + ghi `AutocorrectUndoManager` để 1-tap Backspace Undo.<br>3) Hỗ trợ `reopenWordOrPredict()` gọi `nativeViRebuild` khi xóa Space quay lại từ tiếng Việt.<br>4) Ở chế độ `VIETNAMESE`: hiện gợi ý từ `vi.fst` + `UserDictionaryDb` + Text Replacement, **không tự ép autocorrect khi nhấn Space**. |
+| **Touch & Hit-Target** | `.../view/JboardKeyboardView.kt` | `[MODIFY]` | Gửi lưới tọa độ tâm phím xuống `JboardCore.nativeUpdateKeyGrid` sau mỗi `measure()`; gọi `nativeResolveTouch` trong `findKeyAt` khi đang gõ chữ cái. |
 | **Text Replacement & Dict** | `.../dictionary/TextReplacementManager.kt` & Settings UI | `[MODIFY]` | Nâng cấp lưu `instant: Boolean`, `globalInstantExpand`, đồng bộ sang Rust (`nativeSyncShortcuts`), thêm **Import/Export JSON** (SAF — không cần quyền Storage) cho cả Text Replacement & `UserDictionaryDb`. |
 | **Clipboard (Vá bảo mật)** | `.../clipboard/ClipboardManagerHelper.kt` & `ClipboardDrawerView.kt` | `[MODIFY]` | **Vá lỗ hổng gốc:** kiểm tra `description.extras?.getBoolean(ClipDescription.EXTRA_IS_SENSITIVE, false) == true` (API 33+) để **không bao giờ lưu mật khẩu** từ Password Manager; giữ Quick Paste/OTP chip 2 phút trên `SuggestionStripView`; thêm nút tạo/sửa clip ghim thủ công. |
-| **Voice-to-Text** | `.../dictation/VoiceDictationEngine.kt` & `IOSInputMethodService.kt` | `[MODIFY]` | Map tự động `QWERTY -> en-US`, `VIETNAMESE -> vi-VN`, `KOREAN -> ko-KR` khi chạm nút Mic; ưu tiên System `SpeechRecognizer` (chạy hoàn hảo không cần Jboard có quyền `INTERNET`). |
+| **Voice-to-Text** | `.../dictation/VoiceDictationEngine.kt` & `JboardInputMethodService.kt` | `[MODIFY]` | Map tự động `QWERTY -> en-US`, `VIETNAMESE -> vi-VN`, `KOREAN -> ko-KR` khi chạm nút Mic; ưu tiên System `SpeechRecognizer` (chạy hoàn hảo không cần Jboard có quyền `INTERNET`). |
 | **Ẩn tính năng online** | `.../view/ToolsBar.kt` & `.../settings/ui/*` | `[MODIFY]` | Ẩn hoàn toàn nút/mục cài đặt AI Writing Tools, Online Translate, và In-App Updater. |
 
 ---

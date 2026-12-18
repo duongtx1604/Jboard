@@ -11,4 +11,4 @@
 ## Non-Negotiable Boundaries
 1. **100% Offline:** Never add `INTERNET` or `ACCESS_NETWORK_STATE` to `AndroidManifest.xml`. Only `VIBRATE` and `RECORD_AUDIO` are allowed.
 2. **No Stubs / No Fake-Green:** Never add `@Ignore`, `TODO()`, `#[ignore]`, or `unimplemented!()` in code/tests.
-3. **Device Testing via ADB:** Use `${ADB_BIN:-adb}` (or local wrapper if configured) to install APK, grant `RECORD_AUDIO`, enable/set `com.jboard.keyboard/org.iosclone.keyboard.service.IOSInputMethodService`, and verify permissions.
+3. **Device Testing via ADB:** Use `${ADB_BIN:-adb}` (or local wrapper if configured) to install APK, grant `RECORD_AUDIO`, enable/set `com.jboard.keyboard/com.jboard.keyboard.service.JboardInputMethodService`, and verify permissions.

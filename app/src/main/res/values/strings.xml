@@ -30,8 +30,8 @@
 
     <string name="theme_title">Theme</string>
     <string name="theme_system">Match System</string>
-    <string name="theme_light">iOS Light</string>
-    <string name="theme_dark">iOS Dark</string>
+    <string name="theme_light">Classic Light</string>
+    <string name="theme_dark">Classic Dark</string>
 
     <string name="key_height">Keyboard Height</string>
     <string name="key_popups">Key Popups (Magnifier)</string>
@@ -40,7 +40,7 @@
     <string name="sound_enabled">Keystroke Sounds</string>
     <string name="sound_volume">Keystroke Sound Volume</string>
     <string name="haptics_enabled">Haptic Feedback</string>
-    <string name="haptics_strength">Taptic Engine Haptic Intensity</string>
+    <string name="haptics_strength">Micro-Click Haptic Intensity</string>
 
     <string name="autocorrect">Auto-Correction</string>
     <string name="predictive_text">Predictive Text Bar</string>

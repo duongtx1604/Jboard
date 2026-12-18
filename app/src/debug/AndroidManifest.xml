@@ -4,7 +4,7 @@
         <!-- Debug builds only: an edge-to-edge screen that moves its text box with the keyboard
              the way Instagram does (adjustNothing + WindowInsets.ime), to test the keyboard height. -->
         <activity
-            android:name="org.iosclone.keyboard.debugtools.ImeInsetsTestActivity"
+            android:name="com.jboard.keyboard.debugtools.ImeInsetsTestActivity"
             android:exported="true"
             android:windowSoftInputMode="adjustNothing|stateVisible"
             android:theme="@android:style/Theme.Material.Light.NoActionBar">

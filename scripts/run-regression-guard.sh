@@ -49,38 +49,38 @@ echo "=== [1/3] Rust Core Tests (including vi_ko_accuracy_benchmark) ==="
 echo "=== [2/3] Jboard Android Unit & Behavioral Regression Suites ==="
 echo "--- [2a/2h] Core Contract, Tools & Privacy Defaults ---"
 run_gradle_tests \
-    --tests org.iosclone.keyboard.core.JboardCoreContractTest \
-    --tests org.iosclone.keyboard.dictionary.JboardToolsTest \
-    --tests org.iosclone.keyboard.JboardPrivacyDefaultsTest
+    --tests com.jboard.keyboard.core.JboardCoreContractTest \
+    --tests com.jboard.keyboard.dictionary.JboardToolsTest \
+    --tests com.jboard.keyboard.JboardPrivacyDefaultsTest
 
 echo "--- [2b/2h] IME Integration ---"
 run_gradle_tests \
-    --tests org.iosclone.keyboard.service.JboardImeIntegrationTest
+    --tests com.jboard.keyboard.service.JboardImeIntegrationTest
 
 echo "--- [2c/2h] Dynamic Hit Target & Audit ---"
 run_gradle_tests \
-    --tests org.iosclone.keyboard.view.DynamicHitTargetViewTest \
-    --tests org.iosclone.keyboard.JboardV110AuditTest
+    --tests com.jboard.keyboard.view.DynamicHitTargetViewTest \
+    --tests com.jboard.keyboard.JboardV110AuditTest
 
 echo "--- [2d/2h] 100% Options Behavioral Matrix ---"
 run_gradle_tests \
-    --tests org.iosclone.keyboard.JboardOptionsMatrixTest
+    --tests com.jboard.keyboard.JboardOptionsMatrixTest
 
 echo "--- [2e/2h] Wave 2 Regression Suite ---"
 run_gradle_tests \
-    --tests org.iosclone.keyboard.JboardWave2Test
+    --tests com.jboard.keyboard.JboardWave2Test
 
 echo "--- [2f/2h] Wave 3 VI/KO Prediction Suite ---"
 run_gradle_tests \
-    --tests org.iosclone.keyboard.JboardViKoPredictionTest
+    --tests com.jboard.keyboard.JboardViKoPredictionTest
 
 echo "--- [2g/2h] Wave 4 UX Suite ---"
 run_gradle_tests \
-    --tests org.iosclone.keyboard.JboardUxWave4Test
+    --tests com.jboard.keyboard.JboardUxWave4Test
 
 echo "--- [2h/2h] Autocorrect Accuracy Suite ---"
 run_gradle_tests \
-    --tests org.iosclone.keyboard.ui.AutocorrectAccuracyTest
+    --tests com.jboard.keyboard.ui.AutocorrectAccuracyTest
 
 echo "=== [3/3] Offline Privacy Manifest Permission Guard ==="
 python3 - "${REPO_ROOT}" <<'PY'
