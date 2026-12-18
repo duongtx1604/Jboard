@@ -361,6 +361,44 @@ class DynamicHitTargetViewTest {
     }
 
     @Test
+    fun spaceLanguageSwipedResetsOnActionDownSoNextTapAndSwipeWork() {
+        prefs.spaceSwipeCursor = false
+        val space = findKeyByType(qwerty, KeyType.SPACE)
+        val keyE = findLetter(qwerty, 'e')
+        val t0 = SystemClock.uptimeMillis()
+
+        // Swipe horizontally across spacebar to trigger a language switch (sets spaceLanguageSwiped = true)
+        val downSpace = motionEvent(MotionEvent.ACTION_DOWN, space.bounds.centerX(), space.bounds.centerY(), t0)
+        val moveRight = motionEvent(MotionEvent.ACTION_MOVE, space.bounds.centerX() + 200f, space.bounds.centerY(), t0, t0 + 40L)
+        view.onTouchEvent(downSpace)
+        view.onTouchEvent(moveRight)
+        downSpace.recycle()
+        moveRight.recycle()
+        assertEquals(listOf(1), listener.languageSwipes)
+
+        // Without an intervening ACTION_UP, a new ACTION_DOWN + ACTION_UP on 'e' must reset spaceLanguageSwiped
+        val downE = motionEvent(MotionEvent.ACTION_DOWN, keyE.bounds.centerX(), keyE.bounds.centerY(), t0 + 100L)
+        val upE = motionEvent(MotionEvent.ACTION_UP, keyE.bounds.centerX(), keyE.bounds.centerY(), t0 + 100L, t0 + 130L)
+        view.onTouchEvent(downE)
+        view.onTouchEvent(upE)
+        downE.recycle()
+        upE.recycle()
+        assertEquals("Letter tap after interrupted space swipe must dispatch cleanly", listOf("e"), listener.texts)
+
+        // Subsequent spacebar swipe must also work cleanly
+        val downSpace2 = motionEvent(MotionEvent.ACTION_DOWN, space.bounds.centerX(), space.bounds.centerY(), t0 + 200L)
+        val moveLeft = motionEvent(MotionEvent.ACTION_MOVE, space.bounds.centerX() - 200f, space.bounds.centerY(), t0 + 200L, t0 + 240L)
+        val upSpace2 = motionEvent(MotionEvent.ACTION_UP, space.bounds.centerX() - 200f, space.bounds.centerY(), t0 + 200L, t0 + 260L)
+        view.onTouchEvent(downSpace2)
+        view.onTouchEvent(moveLeft)
+        view.onTouchEvent(upSpace2)
+        downSpace2.recycle()
+        moveLeft.recycle()
+        upSpace2.recycle()
+        assertEquals(listOf(1, -1), listener.languageSwipes)
+    }
+
+    @Test
     fun settingsTabAndIconMappingsCoverJboardSections() {
         assertEquals(SettingsTab.TYPING, tabOfSection("Touch Accuracy"))
         assertEquals(SettingsTab.TYPING, tabOfSection("Text Replacement & Backup"))
@@ -377,6 +415,7 @@ class DynamicHitTargetViewTest {
         val texts = mutableListOf<String>()
         val cursorSteps = mutableListOf<Int>()
         val glideResults = mutableListOf<List<String>>()
+        val languageSwipes = mutableListOf<Int>()
         var trie: Trie? = null
 
         override fun onKey(key: KeyDefinition) {}
@@ -385,6 +424,7 @@ class DynamicHitTargetViewTest {
         override fun onShiftToggle() {}
         override fun onModeChange(mode: KeyboardMode) {}
         override fun onLanguageSwitch() {}
+        override fun onLanguageSwipe(direction: Int) { languageSwipes += direction }
         override fun onLanguageSelected(language: LanguageLayout) {}
         override fun onOneHandedModeChange(oneHandedMode: OneHandedMode) {}
         override fun onEmojiPickerRequested() {}

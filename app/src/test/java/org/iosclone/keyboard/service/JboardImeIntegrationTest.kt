@@ -1,6 +1,7 @@
 package org.iosclone.keyboard.service
 
 import android.content.Context
+import org.iosclone.keyboard.core.JboardCore
 import org.iosclone.keyboard.dictionary.TextReplacementManager
 import org.iosclone.keyboard.dictionary.UserDictionaryDb
 import org.iosclone.keyboard.layout.KeyType
@@ -8,9 +9,11 @@ import org.iosclone.keyboard.layout.KeyboardLayoutFactory
 import org.iosclone.keyboard.layout.KeyboardMode
 import org.iosclone.keyboard.layout.LanguageLayout
 import org.iosclone.keyboard.settings.KeyboardPreferences
+import org.iosclone.keyboard.settings.ui.TouchOffsetResetter
 import org.iosclone.keyboard.ui.TypingHarness
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -18,6 +21,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLog
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w393dp-h852dp-xxhdpi")
@@ -270,6 +274,70 @@ class JboardImeIntegrationTest {
             assertNotNull("onKeyGridMeasured should be wired to JboardCore", h.keyboard.onKeyGridMeasured)
             assertNotNull("touchResolver should be wired to JboardCore", h.keyboard.touchResolver)
             assertNotNull("KeyGridSnapshot should be exportable after layout", h.keyboard.exportKeyGrid())
+        }
+    }
+
+    @Test
+    fun touchOffsetResetterTriggersCoreResetAndOnCreateLogsCoreStatus() {
+        ShadowLog.clear()
+        withHarness { h ->
+            val handle = h.service.coreHandleForTest()
+            assertTrue("coreHandle should be initialized", handle != 0L)
+
+            val logs = ShadowLog.getLogsForTag("IOSInputMethodService")
+            assertTrue(
+                "onCreate() must log JboardCore native load/handle status, got: ${logs.map { it.msg }}",
+                logs.any { it.msg.contains("JboardCore") && it.msg.contains("handle=$handle") }
+            )
+
+            assertEquals(0, h.service.touchOffsetResetCountForTest)
+            TouchOffsetResetter.reset(appContext)
+            assertEquals(
+                "TouchOffsetResetter.PREF_RESET_AT must trigger immediate JboardCore.resetTouchOffsets()",
+                1,
+                h.service.touchOffsetResetCountForTest
+            )
+        }
+    }
+
+    @Test
+    fun syncCoreShortcutsPreservesLangScopeForCoreAndImeMatching() {
+        val trm = TextReplacementManager(appContext)
+        trm.addOrUpdateShortcut("ko", "không", instant = false, lang = "vi")
+        trm.addOrUpdateShortcut("omw", "On my way!", instant = false, lang = "en")
+        trm.addOrUpdateShortcut("wfh", "Work from home", instant = false, lang = "all")
+
+        withHarness({
+            enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.VIETNAMESE, LanguageLayout.KOREAN)
+            activeLanguage = LanguageLayout.QWERTY
+            autocorrectEnabled = false
+        }) { h ->
+            h.forceCase = true
+            h.service.syncCoreShortcutsForTest()
+            val handle = h.service.coreHandleForTest()
+
+            // Verify synced JSON in JboardCore preserves `lang` scoping.
+            assertEquals("không", JboardCore.matchShortcut(handle, "ko", "ko", true, "vi"))
+            assertNull("VI-scoped shortcut must not match in EN", JboardCore.matchShortcut(handle, "ko", "ko", true, "en"))
+            assertEquals("On my way!", JboardCore.matchShortcut(handle, "omw", "omw", true, "en"))
+            assertNull("EN-scoped shortcut must not match in VI", JboardCore.matchShortcut(handle, "omw", "omw", true, "vi"))
+            assertEquals("Work from home", JboardCore.matchShortcut(handle, "wfh", "ừh", true, "vi"))
+
+            // End-to-end IME typing in EN: "ko" stays literal, "omw" expands.
+            h.raw("ko")
+            h.space()
+            assertEquals("ko ", h.text)
+
+            h.raw("omw")
+            h.space()
+            assertEquals("ko On my way! ", h.text)
+
+            // Switch to VI: "ko" expands to "không".
+            h.service.onLanguageSelected(LanguageLayout.VIETNAMESE)
+            h.idle(20)
+            h.raw("ko")
+            h.space()
+            assertEquals("ko On my way! không ", h.text)
         }
     }
 }
