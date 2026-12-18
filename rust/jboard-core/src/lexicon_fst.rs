@@ -373,6 +373,42 @@ impl LexiconFst {
         results
     }
 
+    /// Exact-key lookup for mapped FSTs whose keys are `<folded>\t<accented>`.
+    /// Scans ONLY entries matching `<exact_key>\t*` (typically 1-6 entries) in O(key_len).
+    pub fn lookup_mapped_exact(&self, exact_key: &str, limit: usize) -> Vec<(String, u64)> {
+        let Some(map) = self.map.as_ref() else {
+            return Vec::new();
+        };
+        if exact_key.is_empty() || limit == 0 || exact_key.contains('\t') {
+            return Vec::new();
+        }
+        let mut prefix = String::with_capacity(exact_key.len() + 1);
+        for ch in exact_key.chars() {
+            for lc in ch.to_lowercase() {
+                prefix.push(lc);
+            }
+        }
+        prefix.push('\t');
+        let prefix_bytes = prefix.as_bytes();
+        let mut stream = map.range().ge(prefix_bytes).into_stream();
+        let mut results: Vec<(String, u64)> = Vec::with_capacity(limit.min(16));
+        while let Some((key_bytes, freq)) = stream.next() {
+            if !key_bytes.starts_with(prefix_bytes) {
+                break;
+            }
+            if let Ok(val) = std::str::from_utf8(&key_bytes[prefix_bytes.len()..]) {
+                if !val.is_empty() {
+                    results.push((val.to_string(), freq));
+                    if results.len() >= limit {
+                        break;
+                    }
+                }
+            }
+        }
+        results.sort_unstable_by(|a, b| b.1.cmp(&a.1));
+        results
+    }
+
     /// Queries an n-gram FST (`vi_ngrams.fst` / `ko_ngrams.fst`) for next-word predictions:
     /// checks trigram `'<prev2> <prev1>\t'` first, then backs off to bigram `'<prev1>\t'`
     /// to fill remaining slots up to `limit`.

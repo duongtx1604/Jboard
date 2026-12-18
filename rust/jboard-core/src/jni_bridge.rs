@@ -4,6 +4,7 @@
 use crate::ko_hangul::KoHangulEngine;
 use crate::lexicon_fst::{decompose_ko_jamo, fold_vi_ascii, LexiconFst};
 use crate::personal_ngram::{PersonalNgramStore, PERSONAL_BIGRAMS_FILE};
+use crate::spatial_autocorrect::{autocorrect_word as run_spatial_autocorrect, AutocorrectContext};
 use crate::spatial_model::SpatialModel;
 use crate::text_replacement::TextReplacementEngine;
 use crate::vi_telex::ViTelexEngine;
@@ -458,6 +459,43 @@ impl JboardCoreState {
                 .personal_ngrams
                 .save_atomic(&self.personal_bigrams_path());
         }
+    }
+
+    /// Runs zero-GC spatial autocorrection for `typed_word` in `(lang_code, prev2, prev1)` context,
+    /// using physical key coordinates, learned EMA touch offsets, QWERTY/2-beolsik adjacency,
+    /// Vietnamese Telex replay/folding, FST verification, and n-gram context re-ranking.
+    #[allow(clippy::too_many_arguments)]
+    pub fn autocorrect_word(
+        &self,
+        lang_code: i32,
+        prev2: &str,
+        prev1: &str,
+        typed_word: &str,
+        raw_word: &str,
+        touch_x: &[f32],
+        touch_y: &[f32],
+    ) -> Option<String> {
+        let ctx = AutocorrectContext {
+            lang_code,
+            prev2,
+            prev1,
+            typed_word,
+            raw_word,
+            touch_x,
+            touch_y,
+            en_fst: &self.en_fst,
+            vi_fst: &self.vi_fst,
+            ko_fst: &self.ko_fst,
+            vi_folded_fst: &self.vi_folded_fst,
+            ko_jamo_fst: &self.ko_jamo_fst,
+            vi_ngram_fst: &self.vi_ngram_fst,
+            ko_ngram_fst: &self.ko_ngram_fst,
+            personal_ngrams: &self.personal_ngrams,
+            text_replacement: &self.text_replacement,
+            spatial: &self.spatial,
+            vi_telex_config: self.vi_telex.config(),
+        };
+        run_spatial_autocorrect(&ctx)
     }
 }
 
@@ -1078,6 +1116,61 @@ pub extern "system" fn Java_org_iosclone_keyboard_core_JboardCore_nativeMatchSho
     ) {
         Some(phrase) => env
             .new_string(phrase)
+            .map(|s| s.into_raw())
+            .unwrap_or_else(|_| JObject::null().into_raw()),
+        None => JObject::null().into_raw(),
+    }
+}
+
+#[no_mangle]
+#[allow(clippy::too_many_arguments)]
+pub extern "system" fn Java_org_iosclone_keyboard_core_JboardCore_nativeAutocorrectWord(
+    mut env: JNIEnv,
+    _class: JClass,
+    handle: jlong,
+    lang_code: jint,
+    prev2: JString,
+    prev1: JString,
+    typed_word: JString,
+    raw_word: JString,
+    touch_x: JFloatArray,
+    touch_y: JFloatArray,
+) -> jstring {
+    let Some(state) = (unsafe { state_ref(handle) }) else {
+        return JObject::null().into_raw();
+    };
+    let prev2_str = read_jstring(&mut env, &prev2);
+    let prev1_str = read_jstring(&mut env, &prev1);
+    let typed_str = read_jstring(&mut env, &typed_word);
+    let raw_str = read_jstring(&mut env, &raw_word);
+
+    let mut tx_buf = [0f32; 64];
+    let mut ty_buf = [0f32; 64];
+    let mut n_touches = 0usize;
+
+    if !touch_x.is_null() && !touch_y.is_null() {
+        if let (Ok(lx), Ok(ly)) = (env.get_array_length(&touch_x), env.get_array_length(&touch_y)) {
+            let n = lx.min(ly).clamp(0, 64) as usize;
+            if n > 0
+                && env.get_float_array_region(&touch_x, 0, &mut tx_buf[..n]).is_ok()
+                && env.get_float_array_region(&touch_y, 0, &mut ty_buf[..n]).is_ok()
+            {
+                n_touches = n;
+            }
+        }
+    }
+
+    match state.autocorrect_word(
+        lang_code,
+        &prev2_str,
+        &prev1_str,
+        &typed_str,
+        &raw_str,
+        &tx_buf[..n_touches],
+        &ty_buf[..n_touches],
+    ) {
+        Some(corrected) => env
+            .new_string(corrected)
             .map(|s| s.into_raw())
             .unwrap_or_else(|_| JObject::null().into_raw()),
         None => JObject::null().into_raw(),
