@@ -160,7 +160,12 @@ class KeyboardLayout(
 
         var y = topPadding
         val hasNumberRow = rows.size >= 5
-        if (split) {
+        val isWeightedGrid = mode == KeyboardMode.NUMPAD || (rows.isNotEmpty() && rows.maxOf { it.size } <= 5)
+        if (isWeightedGrid) {
+            val rowWidth = effWidth - sideMargin * 2
+            val x0 = effLeft + sideMargin
+            measureWeightedGrid(x0, y, rowWidth, gap, rowGap)
+        } else if (split) {
             val halfWidth = minOf(viewWidth * 0.36f, 340f * density)
             val leftX = sideMargin
             val rightX = viewWidth - sideMargin - halfWidth
@@ -211,6 +216,32 @@ class KeyboardLayout(
         barEmojiKeyDefinition.bounds.set(globeButtonBounds); barEmojiKeyDefinition.touchBounds.set(globeButtonBounds)
         dictationKeyDefinition.bounds.set(dictationButtonBounds); dictationKeyDefinition.touchBounds.set(dictationButtonBounds)
         layoutMenuKeyDefinition.bounds.set(layoutMenuButtonBounds); layoutMenuKeyDefinition.touchBounds.set(layoutMenuButtonBounds)
+    }
+
+    private fun measureWeightedGrid(
+        x0: Float,
+        startY: Float,
+        rowWidth: Float,
+        gap: Float,
+        rowGap: Float
+    ) {
+        var y = startY
+        for (row in rows) {
+            if (row.isEmpty()) continue
+            val totalWeight = row.sumOf { it.weight.toDouble() }
+            if (totalWeight <= 0.0) {
+                y += rowHeight + rowGap
+                continue
+            }
+            val availWidth = (rowWidth - gap * (row.size - 1)).coerceAtLeast(0f)
+            var x = x0
+            for (k in row) {
+                val w = (availWidth * (k.weight.toDouble() / totalWeight)).toFloat()
+                setKeyBounds(k, x, y, w, rowHeight, gap, rowGap)
+                x += w + gap
+            }
+            y += rowHeight + rowGap
+        }
     }
 
     private fun logicalRowType(index: Int, hasNumberRow: Boolean): Int {
