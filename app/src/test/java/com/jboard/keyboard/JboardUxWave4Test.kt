@@ -230,7 +230,7 @@ class JboardUxWave4Test {
     @Test
     fun globeMenuDefaultsToCompactLanguageFirstOrderWithoutUpstreamFeedback() {
         assertEquals(
-            listOf("languages", "settings", "one_handed", "clipboard", "floating", "incognito", "dictation", "top_bar", "undo", "emoji"),
+            listOf("languages", "settings", "one_handed", "clipboard", "floating", "incognito", "dictation", "top_bar", "undo", "emoji", "text_edit"),
             KeyboardPreferences.ALL_GLOBE_MENU_ITEMS
         )
         assertEquals(

@@ -31,6 +31,7 @@ class JboardCoreContractTest {
             "nativeRecordAcceptedTouches",
             "nativeResetTouchOffsets",
             "nativeViConfig",
+            "nativeViInputMethod",
             "nativeViPush",
             "nativeViBackspace",
             "nativeViRebuild",
@@ -46,9 +47,13 @@ class JboardCoreContractTest {
             "nativeRecordCommittedWord",
             "nativeRecordCommittedContext",
             "nativeBlockSuggestion",
+            "nativeListBlockedSuggestions",
+            "nativeUnblockSuggestion",
+            "nativeSetBilingualEnVi",
             "nativeSyncShortcuts",
             "nativeMatchShortcut",
-            "nativeAutocorrectWord"
+            "nativeAutocorrectWord",
+            "nativeDecodeGlide"
         )
 
         val actualNativeMethods = JboardCore::class.java.declaredMethods
@@ -56,7 +61,7 @@ class JboardCoreContractTest {
             .map { it.name }
             .toSet()
 
-        assertEquals(26, expectedNativeMethods.size)
+        assertEquals(31, expectedNativeMethods.size)
         assertEquals(expectedNativeMethods, actualNativeMethods)
 
         val matchMethod = JboardCore::class.java.declaredMethods.first { it.name == "nativeMatchShortcut" }
@@ -121,6 +126,47 @@ class JboardCoreContractTest {
             autocorrectMethod.parameterTypes.toList()
         )
         assertEquals(String::class.java, autocorrectMethod.returnType)
+
+        val viInputMethod = JboardCore::class.java.declaredMethods.first { it.name == "nativeViInputMethod" }
+        assertEquals(
+            listOf(Long::class.javaPrimitiveType, Boolean::class.javaPrimitiveType),
+            viInputMethod.parameterTypes.toList()
+        )
+        assertEquals(Void.TYPE, viInputMethod.returnType)
+
+        val setBilingualMethod = JboardCore::class.java.declaredMethods.first { it.name == "nativeSetBilingualEnVi" }
+        assertEquals(
+            listOf(Long::class.javaPrimitiveType, Boolean::class.javaPrimitiveType),
+            setBilingualMethod.parameterTypes.toList()
+        )
+        assertEquals(Void.TYPE, setBilingualMethod.returnType)
+
+        val listBlockedMethod = JboardCore::class.java.declaredMethods.first { it.name == "nativeListBlockedSuggestions" }
+        assertEquals(
+            listOf(Long::class.javaPrimitiveType, Int::class.javaPrimitiveType),
+            listBlockedMethod.parameterTypes.toList()
+        )
+        assertEquals(Array<String>::class.java, listBlockedMethod.returnType)
+
+        val unblockMethod = JboardCore::class.java.declaredMethods.first { it.name == "nativeUnblockSuggestion" }
+        assertEquals(
+            listOf(Long::class.javaPrimitiveType, Int::class.javaPrimitiveType, String::class.java),
+            unblockMethod.parameterTypes.toList()
+        )
+        assertEquals(Boolean::class.javaPrimitiveType, unblockMethod.returnType)
+
+        val decodeGlideMethod = JboardCore::class.java.declaredMethods.first { it.name == "nativeDecodeGlide" }
+        assertEquals(
+            listOf(
+                Long::class.javaPrimitiveType,
+                Int::class.javaPrimitiveType,
+                FloatArray::class.java,
+                FloatArray::class.java,
+                Int::class.javaPrimitiveType
+            ),
+            decodeGlideMethod.parameterTypes.toList()
+        )
+        assertEquals(Array<String>::class.java, decodeGlideMethod.returnType)
     }
 
     @Test
@@ -426,5 +472,82 @@ class JboardCoreContractTest {
         val jniBridge = File(resolveAppDir().parentFile, "rust/jboard-core/src/jni_bridge.rs").readText()
         assertFalse("jni_bridge.rs must not export org_iosclone symbols", jniBridge.contains("org_iosclone"))
         assertTrue("jni_bridge.rs must export com_jboard symbols", jniBridge.contains("Java_com_jboard_keyboard_core_JboardCore_nativeInit"))
+    }
+
+    @Test
+    fun testV2FallbackContractsVniBilingualUnblockAndGlide() {
+        val handle = JboardCore.init()
+        try {
+            // 1. VNI input method disables Telex w->ư and applies VNI digit marks
+            JboardCore.viInputMethod(handle, isVni = true)
+            assertEquals("w", JboardCore.viPush(handle, 'w').composed)
+            JboardCore.viReset(handle)
+            JboardCore.viPush(handle, 'd')
+            assertEquals("đ", JboardCore.viPush(handle, '9').composed)
+            JboardCore.viReset(handle)
+            JboardCore.viInputMethod(handle, isVni = false)
+            assertEquals("ư", JboardCore.viPush(handle, 'w').composed)
+            JboardCore.viReset(handle)
+
+            // 2. Bilingual EN+VI merges EN suggestions & autocorrect in VI mode
+            JboardCore.syncShortcuts(
+                handle,
+                """{"version":1,"globalInstantExpand":false,"shortcuts":[],"personalWords":[{"word":"meeting","lang":"en","freq":300}]}"""
+            )
+            assertTrue(JboardCore.suggest(handle, JboardCore.LANG_VI, "meet", 3).isEmpty())
+            assertNull(JboardCore.autocorrectWord(handle, JboardCore.LANG_VI, "", "", "teh"))
+            JboardCore.setBilingualEnVi(handle, true)
+            assertEquals(listOf("meeting"), JboardCore.suggest(handle, JboardCore.LANG_VI, "meet", 3))
+            assertEquals("the", JboardCore.autocorrectWord(handle, JboardCore.LANG_VI, "", "", "teh"))
+            JboardCore.setBilingualEnVi(handle, false)
+
+            // 3. List & unblock suggestions
+            JboardCore.blockSuggestion(handle, JboardCore.LANG_VI, "không")
+            assertEquals(listOf("không"), JboardCore.listBlockedSuggestions(handle, JboardCore.LANG_VI))
+            assertNull(JboardCore.autocorrectWord(handle, JboardCore.LANG_VI, "", "", "khômg", "khoomg"))
+            assertTrue(JboardCore.unblockSuggestion(handle, JboardCore.LANG_VI, "không"))
+            assertFalse(JboardCore.unblockSuggestion(handle, JboardCore.LANG_VI, "không"))
+            assertTrue(JboardCore.listBlockedSuggestions(handle, JboardCore.LANG_VI).isEmpty())
+            assertEquals("không", JboardCore.autocorrectWord(handle, JboardCore.LANG_VI, "", "", "khômg", "khoomg"))
+
+            // 4. Glide decode fallback for VI and KO
+            JboardCore.updateKeyGrid(
+                handle,
+                JboardCore.LANG_VI,
+                chars = charArrayOf('x', 'i', 'n'),
+                cx = floatArrayOf(100f, 200f, 300f),
+                cy = floatArrayOf(50f, 50f, 50f),
+                kw = 90f,
+                kh = 90f
+            )
+            val viGlide = JboardCore.decodeGlide(
+                handle,
+                JboardCore.LANG_VI,
+                floatArrayOf(102f, 198f, 302f),
+                floatArrayOf(50f, 51f, 49f),
+                3
+            )
+            assertEquals(listOf("xin"), viGlide)
+
+            JboardCore.updateKeyGrid(
+                handle,
+                JboardCore.LANG_KO,
+                chars = charArrayOf('ㅅ', 'ㅏ', 'ㄹ', 'ㅇ'),
+                cx = floatArrayOf(100f, 200f, 300f, 400f),
+                cy = floatArrayOf(50f, 50f, 50f, 50f),
+                kw = 90f,
+                kh = 90f
+            )
+            val koGlide = JboardCore.decodeGlide(
+                handle,
+                JboardCore.LANG_KO,
+                floatArrayOf(100f, 200f, 300f, 200f, 400f),
+                floatArrayOf(50f, 50f, 50f, 50f, 50f),
+                3
+            )
+            assertEquals(listOf("사랑"), koGlide)
+        } finally {
+            JboardCore.destroy(handle)
+        }
     }
 }

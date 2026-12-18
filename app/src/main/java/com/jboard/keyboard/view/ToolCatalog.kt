@@ -36,6 +36,8 @@ object ToolCatalog {
         item("End of Text", "text_end", "ic_t_text_end", true),
         item("Auto-Correction", "autocorrect", "ic_t_autocorrect", true),
         item("Incognito", "incognito", "ic_t_incognito", true),
+        item("Text Editing", "text_edit", "ic_t_left", true),
+        item("Numpad", "numpad", "ic_t_page_down"),
     )
 
     fun byId(id: String): Item? = ALL.firstOrNull { it.id == id }

@@ -121,6 +121,12 @@ object JboardCore {
     )
 
     @JvmStatic
+    external fun nativeViInputMethod(
+        handle: Long,
+        isVni: Boolean
+    )
+
+    @JvmStatic
     external fun nativeViPush(handle: Long, ch: Char): Array<String>
 
     @JvmStatic
@@ -199,6 +205,25 @@ object JboardCore {
     )
 
     @JvmStatic
+    external fun nativeListBlockedSuggestions(
+        handle: Long,
+        langCode: Int
+    ): Array<String>
+
+    @JvmStatic
+    external fun nativeUnblockSuggestion(
+        handle: Long,
+        langCode: Int,
+        word: String
+    ): Boolean
+
+    @JvmStatic
+    external fun nativeSetBilingualEnVi(
+        handle: Long,
+        enabled: Boolean
+    )
+
+    @JvmStatic
     external fun nativeSyncShortcuts(handle: Long, json: String)
 
     @JvmStatic
@@ -221,6 +246,15 @@ object JboardCore {
         touchX: FloatArray?,
         touchY: FloatArray?
     ): String?
+
+    @JvmStatic
+    external fun nativeDecodeGlide(
+        handle: Long,
+        langCode: Int,
+        xs: FloatArray,
+        ys: FloatArray,
+        maxItems: Int
+    ): Array<String>
 
     // =========================================================================
     // High-level safe API (native when loaded, graceful JVM fallback otherwise)
@@ -403,6 +437,15 @@ object JboardCore {
         }
     }
 
+    fun viInputMethod(handle: Long, isVni: Boolean) {
+        if (handle == 0L) return
+        if (isNativeLoaded) {
+            nativeViInputMethod(handle, isVni)
+        } else {
+            fallbackStates[handle]?.viInputMethod(isVni)
+        }
+    }
+
     fun viPush(handle: Long, ch: Char): ViResult {
         if (handle == 0L) return ViResult("", "")
         if (isNativeLoaded) {
@@ -573,6 +616,38 @@ object JboardCore {
         }
     }
 
+    fun listBlockedSuggestions(
+        handle: Long,
+        langCode: Int
+    ): List<String> {
+        if (handle == 0L) return emptyList()
+        if (isNativeLoaded) {
+            return nativeListBlockedSuggestions(handle, langCode).toList()
+        }
+        return fallbackStates[handle]?.listBlockedSuggestions(langCode) ?: emptyList()
+    }
+
+    fun unblockSuggestion(
+        handle: Long,
+        langCode: Int,
+        word: String
+    ): Boolean {
+        if (handle == 0L || word.isBlank()) return false
+        if (isNativeLoaded) {
+            return nativeUnblockSuggestion(handle, langCode, word)
+        }
+        return fallbackStates[handle]?.unblockSuggestion(langCode, word) ?: false
+    }
+
+    fun setBilingualEnVi(handle: Long, enabled: Boolean) {
+        if (handle == 0L) return
+        if (isNativeLoaded) {
+            nativeSetBilingualEnVi(handle, enabled)
+        } else {
+            fallbackStates[handle]?.setBilingualEnVi(enabled)
+        }
+    }
+
     fun syncShortcuts(handle: Long, json: String) {
         if (handle == 0L) return
         if (isNativeLoaded) {
@@ -613,6 +688,23 @@ object JboardCore {
         return fallbackStates[handle]?.autocorrectWord(langCode, prev2, prev1, typedWord, rawWord)
     }
 
+    fun decodeGlide(
+        handle: Long,
+        langCode: Int,
+        xs: FloatArray,
+        ys: FloatArray,
+        maxItems: Int = 3
+    ): List<String> {
+        if (handle == 0L || xs.size < 2 || ys.size < 2 || maxItems <= 0) return emptyList()
+        val n = minOf(xs.size, ys.size)
+        val safeXs = if (xs.size == n) xs else xs.copyOf(n)
+        val safeYs = if (ys.size == n) ys else ys.copyOf(n)
+        if (isNativeLoaded) {
+            return nativeDecodeGlide(handle, langCode, safeXs, safeYs, maxItems).toList()
+        }
+        return fallbackStates[handle]?.decodeGlide(langCode, safeXs, safeYs, maxItems) ?: emptyList()
+    }
+
     // =========================================================================
     // Graceful JVM fallback for host unit tests (when arm64 .so is not loaded)
     // =========================================================================
@@ -647,6 +739,8 @@ object JboardCore {
         private var viModernIosTone: Boolean = true
         private var viWToU: Boolean = true
         private var viEnPassthrough: Boolean = true
+        private var viIsVni: Boolean = false
+        private var bilingualEnVi: Boolean = false
         private val viRaw = StringBuilder()
         private val viComposed = StringBuilder()
 
@@ -708,9 +802,24 @@ object JboardCore {
         }
 
         @Synchronized
+        fun viInputMethod(isVni: Boolean) {
+            viIsVni = isVni
+        }
+
+        @Synchronized
+        fun setBilingualEnVi(enabled: Boolean) {
+            bilingualEnVi = enabled
+        }
+
+        @Synchronized
         fun viPush(ch: Char): ViResult {
             viRaw.append(ch)
-            if (viWToU && viRaw.length == 1 && (ch == 'w' || ch == 'W')) {
+            if (viIsVni) {
+                val applied = applyFallbackVniMark(ch)
+                if (!applied) {
+                    viComposed.append(ch)
+                }
+            } else if (viWToU && viRaw.length == 1 && (ch == 'w' || ch == 'W')) {
                 viComposed.append(if (ch == 'W') 'Ư' else 'ư')
             } else if (viWToU && viRaw.toString().equals("ww", ignoreCase = true)) {
                 viComposed.clear()
@@ -719,6 +828,48 @@ object JboardCore {
                 viComposed.append(ch)
             }
             return ViResult(viComposed.toString(), viRaw.toString())
+        }
+
+        private fun applyFallbackVniMark(ch: Char): Boolean {
+            if (viComposed.isEmpty() || ch !in '1'..'9') return false
+            val lastIdx = viComposed.length - 1
+            val last = viComposed[lastIdx]
+            val mapped: Char? = when (ch) {
+                '1' -> when (last) {
+                    'a' -> 'á'; 'A' -> 'Á'; 'e' -> 'é'; 'E' -> 'É'; 'i' -> 'í'; 'I' -> 'Í'
+                    'o' -> 'ó'; 'O' -> 'Ó'; 'u' -> 'ú'; 'U' -> 'Ú'; 'y' -> 'ý'; 'Y' -> 'Ý'
+                    'â' -> 'ấ'; 'ê' -> 'ế'; 'ô' -> 'ố'; 'ơ' -> 'ớ'; 'ư' -> 'ứ'; 'ă' -> 'ắ'
+                    else -> null
+                }
+                '2' -> when (last) {
+                    'a' -> 'à'; 'A' -> 'À'; 'e' -> 'è'; 'E' -> 'È'; 'i' -> 'ì'; 'I' -> 'Ì'
+                    'o' -> 'ò'; 'O' -> 'Ò'; 'u' -> 'ù'; 'U' -> 'Ù'; 'y' -> 'ỳ'; 'Y' -> 'Ỳ'
+                    'â' -> 'ầ'; 'ê' -> 'ề'; 'ô' -> 'ồ'; 'ơ' -> 'ờ'; 'ư' -> 'ừ'; 'ă' -> 'ằ'
+                    else -> null
+                }
+                '6' -> when (last) {
+                    'a' -> 'â'; 'A' -> 'Â'; 'e' -> 'ê'; 'E' -> 'Ê'; 'o' -> 'ô'; 'O' -> 'Ô'
+                    else -> null
+                }
+                '7' -> when (last) {
+                    'o' -> 'ơ'; 'O' -> 'Ơ'; 'u' -> 'ư'; 'U' -> 'Ư'
+                    else -> null
+                }
+                '8' -> when (last) {
+                    'a' -> 'ă'; 'A' -> 'Ă'
+                    else -> null
+                }
+                '9' -> when (last) {
+                    'd' -> 'đ'; 'D' -> 'Đ'
+                    else -> null
+                }
+                else -> null
+            }
+            if (mapped != null) {
+                viComposed.setCharAt(lastIdx, mapped)
+                return true
+            }
+            return false
         }
 
         @Synchronized
@@ -861,6 +1012,17 @@ object JboardCore {
             personalBigrams[langCode]?.values?.forEach { it.remove(norm) }
         }
 
+        @Synchronized
+        fun listBlockedSuggestions(langCode: Int): List<String> =
+            blockedWords[langCode]?.sorted() ?: emptyList()
+
+        @Synchronized
+        fun unblockSuggestion(langCode: Int, word: String): Boolean {
+            val norm = word.trim().lowercase(Locale.ROOT)
+            if (norm.isEmpty()) return false
+            return blockedWords[langCode]?.remove(norm) == true
+        }
+
         private fun isBlocked(langCode: Int, word: String): Boolean =
             blockedWords[langCode]?.contains(word.trim().lowercase(Locale.ROOT)) == true
 
@@ -874,7 +1036,12 @@ object JboardCore {
             val lower = prefix.lowercase(Locale.ROOT)
             return personalWords
                 .asSequence()
-                .filter { !isBlocked(langCode, it.word) && (it.lang.isEmpty() || it.lang == langTag) && it.word.lowercase(Locale.ROOT).startsWith(lower) }
+                .filter {
+                    val langMatches = it.lang.isEmpty() ||
+                        it.lang == langTag ||
+                        (bilingualEnVi && langCode == LANG_VI && it.lang == "en")
+                    !isBlocked(langCode, it.word) && langMatches && it.word.lowercase(Locale.ROOT).startsWith(lower)
+                }
                 .sortedByDescending { it.freq }
                 .map { it.word }
                 .distinct()
@@ -990,7 +1157,10 @@ object JboardCore {
                 LANG_KO -> FALLBACK_KO_AUTOCORRECT
                 else -> FALLBACK_EN_AUTOCORRECT
             }
-            val candidate = table[lower] ?: table[rawLower] ?: return null
+            val candidate = table[lower]
+                ?: table[rawLower]
+                ?: (if (bilingualEnVi && langCode == LANG_VI) FALLBACK_EN_AUTOCORRECT[lower] ?: FALLBACK_EN_AUTOCORRECT[rawLower] else null)
+                ?: return null
             if (isBlocked(langCode, candidate)) return null
             val styled = if (langCode != LANG_KO && trimmed.first().isUpperCase()) {
                 candidate.replaceFirstChar { it.titlecase(locale) }
@@ -999,7 +1169,89 @@ object JboardCore {
             }
             return if (styled == trimmed) null else styled
         }
+
+        @Synchronized
+        fun decodeGlide(langCode: Int, xs: FloatArray, ys: FloatArray, maxItems: Int): List<String> {
+            val grid = grids[langCode] ?: return emptyList()
+            if (grid.chars.isEmpty() || xs.size < 2 || ys.size < 2 || maxItems <= 0) return emptyList()
+            val path = StringBuilder()
+            for (i in xs.indices) {
+                val ch = resolveTouch(langCode, xs[i], ys[i])
+                if (ch != '\u0000' && (path.isEmpty() || path[path.length - 1] != ch)) {
+                    path.append(ch)
+                }
+            }
+            if (path.length < 2) return emptyList()
+            val pathStr = path.toString().lowercase(Locale.ROOT)
+            val firstChar = pathStr.first()
+            val lastChar = pathStr.last()
+            val langTag = when (langCode) {
+                LANG_VI -> "vi"
+                LANG_KO -> "ko"
+                else -> "en"
+            }
+            val candidates = ArrayList<String>(maxItems)
+            for (pw in personalWords.sortedByDescending { it.freq }) {
+                if (candidates.size >= maxItems) break
+                val langOk = pw.lang.isEmpty() || pw.lang == langTag || (bilingualEnVi && langCode == LANG_VI && pw.lang == "en")
+                if (!langOk || isBlocked(langCode, pw.word)) continue
+                val norm = pw.word.lowercase(Locale.ROOT)
+                if (norm.length >= 2 && norm.first() == firstChar && norm.last() == lastChar && isSubsequence(norm, pathStr)) {
+                    if (candidates.none { it.equals(pw.word, ignoreCase = true) }) {
+                        candidates.add(pw.word)
+                    }
+                }
+            }
+            if (candidates.size < maxItems) {
+                val builtIn = when (langCode) {
+                    LANG_VI -> FALLBACK_VI_GLIDE
+                    LANG_KO -> FALLBACK_KO_GLIDE
+                    else -> FALLBACK_EN_GLIDE
+                }
+                for ((keySeq, word) in builtIn) {
+                    if (candidates.size >= maxItems) break
+                    if (isBlocked(langCode, word)) continue
+                    if (keySeq.first() == firstChar && keySeq.last() == lastChar && isSubsequence(keySeq, pathStr)) {
+                        if (candidates.none { it.equals(word, ignoreCase = true) }) {
+                            candidates.add(word)
+                        }
+                    }
+                }
+            }
+            return candidates
+        }
+
+        private fun isSubsequence(needle: String, haystack: String): Boolean {
+            var ni = 0
+            var hi = 0
+            while (ni < needle.length && hi < haystack.length) {
+                if (needle[ni] == haystack[hi]) ni++
+                hi++
+            }
+            return ni == needle.length
+        }
     }
+
+    private val FALLBACK_EN_GLIDE = listOf(
+        "hello" to "hello",
+        "world" to "world",
+        "the" to "the",
+        "thanks" to "thanks"
+    )
+
+    private val FALLBACK_VI_GLIDE = listOf(
+        "xin" to "xin",
+        "chao" to "chào",
+        "khong" to "không",
+        "viet" to "việt",
+        "nguoi" to "người"
+    )
+
+    private val FALLBACK_KO_GLIDE = listOf(
+        "ㅇㅏㄴㄴㅕㅇ" to "안녕",
+        "ㅅㅏㄹㅏㅇ" to "사랑",
+        "ㅎㅏㄴㄱㅡㄹ" to "한글"
+    )
 
     private val FALLBACK_EN_AUTOCORRECT = mapOf(
         "teh" to "the",

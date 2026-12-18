@@ -91,6 +91,8 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
     private var emojiPickerView: EmojiPickerView? = null
     private var clipboardDrawerView: ClipboardDrawerView? = null
     private var writingToolsView: WritingToolsPanelView? = null
+    private var textEditPanelView: com.jboard.keyboard.view.TextEditPanelView? = null
+    private var textEditSelectionAnchor: Int = -1
     private var wtDescribeActive = false
     private var wtSource = ""
     private var wtSelection = false
@@ -162,6 +164,9 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
             clearCoreTouches()
             touchOffsetResetCountForTest++
         }
+        if (key == "vi_input_method" || key == "bilingual_en_vi_enabled" || key == "vi_modern_ios_tone") {
+            applyCoreConfig()
+        }
         mainHandler.removeCallbacks(refreshFromPrefs)
         mainHandler.postDelayed(refreshFromPrefs, 120)
     }
@@ -212,12 +217,15 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
 
     private fun applyCoreConfig() {
         if (coreHandle == 0L) return
+        val isVni = preferences.viInputMethod == KeyboardPreferences.VI_INPUT_VNI
         JboardCore.viConfig(
             handle = coreHandle,
             modernIosTone = preferences.viModernIosTone,
-            wToU = true,
+            wToU = !isVni,
             enPassthrough = true
         )
+        JboardCore.viInputMethod(coreHandle, isVni)
+        JboardCore.setBilingualEnVi(coreHandle, preferences.bilingualEnViEnabled)
         syncCoreShortcuts()
     }
 
@@ -1514,6 +1522,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
         clipboardDrawerView?.historyEnabled = preferences.clipboardHistoryEnabled
         clipboardDrawerView?.applyTheme(currentTheme)
         writingToolsView?.applyTheme(currentTheme)
+        textEditPanelView?.applyTheme(currentTheme)
         translatePanel?.applyTheme(currentTheme)
         keyPopupOverlayView?.setTheme(currentTheme)
     }
@@ -1571,6 +1580,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
             append(preferences.longPressNumbers).append('|').append(split).append('|')
             append(preferences.gboardSymbols).append('|').append(effectiveFieldKind).append('|')
             append(preferences.symbolHints).append('|').append(preferences.koreanLongPressTense).append('|')
+            append(preferences.koLayoutStyle).append('|')
             append(preferences.keyRemap.hashCode()).append('|')
             append(preferences.customSymbols.hashCode()).append('|').append(preferences.customHints.hashCode()).append('|')
             append(customRows.hashCode()).append('|')
@@ -1578,35 +1588,44 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
             append(customNumbers.hashCode()).append('|')
             append(customSymbolPage.hashCode())
         }
-        val layout = (layoutCache[cacheKey] ?: KeyboardLayoutFactory.createLayout(
-            language = currentLanguage,
-            mode = currentMode,
-            oneHandedMode = effectiveOneHanded,
-            returnKeyLabel = returnLabel,
-            showNumberRow = preferences.showNumberRow,
-            showPeriodKey = preferences.showPeriodKey,
-            showCommaKey = preferences.showCommaKey,
-            // Mic lives in the top suggestion strip (left, matching clipboard on the right)
-            // so the space bar stays wide even when keysBelowKeyboard is turned off.
-            emojiInRow = emojiInRowFlag,
-            dictationInRow = tools,
-            // When keysBelowKeyboard is off, hide Globe from the bottom row to keep Space wide
-            // (hold Emoji for the language menu or swipe left/right on Space to switch languages).
-            globeInRow = globeInRowFlag,
-            numberHints = preferences.longPressNumbers,
-            split = split,
-            remap = preferences.keyRemap,
-            customSymbols = preferences.customSymbols,
-            gboardSymbols = preferences.gboardSymbols,
-            customRows = customRows,
-            fieldKind = effectiveFieldKind,
-            symbolHints = preferences.symbolHints,
-            customHints = preferences.customHints,
-            customLetters = customLetters,
-            customNumbers = customNumbers,
-            customSymbolPage = customSymbolPage,
-            koreanLongPressTense = preferences.koreanLongPressTense
-        ).also { layoutCache[cacheKey] = it }).apply {
+        val useCheonjiin = isCheonjiinActive() &&
+            (currentMode == KeyboardMode.LOWERCASE || currentMode == KeyboardMode.UPPERCASE || currentMode == KeyboardMode.CAPS_LOCK)
+        val layout = (layoutCache[cacheKey] ?: if (useCheonjiin) {
+            KeyboardLayoutFactory.createCheonjiinLayout(
+                oneHandedMode = effectiveOneHanded,
+                returnKeyLabel = returnLabel
+            )
+        } else {
+            KeyboardLayoutFactory.createLayout(
+                language = currentLanguage,
+                mode = currentMode,
+                oneHandedMode = effectiveOneHanded,
+                returnKeyLabel = returnLabel,
+                showNumberRow = preferences.showNumberRow,
+                showPeriodKey = preferences.showPeriodKey,
+                showCommaKey = preferences.showCommaKey,
+                // Mic lives in the top suggestion strip (left, matching clipboard on the right)
+                // so the space bar stays wide even when keysBelowKeyboard is turned off.
+                emojiInRow = emojiInRowFlag,
+                dictationInRow = tools,
+                // When keysBelowKeyboard is off, hide Globe from the bottom row to keep Space wide
+                // (hold Emoji for the language menu or swipe left/right on Space to switch languages).
+                globeInRow = globeInRowFlag,
+                numberHints = preferences.longPressNumbers,
+                split = split,
+                remap = preferences.keyRemap,
+                customSymbols = preferences.customSymbols,
+                gboardSymbols = preferences.gboardSymbols,
+                customRows = customRows,
+                fieldKind = effectiveFieldKind,
+                symbolHints = preferences.symbolHints,
+                customHints = preferences.customHints,
+                customLetters = customLetters,
+                customNumbers = customNumbers,
+                customSymbolPage = customSymbolPage,
+                koreanLongPressTense = preferences.koreanLongPressTense
+            )
+        }.also { layoutCache[cacheKey] = it }).apply {
             // Space Below the Keys also tightens the bar of icons under the keys (46 → 32 dp;
             // the icons shrink with it).
             barHeightDp = if (shortLand) 0f else 32f + 14f * preferences.spaceBelowPercent / 100f
@@ -1822,13 +1841,166 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
         if (submit) v.submitInstruction() else v.endDescribe()
     }
 
-    /** Shows one full-size page (emoji / clipboard / Writing Tools) in place of the keys. */
+    private fun ensureTextEditPanel(): com.jboard.keyboard.view.TextEditPanelView {
+        textEditPanelView?.let { return it }
+        val v = com.jboard.keyboard.view.TextEditPanelView(this, currentTheme).apply {
+            visibility = View.GONE
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                (300 * resources.displayMetrics.density).toInt()
+            )
+            onMoveCursor = { direction, selecting -> handleTextEditMoveCursor(direction, selecting) }
+            onMoveLineStart = { selecting -> handleTextEditMoveLineEdge(start = true, selecting = selecting) }
+            onMoveLineEnd = { selecting -> handleTextEditMoveLineEdge(start = false, selecting = selecting) }
+            onSelectToggle = { selecting -> handleTextEditSelectToggle(selecting) }
+            onSelectAll = { runEditTool("select_all") }
+            onCut = {
+                runEditTool("cut")
+                setSelecting(false)
+                textEditSelectionAnchor = -1
+            }
+            onCopy = {
+                runEditTool("copy")
+                setSelecting(false)
+                textEditSelectionAnchor = -1
+            }
+            onPaste = {
+                runEditTool("paste")
+                setSelecting(false)
+                textEditSelectionAnchor = -1
+            }
+            onBackspace = { onDelete() }
+            onClose = { showMainKeyboard() }
+        }
+        textEditPanelView = v
+        contentContainer?.addView(v, 0)
+        return v
+    }
+
+    fun showTextEditPanel() {
+        val panel = ensureTextEditPanel()
+        panel.applyTheme(currentTheme)
+        panel.setSelecting(false)
+        textEditSelectionAnchor = -1
+        showPanel(panel)
+    }
+
+    fun textEditPanelForTest(): com.jboard.keyboard.view.TextEditPanelView? = textEditPanelView
+
+    private fun handleTextEditSelectToggle(selecting: Boolean) {
+        if (selecting) {
+            val sel = selectionNow()
+            textEditSelectionAnchor = sel?.first ?: -1
+        } else {
+            textEditSelectionAnchor = -1
+        }
+    }
+
+    private fun handleTextEditMoveCursor(
+        direction: com.jboard.keyboard.view.TextEditPanelView.Direction,
+        selecting: Boolean
+    ) {
+        val ic = currentInputConnection ?: return
+        if (isComposing()) resetComposition(commit = true)
+        wordBuffer.clear()
+        currentWordTouches.clear()
+        val sel = selectionNow()
+        val shiftMeta = if (selecting) KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON else 0
+        fun sendKey(code: Int) {
+            val now = android.os.SystemClock.uptimeMillis()
+            ic.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, code, 0, shiftMeta))
+            ic.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, code, 0, shiftMeta))
+        }
+        when (direction) {
+            com.jboard.keyboard.view.TextEditPanelView.Direction.LEFT -> {
+                if (sel != null) {
+                    val (a, b, _) = sel
+                    val start = minOf(a, b)
+                    val end = maxOf(a, b)
+                    if (!selecting) {
+                        val target = if (start != end) start else (start - 1).coerceAtLeast(0)
+                        ic.setSelection(target, target)
+                    } else {
+                        if (textEditSelectionAnchor < 0) textEditSelectionAnchor = start
+                        val active = if (end != textEditSelectionAnchor) end else start
+                        val next = (active - 1).coerceAtLeast(0)
+                        ic.setSelection(minOf(textEditSelectionAnchor, next), maxOf(textEditSelectionAnchor, next))
+                    }
+                } else {
+                    sendKey(KeyEvent.KEYCODE_DPAD_LEFT)
+                }
+            }
+            com.jboard.keyboard.view.TextEditPanelView.Direction.RIGHT -> {
+                if (sel != null) {
+                    val (a, b, len) = sel
+                    val start = minOf(a, b)
+                    val end = maxOf(a, b)
+                    if (!selecting) {
+                        val target = if (start != end) end else (end + 1).coerceAtMost(len)
+                        ic.setSelection(target, target)
+                    } else {
+                        if (textEditSelectionAnchor < 0) textEditSelectionAnchor = start
+                        val active = if (end != textEditSelectionAnchor) end else start
+                        val next = (active + 1).coerceAtMost(len)
+                        ic.setSelection(minOf(textEditSelectionAnchor, next), maxOf(textEditSelectionAnchor, next))
+                    }
+                } else {
+                    sendKey(KeyEvent.KEYCODE_DPAD_RIGHT)
+                }
+            }
+            com.jboard.keyboard.view.TextEditPanelView.Direction.UP -> sendKey(KeyEvent.KEYCODE_DPAD_UP)
+            com.jboard.keyboard.view.TextEditPanelView.Direction.DOWN -> sendKey(KeyEvent.KEYCODE_DPAD_DOWN)
+        }
+        audioHapticFeedback.performHapticFeedback(SoundType.STANDARD, preferences.hapticsEnabled, preferences.hapticsIntensity)
+    }
+
+    private fun handleTextEditMoveLineEdge(start: Boolean, selecting: Boolean) {
+        val ic = currentInputConnection ?: return
+        if (isComposing()) resetComposition(commit = true)
+        wordBuffer.clear()
+        currentWordTouches.clear()
+        val sel = selectionNow()
+        if (sel != null) {
+            val (a, b, len) = sel
+            val selStart = minOf(a, b)
+            val selEnd = maxOf(a, b)
+            val anchor = if (selecting) {
+                if (textEditSelectionAnchor < 0) textEditSelectionAnchor = selStart
+                textEditSelectionAnchor
+            } else -1
+            val target = if (start) {
+                val before = ic.getTextBeforeCursor(512, 0)?.toString().orEmpty()
+                val lastNl = before.lastIndexOf('\n')
+                val dist = if (lastNl >= 0) before.length - lastNl - 1 else before.length
+                (selStart - dist).coerceAtLeast(0)
+            } else {
+                val after = ic.getTextAfterCursor(512, 0)?.toString().orEmpty()
+                val nextNl = after.indexOf('\n')
+                val dist = if (nextNl >= 0) nextNl else after.length
+                (selEnd + dist).coerceAtMost(len)
+            }
+            if (selecting && anchor >= 0) {
+                ic.setSelection(minOf(anchor, target), maxOf(anchor, target))
+            } else {
+                ic.setSelection(target, target)
+            }
+        } else {
+            val shiftMeta = if (selecting) KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON else 0
+            val code = if (start) KeyEvent.KEYCODE_MOVE_HOME else KeyEvent.KEYCODE_MOVE_END
+            val now = android.os.SystemClock.uptimeMillis()
+            ic.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, code, 0, shiftMeta))
+            ic.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, code, 0, shiftMeta))
+        }
+        audioHapticFeedback.performHapticFeedback(SoundType.STANDARD, preferences.hapticsEnabled, preferences.hapticsIntensity)
+    }
+
+    /** Shows one full-size page (emoji / clipboard / Writing Tools / Text Editing) in place of the keys. */
     private fun showPanel(panel: View) {
         val h = panelHeight()
         val inset = keyboardView?.let { (it.bottomInset + preferences.bottomSpacingDp * resources.displayMetrics.density).toInt() } ?: 0
         setPanelHeight(panel, h)
         panel.setPadding(0, 0, 0, inset)
-        for (other in listOf(emojiPickerView, clipboardDrawerView, writingToolsView)) if (other !== panel) other?.visibility = View.GONE
+        for (other in listOf(emojiPickerView, clipboardDrawerView, writingToolsView, textEditPanelView)) if (other !== panel) other?.visibility = View.GONE
         keyboardView?.visibility = View.GONE
         suggestionStripView?.visibility = View.GONE
         translatePanel?.visibility = View.GONE
@@ -1843,6 +2015,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
         emojiPickerView?.visibility = View.GONE
         clipboardDrawerView?.visibility = View.GONE
         writingToolsView?.visibility = View.GONE
+        textEditPanelView?.visibility = View.GONE
         updateTopBarVisibility()
         translatePanel?.visibility = if (translateActive) View.VISIBLE else View.GONE
     }
@@ -2113,7 +2286,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
                 ic.endBatchEdit()
                 punctSpaceRemoved = if (hugsWord) text[0] else null
                 wordBuffer.clear(); currentWordTouches.clear()
-                if (text[0] in ".!?" && currentMode != KeyboardMode.NUMERIC && currentMode != KeyboardMode.SYMBOL &&
+                if (text[0] in ".!?" && currentMode != KeyboardMode.NUMERIC && currentMode != KeyboardMode.SYMBOL && currentMode != KeyboardMode.NUMPAD &&
                     preferences.autoCapitalizationEnabled && supportsAutoCapitalization(currentLanguage)) {
                     currentMode = KeyboardMode.UPPERCASE; updateKeyboardLayout()
                 } else refreshAutoCapitalization()
@@ -2126,14 +2299,14 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
         val punctSeparator = if (autoSpacePunct) "$text " else text
         if (text.length == 1 && text[0] in ".,!?;:") {
             if (tryExpandEnglishShortcut(ic, punctSeparator)) {
-                if (text[0] in ".!?" && currentMode != KeyboardMode.NUMERIC && currentMode != KeyboardMode.SYMBOL &&
+                if (text[0] in ".!?" && currentMode != KeyboardMode.NUMERIC && currentMode != KeyboardMode.SYMBOL && currentMode != KeyboardMode.NUMPAD &&
                     preferences.autoCapitalizationEnabled && supportsAutoCapitalization(currentLanguage)) {
                     currentMode = KeyboardMode.UPPERCASE; updateKeyboardLayout()
                 }
                 return
             }
             if (autocorrectPendingWord(punctSeparator)) {
-                if (text[0] in ".!?" && currentMode != KeyboardMode.NUMERIC && currentMode != KeyboardMode.SYMBOL &&
+                if (text[0] in ".!?" && currentMode != KeyboardMode.NUMERIC && currentMode != KeyboardMode.SYMBOL && currentMode != KeyboardMode.NUMPAD &&
                     preferences.autoCapitalizationEnabled && supportsAutoCapitalization(currentLanguage)) {
                     currentMode = KeyboardMode.UPPERCASE; updateKeyboardLayout()
                 }
@@ -2407,7 +2580,8 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
     private fun refreshAutoCapitalization() {
         if (currentMode == KeyboardMode.CAPS_LOCK ||
             currentMode == KeyboardMode.NUMERIC ||
-            currentMode == KeyboardMode.SYMBOL
+            currentMode == KeyboardMode.SYMBOL ||
+            currentMode == KeyboardMode.NUMPAD
         ) return
         val wanted = preferences.autoCapitalizationEnabled && autoCapEligibleField && supportsAutoCapitalization(currentLanguage)
         val shouldCap = wanted && isAtSentenceStart(
@@ -2425,9 +2599,28 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
     }
 
     override fun onModeChange(mode: KeyboardMode) {
-        currentMode = mode
+        if (mode == KeyboardMode.LOWERCASE && currentMode == KeyboardMode.LOWERCASE && isCheonjiinActive()) {
+            onLanguageSwitch()
+            return
+        }
+        currentMode = if (mode == KeyboardMode.NUMERIC && currentMode == KeyboardMode.NUMERIC) {
+            KeyboardMode.NUMPAD
+        } else {
+            mode
+        }
         updateKeyboardLayout()
     }
+
+    override fun onNumpadToggleRequested() {
+        toggleNumpad()
+    }
+
+    fun toggleNumpad() {
+        currentMode = if (currentMode == KeyboardMode.NUMPAD) KeyboardMode.LOWERCASE else KeyboardMode.NUMPAD
+        updateKeyboardLayout()
+    }
+
+    fun currentModeForTest(): KeyboardMode = currentMode
 
     /** Globe tap: next keyboard in the user's list (iOS). With one keyboard, open the menu. */
     override fun onLanguageSwitch() {
@@ -2546,6 +2739,9 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
                 "emoji" -> {
                     menu.item("Emoji") { showEmojiPicker() }
                 }
+                "text_edit" -> {
+                    menu.item(tr("Text Editing")) { showTextEditPanel() }
+                }
             }
         }
         return menu
@@ -2577,6 +2773,8 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
             })
         }
         menu.item("Clipboard") { showClipboardDrawer() }
+        menu.item(tr("Text Editing")) { showTextEditPanel() }
+        menu.item(tr("Numpad"), selected = currentMode == KeyboardMode.NUMPAD) { toggleNumpad() }
         if (preferences.dictationEnabled) {
             menu.item("Dictation") { startDictation() }
         }
@@ -2895,14 +3093,19 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
             return
         }
         val ic = currentInputConnection ?: return
-        if (currentMode == KeyboardMode.NUMERIC || currentMode == KeyboardMode.SYMBOL) {
+        if (currentMode == KeyboardMode.NUMERIC || currentMode == KeyboardMode.SYMBOL || currentMode == KeyboardMode.NUMPAD) {
             ic.commitText(candidates.first(), 1)
             return
         }
-        fun cased(w: String) = when (currentMode) {
-            KeyboardMode.CAPS_LOCK -> w.uppercase()
-            KeyboardMode.UPPERCASE -> w.replaceFirstChar { it.uppercaseChar() }
-            else -> if (w == "i" || w.startsWith("i'")) w.replaceFirstChar { it.uppercaseChar() } else w
+        if (isComposing()) resetComposition(commit = true)
+        val isViOrKo = currentLanguage == LanguageLayout.VIETNAMESE || currentLanguage == LanguageLayout.KOREAN
+        val locale = if (currentLanguage == LanguageLayout.VIETNAMESE) java.util.Locale("vi", "VN") else java.util.Locale.ROOT
+        fun cased(w: String) = when {
+            currentLanguage == LanguageLayout.KOREAN -> w
+            currentMode == KeyboardMode.CAPS_LOCK -> w.uppercase(locale)
+            currentMode == KeyboardMode.UPPERCASE -> w.replaceFirstChar { it.titlecase(locale) }
+            !isViOrKo && (w == "i" || w.startsWith("i'")) -> w.replaceFirstChar { it.uppercaseChar() }
+            else -> w
         }
         val words = candidates.map { cased(it) }
         // A swiped word gets a space before it if it would otherwise touch the previous word.
@@ -2911,8 +3114,12 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
         val top = words.first()
         ic.commitText("$lead$top ", 1)
         lastGlideWord = "$top "
-        val textBefore = ic.getTextBeforeCursor(100, 0)?.toString() ?: ""
-        dictionaryEngine.onWordCommitted(top, previousWords = extractPreviousWords(textBefore).dropLast(1))
+        if (isViOrKo) {
+            recordViKoCommittedWord(top)
+        } else {
+            val textBefore = ic.getTextBeforeCursor(100, 0)?.toString() ?: ""
+            dictionaryEngine.onWordCommitted(top, previousWords = extractPreviousWords(textBefore).dropLast(1))
+        }
         wordBuffer.clear()
         currentWordTouches.clear()
         if (currentMode == KeyboardMode.UPPERCASE) { currentMode = KeyboardMode.LOWERCASE; updateKeyboardLayout() }
@@ -2929,6 +3136,14 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
     }
 
     override fun getGlideDecoder() = dictionaryEngine.glideDecoder()
+
+    override fun decodeNativeGlide(xs: FloatArray, ys: FloatArray, maxItems: Int): List<String> {
+        if (coreHandle == 0L) return emptyList()
+        if (currentLanguage != LanguageLayout.VIETNAMESE && currentLanguage != LanguageLayout.KOREAN) {
+            return emptyList()
+        }
+        return JboardCore.decodeGlide(coreHandle, coreLangCode(), xs, ys, maxItems)
+    }
 
     override fun getGlideContext(): ((String) -> Long)? {
         val textBefore = currentInputConnection?.getTextBeforeCursor(100, 0)?.toString() ?: return null
@@ -3217,16 +3432,22 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
                     } else {
                         rawNextWords
                     }
-                    if (nextWords.isEmpty()) {
+                    val emoji = if (prev1.isNotEmpty()) {
+                        com.jboard.keyboard.dictionary.PredictiveEmojiEngine
+                            .getSuggestedEmojisForPhrase(prev2.takeIf { it.isNotEmpty() }, prev1)
+                            ?.firstOrNull()
+                    } else null
+                    if (nextWords.isEmpty() && emoji == null) {
                         null
                     } else {
                         com.jboard.keyboard.dictionary.AutocorrectResult(
                             centerCandidate = nextWords.getOrElse(0) { "" },
                             leftCandidate = nextWords.getOrElse(1) { "" },
-                            rightCandidate = nextWords.getOrElse(2) { "" },
+                            rightCandidate = emoji ?: nextWords.getOrElse(2) { "" },
                             isExactMatch = true,
                             rawTypedWord = "",
-                            isAutocorrectCandidate = false
+                            isAutocorrectCandidate = false,
+                            suggestedEmoji = emoji
                         )
                     }
                 } else {
@@ -3330,6 +3551,12 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
     // ---------------------------------------------------------------- Vietnamese / Korean / Japanese / Chinese input
 
     private val hangul = com.jboard.keyboard.ime.HangulComposer()
+    private val cheonjiin = com.jboard.keyboard.ime.CheonjiinEngine()
+
+    private fun isCheonjiinActive(): Boolean =
+        currentLanguage == LanguageLayout.KOREAN &&
+            ::preferences.isInitialized &&
+            preferences.koLayoutStyle == KeyboardPreferences.KO_LAYOUT_CHEONJIIN
     /** Vietnamese Telex live composing and raw ASCII buffer (backed by JboardCore). */
     private var viComposing: String = ""
     private var viRaw: String = ""
@@ -3357,7 +3584,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
         currentLanguage == LanguageLayout.JAPANESE ||
         currentLanguage == LanguageLayout.CHINESE_PINYIN
 
-    fun isComposing() = viComposing.isNotEmpty() || koComposing.isNotEmpty() || !hangul.isEmpty || reading.isNotEmpty()
+    fun isComposing() = viComposing.isNotEmpty() || koComposing.isNotEmpty() || !hangul.isEmpty || !cheonjiin.isEmpty || reading.isNotEmpty()
 
     private fun resetKoState() {
         koComposing = ""
@@ -3366,6 +3593,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
         lastKoConsonantChar = '\u0000'
         lastKoConsonantTime = 0L
         hangul.flush()
+        cheonjiin.reset()
         if (coreHandle != 0L) JboardCore.koReset(coreHandle)
     }
 
@@ -3598,8 +3826,8 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
                 candidates.add(shortcut)
             }
             var spatialFix: String? = null
+            val (prev2, prev1) = previousTwoWordsBeforeComposing(ic, composing)
             if (handle != 0L) {
-                val (prev2, prev1) = previousTwoWordsBeforeComposing(ic, composing)
                 if (spatialAllowed) {
                     spatialFix = JboardCore.autocorrectWord(
                         handle,
@@ -3631,14 +3859,18 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
                     }
                 }
             }
+            val emoji = com.jboard.keyboard.dictionary.PredictiveEmojiEngine
+                .getSuggestedEmojisForPhrase(prev1.takeIf { it.isNotEmpty() }, composing)
+                ?.firstOrNull()
             if (candidates.isEmpty()) {
                 com.jboard.keyboard.dictionary.AutocorrectResult(
                     centerCandidate = composing,
                     leftCandidate = "",
-                    rightCandidate = "",
+                    rightCandidate = emoji ?: "",
                     isExactMatch = true,
                     rawTypedWord = composing,
-                    isAutocorrectCandidate = false
+                    isAutocorrectCandidate = false,
+                    suggestedEmoji = emoji
                 )
             } else {
                 val willSpatialAutocorrect = shortcut == null &&
@@ -3648,10 +3880,11 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
                 com.jboard.keyboard.dictionary.AutocorrectResult(
                     centerCandidate = candidates.getOrElse(0) { "" },
                     leftCandidate = candidates.getOrElse(1) { "" },
-                    rightCandidate = candidates.getOrElse(2) { "" },
+                    rightCandidate = emoji ?: candidates.getOrElse(2) { "" },
                     isExactMatch = !willSpatialAutocorrect,
                     rawTypedWord = composing,
                     isAutocorrectCandidate = willSpatialAutocorrect,
+                    suggestedEmoji = emoji,
                     shortcutReplacement = shortcut
                 )
             }
@@ -3699,8 +3932,8 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
                 candidates.add(shortcut)
             }
             var spatialFix: String? = null
+            val (prev2, prev1) = previousTwoWordsBeforeComposing(ic, word)
             if (handle != 0L) {
-                val (prev2, prev1) = previousTwoWordsBeforeComposing(ic, word)
                 if (spatialAllowed) {
                     spatialFix = JboardCore.autocorrectWord(
                         handle,
@@ -3722,8 +3955,21 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
                     }
                 }
             }
-            if (candidates.isEmpty()) {
+            val emoji = com.jboard.keyboard.dictionary.PredictiveEmojiEngine
+                .getSuggestedEmojisForPhrase(prev1.takeIf { it.isNotEmpty() }, word)
+                ?.firstOrNull()
+            if (candidates.isEmpty() && emoji == null) {
                 null
+            } else if (candidates.isEmpty()) {
+                com.jboard.keyboard.dictionary.AutocorrectResult(
+                    centerCandidate = word,
+                    leftCandidate = "",
+                    rightCandidate = emoji ?: "",
+                    isExactMatch = true,
+                    rawTypedWord = word,
+                    isAutocorrectCandidate = false,
+                    suggestedEmoji = emoji
+                )
             } else {
                 val willSpatialAutocorrect = shortcut == null &&
                     !spatialFix.isNullOrBlank() &&
@@ -3732,10 +3978,11 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
                 com.jboard.keyboard.dictionary.AutocorrectResult(
                     centerCandidate = candidates.getOrElse(0) { "" },
                     leftCandidate = candidates.getOrElse(1) { "" },
-                    rightCandidate = candidates.getOrElse(2) { "" },
+                    rightCandidate = emoji ?: candidates.getOrElse(2) { "" },
                     isExactMatch = !willSpatialAutocorrect,
                     rawTypedWord = word,
                     isAutocorrectCandidate = willSpatialAutocorrect,
+                    suggestedEmoji = emoji,
                     shortcutReplacement = shortcut
                 )
             }
@@ -3819,6 +4066,55 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
     fun compositionCandidatesForTest(): List<String> = cjkCandidates.map { it.text }
 
     private fun composeText(text: String, touchX: Float = -1f, touchY: Float = -1f): Boolean {
+        if (isCheonjiinActive()) {
+            val ic = currentInputConnection ?: return false
+            if (text == ".,?!") {
+                if (koComposing.isNotEmpty() || koWordBuffer.isNotEmpty()) {
+                    val tail = cheonjiin.flush()
+                    if (tail.isNotEmpty()) ic.commitText(tail, 1) else ic.finishComposingText()
+                    resetKoState()
+                }
+                ic.commitText(".", 1)
+                updateNextWordPredictions()
+                return true
+            }
+            if (text.isNotEmpty() && cheonjiin.handles(text[0])) {
+                val done = cheonjiin.inputKeyLabel(text)
+                ic.beginBatchEdit()
+                if (done.isNotEmpty()) {
+                    ic.commitText(done, 1)
+                    koCommittedPrefix.append(done)
+                }
+                koComposing = cheonjiin.composing
+                ic.setComposingText(koComposing, 1)
+                ic.endBatchEdit()
+                koWordBuffer.setLength(0)
+                koWordBuffer.append(koCommittedPrefix).append(koComposing)
+                val fullWord = koWordBuffer.toString()
+                val instantPhrase = matchTextReplacement(raw = fullWord, composed = fullWord, triggerIsBoundary = false)
+                if (instantPhrase != null) {
+                    ic.beginBatchEdit()
+                    if (koComposing.isNotEmpty()) ic.setComposingText("", 1)
+                    ic.finishComposingText()
+                    if (koCommittedPrefix.isNotEmpty()) ic.deleteSurroundingText(koCommittedPrefix.length, 0)
+                    ic.commitText(instantPhrase, 1)
+                    ic.endBatchEdit()
+                    recordTextReplacementUndo(original = fullWord, expanded = instantPhrase, separator = "")
+                    resetKoState()
+                    clearCoreTouches()
+                    updateNextWordPredictions()
+                } else {
+                    updateKoreanSuggestions()
+                }
+                return true
+            }
+            if (koComposing.isNotEmpty() || koWordBuffer.isNotEmpty()) {
+                val tail = cheonjiin.flush()
+                if (tail.isNotEmpty()) ic.commitText(tail, 1) else ic.finishComposingText()
+                resetKoState()
+            }
+            return false
+        }
         if (!composerLanguage() || text.length != 1) { if (isComposing()) resetComposition(commit = true); return false }
         val c = text[0]
         val ic = currentInputConnection ?: return false
@@ -3828,7 +4124,10 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
                 if (viComposing.isNotEmpty()) resetComposition(commit = true)
                 return false
             }
-            if (!c.isLetter()) {
+            val isVniToneDigit = preferences.viInputMethod == KeyboardPreferences.VI_INPUT_VNI &&
+                viComposing.isNotEmpty() &&
+                c in '0'..'9'
+            if (!c.isLetter() && !isVniToneDigit) {
                 if (viComposing.isNotEmpty()) {
                     val phrase = if (c in ".,!?;:") matchTextReplacement(raw = viRaw, composed = viComposing, triggerIsBoundary = true) else null
                     if (phrase != null) {
@@ -3844,7 +4143,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
                         if (coreHandle != 0L) JboardCore.viReset(coreHandle)
                         clearCoreTouches()
                         updateNextWordPredictions()
-                        if (c in ".!?" && currentMode != KeyboardMode.NUMERIC && currentMode != KeyboardMode.SYMBOL &&
+                        if (c in ".!?" && currentMode != KeyboardMode.NUMERIC && currentMode != KeyboardMode.SYMBOL && currentMode != KeyboardMode.NUMPAD &&
                             preferences.autoCapitalizationEnabled && supportsAutoCapitalization(currentLanguage)) {
                             currentMode = KeyboardMode.UPPERCASE; updateKeyboardLayout()
                         } else refreshAutoCapitalization()
@@ -3868,7 +4167,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
                         clearCoreTouches()
                         recordViKoCommittedWord(spatialFix)
                         updateNextWordPredictions()
-                        if (c in ".!?" && currentMode != KeyboardMode.NUMERIC && currentMode != KeyboardMode.SYMBOL &&
+                        if (c in ".!?" && currentMode != KeyboardMode.NUMERIC && currentMode != KeyboardMode.SYMBOL && currentMode != KeyboardMode.NUMPAD &&
                             preferences.autoCapitalizationEnabled && supportsAutoCapitalization(currentLanguage)) {
                             currentMode = KeyboardMode.UPPERCASE; updateKeyboardLayout()
                         } else refreshAutoCapitalization()
@@ -4082,8 +4381,13 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
         if (currentLanguage == LanguageLayout.KOREAN) {
             lastKoConsonantChar = '\u0000'
             lastKoConsonantTime = 0L
-            if (koComposing.isNotEmpty()) {
-                if (JboardCore.isNativeLoaded && coreHandle != 0L) {
+            if (koComposing.isNotEmpty() || (isCheonjiinActive() && !cheonjiin.isEmpty)) {
+                if (isCheonjiinActive()) {
+                    cheonjiin.backspace()
+                    koComposing = cheonjiin.composing
+                    koWordBuffer.setLength(0)
+                    koWordBuffer.append(koCommittedPrefix).append(koComposing)
+                } else if (JboardCore.isNativeLoaded && coreHandle != 0L) {
                     val res = JboardCore.koBackspace(coreHandle)
                     koComposing = res.composing
                     koWordBuffer.setLength(0)
@@ -4217,7 +4521,10 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
             val separator = if (space) " " else ""
             val tail: String
             val fullWord: String
-            if (JboardCore.isNativeLoaded && coreHandle != 0L) {
+            if (isCheonjiinActive()) {
+                tail = cheonjiin.flush()
+                fullWord = (koCommittedPrefix.toString() + tail).ifEmpty { koWordBuffer.toString() }
+            } else if (JboardCore.isNativeLoaded && coreHandle != 0L) {
                 val flushed = JboardCore.koFlush(coreHandle)
                 tail = flushed.flushedTail
                 fullWord = flushed.fullWord.ifEmpty { koWordBuffer.toString() }
@@ -4347,7 +4654,9 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
         }
         if (currentLanguage == LanguageLayout.KOREAN || koComposing.isNotEmpty() || koWordBuffer.isNotEmpty() || !hangul.isEmpty) {
             val oldComposing = koComposing
-            val t = if (JboardCore.isNativeLoaded && coreHandle != 0L) {
+            val t = if (isCheonjiinActive()) {
+                cheonjiin.flush()
+            } else if (JboardCore.isNativeLoaded && coreHandle != 0L) {
                 JboardCore.koFlush(coreHandle).flushedTail
             } else {
                 hangul.flush()
@@ -4476,6 +4785,16 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
 
     /** One tool of Settings › Toolbar (ToolCatalog id); tools that can't be used here are left out. */
     private fun addTool(bar: com.jboard.keyboard.view.ToolsBar, id: String) {
+        when (id) {
+            "text_edit" -> {
+                bar.tool("ic_t_left", tr("Text Editing")) { showTextEditPanel() }
+                return
+            }
+            "numpad" -> {
+                bar.tool("ic_t_page_down", tr("Numpad"), keepOpen = false, active = { currentMode == KeyboardMode.NUMPAD }) { toggleNumpad() }
+                return
+            }
+        }
         val item = com.jboard.keyboard.view.ToolCatalog.byId(id) ?: return
         when (id) {
             "globe" -> if (preferences.enabledLanguages.size > 1) bar.tool(item.icon, tr("Next Keyboard")) { onLanguageSwitch() }
