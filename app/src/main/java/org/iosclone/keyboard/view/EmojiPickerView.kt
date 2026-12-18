@@ -85,6 +85,12 @@ class EmojiPickerView @JvmOverloads constructor(
         private set
 
     /** Bottom bar (globe / mic) visibility and the space reserved under it for the nav bar. */
+    var showBottomBar: Boolean = true
+        set(v) {
+            field = v
+            bottomBar.visibility = if (v && !isSearching) View.VISIBLE else View.GONE
+        }
+
     var showMic = true
         set(v) { field = v; micIconView.visibility = if (v) View.VISIBLE else View.INVISIBLE }
 
@@ -358,7 +364,7 @@ class EmojiPickerView @JvmOverloads constructor(
         recyclerView.layoutManager = gridManager
         sectionTitle.visibility = View.VISIBLE
         categoryBar.visibility = View.VISIBLE
-        bottomBar.visibility = View.VISIBLE
+        bottomBar.visibility = if (showBottomBar) View.VISIBLE else View.GONE
         searchClose.visibility = View.GONE
         updateSearchField()
         rebuildBrowseList()
@@ -411,6 +417,9 @@ class EmojiPickerView @JvmOverloads constructor(
 
     /** Tests: the emoji shown in the Frequently Used section, in order. */
     fun frequentlyUsedForTest(): List<String> = recentEmojis.toList()
+
+    /** Tests: the bottom bar (globe / mic) visibility. */
+    fun bottomBarVisibilityForTest(): Int = bottomBar.visibility
 
     private fun showEmojiLarpPopup(item: EmojiItem, anchor: View) {
         val dialog = Dialog(context)

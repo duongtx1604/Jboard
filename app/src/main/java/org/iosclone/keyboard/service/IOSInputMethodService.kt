@@ -306,7 +306,15 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         voiceDictationEngine.autoCapitalize = preferences.dictationAutoPunctuation
         if (!preferences.dictationEnabled && voiceDictationEngine.isDictationActive) { voiceDictationEngine.stopListening(); setDictationUi(false) }
         if (!preferences.translationEnabled && translateActive) endTranslate()
+        syncEmojiPickerBottomBar()
         applyIncognito()
+    }
+
+    private fun syncEmojiPickerBottomBar(picker: EmojiPickerView? = emojiPickerView) {
+        val showBottom = preferences.keysBelowKeyboard
+        picker?.showBottomBar = showBottom
+        picker?.showGlobe = showBottom && preferences.enabledLanguages.size > 1
+        picker?.showMic = showBottom && preferences.dictationEnabled && preferences.showMicKey
     }
 
     override fun onCreate() {
@@ -1361,7 +1369,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         suggestionStripView?.showClipboardButton = preferences.showClipboardButton
         suggestionStripView?.showToolsButton = preferences.toolsButtonInBar
         emojiPickerView?.applyTheme(currentTheme)
-        emojiPickerView?.showMic = preferences.dictationEnabled && preferences.showMicKey
+        syncEmojiPickerBottomBar()
         clipboardDrawerView?.historyEnabled = preferences.clipboardHistoryEnabled
         clipboardDrawerView?.applyTheme(currentTheme)
         writingToolsView?.applyTheme(currentTheme)
@@ -1534,7 +1542,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
 
         contentContainer?.addView(emojiPickerView, 0)
         emojiPickerView!!.applyTheme(currentTheme)
-        emojiPickerView!!.showMic = preferences.dictationEnabled && preferences.showMicKey
+        syncEmojiPickerBottomBar(emojiPickerView)
         return emojiPickerView!!
     }
 
@@ -1695,7 +1703,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     private fun showEmojiPicker() {
         val picker = ensureEmojiPicker()
         picker.setRecents(preferences.recentEmojis.take(32))
-        picker.showGlobe = preferences.enabledLanguages.size > 1
+        syncEmojiPickerBottomBar(picker)
         picker.showFromStart()
         showPanel(picker)
     }
