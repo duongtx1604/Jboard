@@ -19,5 +19,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "iOSKeyboard-Android"
+rootProject.name = "Jboard"
 include(":app")

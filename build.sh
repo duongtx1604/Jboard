@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# Automated Build Script for iOS Keyboard Clone (Android)
+# Automated Build Script for Jboard for Android
 # Builds both Debug and Release APKs out-of-the-box
 # ==============================================================================
 
@@ -10,10 +10,17 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR"
 
 echo "========================================================"
-echo "  iOS Keyboard for Android - Automated Build Script"
+echo "  Jboard for Android - Automated Build Script"
 echo "========================================================"
 
 chmod +x ./gradlew
+
+if command -v cargo-ndk >/dev/null 2>&1; then
+    echo "--> Building Rust native core (arm64-v8a)..."
+    (cd rust/jboard-core && cargo ndk -t arm64-v8a -o ../../app/src/main/jniLibs build --release)
+else
+    echo "--> cargo-ndk not found; skipping Rust build (using existing jniLibs)."
+fi
 
 BUILD_TYPE="${1:-all}"
 

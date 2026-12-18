@@ -128,7 +128,7 @@ android {
             // Optional downloads (not in the APK) are read straight from the repo in tests.
             it.systemProperty("packs.dir", rootProject.file("packs").absolutePath)
             for (k in listOf("glide.tune", "glide.report", "ac.report", "ac.tune", "pred.report", "pred.tune", "showcase.dir", "ml.report")) System.getProperty(k)?.let { v -> it.systemProperty(k, v) }
-            it.maxHeapSize = "6g"
+            it.maxHeapSize = System.getProperty("test.maxHeapSize", "2g")
             // A fresh test JVM every 30 test classes: Robolectric keeps memory across classes,
             // and one JVM for the whole suite ran out of heap near the end.
             it.setForkEvery(30)

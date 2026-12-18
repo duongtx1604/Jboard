@@ -1,4 +1,4 @@
-name: Build and Package iOS Keyboard APK
+name: Build and Package Jboard APK
 
 on:
   push:
@@ -6,7 +6,7 @@ on:
       - main
       - master
     tags:
-      - 'v*'
+      - 'jboard-v*'
   pull_request:
     branches:
       - main
@@ -14,7 +14,7 @@ on:
   workflow_dispatch:
     inputs:
       publish_release:
-        description: 'Publish a GitHub release (tag v<versionName> from app/build.gradle.kts)'
+        description: 'Publish a GitHub release (tag jboard-v<versionName> from app/build.gradle.kts)'
         type: boolean
         default: false
 
@@ -24,12 +24,16 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build:
     name: Build Debug and Release APKs
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
+      is_release: ${{ steps.ver.outputs.is_release }}
+      is_test: ${{ steps.ver.outputs.is_test }}
 
     steps:
       - name: Checkout Code
@@ -44,6 +48,25 @@ jobs:
           java-version: '17'
           cache: 'gradle'
 
+      - name: Set up Rust Toolchain (aarch64-linux-android)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - name: Install cargo-ndk
+        run: |
+          if ! command -v cargo-ndk >/dev/null 2>&1; then
+            cargo install cargo-ndk --locked
+          fi
+
+      - name: Run Rust Unit Tests
+        working-directory: rust/jboard-core
+        run: cargo test --lib
+
+      - name: Build Rust Native Core (arm64-v8a)
+        working-directory: rust/jboard-core
+        run: cargo ndk -t arm64-v8a -o ../../app/src/main/jniLibs build --release
+
       - name: Grant Execute Permission for Gradlew
         run: chmod +x gradlew
 
@@ -55,12 +78,18 @@ jobs:
         run: |
           VERSION="$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          if [[ "$GITHUB_REF" == refs/tags/v*-test* ]]; then
-            # A test tag (e.g. v1.6.0-test): a pre-release with the debug APK only, never a public release.
-            echo "IS_TEST=true" >> "$GITHUB_ENV"
-          elif [[ "$GITHUB_REF" == refs/tags/v* ]] || [[ "${{ github.event.inputs.publish_release }}" == "true" ]]; then
-            echo "IS_RELEASE=true" >> "$GITHUB_ENV"
+          IS_TEST="false"
+          IS_RELEASE="false"
+          if [[ "$GITHUB_REF" == refs/tags/jboard-v*-test* ]]; then
+            # A test tag (e.g. jboard-v2.0.0-test): a pre-release with the debug APK only, never a public release.
+            IS_TEST="true"
+          elif [[ "$GITHUB_REF" == refs/tags/jboard-v* ]] || [[ "${{ github.event.inputs.publish_release }}" == "true" ]]; then
+            IS_RELEASE="true"
           fi
+          echo "is_test=$IS_TEST" >> "$GITHUB_OUTPUT"
+          echo "is_release=$IS_RELEASE" >> "$GITHUB_OUTPUT"
+          echo "IS_TEST=$IS_TEST" >> "$GITHUB_ENV"
+          echo "IS_RELEASE=$IS_RELEASE" >> "$GITHUB_ENV"
 
       - name: Decode Signing Keystore
         env:
@@ -89,66 +118,102 @@ jobs:
           SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
         run: ./gradlew assembleRelease --stacktrace
 
+      - name: Verify APK Permissions (Offline Guard)
+        run: |
+          AAPT2="$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools" -name aapt2 | sort -V | tail -n 1)"
+          test -n "$AAPT2"
+          for apk in app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/release/app-release.apk; do
+            echo "=== Permissions: $apk ==="
+            PERMS="$("$AAPT2" dump permissions "$apk")"
+            echo "$PERMS"
+            if echo "$PERMS" | grep -qE 'android\.permission\.(INTERNET|ACCESS_NETWORK_STATE)'; then
+              echo "::error::$apk declares forbidden network permission!"
+              exit 1
+            fi
+          done
+
       - name: Name APKs by version
         run: |
           VERSION="${{ steps.ver.outputs.version }}"
           if [ "$IS_RELEASE" != "true" ]; then VERSION="$VERSION-$(git rev-parse --short HEAD)"; fi
-          # One APK per phone type: arm64 (almost every phone) and armv7 (older 32-bit phones).
-          for abi in arm64-v8a:arm64 armeabi-v7a:armv7; do
-            src="${abi%%:*}"; tag="${abi##*:}"
-            mv "app/build/outputs/apk/release/app-${src}-release.apk" "app/build/outputs/apk/release/iOSKeyboard-${VERSION}-${tag}.apk"
-            mv "app/build/outputs/apk/debug/app-${src}-debug.apk" "app/build/outputs/apk/debug/iOSKeyboard-${VERSION}-${tag}-debug.apk"
-          done
+          mv "app/build/outputs/apk/release/app-release.apk" "app/build/outputs/apk/release/Jboard-${VERSION}-arm64.apk"
+          mv "app/build/outputs/apk/debug/app-debug.apk" "app/build/outputs/apk/debug/Jboard-${VERSION}-arm64-debug.apk"
           ls -la app/build/outputs/apk/*/
 
       - name: Upload Debug APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ios-keyboard-debug
+          name: jboard-debug
           path: app/build/outputs/apk/debug/*.apk
           retention-days: 14
 
       - name: Upload Release APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ios-keyboard-release
+          name: jboard-release
           path: app/build/outputs/apk/release/*.apk
           retention-days: 30
 
+  release:
+    name: Publish GitHub Release
+    needs: build
+    if: github.event_name != 'pull_request' && (needs.build.outputs.is_release == 'true' || needs.build.outputs.is_test == 'true')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # tags, for the "Full Changelog" link
+
+      - name: Download Debug APK Artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: jboard-debug
+          path: dist/debug
+
+      - name: Download Release APK Artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: jboard-release
+          path: dist/release
+
       # Only this version's section of the changelog goes into the release (not the whole file).
       - name: Release notes for this version
-        if: env.IS_RELEASE == 'true' || env.IS_TEST == 'true'
         run: |
-          PREV="$(git tag --sort=-v:refname | grep -v "^v${{ steps.ver.outputs.version }}$" | head -1 || true)"
-          if [ "$IS_TEST" = "true" ]; then PREV=""; fi
-          python3 .github/scripts/release_notes.py "${{ steps.ver.outputs.version }}" "$PREV" release-notes.md
-          if [ "$IS_TEST" = "true" ]; then
-            printf '> **Test build** (debug APK). Installs over 1.5.8 and keeps your settings. Not a public release.\n\n' | cat - release-notes.md > rn.tmp && mv rn.tmp release-notes.md
+          VERSION="${{ needs.build.outputs.version }}"
+          PREV="$(git tag --sort=-v:refname -l 'jboard-v*' | grep -v "^jboard-v${VERSION}$" | head -1 || true)"
+          if [ "${{ needs.build.outputs.is_test }}" = "true" ]; then PREV=""; fi
+          python3 .github/scripts/release_notes.py "$VERSION" "$PREV" release-notes.md
+          if [ "${{ needs.build.outputs.is_test }}" = "true" ]; then
+            printf '> **Test build** (debug APK). Not a public release.\n\n' | cat - release-notes.md > rn.tmp && mv rn.tmp release-notes.md
           fi
 
       - name: Create GitHub Release
-        if: env.IS_RELEASE == 'true'
+        if: needs.build.outputs.is_release == 'true'
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            app/build/outputs/apk/release/*.apk
-            app/build/outputs/apk/debug/*.apk
+            dist/release/*.apk
+            dist/debug/*.apk
           draft: false
           prerelease: false
           generate_release_notes: false
           body_path: release-notes.md
-          tag_name: v${{ steps.ver.outputs.version }}
+          tag_name: jboard-v${{ needs.build.outputs.version }}
           target_commitish: ${{ github.sha }}
-          name: "iOS Keyboard v${{ steps.ver.outputs.version }}"
+          name: "Jboard v${{ needs.build.outputs.version }}"
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Create test pre-release
-        if: env.IS_TEST == 'true'
+        if: needs.build.outputs.is_test == 'true'
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            app/build/outputs/apk/debug/*.apk
+            dist/debug/*.apk
           draft: false
           prerelease: true
           make_latest: false
@@ -156,6 +221,6 @@ jobs:
           body_path: release-notes.md
           tag_name: ${{ github.ref_name }}
           target_commitish: ${{ github.sha }}
-          name: "iOS Keyboard ${{ github.ref_name }} (test build)"
+          name: "Jboard ${{ github.ref_name }} (test build)"
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
