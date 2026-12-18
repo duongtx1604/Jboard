@@ -99,6 +99,11 @@ class KeyboardPreferences(context: Context) {
         get() = prefs.getBoolean("autocorrect_enabled", true)
         set(value) = prefs.edit().putBoolean("autocorrect_enabled", value).apply()
 
+    /** High-confidence spatial adjacent-key autocorrect for Vietnamese & Korean. */
+    var viKoSpatialAutocorrectEnabled: Boolean
+        get() = prefs.getBoolean("vi_ko_spatial_autocorrect", true)
+        set(value) = prefs.edit().putBoolean("vi_ko_spatial_autocorrect", value).apply()
+
     /** Capitalize the first word of each sentence while typing (like iOS/Gboard). */
     var autoCapitalizationEnabled: Boolean
         get() = prefs.getBoolean("auto_capitalization_enabled", true)

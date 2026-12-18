@@ -826,5 +826,7 @@
   "Show a ⋮ button on the top bar for quick tools": "Hiện nút ⋮ trên thanh phía trên để mở nhanh công cụ",
   "Globe, emoji and mic under the keys like iOS. Off: hides the bottom bar on both keyboard and emoji": "Hiện quả địa cầu, biểu tượng cảm xúc và micro dưới bàn phím. Tắt: ẩn thanh dưới trên cả bàn phím và bảng biểu tượng cảm xúc",
   "Hide Top Bar": "Ẩn thanh phía trên",
-  "Remove suggestion": "Ẩn gợi ý"
+  "Remove suggestion": "Ẩn gợi ý",
+  "Smart Fix for Vietnamese & Korean": "Sửa lỗi thông minh cho tiếng Việt & tiếng Hàn",
+  "Fix adjacent-key typos in Vietnamese and Korean only when confident": "Chỉ sửa lỗi gõ nhầm phím liền kề trong tiếng Việt và tiếng Hàn khi có độ tin cậy cao"
 }
