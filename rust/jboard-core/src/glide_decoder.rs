@@ -7,9 +7,10 @@
 //! - VI: `vi_folded.fst` -> verified against `vi.fst`
 //! - KO: `ko_jamo.fst` -> verified against `ko.fst`
 
-use crate::jni_bridge::{LANG_EN, LANG_KO, LANG_VI};
+use crate::jni_bridge::{LANG_KO, LANG_VI};
 use crate::lexicon_fst::{decompose_ko_jamo, fold_vi_ascii, LexiconFst};
 use crate::spatial_model::SpatialModel;
+use std::collections::HashSet;
 
 /// Maximum resampled points processed per swipe gesture.
 const MAX_SAMPLE_POINTS: usize = 256;
@@ -143,6 +144,7 @@ fn extract_key_runs(spatial: &SpatialModel, lang_code: i32, xs: &[f32], ys: &[f3
             } else {
                 raw_ch.to_lowercase().next().unwrap_or(raw_ch)
             };
+            let at_cap = runs.len() >= MAX_PATH_RUNS;
             if let Some(last) = runs.last_mut() {
                 if last.ch == ch {
                     let prev_cnt = last.count as f64;
@@ -150,7 +152,7 @@ fn extract_key_runs(spatial: &SpatialModel, lang_code: i32, xs: &[f32], ys: &[f3
                     last.mean_x = (last.mean_x * prev_cnt + x) / new_cnt;
                     last.mean_y = (last.mean_y * prev_cnt + y) / new_cnt;
                     last.count += 1;
-                } else if runs.len() < MAX_PATH_RUNS {
+                } else if !at_cap {
                     runs.push(KeyRun {
                         ch,
                         count: 1,
@@ -158,6 +160,15 @@ fn extract_key_runs(spatial: &SpatialModel, lang_code: i32, xs: &[f32], ys: &[f3
                         mean_y: y,
                         is_pivot: false,
                     });
+                } else {
+                    // Replace the final run so the true end_key anchor is preserved.
+                    *last = KeyRun {
+                        ch,
+                        count: 1,
+                        mean_x: x,
+                        mean_y: y,
+                        is_pivot: false,
+                    };
                 }
             } else {
                 runs.push(KeyRun {
@@ -204,8 +215,43 @@ fn extract_key_runs(spatial: &SpatialModel, lang_code: i32, xs: &[f32], ys: &[f3
     runs
 }
 
+/// Returns up to 2 closest distinct adjacent keys to `start_key` with `substitution_cost <= 0.65`.
+fn closest_adjacent_start_keys(
+    spatial: &SpatialModel,
+    lang_code: i32,
+    start_key: char,
+) -> Vec<char> {
+    const LATIN_KEYS: &[char] = &[
+        'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l', 'm', 'n', 'o', 'p', 'q', 'r',
+        's', 't', 'u', 'v', 'w', 'x', 'y', 'z',
+    ];
+    const KO_KEYS: &[char] = &[
+        'ㅂ', 'ㅃ', 'ㅈ', 'ㅉ', 'ㄷ', 'ㄸ', 'ㄱ', 'ㄲ', 'ㅅ', 'ㅆ', 'ㅛ', 'ㅕ', 'ㅑ', 'ㅐ', 'ㅒ',
+        'ㅔ', 'ㅖ', 'ㅁ', 'ㄴ', 'ㅇ', 'ㄹ', 'ㅎ', 'ㅗ', 'ㅓ', 'ㅏ', 'ㅣ', 'ㅋ', 'ㅌ', 'ㅊ', 'ㅍ',
+        'ㅠ', 'ㅜ', 'ㅡ',
+    ];
+    let alphabet = if lang_code == LANG_KO {
+        KO_KEYS
+    } else {
+        LATIN_KEYS
+    };
+    let mut scored: Vec<(char, f64)> = Vec::new();
+    for &k in alphabet {
+        if k == start_key {
+            continue;
+        }
+        let cost = spatial.substitution_cost(lang_code, k, start_key);
+        if cost <= 0.65 {
+            scored.push((k, cost));
+        }
+    }
+    scored.sort_unstable_by(|a, b| a.1.total_cmp(&b.1).then_with(|| a.0.cmp(&b.0)));
+    scored.into_iter().take(2).map(|(k, _)| k).collect()
+}
+
 /// Queries the active language FSTs using exact pivot/path lookups plus 2-char and 1-char
-/// start-key prefixes so target words are always retrieved in sub-millisecond time.
+/// start-key prefixes (including up to 2 closest adjacent start keys) so target words are
+/// retrieved in sub-millisecond time.
 fn collect_glide_candidates(
     ctx: &GlideContext<'_>,
     runs: &[KeyRun],
@@ -222,8 +268,17 @@ fn collect_glide_candidates(
         }
     }
 
-    // Build up to 7 targeted 2-char prefixes from start_key + early keys along the swipe.
-    let mut prefixes: Vec<String> = Vec::with_capacity(8);
+    // Build start key set: primary start_key + up to 2 closest adjacent keys within start_cost <= 0.65.
+    let mut start_keys: Vec<char> = Vec::with_capacity(3);
+    start_keys.push(start_key);
+    start_keys.extend(closest_adjacent_start_keys(
+        ctx.spatial,
+        ctx.lang_code,
+        start_key,
+    ));
+
+    // Build targeted 2-char prefixes from start keys + early keys along the swipe, plus 1-char fallbacks.
+    let mut prefixes: Vec<String> = Vec::with_capacity(24);
     let mut second_chars: Vec<char> = Vec::with_capacity(6);
     for r in runs.iter().skip(1) {
         if !second_chars.contains(&r.ch) {
@@ -233,26 +288,28 @@ fn collect_glide_candidates(
             }
         }
     }
-    for sc in second_chars {
-        let mut p = String::with_capacity(8);
-        p.push(start_key);
-        p.push(sc);
-        prefixes.push(p);
+    for &sk in &start_keys {
+        for &sc in &second_chars {
+            let mut p = String::with_capacity(8);
+            p.push(sk);
+            p.push(sc);
+            if !prefixes.contains(&p) {
+                prefixes.push(p);
+            }
+        }
+        let mut p1 = String::with_capacity(4);
+        p1.push(sk);
+        if !prefixes.contains(&p1) {
+            prefixes.push(p1);
+        }
     }
-    // Also include 1-char start_key fallback for short words or doubled first letters.
-    let mut p1 = String::with_capacity(4);
-    p1.push(start_key);
-    prefixes.push(p1);
 
+    let mut seen: HashSet<String> = HashSet::with_capacity(256);
     let mut push_unique = |word: String, freq: u64| {
         if word.is_empty() || freq == 0 {
             return;
         }
-        if let Some(existing) = out.iter_mut().find(|(w, _)| w == &word) {
-            if freq > existing.1 {
-                existing.1 = freq;
-            }
-        } else {
+        if seen.insert(word.to_lowercase()) {
             out.push((word, freq));
         }
     };
@@ -458,6 +515,7 @@ fn split_atomic_ko_jamo(ch: char) -> (char, Option<char>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::jni_bridge::LANG_EN;
 
     fn build_qwerty_spatial(lang_code: i32) -> (SpatialModel, Vec<(char, f32, f32)>) {
         let rows: [&[char]; 3] = [
@@ -693,5 +751,94 @@ mod tests {
         assert!(decode_glide(&ctx, &[], &[], 3).is_empty());
         assert!(decode_glide(&ctx, &[50.0], &[60.0], 3).is_empty());
         assert!(decode_glide(&ctx, &[50.0, 150.0], &[60.0, 60.0], 0).is_empty());
+    }
+
+    #[test]
+    fn test_glide_preserves_end_key_when_runs_exceed_max_path_runs() {
+        let (spatial, map) = build_qwerty_spatial(LANG_EN);
+        // Zig-zag across 'a' and 'l' for > MAX_PATH_RUNS distinct runs, ending on 'p'.
+        let mut keys = Vec::new();
+        for _ in 0..30 {
+            keys.push('a');
+            keys.push('s');
+        }
+        keys.push('p');
+        let mut xs = Vec::new();
+        let mut ys = Vec::new();
+        for k in keys {
+            let (_, x, y) = map.iter().find(|(ch, _, _)| *ch == k).unwrap();
+            xs.push(*x);
+            ys.push(*y);
+        }
+        let runs = extract_key_runs(&spatial, LANG_EN, &xs, &ys);
+        assert_eq!(runs.len(), MAX_PATH_RUNS);
+        assert_eq!(runs.first().unwrap().ch, 'a');
+        assert_eq!(
+            runs.last().unwrap().ch,
+            'p',
+            "final end_key anchor must be preserved when runs exceed MAX_PATH_RUNS"
+        );
+    }
+
+    #[test]
+    fn test_glide_queries_adjacent_start_keys_and_dedups() {
+        let (spatial, map) = build_qwerty_spatial(LANG_EN);
+        // Start on 'g' (adjacent to 'h', cost ~0.55 <= 0.65) and swipe 'g' -> 'e' -> 'l' -> 'o'.
+        let en_fst = LexiconFst::build_from_pairs(&[("hello", 50_000)]).unwrap();
+        let empty = LexiconFst::empty();
+        let ctx = GlideContext {
+            lang_code: LANG_EN,
+            spatial: &spatial,
+            en_fst: &en_fst,
+            vi_fst: &empty,
+            ko_fst: &empty,
+            vi_folded_fst: &empty,
+            ko_jamo_fst: &empty,
+        };
+        let (xs, ys) = simulate_swipe(&['g', 'e', 'l', 'o'], &map);
+        let top = decode_glide(&ctx, &xs, &ys, 3);
+        assert_eq!(
+            top.first().map(String::as_str),
+            Some("hello"),
+            "adjacent start key 'g' should still retrieve 'hello'"
+        );
+
+        // Directly call collect_glide_candidates with overlapping prefixes ("he", "h") and exact lookup
+        // on EN to verify push_unique deduplicates without relying on decode_glide.
+        let (xs_h, ys_h) = simulate_swipe(&['h', 'e', 'l', 'o'], &map);
+        let runs_h = extract_key_runs(&spatial, LANG_EN, &xs_h, &ys_h);
+        let mut raw_en = Vec::new();
+        collect_glide_candidates(&ctx, &runs_h, &mut raw_en);
+        assert_eq!(raw_en.len(), 1, "overlapping EN prefixes must deduplicate: {raw_en:?}");
+        assert_eq!(raw_en[0].0, "hello");
+
+        // Directly call collect_glide_candidates with mixed-case values ("Hello" and "hello") across
+        // overlapping folded keys/prefixes to verify HashSet lowercase-key deduplication.
+        let mut builder = fst::MapBuilder::memory();
+        builder.insert(b"gelo\tHello", 100).unwrap();
+        builder.insert(b"gelo\thello", 200).unwrap();
+        builder.insert(b"helo\tHello", 300).unwrap();
+        builder.insert(b"helo\thello", 400).unwrap();
+        let vi_folded_fst = LexiconFst::from_bytes(builder.into_inner().unwrap()).unwrap();
+        let (vi_spatial, vi_map) = build_qwerty_spatial(LANG_VI);
+        let vi_ctx = GlideContext {
+            lang_code: LANG_VI,
+            spatial: &vi_spatial,
+            en_fst: &empty,
+            vi_fst: &empty,
+            ko_fst: &empty,
+            vi_folded_fst: &vi_folded_fst,
+            ko_jamo_fst: &empty,
+        };
+        let (xs_v, ys_v) = simulate_swipe(&['g', 'e', 'l', 'o'], &vi_map);
+        let runs_v = extract_key_runs(&vi_spatial, LANG_VI, &xs_v, &ys_v);
+        let mut raw_vi = Vec::new();
+        collect_glide_candidates(&vi_ctx, &runs_v, &mut raw_vi);
+        assert_eq!(
+            raw_vi.len(),
+            1,
+            "mixed-case values across overlapping prefixes must deduplicate: {raw_vi:?}"
+        );
+        assert!(raw_vi[0].0.eq_ignore_ascii_case("hello"));
     }
 }
