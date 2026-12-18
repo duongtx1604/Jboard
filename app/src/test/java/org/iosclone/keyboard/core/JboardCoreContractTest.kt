@@ -41,8 +41,10 @@ class JboardCoreContractTest {
             "nativeKoFlush",
             "nativeKoReset",
             "nativeSuggest",
+            "nativeSuggestInContext",
             "nativePredictNext",
             "nativeRecordCommittedWord",
+            "nativeRecordCommittedContext",
             "nativeSyncShortcuts",
             "nativeMatchShortcut"
         )
@@ -52,7 +54,7 @@ class JboardCoreContractTest {
             .map { it.name }
             .toSet()
 
-        assertEquals(22, expectedNativeMethods.size)
+        assertEquals(24, expectedNativeMethods.size)
         assertEquals(expectedNativeMethods, actualNativeMethods)
 
         val matchMethod = JboardCore::class.java.declaredMethods.first { it.name == "nativeMatchShortcut" }

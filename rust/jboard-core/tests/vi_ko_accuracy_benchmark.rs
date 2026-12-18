@@ -209,6 +209,7 @@ fn test_personal_bigram_learning_priority_and_atomic_persistence() {
         state.record_committed_word(LANG_VI, "xin", "jboard");
         state.record_committed_word(LANG_VI, "xin", "jboard");
         state.record_committed_word(LANG_KO, "정말", "제이보드");
+        state.record_committed_word(LANG_KO, "정말", "제이보드");
 
         // Personal bigram must rank #1 ahead of static n-gram FST entries,
         // while static n-gram FST fills remaining slots.
@@ -246,6 +247,59 @@ fn test_personal_bigram_learning_priority_and_atomic_persistence() {
     );
 
     let _ = fs::remove_dir_all(&tmp_dir);
+}
+
+#[test]
+fn test_context_aware_suggestions_sentence_starters_and_typo_resistance() {
+    let mut state = load_real_state(PathBuf::new());
+
+    // 1. Context-aware current-word suggestion (even with 1-letter / unaccented / jamo prefix!)
+    let xin_c = state.suggest_in_context(LANG_VI, "", "xin", "c", 3);
+    assert_eq!(
+        xin_c.first().map(String::as_str),
+        Some("chào"),
+        "'xin c' must rank 'chào' #1, got {xin_c:?}"
+    );
+    let hom_n = state.suggest_in_context(LANG_VI, "", "hôm", "n", 3);
+    assert_eq!(
+        hom_n.first().map(String::as_str),
+        Some("nay"),
+        "'hôm n' must rank 'nay' #1, got {hom_n:?}"
+    );
+    let cam_o = state.suggest_in_context(LANG_VI, "", "cảm", "o", 3);
+    assert_eq!(
+        cam_o.first().map(String::as_str),
+        Some("ơn"),
+        "'cảm o' must rank 'ơn' #1 via tone-folded context match, got {cam_o:?}"
+    );
+
+    // 2. Single-letter 't' in VI must NOT truncate alphabetically before 'tôi' / 'trong'
+    let t_hits = state.suggest(LANG_VI, "t", 5);
+    assert!(
+        t_hits.iter().any(|w| w == "tôi" || w == "trong" || w == "từ" || w == "ta"),
+        "VI single-letter 't' must surface high-frequency words, got {t_hits:?}"
+    );
+
+    // 3. Sentence starters when prev1 is empty
+    let vi_starters = state.predict_next(LANG_VI, "", "", 3);
+    assert_eq!(vi_starters.len(), 3, "VI sentence starters must return 3 suggestions");
+    let ko_starters = state.predict_next(LANG_KO, "", "", 3);
+    assert_eq!(ko_starters.len(), 3, "KO sentence starters must return 3 suggestions");
+
+    // 4. Learning personal sentence starter + unigram + trigram
+    state.record_committed_context(LANG_VI, "", "", "Chào");
+    state.record_committed_context(LANG_VI, "", "", "Chào");
+    let learned_starters = state.predict_next(LANG_VI, "", "", 3);
+    assert_eq!(learned_starters.first().map(String::as_str), Some("chào"));
+
+    // 5. One-off typo (count == 1) must NOT hijack established 'xin -> chào' slot #1
+    state.record_committed_context(LANG_VI, "", "xin", "xyztypo");
+    let after_typo = state.predict_next(LANG_VI, "", "xin", 3);
+    assert_eq!(
+        after_typo.first().map(String::as_str),
+        Some("chào"),
+        "Single accidental typo must not hijack 'xin -> chào': {after_typo:?}"
+    );
 }
 
 #[test]

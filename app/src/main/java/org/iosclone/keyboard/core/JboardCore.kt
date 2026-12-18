@@ -156,6 +156,16 @@ object JboardCore {
     ): Array<String>
 
     @JvmStatic
+    external fun nativeSuggestInContext(
+        handle: Long,
+        langCode: Int,
+        prev2: String,
+        prev1: String,
+        prefix: String,
+        limit: Int
+    ): Array<String>
+
+    @JvmStatic
     external fun nativePredictNext(
         handle: Long,
         langCode: Int,
@@ -169,6 +179,15 @@ object JboardCore {
         handle: Long,
         langCode: Int,
         prevWord: String,
+        word: String
+    )
+
+    @JvmStatic
+    external fun nativeRecordCommittedContext(
+        handle: Long,
+        langCode: Int,
+        prev2: String,
+        prev1: String,
         word: String
     )
 
@@ -464,6 +483,21 @@ object JboardCore {
         return fallbackStates[handle]?.suggest(langCode, prefix, limit) ?: emptyList()
     }
 
+    fun suggestInContext(
+        handle: Long,
+        langCode: Int,
+        prev2: String,
+        prev1: String,
+        prefix: String,
+        limit: Int
+    ): List<String> {
+        if (handle == 0L || prefix.isEmpty() || limit <= 0) return emptyList()
+        if (isNativeLoaded) {
+            return nativeSuggestInContext(handle, langCode, prev2, prev1, prefix, limit).toList()
+        }
+        return fallbackStates[handle]?.suggestInContext(langCode, prev2, prev1, prefix, limit) ?: emptyList()
+    }
+
     fun predictNext(
         handle: Long,
         langCode: Int,
@@ -471,7 +505,7 @@ object JboardCore {
         prev1: String,
         limit: Int
     ): List<String> {
-        if (handle == 0L || prev1.isBlank() || limit <= 0) return emptyList()
+        if (handle == 0L || limit <= 0) return emptyList()
         if (isNativeLoaded) {
             return nativePredictNext(handle, langCode, prev2, prev1, limit).toList()
         }
@@ -484,11 +518,26 @@ object JboardCore {
         prevWord: String,
         word: String
     ) {
-        if (handle == 0L || prevWord.isBlank() || word.isBlank()) return
+        if (handle == 0L || word.isBlank()) return
         if (isNativeLoaded) {
             nativeRecordCommittedWord(handle, langCode, prevWord, word)
         } else {
-            fallbackStates[handle]?.recordCommittedWord(langCode, prevWord, word)
+            fallbackStates[handle]?.recordCommittedContext(langCode, "", prevWord, word)
+        }
+    }
+
+    fun recordCommittedContext(
+        handle: Long,
+        langCode: Int,
+        prev2: String,
+        prev1: String,
+        word: String
+    ) {
+        if (handle == 0L || word.isBlank()) return
+        if (isNativeLoaded) {
+            nativeRecordCommittedContext(handle, langCode, prev2, prev1, word)
+        } else {
+            fallbackStates[handle]?.recordCommittedContext(langCode, prev2, prev1, word)
         }
     }
 
@@ -773,24 +822,84 @@ object JboardCore {
         }
 
         @Synchronized
-        fun recordCommittedWord(langCode: Int, prevWord: String, word: String) {
-            val prevNorm = prevWord.trim().lowercase(Locale.ROOT)
-            val wordNorm = word.trim().lowercase(Locale.ROOT)
-            if (prevNorm.isEmpty() || wordNorm.isEmpty()) return
-            val byPrev = personalBigrams.getOrPut(langCode) { HashMap() }
-            val byNext = byPrev.getOrPut(prevNorm) { HashMap() }
-            byNext[wordNorm] = (byNext[wordNorm] ?: 0) + 1
+        fun suggestInContext(
+            langCode: Int,
+            prev2: String,
+            prev1: String,
+            prefix: String,
+            limit: Int
+        ): List<String> {
+            if (prefix.isEmpty() || limit <= 0) return emptyList()
+            val lower = prefix.lowercase(Locale.ROOT)
+            val merged = ArrayList<String>(limit)
+            if (prev1.isNotBlank()) {
+                for (w in predictNext(langCode, prev2, prev1, 16)) {
+                    if (merged.size >= limit) break
+                    if (w.lowercase(Locale.ROOT).startsWith(lower) && merged.none { it.equals(w, ignoreCase = true) }) {
+                        merged.add(w)
+                    }
+                }
+            }
+            if (merged.size < limit) {
+                for (w in suggest(langCode, prefix, limit)) {
+                    if (merged.size >= limit) break
+                    if (merged.none { it.equals(w, ignoreCase = true) }) {
+                        merged.add(w)
+                    }
+                }
+            }
+            return merged
         }
 
         @Synchronized
-        fun predictNext(langCode: Int, @Suppress("UNUSED_PARAMETER") prev2: String, prev1: String, limit: Int): List<String> {
+        fun recordCommittedContext(langCode: Int, prev2: String, prev1: String, word: String) {
             val prevNorm = prev1.trim().lowercase(Locale.ROOT)
-            if (prevNorm.isEmpty() || limit <= 0) return emptyList()
-            val byNext = personalBigrams[langCode]?.get(prevNorm) ?: return emptyList()
-            return byNext.entries
-                .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
-                .take(limit)
-                .map { it.key }
+            val prev2Norm = prev2.trim().lowercase(Locale.ROOT)
+            val wordNorm = word.trim().lowercase(Locale.ROOT)
+            if (wordNorm.isEmpty()) return
+            val byPrev = personalBigrams.getOrPut(langCode) { HashMap() }
+            val byNext = byPrev.getOrPut(prevNorm) { HashMap() }
+            byNext[wordNorm] = (byNext[wordNorm] ?: 0) + 1
+            if (prev2Norm.isNotEmpty() && prevNorm.isNotEmpty()) {
+                val triKey = "$prev2Norm $prevNorm"
+                val byTriNext = byPrev.getOrPut(triKey) { HashMap() }
+                byTriNext[wordNorm] = (byTriNext[wordNorm] ?: 0) + 2
+            }
+        }
+
+        @Synchronized
+        fun predictNext(langCode: Int, prev2: String, prev1: String, limit: Int): List<String> {
+            if (limit <= 0) return emptyList()
+            val prevNorm = prev1.trim().lowercase(Locale.ROOT)
+            val prev2Norm = prev2.trim().lowercase(Locale.ROOT)
+            val merged = ArrayList<String>(limit)
+            val byPrev = personalBigrams[langCode]
+            if (prev2Norm.isNotEmpty() && prevNorm.isNotEmpty()) {
+                byPrev?.get("$prev2Norm $prevNorm")?.entries
+                    ?.sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
+                    ?.forEach { (w, _) ->
+                        if (merged.size < limit && merged.none { it.equals(w, ignoreCase = true) }) merged.add(w)
+                    }
+            }
+            if (merged.size < limit) {
+                byPrev?.get(prevNorm)?.entries
+                    ?.sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
+                    ?.forEach { (w, _) ->
+                        if (merged.size < limit && merged.none { it.equals(w, ignoreCase = true) }) merged.add(w)
+                    }
+            }
+            if (merged.size < limit && prevNorm.isEmpty()) {
+                val defaults = when (langCode) {
+                    LANG_VI -> listOf("tôi", "mình", "không")
+                    LANG_KO -> listOf("안녕", "오늘", "지금")
+                    else -> listOf("I", "The", "We")
+                }
+                for (d in defaults) {
+                    if (merged.size >= limit) break
+                    if (merged.none { it.equals(d, ignoreCase = true) }) merged.add(d)
+                }
+            }
+            return merged
         }
     }
 }
