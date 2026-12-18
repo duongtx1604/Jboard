@@ -23,6 +23,7 @@ class LiquidGlassPanelDrawable(private val density: Float) : Drawable() {
     var highlightColor: Int = 0xB3FFFFFF.toInt()
         set(v) { field = v; rebuild(bounds); invalidateSelf() }
     var cornerRadius: Float = 26f * density
+        set(v) { if (field != v) { field = v; rebuild(bounds); invalidateSelf() } }
     /** Floating keyboard: round the bottom corners too (docked, the bottom sits on the screen edge). */
     var roundAllCorners: Boolean = false
         set(v) { if (field != v) { field = v; rebuild(bounds); invalidateSelf() } }
