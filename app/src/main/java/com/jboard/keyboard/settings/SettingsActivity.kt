@@ -1,8 +1,5 @@
 package com.jboard.keyboard.settings
 
-import android.Manifest
-import android.content.pm.PackageManager
-import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -26,20 +23,12 @@ class SettingsActivity : ComponentActivity() {
         FirstRun.restoreAfterUpdate(this, preferences)
         if (intent?.getBooleanExtra("apply_ios_emoji", false) == true) com.jboard.keyboard.settings.ui.IosEmojiStart.pending = true
         sharedSetupFrom(intent)?.let { com.jboard.keyboard.settings.ui.SharedSetupStart.pendingCode = it }
-        UpdateJobService.sync(this)
-        if (preferences.autoUpdateEnabled) requestNotificationPermissionIfNeeded()
 
         setContent {
             IOSSettingsTheme {
                 var setup by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(FirstRun.needsSetup(preferences)) }
                 androidx.compose.foundation.layout.Box {
-                    JboardSettingsScreen(
-                        prefs = preferences,
-                        onAutoUpdateChanged = { enabled ->
-                            UpdateJobService.sync(this@SettingsActivity)
-                            if (enabled) requestNotificationPermissionIfNeeded()
-                        }
-                    )
+                    JboardSettingsScreen(prefs = preferences)
                     if (setup) com.jboard.keyboard.settings.ui.SetupSheet(
                         choices = setupChoices(),
                         onContinue = { v ->
@@ -81,13 +70,5 @@ class SettingsActivity : ComponentActivity() {
             com.jboard.keyboard.settings.ui.SetupChoice("Translate",
                 com.jboard.keyboard.i18n.tr("On-device translation; each language downloads when you first use it"), false)
         )
-    }
-
-    private fun requestNotificationPermissionIfNeeded() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) {
-            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 42)
-        }
     }
 }

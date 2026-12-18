@@ -73,7 +73,7 @@ class KeyboardPreferences(context: Context) {
 
     /** Automatically check GitHub releases for updates and download/install them. */
     var autoUpdateEnabled: Boolean
-        get() = prefs.getBoolean("auto_update_enabled", true)
+        get() = prefs.getBoolean("auto_update_enabled", false)
         set(value) = prefs.edit().putBoolean("auto_update_enabled", value).apply()
 
     /** Only auto-download updates on Wi-Fi / unmetered networks. */
@@ -743,6 +743,11 @@ class KeyboardPreferences(context: Context) {
             val normalized = if (value == KO_LAYOUT_CHEONJIIN) KO_LAYOUT_CHEONJIIN else KO_LAYOUT_2BEOLSIK
             prefs.edit().putString("ko_layout_style", normalized).apply()
         }
+
+    /** Signals the running IME to reload personal n-grams and blocked words from disk. */
+    fun notifyPersonalNgramsChanged() {
+        prefs.edit().putLong("personal_ngrams_reload_at", System.currentTimeMillis()).apply()
+    }
 
     /** Fully custom page (Custom Layouts): "letters_<LANG>", "numbers", "symbols" → layout text, or null. */
     fun customPage(page: String): String? = prefs.getString("custom_page_$page", null)?.takeIf { it.isNotBlank() }

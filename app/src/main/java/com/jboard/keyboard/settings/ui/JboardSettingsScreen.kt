@@ -46,7 +46,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.jboard.keyboard.clipboard.ClipboardDatabase
 import com.jboard.keyboard.emoji.DeviceDetector
 import com.jboard.keyboard.emoji.ZFontAutomator
@@ -128,50 +132,47 @@ private fun JboardSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdate
     var appearance by remember { mutableStateOf(appearanceStore.load()) }
     var showLanguagePicker by remember { mutableStateOf(false) }
     val replacements = remember { com.jboard.keyboard.dictionary.TextReplacementManager(context) }
-    val restoreLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        if (uri != null) {
-            val msg = try {
-                com.jboard.keyboard.settings.FullBackup.restoreFromUri(context, uri)
-            } catch (e: Exception) {
-                "Restore failed: ${e.message}"
-            }
-            Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
-            (context as? android.app.Activity)?.recreate()
-        }
-    }
+    val backupScope = rememberCoroutineScope()
     var alertSpec by remember { mutableStateOf<IOSAlertSpec?>(null) }
     val fullBackupExportLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/json")
     ) { uri ->
         if (uri != null) {
-            val ok = com.jboard.keyboard.settings.FullBackupManager.exportToUri(context, uri)
-            Toast.makeText(
-                context,
-                com.jboard.keyboard.i18n.tr(if (ok) "Full backup exported" else "Couldn't save the backup"),
-                Toast.LENGTH_LONG
-            ).show()
+            backupScope.launch {
+                val ok = withContext(Dispatchers.IO) {
+                    com.jboard.keyboard.settings.FullBackupManager.exportToUri(context, uri)
+                }
+                Toast.makeText(
+                    context,
+                    com.jboard.keyboard.i18n.tr(if (ok) "Full backup exported" else "Couldn't save the backup"),
+                    Toast.LENGTH_LONG
+                ).show()
+            }
         }
     }
     val fullBackupImportLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) {
-            try {
-                val res = com.jboard.keyboard.settings.FullBackupManager.importFromUri(context, uri)
-                val msg = com.jboard.keyboard.i18n.tr("Backup restored ({0} settings, {1} shortcuts)")
-                    .replace("{0}", res.settingsRestored.toString())
-                    .replace("{1}", res.shortcutsRestored.toString())
-                Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
-                (context as? android.app.Activity)?.recreate()
-            } catch (e: Exception) {
-                alertSpec = IOSAlertSpec(
-                    title = "Restore Failed",
-                    message = com.jboard.keyboard.i18n.tr("Pick a valid Jboard full backup JSON file. ({0})")
-                        .replace("{0}", e.message ?: "parse error"),
-                    confirmText = "OK"
-                )
+            backupScope.launch {
+                try {
+                    val res = withContext(Dispatchers.IO) {
+                        com.jboard.keyboard.settings.FullBackupManager.importFromUri(context, uri)
+                    }
+                    val msg = com.jboard.keyboard.i18n.tr("Backup restored ({0} settings, {1} shortcuts)")
+                        .replace("{0}", res.settingsRestored.toString())
+                        .replace("{1}", res.shortcutsRestored.toString())
+                    Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                    (context as? android.app.Activity)?.recreate()
+                } catch (e: Exception) {
+                    if (e is kotlinx.coroutines.CancellationException) throw e
+                    alertSpec = IOSAlertSpec(
+                        title = "Restore Failed",
+                        message = com.jboard.keyboard.i18n.tr("Pick a valid Jboard full backup JSON file. ({0})")
+                            .replace("{0}", e.message ?: "parse error"),
+                        confirmText = "OK"
+                    )
+                }
             }
         }
     }
@@ -190,7 +191,10 @@ private fun JboardSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdate
     var viInputMethod by remember { mutableStateOf(prefs.viInputMethod) }
     var koLayoutStyle by remember { mutableStateOf(prefs.koLayoutStyle) }
     var hiddenIgnoredTick by remember { mutableIntStateOf(0) }
-    val hiddenIgnoredCount = remember(hiddenIgnoredTick) { countHiddenAndIgnoredWords(context) }
+    var hiddenIgnoredCount by remember { mutableIntStateOf(0) }
+    LaunchedEffect(hiddenIgnoredTick) {
+        hiddenIgnoredCount = withContext(Dispatchers.IO) { countHiddenAndIgnoredWords(context) }
+    }
     var keysBelow by remember { mutableStateOf(prefs.keysBelowKeyboard) }
     var toolsKey by remember { mutableStateOf(prefs.toolsKey) }
     var swipeDelete by remember { mutableStateOf(prefs.swipeToDeleteWords) }
@@ -1561,6 +1565,7 @@ private fun JboardSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdate
                     onClick = {
                         dialogs.overlay {
                             HiddenAndIgnoredWordsSheet(
+                                prefs = prefs,
                                 dialogs = dialogs,
                                 onChanged = { hiddenIgnoredTick++ },
                                 onDone = {
@@ -1570,19 +1575,6 @@ private fun JboardSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdate
                             )
                         }
                     }
-                )
-                JboardSettingsActionRow(
-                    title = "Back Up Everything",
-                    subtitle = "Settings, themes, key images, shortcuts and learned words → Downloads",
-                    onClick = {
-                        val saved = com.jboard.keyboard.settings.FullBackup.saveToDownloads(context)
-                        Toast.makeText(context, saved?.let { "Saved to $it" } ?: "Couldn't save the backup", Toast.LENGTH_LONG).show()
-                    }
-                )
-                JboardSettingsActionRow(
-                    title = "Restore Backup…",
-                    subtitle = "Pick ${com.jboard.keyboard.settings.FullBackup.FILE_NAME} (e.g. after reinstalling)",
-                    onClick = { restoreLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }
                 )
                 JboardSettingsActionRow(
                     title = "Backup Learned Data",
@@ -1891,7 +1883,7 @@ private fun loadBlockedSuggestions(context: Context): List<BlockedSuggestionItem
                 if (word.isNotEmpty()) result.add(BlockedSuggestionItem(lang, word))
             }
         }
-        result.sortedWith(compareBy<BlockedSuggestionItem> { it.lang }.thenBy { it.word })
+        result.distinct().sortedWith(compareBy<BlockedSuggestionItem> { it.lang }.thenBy { it.word })
     } catch (_: Exception) {
         emptyList()
     }
@@ -1900,11 +1892,14 @@ private fun loadBlockedSuggestions(context: Context): List<BlockedSuggestionItem
 private fun writePersonalBigramsAtomic(file: java.io.File, root: org.json.JSONObject) {
     val parent = file.parentFile
     if (parent != null && !parent.exists()) parent.mkdirs()
-    val tmp = java.io.File(parent, "${file.name}.tmp")
-    tmp.writeText(root.toString(2), Charsets.UTF_8)
-    if (!tmp.renameTo(file)) {
-        file.writeText(root.toString(2), Charsets.UTF_8)
-        tmp.delete()
+    val tmp = java.io.File(parent, "${file.name}.${java.util.UUID.randomUUID()}.tmp")
+    try {
+        tmp.writeText(root.toString(2), Charsets.UTF_8)
+        if (!tmp.renameTo(file)) {
+            file.writeText(root.toString(2), Charsets.UTF_8)
+        }
+    } finally {
+        if (tmp.exists()) tmp.delete()
     }
 }
 
@@ -1956,19 +1951,28 @@ private fun countHiddenAndIgnoredWords(context: Context): Int {
 /** Full-screen overlay to view, unblock individual words, or clear blocked suggestions & ignored autocorrect words. */
 @Composable
 private fun HiddenAndIgnoredWordsSheet(
+    prefs: KeyboardPreferences,
     dialogs: SettingsDialogs,
     onChanged: () -> Unit,
     onDone: () -> Unit
 ) = CompactDialogText {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val dark = isSystemInDarkTheme()
     val text = if (dark) IOSDarkText else IOSLightText
     val sub = if (dark) IOSDarkTextSecondary else IOSLightTextSecondary
     val sep = if (dark) IOSDarkSeparator else IOSLightSeparator
     val userDb = remember { com.jboard.keyboard.dictionary.UserDictionaryDb.getInstance(context) }
     var tick by remember { mutableIntStateOf(0) }
-    val blockedWords = remember(tick) { loadBlockedSuggestions(context) }
-    val ignoredWords = remember(tick) { userDb.getAllIgnoredWords().sorted() }
+    var blockedWords by remember { mutableStateOf<List<BlockedSuggestionItem>>(emptyList()) }
+    var ignoredWords by remember { mutableStateOf<List<String>>(emptyList()) }
+    LaunchedEffect(tick) {
+        val (loadedBlocked, loadedIgnored) = withContext(Dispatchers.IO) {
+            loadBlockedSuggestions(context) to userDb.getAllIgnoredWords().distinct().sorted()
+        }
+        blockedWords = loadedBlocked
+        ignoredWords = loadedIgnored
+    }
     val totalCount = blockedWords.size + ignoredWords.size
 
     Box(
@@ -2011,15 +2015,20 @@ private fun HiddenAndIgnoredWordsSheet(
                                     dismissText = "Cancel",
                                     destructive = true,
                                     onConfirm = {
-                                        clearAllBlockedSuggestions(context)
-                                        clearAllIgnoredAutocorrectWords(context)
-                                        tick++
-                                        onChanged()
-                                        Toast.makeText(
-                                            context,
-                                            com.jboard.keyboard.i18n.tr("Hidden & ignored words cleared"),
-                                            Toast.LENGTH_SHORT
-                                        ).show()
+                                        scope.launch {
+                                            withContext(Dispatchers.IO) {
+                                                clearAllBlockedSuggestions(context)
+                                                clearAllIgnoredAutocorrectWords(context)
+                                            }
+                                            prefs.notifyPersonalNgramsChanged()
+                                            tick++
+                                            onChanged()
+                                            Toast.makeText(
+                                                context,
+                                                com.jboard.keyboard.i18n.tr("Hidden & ignored words cleared"),
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                        }
                                     }
                                 )
                             )
@@ -2035,37 +2044,42 @@ private fun HiddenAndIgnoredWordsSheet(
                 )
             }
             androidx.compose.material3.HorizontalDivider(thickness = 0.5.dp, color = sep)
-            Column(
-                Modifier
+            LazyColumn(
+                modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f, fill = false)
-                    .verticalScroll(rememberScrollState())
                     .padding(bottom = 12.dp)
             ) {
                 if (totalCount == 0) {
-                    Text(
-                        "No hidden suggestions or ignored autocorrect words.",
-                        fontSize = 14.sp,
-                        color = sub,
-                        modifier = Modifier.padding(16.dp)
-                    )
-                } else {
-                    Text(
-                        "Hidden Suggestions",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = sub,
-                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp)
-                    )
-                    if (blockedWords.isEmpty()) {
+                    item(key = "empty_all") {
                         Text(
-                            "No hidden suggestions",
+                            "No hidden suggestions or ignored autocorrect words.",
                             fontSize = 14.sp,
                             color = sub,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+                            modifier = Modifier.padding(16.dp)
                         )
+                    }
+                } else {
+                    item(key = "header_blocked") {
+                        Text(
+                            "Hidden Suggestions",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = sub,
+                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp)
+                        )
+                    }
+                    if (blockedWords.isEmpty()) {
+                        item(key = "empty_blocked") {
+                            Text(
+                                "No hidden suggestions",
+                                fontSize = 14.sp,
+                                color = sub,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+                            )
+                        }
                     } else {
-                        for (item in blockedWords) {
+                        items(blockedWords, key = { "blocked:${it.lang}:${it.word}" }) { item ->
                             androidx.compose.foundation.layout.Row(
                                 Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically
@@ -2082,9 +2096,14 @@ private fun HiddenAndIgnoredWordsSheet(
                                     fontWeight = FontWeight.Medium,
                                     color = glassAccent(dark),
                                     modifier = Modifier.clickable {
-                                        unblockSuggestionWord(context, item.lang, item.word)
-                                        tick++
-                                        onChanged()
+                                        scope.launch {
+                                            withContext(Dispatchers.IO) {
+                                                unblockSuggestionWord(context, item.lang, item.word)
+                                            }
+                                            prefs.notifyPersonalNgramsChanged()
+                                            tick++
+                                            onChanged()
+                                        }
                                     }.padding(horizontal = 8.dp, vertical = 4.dp)
                                 )
                             }
@@ -2096,22 +2115,26 @@ private fun HiddenAndIgnoredWordsSheet(
                         }
                     }
 
-                    Text(
-                        "Ignored Autocorrect Words",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = sub,
-                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 4.dp)
-                    )
-                    if (ignoredWords.isEmpty()) {
+                    item(key = "header_ignored") {
                         Text(
-                            "No ignored autocorrect words",
-                            fontSize = 14.sp,
+                            "Ignored Autocorrect Words",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
                             color = sub,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 4.dp)
                         )
+                    }
+                    if (ignoredWords.isEmpty()) {
+                        item(key = "empty_ignored") {
+                            Text(
+                                "No ignored autocorrect words",
+                                fontSize = 14.sp,
+                                color = sub,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+                            )
+                        }
                     } else {
-                        for (word in ignoredWords) {
+                        items(ignoredWords, key = { "ignored:$it" }) { word ->
                             androidx.compose.foundation.layout.Row(
                                 Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically
@@ -2128,9 +2151,13 @@ private fun HiddenAndIgnoredWordsSheet(
                                     fontWeight = FontWeight.Medium,
                                     color = glassAccent(dark),
                                     modifier = Modifier.clickable {
-                                        userDb.removeIgnoredWord(word)
-                                        tick++
-                                        onChanged()
+                                        scope.launch {
+                                            withContext(Dispatchers.IO) {
+                                                userDb.removeIgnoredWord(word)
+                                            }
+                                            tick++
+                                            onChanged()
+                                        }
                                     }.padding(horizontal = 8.dp, vertical = 4.dp)
                                 )
                             }
