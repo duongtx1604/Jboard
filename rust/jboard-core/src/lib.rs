@@ -2,6 +2,7 @@ pub mod jni_bridge;
 pub mod ko_hangul;
 pub mod lexicon_fst;
 pub mod personal_ngram;
+pub mod spatial_autocorrect;
 pub mod spatial_model;
 pub mod text_replacement;
 pub mod vi_telex;
@@ -11,6 +12,7 @@ pub use lexicon_fst::{
     decompose_ko_jamo, fold_vi_ascii, weighted_damerau_levenshtein, LexiconError, LexiconFst,
 };
 pub use personal_ngram::{PersonalNgramStore, PERSONAL_BIGRAMS_FILE};
+pub use spatial_autocorrect::{autocorrect_word, AutocorrectContext};
 pub use spatial_model::{KeyGeometry, SpatialModel, TouchOffset};
 pub use text_replacement::{
     PersonalWordEntry, ShortcutEntry, TextReplacementEngine, TextReplacementPayload,

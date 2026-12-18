@@ -1,0 +1,1393 @@
+//! Zero-GC Spatial Autocorrect Engine for English (`LANG_EN = 0`),
+//! Vietnamese Telex (`LANG_VI = 1`), and Korean 2-beolsik (`LANG_KO = 2`).
+//!
+//! Supports 4 error classes scored by real [`SpatialModel`] physical key geometry,
+//! learned EMA touch offsets, and QWERTY / 2-beolsik adjacency fallback:
+//! 1. Adjacent-key 1-1 substitution
+//! 2. Adjacent transposition
+//! 3. Single adjacent insertion / deletion
+//! 4. Vietnamese Telex slip repair (raw keystroke replay via [`ViTelexEngine`] +
+//!    folded ASCII [`LexiconFst`] lookup + exact `vi.fst` verification + n-gram re-ranking)
+
+use crate::jni_bridge::{LANG_EN, LANG_KO, LANG_VI};
+use crate::ko_hangul::KoHangulEngine;
+use crate::lexicon_fst::{decompose_ko_jamo, fold_vi_ascii, LexiconFst};
+use crate::personal_ngram::PersonalNgramStore;
+use crate::spatial_model::SpatialModel;
+use crate::text_replacement::TextReplacementEngine;
+use crate::vi_telex::{ViTelexConfig, ViTelexEngine};
+
+/// Maximum word length (in Unicode scalar values) considered for autocorrection.
+const MAX_WORD_CHARS: usize = 32;
+/// Maximum raw keystroke length considered for Telex replay.
+const MAX_RAW_CHARS: usize = 20;
+/// Maximum edit cost allowed for an autocorrect candidate to be accepted.
+const MAX_EDIT_COST: f64 = 1.20;
+/// Maximum candidate pool size kept in stack/small vec before final ranking.
+const MAX_CANDIDATES: usize = 48;
+
+/// Immutable borrowed context for a single autocorrection query.
+pub struct AutocorrectContext<'a> {
+    pub lang_code: i32,
+    pub prev2: &'a str,
+    pub prev1: &'a str,
+    pub typed_word: &'a str,
+    pub raw_word: &'a str,
+    pub touch_x: &'a [f32],
+    pub touch_y: &'a [f32],
+    pub en_fst: &'a LexiconFst,
+    pub vi_fst: &'a LexiconFst,
+    pub ko_fst: &'a LexiconFst,
+    pub vi_folded_fst: &'a LexiconFst,
+    pub ko_jamo_fst: &'a LexiconFst,
+    pub vi_ngram_fst: &'a LexiconFst,
+    pub ko_ngram_fst: &'a LexiconFst,
+    pub personal_ngrams: &'a PersonalNgramStore,
+    pub text_replacement: &'a TextReplacementEngine,
+    pub spatial: &'a SpatialModel,
+    pub vi_telex_config: ViTelexConfig,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Casing {
+    Lower,
+    Title,
+}
+
+#[derive(Debug, Clone)]
+struct Candidate {
+    word: String,
+    freq: u64,
+    edit_cost: f64,
+}
+
+/// Runs zero-GC spatial autocorrection on `ctx.typed_word`.
+/// Returns `Some(corrected)` with original casing preserved when a high-confidence
+/// correction is found, or `None` when guardrails apply or no valid candidate wins.
+pub fn autocorrect_word(ctx: &AutocorrectContext<'_>) -> Option<String> {
+    let typed = ctx.typed_word;
+    if typed.is_empty() || typed != typed.trim() {
+        return None;
+    }
+
+    // 1. Character-level guardrails (length, digits/symbols, ALL-CAPS).
+    let mut char_count = 0usize;
+    let mut upper_count = 0usize;
+    let mut first_is_upper = false;
+
+    for (idx, ch) in typed.chars().enumerate() {
+        if !ch.is_alphabetic() {
+            // Reject any word containing digits, underscores, hyphens, punctuation, or symbols.
+            return None;
+        }
+        let is_up = ch.is_uppercase();
+        if idx == 0 {
+            first_is_upper = is_up;
+        }
+        if is_up {
+            upper_count += 1;
+        }
+        char_count += 1;
+        if char_count > MAX_WORD_CHARS {
+            return None;
+        }
+    }
+
+    // Strict length guardrails:
+    // - NEVER correct <=2 char words in VI or KO.
+    // - NEVER correct <=1 char words in EN.
+    match ctx.lang_code {
+        LANG_VI | LANG_KO => {
+            if char_count <= 2 {
+                return None;
+            }
+        }
+        _ => {
+            if char_count <= 1 {
+                return None;
+            }
+        }
+    }
+
+    // NEVER correct ALL-CAPS words (e.g. ASAP, NASA, TPHCM, HTML).
+    if char_count >= 2 && upper_count == char_count {
+        return None;
+    }
+
+    let casing = if first_is_upper {
+        Casing::Title
+    } else {
+        Casing::Lower
+    };
+
+    let lang_tag = match ctx.lang_code {
+        LANG_VI => "vi",
+        LANG_KO => "ko",
+        _ => "en",
+    };
+
+    // NEVER correct blocked words.
+    if ctx.personal_ngrams.is_blocked(lang_tag, typed) {
+        return None;
+    }
+
+    let lower_typed = typed.to_lowercase();
+
+    // NEVER correct valid words in active FST.
+    // In VI mode, web-scraped FST corpora can contain low-frequency phonotactically invalid typos
+    // (e.g. "khômg", "đưọc", "ngưòi", "viêt"). Valid Vietnamese syllables (`is_valid_vi_syllable`)
+    // are ALWAYS protected immediately; phonotactically invalid entries in vi.fst may only be
+    // corrected to a valid Vietnamese syllable with significantly higher frequency (>= 5x).
+    let active_fst = match ctx.lang_code {
+        LANG_VI => ctx.vi_fst,
+        LANG_KO => ctx.ko_fst,
+        _ => ctx.en_fst,
+    };
+    if active_fst.is_empty() {
+        return None;
+    }
+    let mut vi_engine = if ctx.lang_code == LANG_VI {
+        Some(ViTelexEngine::with_config(ctx.vi_telex_config))
+    } else {
+        None
+    };
+    let mut vi_noise_freq: Option<u64> = None;
+    if let Some(existing_freq) = active_fst.get(&lower_typed) {
+        if let Some(ref mut eng) = vi_engine {
+            if !is_valid_vi_syllable(eng, &lower_typed) {
+                vi_noise_freq = Some(existing_freq);
+            } else {
+                return None;
+            }
+        } else {
+            return None;
+        }
+    }
+
+    // NEVER correct words already learned in personal_ngrams or personal dictionary.
+    if ctx.personal_ngrams.unigram_count(lang_tag, &lower_typed) > 0 {
+        return None;
+    }
+    if is_in_personal_dict(ctx.text_replacement, lang_tag, &lower_typed) {
+        return None;
+    }
+
+    // NEVER correct valid English words (en.fst) when in VI mode.
+    if ctx.lang_code == LANG_VI
+        && lower_typed.is_ascii()
+        && !ctx.en_fst.is_empty()
+        && ctx.en_fst.get(&lower_typed).is_some()
+    {
+        return None;
+    }
+
+    // 2. Generate candidates for the active language across all 4 error classes.
+    let mut candidates: Vec<Candidate> = Vec::with_capacity(16);
+    match ctx.lang_code {
+        LANG_VI => {
+            if let Some(ref mut eng) = vi_engine {
+                generate_vi_candidates(ctx, eng, &lower_typed, &mut candidates);
+            }
+        }
+        LANG_KO => generate_ko_candidates(ctx, &lower_typed, &mut candidates),
+        _ => generate_en_candidates(ctx, &lower_typed, &mut candidates),
+    }
+
+    if candidates.is_empty() {
+        return None;
+    }
+
+    // 3. Score and context re-rank candidates via n-gram FST + personal_ngrams.
+    let prev1_norm = ctx.prev1.trim().to_lowercase();
+    let prev2_norm = ctx.prev2.trim().to_lowercase();
+    let personal_ctx = if !prev1_norm.is_empty() {
+        ctx.personal_ngrams
+            .predict_with_context(lang_tag, &prev2_norm, &prev1_norm, 16)
+    } else {
+        Vec::new()
+    };
+
+    let ngram_fst = match ctx.lang_code {
+        LANG_VI => Some(ctx.vi_ngram_fst),
+        LANG_KO => Some(ctx.ko_ngram_fst),
+        _ => None,
+    };
+
+    let mut best_idx: Option<usize> = None;
+    let mut best_score = f64::NEG_INFINITY;
+
+    for (idx, cand) in candidates.iter().enumerate() {
+        if cand.edit_cost > MAX_EDIT_COST {
+            continue;
+        }
+        if cand.word == lower_typed {
+            continue;
+        }
+        if ctx.personal_ngrams.is_blocked(lang_tag, &cand.word) {
+            continue;
+        }
+        if let Some(ref mut eng) = vi_engine {
+            if !is_valid_vi_syllable(eng, &cand.word) {
+                continue;
+            }
+            if let Some(noise_freq) = vi_noise_freq {
+                if cand.freq < noise_freq.saturating_mul(5) {
+                    continue;
+                }
+            }
+        }
+
+        let freq_term = ((cand.freq as f64) + 1.0).ln();
+        let ctx_bonus = context_score_bonus(
+            ngram_fst,
+            ctx.personal_ngrams,
+            lang_tag,
+            &prev2_norm,
+            &prev1_norm,
+            &personal_ctx,
+            &cand.word,
+        );
+        let score = freq_term * 0.65 - cand.edit_cost * 4.2 + ctx_bonus;
+
+        if score > best_score {
+            best_score = score;
+            best_idx = Some(idx);
+        }
+    }
+
+    let winner = &candidates[best_idx?].word;
+    Some(apply_casing(winner, casing))
+}
+
+#[inline]
+fn is_in_personal_dict(tr: &TextReplacementEngine, lang_tag: &str, lower_word: &str) -> bool {
+    tr.suggest_personal_words(lang_tag, lower_word, 6)
+        .into_iter()
+        .any(|w| w.to_lowercase() == lower_word)
+}
+
+#[inline]
+fn apply_casing(word: &str, casing: Casing) -> String {
+    match casing {
+        Casing::Lower => word.to_owned(),
+        Casing::Title => {
+            let mut chars = word.chars();
+            let Some(first) = chars.next() else {
+                return String::new();
+            };
+            let mut out = String::with_capacity(word.len() + 2);
+            for uc in first.to_uppercase() {
+                out.push(uc);
+            }
+            out.push_str(chars.as_str());
+            out
+        }
+    }
+}
+
+fn push_candidate(candidates: &mut Vec<Candidate>, word: &str, freq: u64, edit_cost: f64) {
+    if edit_cost > MAX_EDIT_COST || word.is_empty() {
+        return;
+    }
+    if let Some(existing) = candidates.iter_mut().find(|c| c.word == word) {
+        if edit_cost < existing.edit_cost {
+            existing.edit_cost = edit_cost;
+        }
+        if freq > existing.freq {
+            existing.freq = freq;
+        }
+        return;
+    }
+    if candidates.len() < MAX_CANDIDATES {
+        candidates.push(Candidate {
+            word: word.to_owned(),
+            freq,
+            edit_cost,
+        });
+    } else if let Some((worst_i, worst)) = candidates
+        .iter()
+        .enumerate()
+        .max_by(|(_, a), (_, b)| a.edit_cost.total_cmp(&b.edit_cost))
+    {
+        if edit_cost < worst.edit_cost {
+            candidates[worst_i] = Candidate {
+                word: word.to_owned(),
+                freq,
+                edit_cost,
+            };
+        }
+    }
+}
+
+fn context_score_bonus(
+    ngram_fst: Option<&LexiconFst>,
+    personal: &PersonalNgramStore,
+    lang_tag: &str,
+    prev2: &str,
+    prev1: &str,
+    personal_ctx: &[(String, u32)],
+    cand: &str,
+) -> f64 {
+    let mut bonus = 0.0f64;
+
+    if !prev1.is_empty() {
+        if let Some(nfst) = ngram_fst {
+            if !nfst.is_empty() {
+                if !prev2.is_empty() {
+                    let tri_key = format!("{prev2} {prev1}\t{cand}");
+                    if let Some(w) = nfst.get(&tri_key) {
+                        bonus += 4.5 + 0.45 * ((w as f64) + 1.0).ln();
+                    }
+                }
+                let bi_key = format!("{prev1}\t{cand}");
+                if let Some(w) = nfst.get(&bi_key) {
+                    bonus += 3.0 + 0.35 * ((w as f64) + 1.0).ln();
+                }
+            }
+        }
+        if let Some((_, cnt)) = personal_ctx.iter().find(|(w, _)| w == cand) {
+            bonus += 3.5 + 0.55 * ((*cnt as f64) + 1.0).ln();
+        }
+    }
+
+    let uni_cnt = personal.unigram_count(lang_tag, cand);
+    if uni_cnt > 0 {
+        bonus += 0.75 + 0.25 * ((uni_cnt as f64) + 1.0).ln();
+    }
+
+    bonus
+}
+
+// ============================================================================
+// English Autocorrect (LANG_EN = 0)
+// ============================================================================
+
+fn generate_en_candidates(
+    ctx: &AutocorrectContext<'_>,
+    lower_typed: &str,
+    candidates: &mut Vec<Candidate>,
+) {
+    let mut chars = ['\0'; MAX_WORD_CHARS];
+    let mut m = 0usize;
+    for ch in lower_typed.chars().take(MAX_WORD_CHARS) {
+        chars[m] = ch;
+        m += 1;
+    }
+    if m < 2 {
+        return;
+    }
+
+    let mut buf = String::with_capacity(lower_typed.len() + 4);
+
+    // 1. Adjacent-key 1-1 substitution.
+    for i in 0..m {
+        let orig = chars[i];
+        let touch_pt = touch_at(ctx.touch_x, ctx.touch_y, i);
+        for &nb in qwerty_neighbors(orig) {
+            buf.clear();
+            for &c in &chars[..i] {
+                buf.push(c);
+            }
+            buf.push(nb);
+            for &c in &chars[i + 1..m] {
+                buf.push(c);
+            }
+            if let Some(freq) = ctx.en_fst.get(&buf) {
+                let cost = spatial_key_sub_cost(ctx.spatial, LANG_EN, orig, nb, touch_pt);
+                push_candidate(candidates, &buf, freq, cost);
+            }
+        }
+    }
+
+    // 2. Adjacent transposition.
+    for i in 0..m.saturating_sub(1) {
+        if chars[i] == chars[i + 1] {
+            continue;
+        }
+        buf.clear();
+        for &c in &chars[..i] {
+            buf.push(c);
+        }
+        buf.push(chars[i + 1]);
+        buf.push(chars[i]);
+        for &c in &chars[i + 2..m] {
+            buf.push(c);
+        }
+        if let Some(freq) = ctx.en_fst.get(&buf) {
+            push_candidate(candidates, &buf, freq, 0.50);
+        }
+    }
+
+    // 3a. Single deletion (extra typed char, e.g. helllo -> hello, thhe -> the).
+    if m >= 3 {
+        for i in 0..m {
+            let ch = chars[i];
+            let is_doubled = (i > 0 && chars[i - 1] == ch) || (i + 1 < m && chars[i + 1] == ch);
+            let is_adj_neighbor = (i > 0 && is_qwerty_adjacent(chars[i - 1], ch))
+                || (i + 1 < m && is_qwerty_adjacent(chars[i + 1], ch));
+            let del_cost = if is_doubled {
+                0.42
+            } else if is_adj_neighbor {
+                0.68
+            } else if m >= 4 {
+                0.88
+            } else {
+                continue;
+            };
+            buf.clear();
+            for &c in &chars[..i] {
+                buf.push(c);
+            }
+            for &c in &chars[i + 1..m] {
+                buf.push(c);
+            }
+            if let Some(freq) = ctx.en_fst.get(&buf) {
+                push_candidate(candidates, &buf, freq, del_cost);
+            }
+        }
+    }
+
+    // 3b. Single insertion (missing char, e.g. helo -> hello, thnk -> think).
+    if m >= 3 {
+        for i in 0..=m {
+            for b in b'a'..=b'z' {
+                let ins_ch = b as char;
+                buf.clear();
+                for &c in &chars[..i] {
+                    buf.push(c);
+                }
+                buf.push(ins_ch);
+                for &c in &chars[i..m] {
+                    buf.push(c);
+                }
+                if let Some(freq) = ctx.en_fst.get(&buf) {
+                    let is_dup = (i > 0 && chars[i - 1] == ins_ch)
+                        || (i < m && chars[i] == ins_ch);
+                    let ins_cost = if is_dup { 0.52 } else { 0.78 };
+                    push_candidate(candidates, &buf, freq, ins_cost);
+                }
+            }
+        }
+    }
+}
+
+// ============================================================================
+// Vietnamese Autocorrect (LANG_VI = 1)
+// ============================================================================
+
+fn generate_vi_candidates(
+    ctx: &AutocorrectContext<'_>,
+    engine: &mut ViTelexEngine,
+    lower_typed: &str,
+    candidates: &mut Vec<Candidate>,
+) {
+    let mut chars = ['\0'; MAX_WORD_CHARS];
+    let mut m = 0usize;
+    for ch in lower_typed.chars().take(MAX_WORD_CHARS) {
+        chars[m] = ch;
+        m += 1;
+    }
+    if m < 3 {
+        return;
+    }
+
+    let folded = fold_vi_ascii(lower_typed);
+    let mut buf = String::with_capacity(lower_typed.len() + 8);
+
+    // Class 4a: Exact folded ASCII lookup via vi_folded.fst -> verify in vi.fst.
+    // Catches all Telex diacritic/tone/horn/circumflex slips: đưọc->được, ngưòi->người, ngươì->người.
+    if !folded.is_empty() && !ctx.vi_folded_fst.is_empty() {
+        collect_vi_folded_matches(ctx, lower_typed, &folded, 0.0, candidates);
+    }
+
+    // Class 1 (surface): Adjacent-key 1-1 substitution on lower_typed.
+    for i in 0..m {
+        let orig = chars[i];
+        let base = fold_vi_char(orig);
+        let touch_pt = touch_at(ctx.touch_x, ctx.touch_y, i);
+        for &nb in qwerty_neighbors(base) {
+            buf.clear();
+            for &c in &chars[..i] {
+                buf.push(c);
+            }
+            buf.push(nb);
+            for &c in &chars[i + 1..m] {
+                buf.push(c);
+            }
+            if let Some(freq) = ctx.vi_fst.get(&buf) {
+                let cost = spatial_key_sub_cost(ctx.spatial, LANG_VI, base, nb, touch_pt);
+                push_candidate(candidates, &buf, freq, cost);
+            }
+        }
+    }
+
+    // Class 2 (surface): Adjacent transposition on lower_typed (e.g. khôgn->không, tiếgn->tiếng).
+    for i in 0..m.saturating_sub(1) {
+        if chars[i] == chars[i + 1] {
+            continue;
+        }
+        buf.clear();
+        for &c in &chars[..i] {
+            buf.push(c);
+        }
+        buf.push(chars[i + 1]);
+        buf.push(chars[i]);
+        for &c in &chars[i + 2..m] {
+            buf.push(c);
+        }
+        if let Some(freq) = ctx.vi_fst.get(&buf) {
+            push_candidate(candidates, &buf, freq, 0.45);
+        }
+    }
+
+    // Class 3a (surface): Single deletion on lower_typed (e.g. khônng->không, đượcc->được).
+    if m >= 4 {
+        for i in 0..m {
+            let ch = chars[i];
+            let base = fold_vi_char(ch);
+            let is_doubled = (i > 0 && fold_vi_char(chars[i - 1]) == base)
+                || (i + 1 < m && fold_vi_char(chars[i + 1]) == base);
+            let is_adj = (i > 0 && is_qwerty_adjacent(fold_vi_char(chars[i - 1]), base))
+                || (i + 1 < m && is_qwerty_adjacent(fold_vi_char(chars[i + 1]), base));
+            let del_cost = if is_doubled {
+                0.40
+            } else if is_adj {
+                0.68
+            } else {
+                0.88
+            };
+            buf.clear();
+            for &c in &chars[..i] {
+                buf.push(c);
+            }
+            for &c in &chars[i + 1..m] {
+                buf.push(c);
+            }
+            if let Some(freq) = ctx.vi_fst.get(&buf) {
+                push_candidate(candidates, &buf, freq, del_cost);
+            }
+        }
+    }
+
+    // Class 3b (surface): Single insertion on lower_typed (e.g. khôg->không, thàh->thành).
+    for i in 0..=m {
+        for &ins_ch in VI_INSERT_CHARS {
+            buf.clear();
+            for &c in &chars[..i] {
+                buf.push(c);
+            }
+            buf.push(ins_ch);
+            for &c in &chars[i..m] {
+                buf.push(c);
+            }
+            if let Some(freq) = ctx.vi_fst.get(&buf) {
+                let ins_cost = if i == m || i == m.saturating_sub(1) {
+                    0.50
+                } else {
+                    0.65
+                };
+                push_candidate(candidates, &buf, freq, ins_cost);
+            }
+        }
+    }
+
+    // Class 4c: Raw Telex keystroke replay via reusable ViTelexEngine (fast ~30µs).
+    let raw_lower = ctx.raw_word.trim().to_lowercase();
+    if !raw_lower.is_empty()
+        && raw_lower.is_ascii()
+        && raw_lower.len() >= 3
+        && raw_lower.len() <= MAX_RAW_CHARS
+    {
+        generate_vi_telex_replay_candidates(ctx, engine, &raw_lower, candidates);
+    }
+
+    // Class 4b: Folded ASCII 1-edit repair via vi_folded.fst -> verify in vi.fst.
+    // Only invoked when exact folded, surface edits, and raw Telex replay have not yet
+    // found a strong candidate (< 0.62), keeping hot-path latency sub-millisecond.
+    let has_strong_candidate = candidates.iter().any(|c| c.edit_cost < 0.62);
+    if !has_strong_candidate && !folded.is_empty() && !ctx.vi_folded_fst.is_empty() {
+        let mut fchars = ['\0'; MAX_WORD_CHARS];
+        let mut fm = 0usize;
+        for ch in folded.chars().take(MAX_WORD_CHARS) {
+            fchars[fm] = ch;
+            fm += 1;
+        }
+        let mut fbuf = String::with_capacity(fm + 4);
+
+        // Folded adjacent-key 1-1 substitution.
+        for i in 0..fm {
+            let orig = fchars[i];
+            let touch_pt = touch_at(ctx.touch_x, ctx.touch_y, i);
+            for &nb in qwerty_neighbors(orig) {
+                fbuf.clear();
+                for &c in &fchars[..i] {
+                    fbuf.push(c);
+                }
+                fbuf.push(nb);
+                for &c in &fchars[i + 1..fm] {
+                    fbuf.push(c);
+                }
+                let base_cost = spatial_key_sub_cost(ctx.spatial, LANG_VI, orig, nb, touch_pt);
+                collect_vi_folded_matches(ctx, lower_typed, &fbuf, base_cost, candidates);
+            }
+        }
+
+        // Folded adjacent transposition.
+        for i in 0..fm.saturating_sub(1) {
+            if fchars[i] == fchars[i + 1] {
+                continue;
+            }
+            fbuf.clear();
+            for &c in &fchars[..i] {
+                fbuf.push(c);
+            }
+            fbuf.push(fchars[i + 1]);
+            fbuf.push(fchars[i]);
+            for &c in &fchars[i + 2..fm] {
+                fbuf.push(c);
+            }
+            collect_vi_folded_matches(ctx, lower_typed, &fbuf, 0.48, candidates);
+        }
+
+        // Folded single deletion (extra char).
+        if fm >= 4 {
+            for i in 0..fm {
+                let ch = fchars[i];
+                let is_doubled =
+                    (i > 0 && fchars[i - 1] == ch) || (i + 1 < fm && fchars[i + 1] == ch);
+                let is_adj = (i > 0 && is_qwerty_adjacent(fchars[i - 1], ch))
+                    || (i + 1 < fm && is_qwerty_adjacent(fchars[i + 1], ch));
+                let del_cost = if is_doubled {
+                    0.42
+                } else if is_adj {
+                    0.65
+                } else {
+                    0.82
+                };
+                fbuf.clear();
+                for &c in &fchars[..i] {
+                    fbuf.push(c);
+                }
+                for &c in &fchars[i + 1..fm] {
+                    fbuf.push(c);
+                }
+                collect_vi_folded_matches(ctx, lower_typed, &fbuf, del_cost, candidates);
+            }
+        }
+
+        // Folded single insertion (missing char).
+        for i in 0..=fm {
+            for &ins_ch in VI_FOLDED_INSERT_CHARS {
+                fbuf.clear();
+                for &c in &fchars[..i] {
+                    fbuf.push(c);
+                }
+                fbuf.push(ins_ch);
+                for &c in &fchars[i..fm] {
+                    fbuf.push(c);
+                }
+                collect_vi_folded_matches(ctx, lower_typed, &fbuf, 0.65, candidates);
+            }
+        }
+    }
+}
+
+/// Checks Vietnamese phonotactic validity using a reusable `ViTelexEngine` plus
+/// strict stop-coda tone rules (`c`/`ch`/`p`/`t` only allow sắc/nặng) and coda rules.
+#[inline]
+fn is_valid_vi_syllable(engine: &mut ViTelexEngine, word: &str) -> bool {
+    if word.ends_with('g') && !word.ends_with("ng") {
+        return false;
+    }
+    if word.ends_with("gn") || word.ends_with("mg") {
+        return false;
+    }
+    // Vietnamese stop codas (c, ch, p, t) strictly allow only sắc (1) or nặng (5) tone.
+    if word.ends_with('c') || word.ends_with("ch") || word.ends_with('p') || word.ends_with('t') {
+        let mut tone = 0u8;
+        for ch in word.chars() {
+            let (_, _, t) = decompose_vi_char(ch);
+            if t != 0 {
+                tone = t;
+            }
+        }
+        if tone != 1 && tone != 5 {
+            return false;
+        }
+    }
+    let res = engine.rebuild_from_text(word);
+    res.is_valid_vn && res.composed == word
+}
+
+/// Queries `vi_folded_fst` for exact folded matches of `folded_query`, verifies each
+/// candidate in `vi_fst`, and scores it using `base_edit_cost + vi_diacritic_distance`.
+fn collect_vi_folded_matches(
+    ctx: &AutocorrectContext<'_>,
+    lower_typed: &str,
+    folded_query: &str,
+    base_edit_cost: f64,
+    candidates: &mut Vec<Candidate>,
+) {
+    if folded_query.len() < 3 {
+        return;
+    }
+    let hits = ctx.vi_folded_fst.lookup_mapped_exact(folded_query, 16);
+    for (cand, _) in hits {
+        if let Some(exact_freq) = ctx.vi_fst.get(&cand) {
+            let diacritic_cost = vi_diacritic_distance(lower_typed, &cand);
+            let total_cost = base_edit_cost + diacritic_cost;
+            push_candidate(candidates, &cand, exact_freq, total_cost);
+        }
+    }
+}
+
+/// Re-runs a reusable [`ViTelexEngine`] on 1-edit neighbors of `raw_lower`
+/// (adjacent substitution, transposition, deletion, and targeted Telex modifier insertion).
+fn generate_vi_telex_replay_candidates(
+    ctx: &AutocorrectContext<'_>,
+    engine: &mut ViTelexEngine,
+    raw_lower: &str,
+    candidates: &mut Vec<Candidate>,
+) {
+    let raw_bytes = raw_lower.as_bytes();
+    let n = raw_bytes.len();
+
+    let mut try_replay = |candidates: &mut Vec<Candidate>, seq: &[u8], cost: f64| {
+        engine.reset();
+        for &b in seq {
+            engine.push_char_in_place(b as char);
+        }
+        let composed = engine.composed_text();
+        if composed.chars().count() >= 3 {
+            if let Some(freq) = ctx.vi_fst.get(composed) {
+                push_candidate(candidates, composed, freq, cost);
+            }
+        }
+    };
+
+    let mut scratch = [0u8; MAX_RAW_CHARS + 2];
+
+    // 1. Raw adjacent-key 1-1 substitution (e.g. duwock -> duwocj -> được, khoomg -> khoong -> không).
+    for i in 0..n {
+        let orig = raw_bytes[i] as char;
+        let touch_pt = touch_at(ctx.touch_x, ctx.touch_y, i);
+        scratch[..n].copy_from_slice(raw_bytes);
+        for &nb in qwerty_neighbors(orig) {
+            scratch[i] = nb as u8;
+            let cost = spatial_key_sub_cost(ctx.spatial, LANG_VI, orig, nb, touch_pt) * 0.85;
+            try_replay(candidates, &scratch[..n], cost);
+        }
+    }
+
+    // 2. Raw adjacent transposition (e.g. khoogn -> khoong -> không, nguowfi -> nguowif -> người).
+    for i in 0..n.saturating_sub(1) {
+        if raw_bytes[i] == raw_bytes[i + 1] {
+            continue;
+        }
+        scratch[..n].copy_from_slice(raw_bytes);
+        scratch.swap(i, i + 1);
+        try_replay(candidates, &scratch[..n], 0.42);
+    }
+
+    // 3. Raw single deletion (e.g. dduwwocj -> dduwocj -> được, khoonng -> khoong -> không).
+    if n >= 4 {
+        for i in 0..n {
+            let b = raw_bytes[i];
+            let is_doubled =
+                (i > 0 && raw_bytes[i - 1] == b) || (i + 1 < n && raw_bytes[i + 1] == b);
+            let del_cost = if is_doubled { 0.36 } else { 0.72 };
+            scratch[..i].copy_from_slice(&raw_bytes[..i]);
+            scratch[i..n - 1].copy_from_slice(&raw_bytes[i + 1..n]);
+            try_replay(candidates, &scratch[..n - 1], del_cost);
+        }
+    }
+
+    // 4. Raw single insertion of Telex modifiers & common coda letters (only when no strong match yet).
+    if n < MAX_RAW_CHARS && !candidates.iter().any(|c| c.edit_cost < 0.65) {
+        // Tone keys use free_tone_marking(true) so appending at end covers all positions.
+        const TELEX_TONES: &[u8] = b"sfrxj";
+        scratch[..n].copy_from_slice(raw_bytes);
+        for &tone in TELEX_TONES {
+            scratch[n] = tone;
+            try_replay(candidates, &scratch[..n + 1], 0.56);
+        }
+        // Vowel/coda insertions only when tone-append didn't already find a match.
+        if !candidates.iter().any(|c| c.edit_cost < 0.65) {
+            const TELEX_NON_TONE_INSERT: &[u8] = b"waeondghtcmp";
+            for i in 0..=n {
+                scratch[..i].copy_from_slice(&raw_bytes[..i]);
+                scratch[i + 1..n + 1].copy_from_slice(&raw_bytes[i..n]);
+                for &ins in TELEX_NON_TONE_INSERT {
+                    scratch[i] = ins;
+                    try_replay(candidates, &scratch[..n + 1], 0.56);
+                }
+            }
+        }
+    }
+}
+
+/// Common ASCII/Vietnamese letters for direct surface insertion in VI mode.
+const VI_INSERT_CHARS: &[char] = &[
+    'n', 'g', 'h', 'c', 't', 'm', 'p', 'i', 'o', 'u', 'a', 'e', 'y', 'ơ', 'ư', 'ô', 'ê', 'â', 'ă',
+    'đ',
+];
+
+/// Common ASCII letters for folded VI insertion.
+const VI_FOLDED_INSERT_CHARS: &[char] = &[
+    'n', 'g', 'h', 'c', 't', 'm', 'p', 'i', 'o', 'u', 'a', 'e', 'y', 'd', 'l', 'r', 's', 'v', 'b',
+    'k',
+];
+
+/// Decomposes a lowercase Vietnamese character into `(base_ascii, vowel_mod, tone)`.
+/// - `vowel_mod`: `0`=plain, `1`=breve(`ă`), `2`=circumflex(`â/ê/ô`), `3`=horn(`ơ/ư`), `4`=d-stroke(`đ`)
+/// - `tone`: `0`=ngang, `1`=sắc, `2`=huyền, `3`=hỏi, `4`=ngã, `5`=nặng
+#[inline]
+fn decompose_vi_char(ch: char) -> (char, u8, u8) {
+    match ch {
+        'a' => ('a', 0, 0),
+        'á' => ('a', 0, 1),
+        'à' => ('a', 0, 2),
+        'ả' => ('a', 0, 3),
+        'ã' => ('a', 0, 4),
+        'ạ' => ('a', 0, 5),
+        'ă' => ('a', 1, 0),
+        'ắ' => ('a', 1, 1),
+        'ằ' => ('a', 1, 2),
+        'ẳ' => ('a', 1, 3),
+        'ẵ' => ('a', 1, 4),
+        'ặ' => ('a', 1, 5),
+        'â' => ('a', 2, 0),
+        'ấ' => ('a', 2, 1),
+        'ầ' => ('a', 2, 2),
+        'ẩ' => ('a', 2, 3),
+        'ẫ' => ('a', 2, 4),
+        'ậ' => ('a', 2, 5),
+
+        'e' => ('e', 0, 0),
+        'é' => ('e', 0, 1),
+        'è' => ('e', 0, 2),
+        'ẻ' => ('e', 0, 3),
+        'ẽ' => ('e', 0, 4),
+        'ẹ' => ('e', 0, 5),
+        'ê' => ('e', 2, 0),
+        'ế' => ('e', 2, 1),
+        'ề' => ('e', 2, 2),
+        'ể' => ('e', 2, 3),
+        'ễ' => ('e', 2, 4),
+        'ệ' => ('e', 2, 5),
+
+        'i' => ('i', 0, 0),
+        'í' => ('i', 0, 1),
+        'ì' => ('i', 0, 2),
+        'ỉ' => ('i', 0, 3),
+        'ĩ' => ('i', 0, 4),
+        'ị' => ('i', 0, 5),
+
+        'o' => ('o', 0, 0),
+        'ó' => ('o', 0, 1),
+        'ò' => ('o', 0, 2),
+        'ỏ' => ('o', 0, 3),
+        'õ' => ('o', 0, 4),
+        'ọ' => ('o', 0, 5),
+        'ô' => ('o', 2, 0),
+        'ố' => ('o', 2, 1),
+        'ồ' => ('o', 2, 2),
+        'ổ' => ('o', 2, 3),
+        'ỗ' => ('o', 2, 4),
+        'ộ' => ('o', 2, 5),
+        'ơ' => ('o', 3, 0),
+        'ớ' => ('o', 3, 1),
+        'ờ' => ('o', 3, 2),
+        'ở' => ('o', 3, 3),
+        'ỡ' => ('o', 3, 4),
+        'ợ' => ('o', 3, 5),
+
+        'u' => ('u', 0, 0),
+        'ú' => ('u', 0, 1),
+        'ù' => ('u', 0, 2),
+        'ủ' => ('u', 0, 3),
+        'ũ' => ('u', 0, 4),
+        'ụ' => ('u', 0, 5),
+        'ư' => ('u', 3, 0),
+        'ứ' => ('u', 3, 1),
+        'ừ' => ('u', 3, 2),
+        'ử' => ('u', 3, 3),
+        'ữ' => ('u', 3, 4),
+        'ự' => ('u', 3, 5),
+
+        'y' => ('y', 0, 0),
+        'ý' => ('y', 0, 1),
+        'ỳ' => ('y', 0, 2),
+        'ỷ' => ('y', 0, 3),
+        'ỹ' => ('y', 0, 4),
+        'ỵ' => ('y', 0, 5),
+
+        'đ' => ('d', 4, 0),
+        other => (other, 0, 0),
+    }
+}
+
+#[inline]
+fn fold_vi_char(ch: char) -> char {
+    decompose_vi_char(ch).0
+}
+
+/// Computes a lightweight Vietnamese diacritic & tone similarity penalty in `[0.0, 0.85]`
+/// between `typed` and `cand` (zero heap allocations).
+fn vi_diacritic_distance(typed: &str, cand: &str) -> f64 {
+    let mut typed_tone = 0u8;
+    let mut cand_tone = 0u8;
+    let mut mod_diffs = 0usize;
+
+    let mut t_mods = [0u8; MAX_WORD_CHARS];
+    let mut t_len = 0usize;
+    for ch in typed.chars().take(MAX_WORD_CHARS) {
+        let (_, vm, tone) = decompose_vi_char(ch);
+        if tone != 0 {
+            typed_tone = tone;
+        }
+        t_mods[t_len] = vm;
+        t_len += 1;
+    }
+
+    let mut c_len = 0usize;
+    for ch in cand.chars().take(MAX_WORD_CHARS) {
+        let (_, vm, tone) = decompose_vi_char(ch);
+        if tone != 0 {
+            cand_tone = tone;
+        }
+        if c_len < t_len && t_mods[c_len] != vm {
+            mod_diffs += 1;
+        }
+        c_len += 1;
+    }
+
+    let mut cost = 0.0f64;
+    // Tone comparison: exact tone match = 0.0; typed had no tone = gentle 0.16; mismatched tone = 0.34.
+    if typed_tone != cand_tone {
+        if typed_tone == 0 {
+            cost += 0.16;
+        } else {
+            cost += 0.34;
+        }
+    }
+    // Vowel modifier / đ differences (0.14 per diff, capped).
+    cost += ((mod_diffs as f64) * 0.14).min(0.45);
+    cost
+}
+
+// ============================================================================
+// Korean 2-Beolsik Autocorrect (LANG_KO = 2)
+// ============================================================================
+
+fn generate_ko_candidates(
+    ctx: &AutocorrectContext<'_>,
+    lower_typed: &str,
+    candidates: &mut Vec<Candidate>,
+) {
+    // Decompose syllables to atomic 2-beolsik keystrokes (splitting compound vowels & double batchim).
+    let raw_jamo = decompose_ko_jamo(lower_typed);
+    let mut jamo = ['\0'; MAX_WORD_CHARS * 3];
+    let mut n = 0usize;
+    for ch in raw_jamo.chars() {
+        let (a, b) = split_atomic_ko_jamo(ch);
+        if n < jamo.len() {
+            jamo[n] = a;
+            n += 1;
+        }
+        if let Some(second) = b {
+            if n < jamo.len() {
+                jamo[n] = second;
+                n += 1;
+            }
+        }
+    }
+    if n < 4 {
+        return;
+    }
+
+    let mut engine = KoHangulEngine::new();
+    let mut scratch = ['\0'; MAX_WORD_CHARS * 3 + 2];
+
+    let mut try_recompose = |seq: &[char], cost: f64| {
+        engine.reset();
+        for &j in seq {
+            engine.push_char_in_place(j);
+        }
+        let composed = engine.full_word();
+        if composed.chars().count() >= 3 {
+            if let Some(freq) = ctx.ko_fst.get(composed) {
+                push_candidate(candidates, composed, freq, cost);
+            }
+        }
+    };
+
+    // 1. Adjacent-key 1-1 jamo substitution (2-beolsik physical neighbors + Shift pair).
+    for i in 0..n {
+        let orig = jamo[i];
+        let touch_pt = touch_at(ctx.touch_x, ctx.touch_y, i);
+        scratch[..n].copy_from_slice(&jamo[..n]);
+        for &nb in ko_2beolsik_neighbors(orig) {
+            scratch[i] = nb;
+            let cost = spatial_key_sub_cost(ctx.spatial, LANG_KO, orig, nb, touch_pt);
+            try_recompose(&scratch[..n], cost);
+        }
+    }
+
+    // 2. Adjacent jamo transposition.
+    for i in 0..n.saturating_sub(1) {
+        if jamo[i] == jamo[i + 1] {
+            continue;
+        }
+        scratch[..n].copy_from_slice(&jamo[..n]);
+        scratch.swap(i, i + 1);
+        try_recompose(&scratch[..n], 0.48);
+    }
+
+    // 3a. Single jamo deletion (extra keystroke).
+    if n >= 5 {
+        for i in 0..n {
+            let ch = jamo[i];
+            let is_doubled = (i > 0 && jamo[i - 1] == ch) || (i + 1 < n && jamo[i + 1] == ch);
+            let del_cost = if is_doubled { 0.42 } else { 0.68 };
+            scratch[..i].copy_from_slice(&jamo[..i]);
+            scratch[i..n - 1].copy_from_slice(&jamo[i + 1..n]);
+            try_recompose(&scratch[..n - 1], del_cost);
+        }
+    }
+
+    // 3b. Single jamo insertion (missing keystroke, e.g. 괜찬아 -> 괜찮아).
+    if n + 1 < scratch.len() {
+        for i in 0..=n {
+            scratch[..i].copy_from_slice(&jamo[..i]);
+            scratch[i + 1..n + 1].copy_from_slice(&jamo[i..n]);
+            for &ins in KO_INSERT_JAMOS {
+                scratch[i] = ins;
+                try_recompose(&scratch[..n + 1], 0.65);
+            }
+        }
+    }
+}
+
+/// Splits compound vowels (`ㅘ` -> `ㅗ`, `ㅏ`) and double batchim (`ㄶ` -> `ㄴ`, `ㅎ`)
+/// into atomic 2-beolsik keystrokes.
+#[inline]
+fn split_atomic_ko_jamo(ch: char) -> (char, Option<char>) {
+    match ch {
+        // 7 compound vowels
+        'ㅘ' => ('ㅗ', Some('ㅏ')),
+        'ㅙ' => ('ㅗ', Some('ㅐ')),
+        'ㅚ' => ('ㅗ', Some('ㅣ')),
+        'ㅝ' => ('ㅜ', Some('ㅓ')),
+        'ㅞ' => ('ㅜ', Some('ㅔ')),
+        'ㅟ' => ('ㅜ', Some('ㅣ')),
+        'ㅢ' => ('ㅡ', Some('ㅣ')),
+        // 11 double batchim
+        'ㄳ' => ('ㄱ', Some('ㅅ')),
+        'ㄵ' => ('ㄴ', Some('ㅈ')),
+        'ㄶ' => ('ㄴ', Some('ㅎ')),
+        'ㄺ' => ('ㄹ', Some('ㄱ')),
+        'ㄻ' => ('ㄹ', Some('ㅁ')),
+        'ㄼ' => ('ㄹ', Some('ㅂ')),
+        'ㄽ' => ('ㄹ', Some('ㅅ')),
+        'ㄾ' => ('ㄹ', Some('ㅌ')),
+        'ㄿ' => ('ㄹ', Some('ㅍ')),
+        'ㅀ' => ('ㄹ', Some('ㅎ')),
+        'ㅄ' => ('ㅂ', Some('ㅅ')),
+        other => (other, None),
+    }
+}
+
+const KO_INSERT_JAMOS: &[char] = &[
+    'ㅇ', 'ㄴ', 'ㄱ', 'ㄹ', 'ㅅ', 'ㅎ', 'ㅁ', 'ㅂ', 'ㄷ', 'ㅈ', 'ㅏ', 'ㅓ', 'ㅗ', 'ㅜ', 'ㅡ', 'ㅣ',
+    'ㅕ', 'ㅐ', 'ㅔ',
+];
+
+// ============================================================================
+// Spatial Cost & Static QWERTY / 2-Beolsik Adjacency Tables
+// ============================================================================
+
+#[inline]
+fn touch_at(tx: &[f32], ty: &[f32], idx: usize) -> Option<(f32, f32)> {
+    if idx < tx.len() && idx < ty.len() {
+        Some((tx[idx], ty[idx]))
+    } else {
+        None
+    }
+}
+
+/// Computes physical substitution cost in `[0.15, 1.0]` combining:
+/// 1. Real [`SpatialModel`] key grid distance (`substitution_cost`) when loaded.
+/// 2. Learned EMA touch offset confirmation via [`SpatialModel::resolve_touch`] when
+///    touch coordinates `(tx, ty)` are available.
+/// 3. Fallback staggered QWERTY / 2-beolsik Euclidean key distance.
+fn spatial_key_sub_cost(
+    spatial: &SpatialModel,
+    lang_code: i32,
+    a: char,
+    b: char,
+    touch_pt: Option<(f32, f32)>,
+) -> f64 {
+    if a == b {
+        return 0.0;
+    }
+
+    // Same-key Korean shifted pairs (e.g. ㄱ <-> ㄲ, ㅂ <-> ㅃ, ㅐ <-> ㅒ).
+    if lang_code == LANG_KO && is_ko_shift_pair(a, b) {
+        return 0.28;
+    }
+
+    let model_cost = spatial.substitution_cost(lang_code, a, b);
+    let mut cost = if model_cost < 0.999 {
+        model_cost
+    } else {
+        let dist = if lang_code == LANG_KO {
+            ko_2beolsik_distance(a, b)
+        } else {
+            qwerty_distance(a, b)
+        };
+        (0.55 * dist).clamp(0.22, 1.0)
+    };
+
+    // EMA touch offset + real touch coordinate confirmation when available.
+    if let Some((tx, ty)) = touch_pt {
+        // Pure geometry + EMA offset check.
+        if let Some(geom_ch) = spatial.resolve_touch(lang_code, "", tx as f64, ty as f64, false, |_| 0.5) {
+            if geom_ch.to_lowercase().next().unwrap_or(geom_ch) == b {
+                cost *= 0.35;
+            } else if let Some(nudged) = spatial.resolve_touch(
+                lang_code,
+                "x",
+                tx as f64,
+                ty as f64,
+                true,
+                |c| {
+                    if c.to_lowercase().next().unwrap_or(c) == b {
+                        0.95
+                    } else {
+                        0.05
+                    }
+                },
+            ) {
+                if nudged.to_lowercase().next().unwrap_or(nudged) == b {
+                    cost *= 0.50;
+                }
+            }
+        }
+    }
+
+    cost.clamp(0.15, 1.0)
+}
+
+#[inline]
+fn qwerty_coords(ch: char) -> Option<(f64, f64)> {
+    match ch {
+        'q' => Some((0.0, 0.0)),
+        'w' => Some((1.0, 0.0)),
+        'e' => Some((2.0, 0.0)),
+        'r' => Some((3.0, 0.0)),
+        't' => Some((4.0, 0.0)),
+        'y' => Some((5.0, 0.0)),
+        'u' => Some((6.0, 0.0)),
+        'i' => Some((7.0, 0.0)),
+        'o' => Some((8.0, 0.0)),
+        'p' => Some((9.0, 0.0)),
+
+        'a' => Some((0.35, 1.0)),
+        's' => Some((1.35, 1.0)),
+        'd' => Some((2.35, 1.0)),
+        'f' => Some((3.35, 1.0)),
+        'g' => Some((4.35, 1.0)),
+        'h' => Some((5.35, 1.0)),
+        'j' => Some((6.35, 1.0)),
+        'k' => Some((7.35, 1.0)),
+        'l' => Some((8.35, 1.0)),
+
+        'z' => Some((1.0, 2.0)),
+        'x' => Some((2.0, 2.0)),
+        'c' => Some((3.0, 2.0)),
+        'v' => Some((4.0, 2.0)),
+        'b' => Some((5.0, 2.0)),
+        'n' => Some((6.0, 2.0)),
+        'm' => Some((7.0, 2.0)),
+        _ => None,
+    }
+}
+
+#[inline]
+fn qwerty_distance(a: char, b: char) -> f64 {
+    match (qwerty_coords(a), qwerty_coords(b)) {
+        (Some((ax, ay)), Some((bx, by))) => {
+            let dx = ax - bx;
+            let dy = ay - by;
+            (dx * dx + dy * dy).sqrt()
+        }
+        _ => 2.0,
+    }
+}
+
+#[inline]
+fn is_qwerty_adjacent(a: char, b: char) -> bool {
+    qwerty_neighbors(a).contains(&b)
+}
+
+#[inline]
+fn qwerty_neighbors(ch: char) -> &'static [char] {
+    match ch {
+        'q' => &['w', 'a', 's'],
+        'w' => &['q', 'e', 'a', 's', 'd'],
+        'e' => &['w', 'r', 's', 'd', 'f'],
+        'r' => &['e', 't', 'd', 'f', 'g'],
+        't' => &['r', 'y', 'f', 'g', 'h'],
+        'y' => &['t', 'u', 'g', 'h', 'j'],
+        'u' => &['y', 'i', 'h', 'j', 'k'],
+        'i' => &['u', 'o', 'j', 'k', 'l'],
+        'o' => &['i', 'p', 'k', 'l'],
+        'p' => &['o', 'l'],
+
+        'a' => &['q', 'w', 's', 'z', 'x'],
+        's' => &['q', 'w', 'e', 'a', 'd', 'z', 'x', 'c'],
+        'd' => &['w', 'e', 'r', 's', 'f', 'x', 'c', 'v'],
+        'f' => &['e', 'r', 't', 'd', 'g', 'c', 'v', 'b'],
+        'g' => &['r', 't', 'y', 'f', 'h', 'v', 'b', 'n'],
+        'h' => &['t', 'y', 'u', 'g', 'j', 'b', 'n', 'm'],
+        'j' => &['y', 'u', 'i', 'h', 'k', 'n', 'm'],
+        'k' => &['u', 'i', 'o', 'j', 'l', 'm'],
+        'l' => &['i', 'o', 'p', 'k'],
+
+        'z' => &['a', 's', 'x'],
+        'x' => &['a', 's', 'd', 'z', 'c'],
+        'c' => &['s', 'd', 'f', 'x', 'v'],
+        'v' => &['d', 'f', 'g', 'c', 'b'],
+        'b' => &['f', 'g', 'h', 'v', 'n'],
+        'n' => &['g', 'h', 'j', 'b', 'm'],
+        'm' => &['h', 'j', 'k', 'n'],
+        _ => &[],
+    }
+}
+
+#[inline]
+fn ko_jamo_to_qwerty(ch: char) -> Option<char> {
+    match ch {
+        'ㅂ' | 'ㅃ' => Some('q'),
+        'ㅈ' | 'ㅉ' => Some('w'),
+        'ㄷ' | 'ㄸ' => Some('e'),
+        'ㄱ' | 'ㄲ' => Some('r'),
+        'ㅅ' | 'ㅆ' => Some('t'),
+        'ㅛ' => Some('y'),
+        'ㅕ' => Some('u'),
+        'ㅑ' => Some('i'),
+        'ㅐ' | 'ㅒ' => Some('o'),
+        'ㅔ' | 'ㅖ' => Some('p'),
+
+        'ㅁ' => Some('a'),
+        'ㄴ' => Some('s'),
+        'ㅇ' => Some('d'),
+        'ㄹ' => Some('f'),
+        'ㅎ' => Some('g'),
+        'ㅗ' => Some('h'),
+        'ㅓ' => Some('j'),
+        'ㅏ' => Some('k'),
+        'ㅣ' => Some('l'),
+
+        'ㅋ' => Some('z'),
+        'ㅌ' => Some('x'),
+        'ㅊ' => Some('c'),
+        'ㅍ' => Some('v'),
+        'ㅠ' => Some('b'),
+        'ㅜ' => Some('n'),
+        'ㅡ' => Some('m'),
+        _ => None,
+    }
+}
+
+#[inline]
+fn is_ko_shift_pair(a: char, b: char) -> bool {
+    matches!(
+        (a, b),
+        ('ㅂ', 'ㅃ')
+            | ('ㅃ', 'ㅂ')
+            | ('ㅈ', 'ㅉ')
+            | ('ㅉ', 'ㅈ')
+            | ('ㄷ', 'ㄸ')
+            | ('ㄸ', 'ㄷ')
+            | ('ㄱ', 'ㄲ')
+            | ('ㄲ', 'ㄱ')
+            | ('ㅅ', 'ㅆ')
+            | ('ㅆ', 'ㅅ')
+            | ('ㅐ', 'ㅒ')
+            | ('ㅒ', 'ㅐ')
+            | ('ㅔ', 'ㅖ')
+            | ('ㅖ', 'ㅔ')
+    )
+}
+
+#[inline]
+fn ko_2beolsik_distance(a: char, b: char) -> f64 {
+    match (ko_jamo_to_qwerty(a), ko_jamo_to_qwerty(b)) {
+        (Some(qa), Some(qb)) => qwerty_distance(qa, qb),
+        _ => 2.0,
+    }
+}
+
+#[inline]
+fn ko_2beolsik_neighbors(ch: char) -> &'static [char] {
+    match ch {
+        'ㅂ' => &['ㅃ', 'ㅈ', 'ㅁ', 'ㄴ'],
+        'ㅃ' => &['ㅂ', 'ㅈ', 'ㅁ', 'ㄴ'],
+        'ㅈ' => &['ㅉ', 'ㅂ', 'ㄷ', 'ㅁ', 'ㄴ', 'ㅇ'],
+        'ㅉ' => &['ㅈ', 'ㅂ', 'ㄷ', 'ㅁ', 'ㄴ', 'ㅇ'],
+        'ㄷ' => &['ㄸ', 'ㅈ', 'ㄱ', 'ㄴ', 'ㅇ', 'ㄹ'],
+        'ㄸ' => &['ㄷ', 'ㅈ', 'ㄱ', 'ㄴ', 'ㅇ', 'ㄹ'],
+        'ㄱ' => &['ㄲ', 'ㄷ', 'ㅅ', 'ㅇ', 'ㄹ', 'ㅎ'],
+        'ㄲ' => &['ㄱ', 'ㄷ', 'ㅅ', 'ㅇ', 'ㄹ', 'ㅎ'],
+        'ㅅ' => &['ㅆ', 'ㄱ', 'ㅛ', 'ㄹ', 'ㅎ', 'ㅗ'],
+        'ㅆ' => &['ㅅ', 'ㄱ', 'ㅛ', 'ㄹ', 'ㅎ', 'ㅗ'],
+        'ㅛ' => &['ㅅ', 'ㅕ', 'ㅎ', 'ㅗ', 'ㅓ'],
+        'ㅕ' => &['ㅛ', 'ㅑ', 'ㅗ', 'ㅓ', 'ㅏ'],
+        'ㅑ' => &['ㅕ', 'ㅐ', 'ㅓ', 'ㅏ', 'ㅣ'],
+        'ㅐ' => &['ㅒ', 'ㅑ', 'ㅔ', 'ㅏ', 'ㅣ'],
+        'ㅒ' => &['ㅐ', 'ㅑ', 'ㅔ', 'ㅏ', 'ㅣ'],
+        'ㅔ' => &['ㅖ', 'ㅐ', 'ㅣ'],
+        'ㅖ' => &['ㅔ', 'ㅐ', 'ㅣ'],
+
+        'ㅁ' => &['ㅂ', 'ㅈ', 'ㄴ', 'ㅋ', 'ㅌ'],
+        'ㄴ' => &['ㅂ', 'ㅈ', 'ㄷ', 'ㅁ', 'ㅇ', 'ㅋ', 'ㅌ', 'ㅊ'],
+        'ㅇ' => &['ㅈ', 'ㄷ', 'ㄱ', 'ㄴ', 'ㄹ', 'ㅌ', 'ㅊ', 'ㅍ'],
+        'ㄹ' => &['ㄷ', 'ㄱ', 'ㅅ', 'ㅇ', 'ㅎ', 'ㅊ', 'ㅍ', 'ㅠ'],
+        'ㅎ' => &['ㄱ', 'ㅅ', 'ㅛ', 'ㄹ', 'ㅗ', 'ㅍ', 'ㅠ', 'ㅜ'],
+        'ㅗ' => &['ㅅ', 'ㅛ', 'ㅕ', 'ㅎ', 'ㅓ', 'ㅠ', 'ㅜ', 'ㅡ'],
+        'ㅓ' => &['ㅛ', 'ㅕ', 'ㅑ', 'ㅗ', 'ㅏ', 'ㅜ', 'ㅡ'],
+        'ㅏ' => &['ㅕ', 'ㅑ', 'ㅐ', 'ㅓ', 'ㅣ', 'ㅡ'],
+        'ㅣ' => &['ㅑ', 'ㅐ', 'ㅔ', 'ㅏ'],
+
+        'ㅋ' => &['ㅁ', 'ㄴ', 'ㅌ'],
+        'ㅌ' => &['ㅁ', 'ㄴ', 'ㅇ', 'ㅋ', 'ㅊ'],
+        'ㅊ' => &['ㄴ', 'ㅇ', 'ㄹ', 'ㅌ', 'ㅍ'],
+        'ㅍ' => &['ㅇ', 'ㄹ', 'ㅎ', 'ㅊ', 'ㅠ'],
+        'ㅠ' => &['ㄹ', 'ㅎ', 'ㅗ', 'ㅍ', 'ㅜ'],
+        'ㅜ' => &['ㅎ', 'ㅗ', 'ㅓ', 'ㅠ', 'ㅡ'],
+        'ㅡ' => &['ㅗ', 'ㅓ', 'ㅏ', 'ㅜ'],
+        _ => &[],
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_apply_casing_preserves_vietnamese_and_english_title_case() {
+        assert_eq!(apply_casing("không", Casing::Lower), "không");
+        assert_eq!(apply_casing("không", Casing::Title), "Không");
+        assert_eq!(apply_casing("được", Casing::Title), "Được");
+        assert_eq!(apply_casing("hello", Casing::Title), "Hello");
+    }
+
+    #[test]
+    fn test_vi_diacritic_distance_prefers_matching_tone_and_horns() {
+        let d_right = vi_diacritic_distance("ngưòi", "người");
+        let d_wrong_tone = vi_diacritic_distance("ngưòi", "nguội");
+        assert!(d_right < d_wrong_tone);
+    }
+}

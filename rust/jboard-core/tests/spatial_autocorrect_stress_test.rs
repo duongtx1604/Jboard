@@ -1,0 +1,462 @@
+//! Comprehensive Accuracy, Guardrail, Spatial EMA, and Latency Stress Test
+//! for Jboard's Zero-GC Spatial Autocorrect Engine (`spatial_autocorrect.rs`)
+//! against the real mmap/FST assets (`en.fst`, `vi.fst`, `vi_folded.fst`,
+//! `vi_ngrams.fst`, `ko.fst`, `ko_jamo.fst`, `ko_ngrams.fst`).
+
+use jboard_core::jni_bridge::{JboardCoreState, LANG_EN, LANG_KO, LANG_VI};
+use jboard_core::{
+    KoHangulEngine, LexiconFst, PersonalNgramStore, SpatialModel, TextReplacementEngine,
+    ViTelexEngine,
+};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::time::Instant;
+
+fn fst_dir() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../app/src/main/assets/fst")
+}
+
+fn load_fst(name: &str) -> LexiconFst {
+    let bytes = fs::read(fst_dir().join(name))
+        .unwrap_or_else(|e| panic!("failed to read FST asset {name}: {e}"));
+    LexiconFst::from_bytes(bytes).unwrap_or_else(|e| panic!("failed to parse FST {name}: {e}"))
+}
+
+fn build_qwerty_grid(spatial: &mut SpatialModel, lang_code: i32) {
+    let rows: [&[char]; 3] = [
+        &['q', 'w', 'e', 'r', 't', 'y', 'u', 'i', 'o', 'p'],
+        &['a', 's', 'd', 'f', 'g', 'h', 'j', 'k', 'l'],
+        &['z', 'x', 'c', 'v', 'b', 'n', 'm'],
+    ];
+    let row_offsets = [0.0f32, 35.0, 100.0];
+    let kw = 100.0f32;
+    let kh = 120.0f32;
+
+    let mut chars = Vec::new();
+    let mut cx = Vec::new();
+    let mut cy = Vec::new();
+    for (r, row) in rows.iter().enumerate() {
+        for (c, &ch) in row.iter().enumerate() {
+            chars.push(ch);
+            cx.push(50.0 + row_offsets[r] + (c as f32) * kw);
+            cy.push(60.0 + (r as f32) * kh);
+        }
+    }
+    spatial.update_key_grid(lang_code, &chars, &cx, &cy, kw, kh);
+}
+
+fn build_ko_grid(spatial: &mut SpatialModel) {
+    let rows: [&[char]; 3] = [
+        &['ㅂ', 'ㅈ', 'ㄷ', 'ㄱ', 'ㅅ', 'ㅛ', 'ㅕ', 'ㅑ', 'ㅐ', 'ㅔ'],
+        &['ㅁ', 'ㄴ', 'ㅇ', 'ㄹ', 'ㅎ', 'ㅗ', 'ㅓ', 'ㅏ', 'ㅣ'],
+        &['ㅋ', 'ㅌ', 'ㅊ', 'ㅍ', 'ㅠ', 'ㅜ', 'ㅡ'],
+    ];
+    let row_offsets = [0.0f32, 35.0, 100.0];
+    let kw = 100.0f32;
+    let kh = 120.0f32;
+
+    let mut chars = Vec::new();
+    let mut cx = Vec::new();
+    let mut cy = Vec::new();
+    for (r, row) in rows.iter().enumerate() {
+        for (c, &ch) in row.iter().enumerate() {
+            chars.push(ch);
+            cx.push(50.0 + row_offsets[r] + (c as f32) * kw);
+            cy.push(60.0 + (r as f32) * kh);
+        }
+    }
+    spatial.update_key_grid(LANG_KO, &chars, &cx, &cy, kw, kh);
+}
+
+fn load_real_state() -> JboardCoreState {
+    let mut spatial = SpatialModel::new();
+    build_qwerty_grid(&mut spatial, LANG_EN);
+    build_qwerty_grid(&mut spatial, LANG_VI);
+    build_ko_grid(&mut spatial);
+
+    JboardCoreState {
+        en_fst: load_fst("en.fst"),
+        vi_fst: load_fst("vi.fst"),
+        ko_fst: load_fst("ko.fst"),
+        vi_folded_fst: load_fst("vi_folded.fst"),
+        ko_jamo_fst: load_fst("ko_jamo.fst"),
+        vi_ngram_fst: load_fst("vi_ngrams.fst"),
+        ko_ngram_fst: load_fst("ko_ngrams.fst"),
+        personal_ngrams: PersonalNgramStore::new(),
+        spatial,
+        vi_telex: ViTelexEngine::new(),
+        ko_hangul: KoHangulEngine::new(),
+        text_replacement: TextReplacementEngine::new(),
+        state_dir: PathBuf::new(),
+    }
+}
+
+#[test]
+fn test_spatial_autocorrect_vi_60_plus_realistic_typos_accuracy_and_latency() {
+    let state = load_real_state();
+
+    // (prev2, prev1, typed_word, raw_word, expected)
+    // Covers all 4 error classes:
+    //   1. Adjacent-key 1-1 substitution
+    //   2. Adjacent transposition
+    //   3. Single insertion / deletion
+    //   4. Vietnamese Telex slip repair + context re-ranking + Title Case
+    let vi_cases: &[(&str, &str, &str, &str, &str)] = &[
+        // --- Class 1: Adjacent-key 1-1 substitution (20 cases) ---
+        ("", "", "tôu", "toou", "tôi"),
+        ("", "", "khômg", "khoomg", "không"),
+        ("", "", "đưọc", "duwocj", "được"),
+        ("", "", "ngưòi", "nguowif", "người"),
+        ("", "", "nhưmg", "nhuwmg", "nhưng"),
+        ("", "", "chàl", "chaol", "chào"),
+        ("", "", "tiếnh", "tieengh", "tiếng"),
+        ("", "", "mìnb", "minhb", "mình"),
+        ("", "", "thànb", "thanhb", "thành"),
+        ("", "", "trườmg", "truwowmgf", "trường"),
+        ("", "", "củs", "cus", "của"),
+        ("", "", "việy", "vieety", "việt"),
+        ("", "", "thờu", "thowif", "thời"),
+        ("", "", "nàl", "naol", "nào"),
+        ("", "", "phảu", "phair", "phải"),
+        ("", "", "chúmg", "chungms", "chúng"),
+        ("", "", "trobg", "trobg", "trong"),
+        ("", "", "đanf", "danf", "đang"),
+        ("", "", "cũmg", "cungmx", "cũng"),
+        ("", "", "bạb", "babj", "bạn"),
+        // --- Class 2: Adjacent transposition (14 cases) ---
+        ("", "", "khôgn", "khoogn", "không"),
+        ("", "", "ngươì", "nguowfi", "người"),
+        ("", "", "tiếgn", "tieegns", "tiếng"),
+        ("", "", "mìhn", "mihnf", "mình"),
+        ("", "", "thàhn", "thahnf", "thành"),
+        ("", "", "trườgn", "truwowgnf", "trường"),
+        ("", "", "nhưgn", "nhuwgn", "nhưng"),
+        ("", "", "chúgn", "chugns", "chúng"),
+        ("", "", "cũgn", "cugnx", "cũng"),
+        ("", "", "trogn", "trogn", "trong"),
+        ("", "", "đagn", "dagn", "đang"),
+        ("", "", "phảỉ", "", "phải"),
+        ("", "", "tíeng", "tiengs", "tiếng"),
+        ("", "", "chưogn", "chuwogn", "chương"),
+        // --- Class 3: Single insertion / deletion (16 cases) ---
+        ("", "", "khôg", "khoog", "không"),
+        ("", "", "thàh", "thahf", "thành"),
+        ("", "", "khônng", "khoonng", "không"),
+        ("", "", "đượcc", "duwocjc", "được"),
+        ("", "", "tiếnng", "tieenngs", "tiếng"),
+        ("", "", "ngườii", "nguowifi", "người"),
+        ("", "", "đag", "ddag", "đang"),
+        ("", "", "trườg", "truwowgf", "trường"),
+        ("", "", "nhưg", "nhuwg", "nhưng"),
+        ("", "", "thànnh", "thannhf", "thành"),
+        ("", "", "mìnnh", "minnhf", "mình"),
+        ("", "", "chúnng", "chunngs", "chúng"),
+        ("", "", "tronng", "tronng", "trong"),
+        ("", "", "đanng", "ddanng", "đang"),
+        ("", "", "tôii", "tooii", "tôi"),
+        ("", "", "cũg", "cugx", "cũng"),
+        // --- Class 4: Telex slip repair, raw replay, context & Title Case (14 cases) ---
+        ("", "", "đuwọc", "dduwwocj", "được"),
+        ("", "", "đượk", "dduwock", "được"),
+        ("", "", "ngươid", "nguowid", "người"),
+        ("", "", "tiênga", "tieenga", "tiếng"),
+        ("", "", "viêth", "vieeth", "việt"),
+        ("", "", "đưòng", "duwowngf", "đường"),
+        ("", "", "trưòng", "truwowngf", "trường"),
+        ("", "", "chưong", "chuwong", "chương"),
+        ("", "", "thưòng", "thuwowngf", "thường"),
+        ("", "tiếng", "viêt", "vieet", "việt"),
+        ("", "đang", "viêt", "vieet", "viết"),
+        ("", "", "Khômg", "Khoomg", "Không"),
+        ("", "", "Đưọc", "Duwocj", "Được"),
+        ("", "", "Ngưòi", "Nguowif", "Người"),
+    ];
+
+    assert!(
+        vi_cases.len() >= 60,
+        "expected >= 60 VI cases, got {}",
+        vi_cases.len()
+    );
+
+    let mut passed = 0usize;
+    let mut failures = Vec::new();
+    let start = Instant::now();
+
+    for &(p2, p1, typed, raw, expected) in vi_cases {
+        let got = state.autocorrect_word(LANG_VI, p2, p1, typed, raw, &[], &[]);
+        if got.as_deref() == Some(expected) {
+            passed += 1;
+        } else {
+            failures.push(format!(
+                "VI ({p2} {p1}) '{typed}' [raw='{raw}']: expected Some('{expected}'), got {got:?}"
+            ));
+        }
+    }
+
+    let elapsed_us = start.elapsed().as_micros();
+    let avg_us = elapsed_us as f64 / vi_cases.len() as f64;
+    let accuracy = (passed as f64) * 100.0 / (vi_cases.len() as f64);
+
+    eprintln!(
+        "[SC-01 VI] accuracy = {passed}/{} ({accuracy:.1}%), total = {elapsed_us}µs, avg = {avg_us:.1}µs/word",
+        vi_cases.len()
+    );
+    if !failures.is_empty() {
+        eprintln!("[SC-01 VI misses]:\n{}", failures.join("\n"));
+    }
+
+    assert!(
+        accuracy >= 90.0,
+        "VI autocorrect accuracy {accuracy:.1}% < 90.0% ({passed}/{}). Failures:\n{}",
+        vi_cases.len(),
+        failures.join("\n")
+    );
+    assert!(
+        avg_us < 15_000.0,
+        "VI autocorrect average latency too slow: {avg_us:.1}µs/word"
+    );
+}
+
+#[test]
+fn test_spatial_autocorrect_en_20_plus_realistic_typos() {
+    let state = load_real_state();
+
+    let en_cases: &[(&str, &str)] = &[
+        // Adjacent substitution
+        ("hrllo", "hello"),
+        ("wprld", "world"),
+        ("thrre", "there"),
+        ("thrn", "then"),
+        ("godo", "good"),
+        ("mornimg", "morning"),
+        ("keybiard", "keyboard"),
+        ("compiter", "computer"),
+        ("prohlem", "problem"),
+        ("messsge", "message"),
+        // Adjacent transposition
+        ("teh", "the"),
+        ("hte", "the"),
+        ("wrold", "world"),
+        ("recieve", "receive"),
+        ("freind", "friend"),
+        ("peopel", "people"),
+        ("shoudl", "should"),
+        ("woudl", "would"),
+        ("thier", "their"),
+        ("whcih", "which"),
+        // Single insertion / deletion
+        ("helllo", "hello"),
+        ("helo", "hello"),
+        ("becuse", "because"),
+        ("tomorow", "tomorrow"),
+        ("mesage", "message"),
+        ("thnk", "think"),
+        // Title Case preservation
+        ("Hrllo", "Hello"),
+        ("Teh", "The"),
+    ];
+
+    assert!(
+        en_cases.len() >= 20,
+        "expected >= 20 EN cases, got {}",
+        en_cases.len()
+    );
+
+    let mut passed = 0usize;
+    let mut failures = Vec::new();
+    for &(typed, expected) in en_cases {
+        let got = state.autocorrect_word(LANG_EN, "", "", typed, typed, &[], &[]);
+        if got.as_deref() == Some(expected) {
+            passed += 1;
+        } else {
+            failures.push(format!("EN '{typed}': expected Some('{expected}'), got {got:?}"));
+        }
+    }
+
+    let accuracy = (passed as f64) * 100.0 / (en_cases.len() as f64);
+    eprintln!("[SC-01 EN] accuracy = {passed}/{} ({accuracy:.1}%)", en_cases.len());
+    assert!(
+        accuracy >= 90.0,
+        "EN autocorrect accuracy {accuracy:.1}% < 90.0%. Failures:\n{}",
+        failures.join("\n")
+    );
+}
+
+#[test]
+fn test_spatial_autocorrect_ko_10_plus_2beolsik_typos() {
+    let state = load_real_state();
+
+    // Realistic Korean 2-beolsik typos (>=3 Hangul syllables, respecting <=2 char KO guardrail).
+    let ko_cases: &[(&str, &str)] = &[
+        ("안녕하세오", "안녕하세요"), // ㅗ(h) -> ㅛ(y) adjacent substitution
+        ("감사함니다", "감사합니다"), // ㅁ(a) -> ㅂ(q) adjacent substitution
+        ("죄송함니다", "죄송합니다"), // ㅁ(a) -> ㅂ(q) adjacent substitution
+        ("반갑슴니다", "반갑습니다"), // ㅁ(a) -> ㅂ(q) adjacent substitution
+        ("고마워오", "고마워요"),     // ㅗ(h) -> ㅛ(y) adjacent substitution
+        ("사랑해오", "사랑해요"),     // ㅗ(h) -> ㅛ(y) adjacent substitution
+        ("미안해오", "미안해요"),     // ㅗ(h) -> ㅛ(y) adjacent substitution
+        ("알겠어오", "알겠어요"),     // ㅗ(h) -> ㅛ(y) adjacent substitution
+        ("괜찬아요", "괜찮아요"),     // missing ㅎ in double batchim ㄶ (insertion)
+        ("한국오", "한국어"),         // ㅗ(h) -> ㅓ(j) adjacent substitution
+        ("선생닌", "선생님"),         // ㄴ(s) -> ㅁ(a) adjacent substitution
+        ("안녕하세ㅛ", "안녕하세요"), // missing ㅇ before ㅛ (insertion)
+    ];
+
+    assert!(
+        ko_cases.len() >= 10,
+        "expected >= 10 KO cases, got {}",
+        ko_cases.len()
+    );
+
+    let mut passed = 0usize;
+    let mut failures = Vec::new();
+    for &(typed, expected) in ko_cases {
+        let got = state.autocorrect_word(LANG_KO, "", "", typed, "", &[], &[]);
+        if got.as_deref() == Some(expected) {
+            passed += 1;
+        } else {
+            failures.push(format!("KO '{typed}': expected Some('{expected}'), got {got:?}"));
+        }
+    }
+
+    let accuracy = (passed as f64) * 100.0 / (ko_cases.len() as f64);
+    eprintln!("[SC-01 KO] accuracy = {passed}/{} ({accuracy:.1}%)", ko_cases.len());
+    assert!(
+        accuracy >= 90.0,
+        "KO autocorrect accuracy {accuracy:.1}% < 90.0%. Failures:\n{}",
+        failures.join("\n")
+    );
+}
+
+#[test]
+fn test_spatial_autocorrect_30_plus_guardrails_zero_false_positives() {
+    let mut state = load_real_state();
+
+    // Learn a custom slang/name in personal_ngrams so it must NEVER be corrected.
+    state.record_committed_word(LANG_VI, "", "jboardx");
+    state.record_committed_word(LANG_EN, "", "kapydo");
+
+    // Block a word so it is NEVER corrected and NEVER returned as a correction.
+    state.block_suggestion(LANG_EN, "teh");
+    state.block_suggestion(LANG_VI, "không");
+
+    let negative_cases: &[(i32, &str, &str)] = &[
+        // 1. Valid VI words in vi.fst (must NEVER be altered)
+        (LANG_VI, "tôi", "tooi"),
+        (LANG_VI, "được", "duwocj"),
+        (LANG_VI, "người", "nguowif"),
+        (LANG_VI, "tiếng", "tieengs"),
+        (LANG_VI, "việt", "vieetj"),
+        (LANG_VI, "thành", "thanhf"),
+        // 2. Valid EN words in en.fst (must NEVER be altered)
+        (LANG_EN, "hello", "hello"),
+        (LANG_EN, "world", "world"),
+        (LANG_EN, "keyboard", "keyboard"),
+        (LANG_EN, "receive", "receive"),
+        // 3. Valid EN words typed while in VI mode (en.fst passthrough guardrail)
+        (LANG_VI, "hello", "hello"),
+        (LANG_VI, "meeting", "meeting"),
+        (LANG_VI, "server", "server"),
+        (LANG_VI, "project", "project"),
+        (LANG_VI, "android", "android"),
+        (LANG_VI, "code", "code"),
+        (LANG_VI, "system", "system"),
+        // 4. Valid KO words in ko.fst
+        (LANG_KO, "안녕하세요", ""),
+        (LANG_KO, "감사합니다", ""),
+        // 5. <= 2 char words in VI & KO (strict length guardrail)
+        (LANG_VI, "ok", "ok"),
+        (LANG_VI, "ko", "ko"),
+        (LANG_VI, "dc", "dc"),
+        (LANG_VI, "đi", "ddi"),
+        (LANG_KO, "안녇", ""),
+        (LANG_KO, "한극", ""),
+        (LANG_KO, "오늗", ""),
+        // 6. ALL-CAPS words (acronyms)
+        (LANG_EN, "ASAP", "ASAP"),
+        (LANG_EN, "NASA", "NASA"),
+        (LANG_VI, "TPHCM", "TPHCM"),
+        (LANG_VI, "HTML", "HTML"),
+        (LANG_EN, "JSON", "JSON"),
+        // 7. Words containing digits or symbols
+        (LANG_EN, "s20", "s20"),
+        (LANG_VI, "v2", "v2"),
+        (LANG_EN, "user_1", "user_1"),
+        (LANG_EN, "a@b", "a@b"),
+        (LANG_VI, "covid-19", "covid-19"),
+        (LANG_EN, "100%", "100%"),
+        // 8. Learned personal_ngrams unigrams
+        (LANG_VI, "jboardx", "jboardx"),
+        (LANG_EN, "kapydo", "kapydo"),
+        // 9. Blocked words (blocked input 'teh' must not be corrected)
+        (LANG_EN, "teh", "teh"),
+    ];
+
+    assert!(
+        negative_cases.len() >= 30,
+        "expected >= 30 guardrail cases, got {}",
+        negative_cases.len()
+    );
+
+    let mut false_positives = Vec::new();
+    for &(lang, typed, raw) in negative_cases {
+        let got = state.autocorrect_word(lang, "", "", typed, raw, &[], &[]);
+        if got.is_some() {
+            false_positives.push(format!(
+                "Guardrail FP lang={lang} '{typed}' [raw='{raw}'] -> {got:?}"
+            ));
+        }
+    }
+
+    // Also verify blocked candidate 'không' is NEVER returned for 'khômg'.
+    let blocked_cand = state.autocorrect_word(LANG_VI, "", "", "khômg", "khoomg", &[], &[]);
+    if blocked_cand.as_deref() == Some("không") {
+        false_positives.push("Blocked candidate 'không' was returned for 'khômg'".to_string());
+    }
+
+    assert!(
+        false_positives.is_empty(),
+        "Guardrail false positives must be 0%, got {}:\n{}",
+        false_positives.len(),
+        false_positives.join("\n")
+    );
+}
+
+#[test]
+fn test_spatial_model_touch_coords_and_ema_offset_steer_ambiguous_typo() {
+    let mut state = load_real_state();
+    // Use a controlled small EN FST with two equal-frequency candidates: "cat" and "bat"
+    // for ambiguous typed word "vat" (where 'v' is adjacent to both 'c' and 'b' on QWERTY).
+    // Row 2: z(150), x(250), c(350), v(450), b(550), n(650), m(750), y = 300.
+    state.en_fst = LexiconFst::build_from_pairs(&[("cat", 1000), ("bat", 1000)]).unwrap();
+
+    // Tap near the left edge of 'v' (x=405, closer to 'c'=350) -> should prefer "cat".
+    let res_left = state.autocorrect_word(
+        LANG_EN,
+        "",
+        "",
+        "vat",
+        "vat",
+        &[405.0, 85.0, 450.0],
+        &[300.0, 180.0, 60.0],
+    );
+    assert_eq!(res_left.as_deref(), Some("cat"));
+
+    // Tap near the right edge of 'v' (x=495, closer to 'b'=550) -> should prefer "bat".
+    let res_right = state.autocorrect_word(
+        LANG_EN,
+        "",
+        "",
+        "vat",
+        "vat",
+        &[495.0, 85.0, 450.0],
+        &[300.0, 180.0, 60.0],
+    );
+    assert_eq!(res_right.as_deref(), Some("bat"));
+
+    // Now train EMA offset on 'c' rightward (+15px) and verify SpatialModel offset is active.
+    for _ in 0..80 {
+        state.spatial.record_accepted_touches(LANG_EN, &['c'], &[380.0], &[300.0]);
+    }
+    assert!(state.spatial.get_offset(LANG_EN, 'c').dx > 10.0);
+}
