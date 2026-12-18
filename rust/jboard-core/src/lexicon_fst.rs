@@ -5,6 +5,7 @@
 use fst::automaton::Str;
 use fst::{Automaton, IntoStreamer, Map, MapBuilder, Streamer};
 use memmap2::{Mmap, MmapOptions};
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::fmt;
 use std::fs::File;
@@ -17,6 +18,76 @@ use std::os::unix::io::FromRawFd;
 pub const MAX_DL_LEN: usize = 63;
 /// Maximum number of FST prefix entries scanned per query to keep latency `< 0.2ms`.
 const MAX_PREFIX_SCAN: usize = 2048;
+/// Maximum number of mapped (`<key>\t<value>`) FST entries scanned per prefix query.
+const MAX_MAPPED_PREFIX_SCAN: usize = 4096;
+
+const HANGUL_BASE: u32 = 0xAC00;
+const HANGUL_END: u32 = 0xD7A3;
+
+const CHOSEONG_COMPAT: [char; 19] = [
+    'ㄱ', 'ㄲ', 'ㄴ', 'ㄷ', 'ㄸ', 'ㄹ', 'ㅁ', 'ㅂ', 'ㅃ', 'ㅅ', 'ㅆ', 'ㅇ', 'ㅈ', 'ㅉ', 'ㅊ', 'ㅋ',
+    'ㅌ', 'ㅍ', 'ㅎ',
+];
+
+const JUNGSEONG_COMPAT: [char; 21] = [
+    'ㅏ', 'ㅐ', 'ㅑ', 'ㅒ', 'ㅓ', 'ㅔ', 'ㅕ', 'ㅖ', 'ㅗ', 'ㅘ', 'ㅙ', 'ㅚ', 'ㅛ', 'ㅜ', 'ㅝ', 'ㅞ',
+    'ㅟ', 'ㅠ', 'ㅡ', 'ㅢ', 'ㅣ',
+];
+
+const JONGSEONG_COMPAT: [char; 28] = [
+    '\0', 'ㄱ', 'ㄲ', 'ㄳ', 'ㄴ', 'ㄵ', 'ㄶ', 'ㄷ', 'ㄹ', 'ㄺ', 'ㄻ', 'ㄼ', 'ㄽ', 'ㄾ', 'ㄿ', 'ㅀ',
+    'ㅁ', 'ㅂ', 'ㅄ', 'ㅅ', 'ㅆ', 'ㅇ', 'ㅈ', 'ㅊ', 'ㅋ', 'ㅌ', 'ㅍ', 'ㅎ',
+];
+
+/// Maps all Vietnamese diacritics (including `đ`/`Đ`) to plain lowercase ASCII.
+/// Matches `fst-builder`'s `fold_vi_to_ascii` encoding for `vi_folded.fst`.
+pub fn fold_vi_ascii(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for ch in s.chars() {
+        for lc in ch.to_lowercase() {
+            if ('\u{0300}'..='\u{036F}').contains(&lc) {
+                continue;
+            }
+            let mapped = match lc {
+                'a' | 'à' | 'á' | 'ả' | 'ã' | 'ạ' | 'ă' | 'ằ' | 'ắ' | 'ẳ' | 'ẵ' | 'ặ' | 'â'
+                | 'ầ' | 'ấ' | 'ẩ' | 'ẫ' | 'ậ' => 'a',
+                'e' | 'è' | 'é' | 'ẻ' | 'ẽ' | 'ẹ' | 'ê' | 'ề' | 'ế' | 'ể' | 'ễ' | 'ệ' => 'e',
+                'i' | 'ì' | 'í' | 'ỉ' | 'ĩ' | 'ị' => 'i',
+                'o' | 'ò' | 'ó' | 'ỏ' | 'õ' | 'ọ' | 'ô' | 'ồ' | 'ố' | 'ổ' | 'ỗ' | 'ộ' | 'ơ'
+                | 'ờ' | 'ớ' | 'ở' | 'ỡ' | 'ợ' => 'o',
+                'u' | 'ù' | 'ú' | 'ủ' | 'ũ' | 'ụ' | 'ư' | 'ừ' | 'ứ' | 'ử' | 'ữ' | 'ự' => 'u',
+                'y' | 'ỳ' | 'ý' | 'ỷ' | 'ỹ' | 'ỵ' => 'y',
+                'đ' => 'd',
+                other => other,
+            };
+            out.push(mapped);
+        }
+    }
+    out
+}
+
+/// Decomposes Hangul syllables (`U+AC00..=U+D7A3`) to Compatibility Jamo (`U+3131..=U+3163`),
+/// matching `fst-builder`'s encoding for `ko_jamo.fst`. Non-syllable characters pass through unchanged.
+pub fn decompose_ko_jamo(s: &str) -> String {
+    let mut out = String::with_capacity(s.len() * 2);
+    for ch in s.chars() {
+        let cp = ch as u32;
+        if (HANGUL_BASE..=HANGUL_END).contains(&cp) {
+            let idx = cp - HANGUL_BASE;
+            let l = (idx / 588) as usize;
+            let v = ((idx % 588) / 28) as usize;
+            let t = (idx % 28) as usize;
+            out.push(CHOSEONG_COMPAT[l]);
+            out.push(JUNGSEONG_COMPAT[v]);
+            if t > 0 {
+                out.push(JONGSEONG_COMPAT[t]);
+            }
+        } else {
+            out.push(ch);
+        }
+    }
+    out
+}
 
 #[derive(Debug)]
 pub enum LexiconError {
@@ -176,6 +247,169 @@ impl LexiconFst {
                         results.pop();
                         results.push((word.to_owned(), freq));
                         results.sort_unstable_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+                    }
+                }
+            }
+            if scanned >= MAX_PREFIX_SCAN {
+                break;
+            }
+        }
+
+        if results.len() < limit {
+            results.sort_unstable_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+        }
+        results
+    }
+
+    /// Scans mapped `'<key>\t<value>'` FST entries (such as `vi_folded.fst` and `ko_jamo.fst`)
+    /// whose `<key>` starts with `folded_prefix`, returning up to `limit` unique `<value>`
+    /// candidates sorted by descending frequency.
+    pub fn suggest_mapped_prefix(&self, folded_prefix: &str, limit: usize) -> Vec<(String, u64)> {
+        let Some(map) = self.map.as_ref() else {
+            return Vec::new();
+        };
+        if folded_prefix.is_empty() || limit == 0 || folded_prefix.contains('\t') {
+            return Vec::new();
+        }
+
+        let query: Cow<'_, str> = if folded_prefix.bytes().any(|b| b.is_ascii_uppercase()) {
+            Cow::Owned(folded_prefix.to_ascii_lowercase())
+        } else {
+            Cow::Borrowed(folded_prefix)
+        };
+
+        let aut = Str::new(query.as_ref()).starts_with();
+        let mut stream = map.search(aut).into_stream();
+
+        let mut results: Vec<(String, u64)> = Vec::with_capacity(limit.min(32));
+        let mut scanned = 0usize;
+
+        while let Some((key_bytes, freq)) = stream.next() {
+            scanned += 1;
+            if let Ok(key_str) = std::str::from_utf8(key_bytes) {
+                if let Some((_mapped_key, value)) = key_str.split_once('\t') {
+                    if !value.is_empty() {
+                        if let Some(existing) = results.iter_mut().find(|(w, _)| w == value) {
+                            if freq > existing.1 {
+                                existing.1 = freq;
+                                results.sort_unstable_by(|a, b| {
+                                    b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0))
+                                });
+                            }
+                        } else if results.len() < limit {
+                            results.push((value.to_owned(), freq));
+                            if results.len() == limit {
+                                results.sort_unstable_by(|a, b| {
+                                    b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0))
+                                });
+                            }
+                        } else if let Some(last) = results.last() {
+                            if freq > last.1 || (freq == last.1 && value < last.0.as_str()) {
+                                results.pop();
+                                results.push((value.to_owned(), freq));
+                                results.sort_unstable_by(|a, b| {
+                                    b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0))
+                                });
+                            }
+                        }
+                    }
+                }
+            }
+            if scanned >= MAX_MAPPED_PREFIX_SCAN {
+                break;
+            }
+        }
+
+        if results.len() < limit {
+            results.sort_unstable_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+        }
+        results
+    }
+
+    /// Queries an n-gram FST (`vi_ngrams.fst` / `ko_ngrams.fst`) for next-word predictions:
+    /// checks trigram `'<prev2> <prev1>\t'` first, then backs off to bigram `'<prev1>\t'`
+    /// to fill remaining slots up to `limit`.
+    pub fn predict_ngram(&self, prev2: &str, prev1: &str, limit: usize) -> Vec<(String, u64)> {
+        let Some(map) = self.map.as_ref() else {
+            return Vec::new();
+        };
+        if limit == 0 {
+            return Vec::new();
+        }
+        let p1 = prev1.trim().to_lowercase();
+        if p1.is_empty() {
+            return Vec::new();
+        }
+        let p2 = prev2.trim().to_lowercase();
+
+        let mut results: Vec<(String, u64)> = Vec::with_capacity(limit.min(32));
+
+        // 1. Trigram context: "<prev2> <prev1>\t<next>"
+        if !p2.is_empty() {
+            let tri_prefix = format!("{p2} {p1}\t");
+            let tri_hits = Self::scan_ngram_prefix(map, &tri_prefix, limit);
+            for (word, weight) in tri_hits {
+                if results.len() >= limit {
+                    break;
+                }
+                if !results.iter().any(|(w, _)| w == &word) {
+                    results.push((word, weight));
+                }
+            }
+        }
+
+        // 2. Bigram backoff: "<prev1>\t<next>"
+        if results.len() < limit {
+            let bi_prefix = format!("{p1}\t");
+            let bi_hits = Self::scan_ngram_prefix(map, &bi_prefix, limit);
+            for (word, weight) in bi_hits {
+                if results.len() >= limit {
+                    break;
+                }
+                if !results.iter().any(|(w, _)| w == &word) {
+                    results.push((word, weight));
+                }
+            }
+        }
+
+        results
+    }
+
+    fn scan_ngram_prefix(
+        map: &Map<BackingBytes>,
+        prefix: &str,
+        limit: usize,
+    ) -> Vec<(String, u64)> {
+        let aut = Str::new(prefix).starts_with();
+        let mut stream = map.search(aut).into_stream();
+        let prefix_len = prefix.len();
+
+        let mut results: Vec<(String, u64)> = Vec::with_capacity(limit.min(32));
+        let mut scanned = 0usize;
+
+        while let Some((key_bytes, weight)) = stream.next() {
+            scanned += 1;
+            if key_bytes.len() > prefix_len {
+                if let Ok(key_str) = std::str::from_utf8(key_bytes) {
+                    let next_word = &key_str[prefix_len..];
+                    if !next_word.is_empty() && !next_word.contains('\t') {
+                        if results.len() < limit {
+                            results.push((next_word.to_owned(), weight));
+                            if results.len() == limit {
+                                results.sort_unstable_by(|a, b| {
+                                    b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0))
+                                });
+                            }
+                        } else if let Some(last) = results.last() {
+                            if weight > last.1 || (weight == last.1 && next_word < last.0.as_str())
+                            {
+                                results.pop();
+                                results.push((next_word.to_owned(), weight));
+                                results.sort_unstable_by(|a, b| {
+                                    b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0))
+                                });
+                            }
+                        }
                     }
                 }
             }
@@ -498,5 +732,77 @@ mod tests {
         let a = "a".repeat(100);
         let b = "a".repeat(100);
         assert_eq!(weighted_damerau_levenshtein(&a, &b, |_, _| 1.0), 0.0);
+    }
+
+    #[test]
+    fn test_fold_vi_ascii_all_diacritics_and_d_stroke() {
+        assert_eq!(fold_vi_ascii("Tiếng Việt"), "tieng viet");
+        assert_eq!(fold_vi_ascii("Đường Đi"), "duong di");
+        assert_eq!(fold_vi_ascii("được không"), "duoc khong");
+        assert_eq!(fold_vi_ascii("ẮẲẴẶẦẤẨẪẬỜỚỞỠỢỪỨỬỮỰỲÝỶỸỴ"), "aaaaaaaaaooooouuuuuyyyyy");
+        assert_eq!(fold_vi_ascii("hello123"), "hello123");
+    }
+
+    #[test]
+    fn test_decompose_ko_jamo_matches_compat_jamo() {
+        assert_eq!(decompose_ko_jamo("한글"), "ㅎㅏㄴㄱㅡㄹ");
+        assert_eq!(decompose_ko_jamo("안녕"), "ㅇㅏㄴㄴㅕㅇ");
+        assert_eq!(decompose_ko_jamo("하"), "ㅎㅏ");
+        assert_eq!(decompose_ko_jamo("안ㄴ"), "ㅇㅏㄴㄴ");
+        assert_eq!(decompose_ko_jamo("abc"), "abc");
+    }
+
+    #[test]
+    fn test_suggest_mapped_prefix_vi_folded_and_ko_jamo() {
+        let vi_folded = LexiconFst::build_from_pairs(&[
+            ("tieng\ttiếng", 900),
+            ("tieng\ttiêng", 100),
+            ("tien\ttiền", 700),
+            ("di\tđi", 950),
+            ("di\tdi", 200),
+        ])
+        .unwrap();
+
+        let hits = vi_folded.suggest_mapped_prefix("tieng", 3);
+        assert_eq!(hits[0], ("tiếng".to_string(), 900));
+        assert_eq!(hits[1], ("tiêng".to_string(), 100));
+
+        let di_hits = vi_folded.suggest_mapped_prefix("di", 2);
+        assert_eq!(di_hits[0], ("đi".to_string(), 950));
+        assert_eq!(di_hits[1], ("di".to_string(), 200));
+
+        let ko_jamo = LexiconFst::build_from_pairs(&[
+            ("ㅎㅏㄴㄱㅜㄱ\t한국", 900),
+            ("ㅎㅏㄱㄱㅛ\t학교", 700),
+            ("ㅎㅏㄷㅏ\t하다", 800),
+        ])
+        .unwrap();
+        let ko_hits = ko_jamo.suggest_mapped_prefix(&decompose_ko_jamo("하"), 3);
+        assert_eq!(ko_hits[0].0, "한국");
+        assert_eq!(ko_hits[1].0, "하다");
+        assert_eq!(ko_hits[2].0, "학교");
+    }
+
+    #[test]
+    fn test_predict_ngram_trigram_first_then_bigram_backoff() {
+        let ngram = LexiconFst::build_from_pairs(&[
+            ("xin chào\tbạn", 500),
+            ("chào\tem", 900),
+            ("chào\tanh", 800),
+            ("chào\tbạn", 700),
+        ])
+        .unwrap();
+
+        // Trigram "xin chào" -> "bạn" ranks first, then bigram "chào" fills "em", "anh" (deduping "bạn").
+        let preds = ngram.predict_ngram("xin", "chào", 3);
+        assert_eq!(preds.len(), 3);
+        assert_eq!(preds[0].0, "bạn");
+        assert_eq!(preds[1].0, "em");
+        assert_eq!(preds[2].0, "anh");
+
+        // Bigram-only when prev2 is empty.
+        let bi = ngram.predict_ngram("", "chào", 2);
+        assert_eq!(bi[0].0, "em");
+        assert_eq!(bi[1].0, "anh");
     }
 }

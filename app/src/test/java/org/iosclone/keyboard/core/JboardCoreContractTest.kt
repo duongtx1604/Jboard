@@ -24,6 +24,7 @@ class JboardCoreContractTest {
     fun testNativeExternalSignaturesMatchJniBridge() {
         val expectedNativeMethods = setOf(
             "nativeInit",
+            "nativeInitExtraFsts",
             "nativeDestroy",
             "nativeUpdateKeyGrid",
             "nativeResolveTouch",
@@ -40,6 +41,8 @@ class JboardCoreContractTest {
             "nativeKoFlush",
             "nativeKoReset",
             "nativeSuggest",
+            "nativePredictNext",
+            "nativeRecordCommittedWord",
             "nativeSyncShortcuts",
             "nativeMatchShortcut"
         )
@@ -49,6 +52,7 @@ class JboardCoreContractTest {
             .map { it.name }
             .toSet()
 
+        assertEquals(22, expectedNativeMethods.size)
         assertEquals(expectedNativeMethods, actualNativeMethods)
 
         val matchMethod = JboardCore::class.java.declaredMethods.first { it.name == "nativeMatchShortcut" }
@@ -62,23 +66,66 @@ class JboardCoreContractTest {
             ),
             matchMethod.parameterTypes.toList()
         )
+
+        val initExtraMethod = JboardCore::class.java.declaredMethods.first { it.name == "nativeInitExtraFsts" }
+        assertEquals(
+            listOf(
+                Long::class.javaPrimitiveType,
+                Int::class.javaPrimitiveType, Long::class.javaPrimitiveType, Long::class.javaPrimitiveType,
+                Int::class.javaPrimitiveType, Long::class.javaPrimitiveType, Long::class.javaPrimitiveType,
+                Int::class.javaPrimitiveType, Long::class.javaPrimitiveType, Long::class.javaPrimitiveType,
+                Int::class.javaPrimitiveType, Long::class.javaPrimitiveType, Long::class.javaPrimitiveType
+            ),
+            initExtraMethod.parameterTypes.toList()
+        )
+
+        val predictNextMethod = JboardCore::class.java.declaredMethods.first { it.name == "nativePredictNext" }
+        assertEquals(
+            listOf(
+                Long::class.javaPrimitiveType,
+                Int::class.javaPrimitiveType,
+                String::class.java,
+                String::class.java,
+                Int::class.javaPrimitiveType
+            ),
+            predictNextMethod.parameterTypes.toList()
+        )
+
+        val recordWordMethod = JboardCore::class.java.declaredMethods.first { it.name == "nativeRecordCommittedWord" }
+        assertEquals(
+            listOf(
+                Long::class.javaPrimitiveType,
+                Int::class.javaPrimitiveType,
+                String::class.java,
+                String::class.java
+            ),
+            recordWordMethod.parameterTypes.toList()
+        )
     }
 
     @Test
     fun testFstAssetsExistAndRespectSizeBudget() {
         val fstDir = File(resolveAppDir(), "src/main/assets/fst")
-        val enFst = File(fstDir, "en.fst")
-        val viFst = File(fstDir, "vi.fst")
-        val koFst = File(fstDir, "ko.fst")
+        val requiredAssets = listOf(
+            "en.fst",
+            "vi.fst",
+            "vi_folded.fst",
+            "ko.fst",
+            "ko_jamo.fst",
+            "vi_ngrams.fst",
+            "ko_ngrams.fst"
+        )
 
-        assertTrue("en.fst must exist at ${enFst.absolutePath}", enFst.isFile && enFst.length() > 0L)
-        assertTrue("vi.fst must exist at ${viFst.absolutePath}", viFst.isFile && viFst.length() > 0L)
-        assertTrue("ko.fst must exist at ${koFst.absolutePath}", koFst.isFile && koFst.length() > 0L)
+        var totalBytes = 0L
+        for (name in requiredAssets) {
+            val file = File(fstDir, name)
+            assertTrue("$name must exist at ${file.absolutePath}", file.isFile && file.length() > 0L)
+            totalBytes += file.length()
+        }
 
-        val totalBytes = enFst.length() + viFst.length() + koFst.length()
-        val maxBudgetBytes = 3L * 1024L * 1024L
+        val maxBudgetBytes = 6_500L * 1024L
         assertTrue(
-            "Total FST assets ($totalBytes bytes) must be < 3MB ($maxBudgetBytes bytes)",
+            "Total FST assets ($totalBytes bytes) must be < 6.5MB ($maxBudgetBytes bytes)",
             totalBytes < maxBudgetBytes
         )
     }
@@ -283,6 +330,29 @@ class JboardCoreContractTest {
                     JboardCore.matchShortcut(handle, raw = ";mail", composed = ";mail", triggerIsBoundary = false, activeLang = lang)
                 )
             }
+        } finally {
+            JboardCore.destroy(handle)
+        }
+    }
+
+    @Test
+    fun testPredictNextAndRecordCommittedWordFallback() {
+        val handle = JboardCore.init()
+        try {
+            JboardCore.recordCommittedWord(handle, JboardCore.LANG_VI, "xin", "chào")
+            JboardCore.recordCommittedWord(handle, JboardCore.LANG_VI, "xin", "lỗi")
+            JboardCore.recordCommittedWord(handle, JboardCore.LANG_VI, "xin", "lỗi")
+            JboardCore.recordCommittedWord(handle, JboardCore.LANG_KO, "정말", "좋아요")
+
+            val viPreds = JboardCore.predictNext(handle, JboardCore.LANG_VI, "", "xin", 3)
+            assertEquals(listOf("lỗi", "chào"), viPreds)
+
+            val koPreds = JboardCore.predictNext(handle, JboardCore.LANG_KO, "", "정말", 3)
+            assertEquals(listOf("좋아요"), koPreds)
+
+            // Language isolation
+            assertTrue(JboardCore.predictNext(handle, JboardCore.LANG_EN, "", "xin", 3).isEmpty())
+            assertTrue(JboardCore.predictNext(0L, JboardCore.LANG_VI, "", "xin", 3).isEmpty())
         } finally {
             JboardCore.destroy(handle)
         }
