@@ -602,6 +602,16 @@ class KeyboardPreferences(context: Context) {
         get() = prefs.getBoolean("vi_modern_ios_tone", true)
         set(value) = prefs.edit().putBoolean("vi_modern_ios_tone", value).apply()
 
+    /** Hold ㅂㅈㄷㄱㅅㅐㅔ on Korean 2-beolsik to type ㅃㅉㄸㄲㅆㅒㅖ (with corner hints). */
+    var koreanLongPressTense: Boolean
+        get() = prefs.getBoolean("korean_long_press_tense", true)
+        set(value) = prefs.edit().putBoolean("korean_long_press_tense", value).apply()
+
+    /** Double-tap a bare Korean consonant (ㅂㅈㄷㄱㅅ) within 320 ms to convert it to tense (ㅃㅉㄸㄲㅆ). */
+    var koreanDoubleTapTense: Boolean
+        get() = prefs.getBoolean("korean_double_tap_tense", false)
+        set(value) = prefs.edit().putBoolean("korean_double_tap_tense", value).apply()
+
     /** Invisible dynamic hit-target expansion toward likely next keys. */
     var dynamicHitTarget: Boolean
         get() = prefs.getBoolean("dynamic_hit_target", true)

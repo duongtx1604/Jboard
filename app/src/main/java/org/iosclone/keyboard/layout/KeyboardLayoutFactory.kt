@@ -49,6 +49,17 @@ object KeyboardLayoutFactory {
         'd' to listOf("d", "đ")
     )
 
+    /** Korean 2-beolsik long-press tense consonants & double vowels (unshifted). */
+    private val KOREAN_ACCENTS_MAP = mapOf(
+        'ㅂ' to listOf("ㅃ", "ㅂ"),
+        'ㅈ' to listOf("ㅉ", "ㅈ"),
+        'ㄷ' to listOf("ㄸ", "ㄷ"),
+        'ㄱ' to listOf("ㄲ", "ㄱ"),
+        'ㅅ' to listOf("ㅆ", "ㅅ"),
+        'ㅐ' to listOf("ㅒ", "ㅐ"),
+        'ㅔ' to listOf("ㅖ", "ㅔ")
+    )
+
     /**
      * Accent variants for a key, localized: German (QWERTZ) puts the umlaut of the
      * base key first so it is the quickest long-press to reach; Vietnamese offers
@@ -113,7 +124,8 @@ object KeyboardLayoutFactory {
         customHints: Map<String, String> = emptyMap(),
         customLetters: String? = null,
         customNumbers: String? = null,
-        customSymbolPage: String? = null
+        customSymbolPage: String? = null,
+        koreanLongPressTense: Boolean = true
     ): KeyboardLayout {
         val bottom = BottomRowSpec(showPeriodKey, emojiInRow, dictationInRow, split, globeInRow, showCommaKey, web = fieldKind)
         val upper = mode == KeyboardMode.UPPERCASE || mode == KeyboardMode.CAPS_LOCK
@@ -133,7 +145,15 @@ object KeyboardLayoutFactory {
             }
             KeyboardMode.LOWERCASE, KeyboardMode.UPPERCASE, KeyboardMode.CAPS_LOCK ->
                 if (myLetters != null) customAlphaRows(language, myLetters, upper, showNumberRow, bottom)
-                else createAlphaRows(language, uppercase = upper, showNumberRow = showNumberRow, bottom = bottom, numberHints = numberHints, customRows = customRows)
+                else createAlphaRows(
+                    language,
+                    uppercase = upper,
+                    showNumberRow = showNumberRow,
+                    bottom = bottom,
+                    numberHints = numberHints,
+                    customRows = customRows,
+                    koreanLongPressTense = koreanLongPressTense
+                )
         }
         // Link / email fields: "." holds the web endings (.com, .org…), on every page.
         if (fieldKind != FIELD_TEXT) rows = rows.map { row -> row.map { k ->
@@ -331,14 +351,28 @@ object KeyboardLayoutFactory {
         showNumberRow: Boolean,
         bottom: BottomRowSpec,
         numberHints: Boolean = false,
-        customRows: List<String>? = null
+        customRows: List<String>? = null,
+        koreanLongPressTense: Boolean = true
     ): List<List<KeyDefinition>> {
         val layer = language in SHIFT_LAYER
         val rowsChars = customRows?.takeIf { !layer && isValidArrangement(language, it) } ?: letterRows(language, shifted = uppercase && layer)
         fun keyFor(c: Char): KeyDefinition {
             val charStr = if (uppercase && !layer) language.upper(c) else c.toString()
-            return KeyDefinition(code = charStr[0].code, label = charStr, keyType = KeyType.CHARACTER, weight = 1.0f,
-                accents = accentsFor(language, c, uppercase && !layer))
+            val koreanAccents = if (language == LanguageLayout.KOREAN && !uppercase && koreanLongPressTense) {
+                KOREAN_ACCENTS_MAP[c]
+            } else {
+                null
+            }
+            val accents = koreanAccents ?: accentsFor(language, c, uppercase && !layer)
+            val secondaryLabel = koreanAccents?.firstOrNull()
+            return KeyDefinition(
+                code = charStr[0].code,
+                label = charStr,
+                secondaryLabel = secondaryLabel,
+                keyType = KeyType.CHARACTER,
+                weight = 1.0f,
+                accents = accents
+            )
         }
 
         var letterRowsKeys = rowsChars.dropLast(1).map { r -> r.map { keyFor(it) } }
