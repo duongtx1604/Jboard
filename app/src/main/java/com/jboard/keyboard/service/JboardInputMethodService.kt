@@ -412,6 +412,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
         suggestionStripView?.showClipboardButton = preferences.showClipboardButton
         suggestionStripView?.showToolsButton = preferences.toolsButtonInBar
         updateTopBarVisibility()
+        syncVisiblePanelHeight()
         panelDrawable?.cornerRadius = preferences.topCornerRadiusDp * resources.displayMetrics.density
         updateBlurBackdrop()
         suggestionStripView?.invalidate()
@@ -1700,16 +1701,66 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
         }
         keyboardView?.layout = layout
         applyFloating()
+        syncVisiblePanelHeight()
     }
 
     // ---------------------------------------------------------------- panels
 
-    /** Height the emoji / clipboard panels take so the keyboard does not jump. */
-    private fun panelHeight(): Int {
-        val strip = suggestionStripView?.height?.takeIf { it > 0 } ?: (46 * resources.displayMetrics.density).toInt()
-        val keys = keyboardView?.height?.takeIf { it > 0 } ?: keyboardView?.measuredHeight ?: 0
-        return if (keys > 0) strip + keys else (300 * resources.displayMetrics.density).toInt()
+    private fun configuredTopAreaHeightPx(): Int {
+        val density = resources.displayMetrics.density
+        return if (preferences.showTopBar) {
+            suggestionStripView?.height?.takeIf { it > 0 } ?: (46 * density).toInt()
+        } else {
+            (preferences.topSpacingDp * density).toInt()
+        }
     }
+
+    /** Exact height shared by Emoji / Clipboard / Writing Tools / Text Editing panels
+     *  so every layout stays locked to the user's Keyboard Height setting with zero jump. */
+    private fun panelHeight(): Int {
+        val top = configuredTopAreaHeightPx()
+        val keys = keyboardView?.computeFixedKeyboardHeightPx()
+            ?: keyboardView?.height?.takeIf { it > 0 }
+            ?: keyboardView?.measuredHeight?.takeIf { it > 0 }
+            ?: (300 * resources.displayMetrics.density).toInt()
+        return top + keys
+    }
+
+    private fun syncVisiblePanelHeight() {
+        val h = panelHeight()
+        val inset = keyboardView?.let { (it.bottomInset + preferences.bottomSpacingDp * resources.displayMetrics.density).toInt() } ?: 0
+        if (emojiPickerView?.visibility == View.VISIBLE && !emojiSearchActive) {
+            setPanelHeight(emojiPickerView, h)
+            emojiPickerView?.setPadding(0, 0, 0, inset)
+        }
+        if (clipboardDrawerView?.visibility == View.VISIBLE && !clipboardEditActive) {
+            setPanelHeight(clipboardDrawerView, h)
+            clipboardDrawerView?.setPadding(0, 0, 0, inset)
+        }
+        if (writingToolsView?.visibility == View.VISIBLE && !wtDescribeActive) {
+            setPanelHeight(writingToolsView, h)
+            writingToolsView?.setPadding(0, 0, 0, inset)
+        }
+        if (textEditPanelView?.visibility == View.VISIBLE) {
+            setPanelHeight(textEditPanelView, h)
+            textEditPanelView?.setPadding(0, 0, 0, inset)
+        }
+    }
+
+    fun panelHeightForTest(): Int = panelHeight()
+
+    fun openEmojiPickerForTest(): EmojiPickerView {
+        showEmojiPicker()
+        return ensureEmojiPicker()
+    }
+
+    fun openMainKeyboardForTest() {
+        showMainKeyboard()
+    }
+
+    fun keyboardViewForTest(): JboardKeyboardView? = keyboardView
+
+    fun contentContainerTopPaddingForTest(): Int = contentContainer?.paddingTop ?: 0
 
     private fun setPanelHeight(v: View?, h: Int) {
         val lp = v?.layoutParams ?: return
@@ -1722,10 +1773,9 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
 
     private fun ensureEmojiPicker(): EmojiPickerView {
         emojiPickerView?.let { return it }
-        val density = resources.displayMetrics.density
         emojiPickerView = EmojiPickerView(this).apply {
             visibility = View.GONE
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, (300 * density).toInt())
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, panelHeight())
             setRecents(preferences.recentEmojis)
             onRecentsChanged = { used -> if (!isIncognito()) used.forEach { preferences.recordEmojiUse(it) } }
             onEmojiSelected = { emoji -> currentInputConnection?.commitText(emoji, 1) }
@@ -1755,10 +1805,9 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
 
     private fun ensureClipboard(): ClipboardDrawerView {
         clipboardDrawerView?.let { return it }
-        val density = resources.displayMetrics.density
         clipboardDrawerView = ClipboardDrawerView(this).apply {
             visibility = View.GONE
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, (300 * density).toInt())
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, panelHeight())
             bindHelper(clipboardHelper)
             onClipSelected = { text ->
                 pasteTextReplacingComposing(text)
@@ -1825,7 +1874,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
         val v = WritingToolsPanelView(this).apply {
             speller = dictionaryEngine.proofreadSpeller()
             visibility = View.GONE
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, (300 * resources.displayMetrics.density).toInt())
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, panelHeight())
             applyTheme(currentTheme)
             onClose = { showMainKeyboard() }
             onDescribeRequested = { startWritingToolsDescribe() }
@@ -1894,7 +1943,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
             visibility = View.GONE
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
-                (300 * resources.displayMetrics.density).toInt()
+                panelHeight()
             )
             onMoveCursor = { direction, selecting -> handleTextEditMoveCursor(direction, selecting) }
             onMoveLineStart = { selecting -> handleTextEditMoveLineEdge(start = true, selecting = selecting) }
@@ -2062,6 +2111,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
     private fun showPanel(panel: View) {
         val h = panelHeight()
         val inset = keyboardView?.let { (it.bottomInset + preferences.bottomSpacingDp * resources.displayMetrics.density).toInt() } ?: 0
+        contentContainer?.setPadding(0, 0, 0, 0)
         setPanelHeight(panel, h)
         panel.setPadding(0, 0, 0, inset)
         for (other in listOf(emojiPickerView, clipboardDrawerView, writingToolsView, textEditPanelView)) if (other !== panel) other?.visibility = View.GONE
@@ -2166,7 +2216,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
         clipboardEditActive = false
         clipboardDrawerView?.endEdit()
         if (reopenDrawer) {
-            setPanelHeight(clipboardDrawerView, (300 * resources.displayMetrics.density).toInt())
+            setPanelHeight(clipboardDrawerView, panelHeight())
             showClipboardDrawer()
         } else {
             updateKeyboardLayout()
