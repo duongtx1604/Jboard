@@ -17,6 +17,8 @@ import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.os.Handler
 import android.os.Looper
+import android.text.TextPaint
+import android.text.TextUtils
 import android.util.AttributeSet
 import android.view.MotionEvent
 import android.view.View
@@ -356,6 +358,7 @@ class JboardKeyboardView @JvmOverloads constructor(
     private val highlightPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val discPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
+    private val spaceTextPaint = TextPaint(Paint.ANTI_ALIAS_FLAG)
     private val tagPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.RIGHT }
 
     private val shadowRect = RectF()
@@ -811,23 +814,36 @@ class JboardKeyboardView @JvmOverloads constructor(
                 }
             }
             KeyType.SPACE -> {
-                // Your own space bar text (Settings), centred like a label.
-                l.spaceText?.takeIf { it.isNotBlank() && key === l.rows.last().firstOrNull { k -> k.keyType == KeyType.SPACE } }?.let { txt ->
-                    val size = (l.rowHeight * 0.34f).coerceAtMost(15f * d)
-                    // The key's own label colour, softened, so it stays readable on any key colour.
-                    textPaint.color = (fg and 0x00FFFFFF) or ((android.graphics.Color.alpha(fg) * 0.7f).toInt() shl 24)
-                    textPaint.textSize = size
-                    textPaint.typeface = Motion.keyTypeface
-                    val shown = android.text.TextUtils.ellipsize(txt, android.text.TextPaint(textPaint), b.width() - 16f * d, android.text.TextUtils.TruncateAt.END).toString()
-                    val fm = textPaint.fontMetrics
-                    canvas.drawText(shown, b.centerX(), b.centerY() - (fm.ascent + fm.descent) / 2f, textPaint)
-                }
-                val tag = l.spaceTag
-                if (!tag.isNullOrEmpty() && key === l.rows.last().firstOrNull { it.keyType == KeyType.SPACE }) {
-                    tagPaint.color = t.textSecondary
-                    tagPaint.textSize = 9.5f * d
-                    tagPaint.typeface = tagTypeface
-                    canvas.drawText(tag, b.right - 8f * d, b.bottom - 6f * d, tagPaint)
+                val lastRow = l.rows.lastOrNull()
+                if (lastRow == null || lastRow.none { it === key }) {
+                    val label = key.label.ifBlank { "␣" }
+                    drawLabel(canvas, label, b, fg, (l.rowHeight * 0.37f).coerceAtMost(17f * d))
+                } else {
+                    val isPrimarySpace = key === lastRow.firstOrNull { it.keyType == KeyType.SPACE }
+                    // Your own space bar text (Settings), centred like a label.
+                    l.spaceText?.takeIf { it.isNotBlank() && isPrimarySpace }?.let { txt ->
+                        val size = (l.rowHeight * 0.34f).coerceAtMost(15f * d)
+                        // The key's own label colour, softened, so it stays readable on any key colour.
+                        textPaint.color = (fg and 0x00FFFFFF) or ((Color.alpha(fg) * 0.7f).toInt() shl 24)
+                        textPaint.textSize = size
+                        textPaint.typeface = Motion.keyTypeface
+                        spaceTextPaint.set(textPaint)
+                        val shown = TextUtils.ellipsize(
+                            txt,
+                            spaceTextPaint,
+                            (b.width() - 16f * d).coerceAtLeast(0f),
+                            TextUtils.TruncateAt.END
+                        )
+                        val fm = textPaint.fontMetrics
+                        canvas.drawText(shown, 0, shown.length, b.centerX(), b.centerY() - (fm.ascent + fm.descent) / 2f, textPaint)
+                    }
+                    val tag = l.spaceTag
+                    if (!tag.isNullOrEmpty() && isPrimarySpace) {
+                        tagPaint.color = t.textSecondary
+                        tagPaint.textSize = 9.5f * d
+                        tagPaint.typeface = tagTypeface
+                        canvas.drawText(tag, b.right - 8f * d, b.bottom - 6f * d, tagPaint)
+                    }
                 }
             }
             KeyType.SWITCH_NUMERIC, KeyType.SWITCH_ALPHA, KeyType.SWITCH_SYMBOL ->
