@@ -770,4 +770,38 @@ class JboardImeIntegrationTest {
             assertEquals("CUSTOM_PHRASE ", h.text)
         }
     }
+
+    @Test
+    fun vietnameseTelexPausesOnInlineHandlesPathsUrlsAndDigits() {
+        withHarness(configure = {
+            enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.VIETNAMESE, LanguageLayout.KOREAN)
+            activeLanguage = LanguageLayout.VIETNAMESE
+            autoCapitalizationEnabled = false
+        }) { h ->
+            h.forceCase = true
+            // After '@', 'w' must NOT turn into 'ư'
+            h.field.setText("@")
+            h.field.setSelection(1)
+            h.raw("w")
+            assertEquals("@w", h.text)
+
+            // After "google.", 'w' must NOT turn into 'ư'
+            h.field.setText("google.")
+            h.field.setSelection(7)
+            h.raw("w")
+            assertEquals("google.w", h.text)
+
+            // After digit "2", 'w' must NOT turn into 'ư'
+            h.field.setText("2")
+            h.field.setSelection(1)
+            h.raw("w")
+            assertEquals("2w", h.text)
+
+            // Normal Vietnamese word after space still converts 'w' -> 'ư'
+            h.field.setText("2w ")
+            h.field.setSelection(3)
+            h.raw("w")
+            assertEquals("2w ư", h.text)
+        }
+    }
 }
