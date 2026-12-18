@@ -2196,37 +2196,70 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
 
     override fun accentIndexAt(screenX: Float): Int? = suggestionStripView?.accentIndexAtScreenX(screenX)
 
-    /** Globe / emoji held: the iOS keyboard menu (SS: Keyboard Settings…, languages, Emoji…). */
+    /** Builds the Globe long-press menu strictly in [KeyboardPreferences.globeMenuItems] order. */
+    private fun buildGlobeContextMenu(): IOSContextMenu {
+        val menu = IOSContextMenu(this, currentTheme)
+        for (itemId in preferences.globeMenuItems) {
+            when (itemId) {
+                "languages" -> {
+                    for (lang in preferences.enabledLanguages) {
+                        menu.item(lang.localName, selected = lang == currentLanguage) { onLanguageSelected(lang) }
+                    }
+                }
+                "settings" -> {
+                    menu.item(tr("Keyboard Settings…")) { openSettings() }
+                }
+                "one_handed" -> {
+                    if (!isWideScreen()) {
+                        menu.iconItem("ic_kb_left", oneHandedMode == OneHandedMode.LEFT_DOCKED, tr("Left-handed keyboard")) {
+                            onOneHandedModeChange(OneHandedMode.LEFT_DOCKED)
+                        }
+                        menu.iconItem("ic_kb_full", oneHandedMode == OneHandedMode.NORMAL, tr("Full keyboard")) {
+                            onOneHandedModeChange(OneHandedMode.NORMAL)
+                        }
+                        menu.iconItem("ic_kb_right", oneHandedMode == OneHandedMode.RIGHT_DOCKED, tr("Right-handed keyboard")) {
+                            onOneHandedModeChange(OneHandedMode.RIGHT_DOCKED)
+                        }
+                    }
+                }
+                "clipboard" -> {
+                    menu.item("Clipboard") { showClipboardDrawer() }
+                }
+                "floating" -> {
+                    if (!isWideScreen()) {
+                        menu.item(if (preferences.floatingKeyboard) "Dock Keyboard" else "Floating Keyboard") { toggleFloating() }
+                    }
+                }
+                "incognito" -> {
+                    menu.item("Incognito Mode", selected = isIncognito()) { toggleIncognito() }
+                }
+                "dictation" -> {
+                    if (preferences.dictationEnabled) {
+                        menu.item("Dictation") { startDictation() }
+                    }
+                }
+                "emoji" -> {
+                    menu.item("Emoji") { showEmojiPicker() }
+                }
+            }
+        }
+        return menu
+    }
+
+    /** Globe / emoji held: customizable iOS keyboard menu in user-configured order. */
     override fun onGlobeLongPress(anchor: RectF) {
         val kv = keyboardView ?: return
         openMenu?.dismiss()
-        val menu = IOSContextMenu(this, currentTheme)
-            .item(tr("Keyboard Settings…")) { openSettings() }
-        for (lang in preferences.enabledLanguages) {
-            menu.item(lang.localName, selected = lang == currentLanguage) { onLanguageSelected(lang) }
-        }
-        menu.item("Emoji") { showEmojiPicker() }
-        if (preferences.translationEnabled) menu.item("Translate") { startTranslate() }
-        if (preferences.dictationEnabled && !preferences.showMicKey) menu.item("Dictation") { startDictation() }
-        menu.item("Clipboard") { showClipboardDrawer() }
-        if (!isWideScreen()) menu.item(if (preferences.floatingKeyboard) "Dock Keyboard" else "Floating Keyboard") { toggleFloating() }
-        menu.item(tr("Keyboard Feedback…")) {
-            openUrl("https://github.com/qxmcu/ios-keyboard-android/issues")
-        }
-        if (!isWideScreen()) {
-            menu.iconItem("ic_kb_left", oneHandedMode == OneHandedMode.LEFT_DOCKED, tr("Left-handed keyboard")) {
-                onOneHandedModeChange(OneHandedMode.LEFT_DOCKED)
-            }
-            menu.iconItem("ic_kb_full", oneHandedMode == OneHandedMode.NORMAL, tr("Full keyboard")) {
-                onOneHandedModeChange(OneHandedMode.NORMAL)
-            }
-            menu.iconItem("ic_kb_right", oneHandedMode == OneHandedMode.RIGHT_DOCKED, tr("Right-handed keyboard")) {
-                onOneHandedModeChange(OneHandedMode.RIGHT_DOCKED)
-            }
-        }
+        val menu = buildGlobeContextMenu()
         openMenu = menu
         menu.show(kv, anchor.left, anchor.top)
     }
+
+    /** Tests: ordered labels of the Globe long-press menu for the current preferences. */
+    fun globeMenuLabelsForTest(): List<String> = buildGlobeContextMenu().titlesForTest()
+
+    /** Tests: inspectable Globe long-press menu instance (including icon row & actions). */
+    fun buildGlobeContextMenuForTest(): IOSContextMenu = buildGlobeContextMenu()
 
     /** "⋯" on foldables / tablets: Split or Full keyboard (iPhone Duo style). */
     override fun onLayoutMenuRequested(anchor: RectF) {
@@ -3701,12 +3734,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
                 preferences.autocorrectEnabled = !preferences.autocorrectEnabled
             }
             "incognito" -> bar.tool(item.icon, tr(item.label), keepOpen = true, active = { isIncognito() }) {
-                if (isIncognito()) {
-                    if (preferences.incognitoMode) preferences.incognitoMode = false
-                    // Still on because this field asked for it: off for this field only.
-                    if (isIncognito()) fieldIncognitoOff = true
-                } else { fieldIncognitoOff = false; preferences.incognitoMode = true }
-                applyIncognito()
+                toggleIncognito()
             }
             else -> bar.tool(item.icon, tr(item.label), keepOpen = true) { runEditTool(id) }
         }
@@ -3765,6 +3793,18 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     private fun applyIncognito() {
         dictionaryEngine.incognito = isIncognito()
         suggestionStripView?.incognito = isIncognito()
+    }
+
+    private fun toggleIncognito() {
+        if (isIncognito()) {
+            if (preferences.incognitoMode) preferences.incognitoMode = false
+            // Still on because this field asked for it: off for this field only.
+            if (isIncognito()) fieldIncognitoOff = true
+        } else {
+            fieldIncognitoOff = false
+            preferences.incognitoMode = true
+        }
+        applyIncognito()
     }
 
     private fun toggleFloating() {
