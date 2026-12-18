@@ -499,6 +499,124 @@ fun ToolbarToolsSheet(current: List<String>, onDone: (List<String>) -> Unit) = C
     }
 }
 
+/** Metadata for customizable items in the Hold Emoji / Globe Quick Menu. */
+object GlobeMenuCatalog {
+    data class Item(val id: String, val label: String, val icon: String)
+
+    val ALL: List<Item> = listOf(
+        Item("languages", "Languages", "ic_globe"),
+        Item("settings", "Keyboard Settings…", "ic_settings"),
+        Item("one_handed", "One-Handed Mode", "ic_onehand_left"),
+        Item("clipboard", "Clipboard", "ic_clipboard"),
+        Item("floating", "Floating Keyboard", "ic_float"),
+        Item("incognito", "Incognito Mode", "ic_t_incognito"),
+        Item("dictation", "Dictation", "ic_dictation"),
+        Item("emoji", "Emoji", "ic_emoji")
+    )
+
+    fun byId(id: String): Item? = ALL.firstOrNull { it.id == id }
+}
+
+/** Editor sheet for the Hold Emoji / Globe Quick Menu: toggle items, reorder with ↑ ↓, or reset. */
+@Composable
+fun GlobeMenuEditorSheet(current: List<String>, onDone: (List<String>) -> Unit) = CompactDialogText {
+    val dark = isSystemInDarkTheme()
+    var picked by remember {
+        mutableStateOf(
+            current.filter { GlobeMenuCatalog.byId(it) != null }
+                .distinct()
+                .ifEmpty { KeyboardPreferences.DEFAULT_GLOBE_MENU_ITEMS }
+        )
+    }
+    val text = if (dark) IOSDarkText else IOSLightText
+    val sub = if (dark) IOSDarkTextSecondary else IOSLightTextSecondary
+    val context = LocalContext.current
+    Box(
+        Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)).tapOutsideToClose { onDone(picked) },
+        contentAlignment = Alignment.BottomCenter
+    ) {
+        Column(
+            Modifier.systemBarsPadding().padding(8.dp).widthIn(max = 460.dp).fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp)).background(if (dark) IOSDarkCardBackground else IOSLightCardBackground)
+                .keepTapsInside().testTag("globe_menu_sheet")
+        ) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Quick Menu", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = text, modifier = Modifier.weight(1f))
+                Text(
+                    "Reset",
+                    fontSize = 15.sp,
+                    color = glassAccent(dark),
+                    modifier = Modifier.clickable { picked = KeyboardPreferences.DEFAULT_GLOBE_MENU_ITEMS }.padding(end = 16.dp)
+                )
+                Text(
+                    "Done",
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = glassAccent(dark),
+                    modifier = Modifier.clickable { onDone(picked) }
+                )
+            }
+            Text(
+                "Tap to add or remove. ↑ ↓ change the order. At least one item stays active.",
+                fontSize = 12.sp,
+                color = sub,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+            )
+            Column(Modifier.heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.6f).dp).verticalScroll(rememberScrollState())) {
+                val ordered = picked.mapNotNull { GlobeMenuCatalog.byId(it) } +
+                    KeyboardPreferences.ALL_GLOBE_MENU_ITEMS
+                        .filter { it !in picked }
+                        .mapNotNull { GlobeMenuCatalog.byId(it) }
+                for (item in ordered) {
+                    val on = item.id in picked
+                    val idx = picked.indexOf(item.id)
+                    Row(
+                        Modifier.fillMaxWidth()
+                            .clickable {
+                                picked = if (on) {
+                                    if (picked.size > 1) picked - item.id else picked
+                                } else {
+                                    picked + item.id
+                                }
+                            }
+                            .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        val res = context.resources.getIdentifier(item.icon, "drawable", context.packageName)
+                        if (res != 0) androidx.compose.material3.Icon(
+                            androidx.compose.ui.res.painterResource(res),
+                            null,
+                            tint = if (on) text else sub,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Text(item.label, fontSize = 16.sp, color = if (on) text else sub, modifier = Modifier.padding(start = 12.dp).weight(1f))
+                        if (on) {
+                            Text(
+                                "↑",
+                                fontSize = 19.sp,
+                                color = if (idx > 0) glassAccent(dark) else sub.copy(alpha = 0.3f),
+                                modifier = Modifier.clickable(enabled = idx > 0) {
+                                    picked = picked.toMutableList().also { java.util.Collections.swap(it, idx, idx - 1) }
+                                }.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
+                            Text(
+                                "↓",
+                                fontSize = 19.sp,
+                                color = if (idx < picked.lastIndex) glassAccent(dark) else sub.copy(alpha = 0.3f),
+                                modifier = Modifier.clickable(enabled = idx < picked.lastIndex) {
+                                    picked = picked.toMutableList().also { java.util.Collections.swap(it, idx, idx + 1) }
+                                }.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
+                            Text("✓", fontSize = 18.sp, color = glassAccent(dark), modifier = Modifier.padding(start = 4.dp, end = 8.dp))
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+    }
+}
+
 /** Clipboard › Delete Old Items. */
 @Composable
 fun ClipboardExpiryRow(prefs: KeyboardPreferences, dialogs: SettingsDialogs) {

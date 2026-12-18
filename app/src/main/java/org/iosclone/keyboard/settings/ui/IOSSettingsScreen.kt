@@ -150,7 +150,8 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
     var keysBelow by remember { mutableStateOf(prefs.keysBelowKeyboard) }
     var toolsKey by remember { mutableStateOf(prefs.toolsKey) }
     var swipeDelete by remember { mutableStateOf(prefs.swipeToDeleteWords) }
-    var spaceSwipe by remember { mutableStateOf(prefs.spaceSwipeCursor) }
+    var spaceSwipeAction by remember { mutableStateOf(prefs.spaceSwipeAction) }
+    var globeMenuItems by remember { mutableStateOf(prefs.globeMenuItems) }
     var swipeUndo by remember { mutableStateOf(prefs.swipeUndoRedo) }
     var dragSel by remember { mutableStateOf(prefs.dragSelectedText) }
     var longPressNumbers by remember { mutableStateOf(prefs.longPressNumbers) }
@@ -917,11 +918,37 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
                         }
                     }
                 )
-                IOSSettingsToggleRow(
-                    title = "Swipe Space Bar to Move Cursor",
-                    subtitle = "Slide along the space bar to move the cursor without holding first",
-                    checked = spaceSwipe,
-                    onCheckedChange = { spaceSwipe = it; prefs.spaceSwipeCursor = it }
+                val spaceSwipeModes = listOf(
+                    KeyboardPreferences.SPACE_SWIPE_LANGUAGE to "Switch Language",
+                    KeyboardPreferences.SPACE_SWIPE_CURSOR to "Move Cursor",
+                    KeyboardPreferences.SPACE_SWIPE_OFF to "Off"
+                )
+                val spaceSwipeSubtitle = when (spaceSwipeAction) {
+                    KeyboardPreferences.SPACE_SWIPE_LANGUAGE ->
+                        if (enabledLanguages.size <= 1) {
+                            "Swipe spacebar left/right to switch languages (enable 2+ keyboards in Keyboards). Hold spacebar still opens cursor trackpad."
+                        } else {
+                            "Swipe spacebar left/right to switch languages. Hold spacebar still opens cursor trackpad."
+                        }
+                    KeyboardPreferences.SPACE_SWIPE_CURSOR ->
+                        "Slide along the spacebar to move the cursor immediately, without holding first. Hold spacebar also opens trackpad."
+                    else ->
+                        "Horizontal spacebar swipe is off. Hold spacebar still opens cursor trackpad when enabled."
+                }
+                IOSSettingsActionRow(
+                    title = "Spacebar Swipe Action",
+                    subtitle = spaceSwipeSubtitle,
+                    trailingText = spaceSwipeModes.firstOrNull { it.first == spaceSwipeAction }?.second ?: "Move Cursor",
+                    onClick = {
+                        sheetSpec = IOSActionSheetSpec(
+                            title = "Spacebar Swipe Action",
+                            options = spaceSwipeModes.map { it.second },
+                            selectedIndex = spaceSwipeModes.indexOfFirst { it.first == spaceSwipeAction }.coerceAtLeast(0)
+                        ) { which ->
+                            spaceSwipeAction = spaceSwipeModes[which].first
+                            prefs.spaceSwipeAction = spaceSwipeAction
+                        }
+                    }
                 )
                 IOSSettingsToggleRow(
                     title = "Swipe to Undo and Redo",
@@ -1075,6 +1102,23 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
                     enabled = !keysBelow,
                     checked = toolsKey,
                     onCheckedChange = { toolsKey = it; prefs.toolsKey = it }
+                )
+                IOSSettingsActionRow(
+                    title = "Quick Menu (Hold Emoji / Globe)",
+                    subtitle = "Choose and reorder items shown when holding Emoji or Globe",
+                    trailingText = "${globeMenuItems.size}",
+                    onClick = {
+                        dialogs.overlay {
+                            GlobeMenuEditorSheet(
+                                current = globeMenuItems,
+                                onDone = { picked ->
+                                    prefs.globeMenuItems = picked
+                                    globeMenuItems = prefs.globeMenuItems
+                                    dialogs.close()
+                                }
+                            )
+                        }
+                    }
                 )
                 IOSSettingsToggleRow(
                     title = "Long-Press for Numbers",

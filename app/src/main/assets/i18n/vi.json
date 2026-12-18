@@ -801,5 +801,17 @@
 "Long-Press for Tense Consonants": "Nhấn giữ để gõ phụ âm căng",
 "Hold ㅂ ㅈ ㄷ ㄱ ㅅ ㅐ ㅔ to type ㅃ ㅉ ㄸ ㄲ ㅆ ㅒ ㅖ": "Nhấn giữ ㅂ ㅈ ㄷ ㄱ ㅅ ㅐ ㅔ để nhập ㅃ ㅉ ㄸ ㄲ ㅆ ㅒ ㅖ",
 "Double-Tap for Tense Consonants": "Nhấn đúp để gõ phụ âm căng",
-"Tap ㅂ ㅈ ㄷ ㄱ ㅅ twice quickly to type ㅃ ㅉ ㄸ ㄲ ㅆ": "Nhấn nhanh 2 lần vào ㅂ ㅈ ㄷ ㄱ ㅅ để nhập ㅃ ㅉ ㄸ ㄲ ㅆ"
+"Tap ㅂ ㅈ ㄷ ㄱ ㅅ twice quickly to type ㅃ ㅉ ㄸ ㄲ ㅆ": "Nhấn nhanh 2 lần vào ㅂ ㅈ ㄷ ㄱ ㅅ để nhập ㅃ ㅉ ㄸ ㄲ ㅆ",
+"Spacebar Swipe Action": "Thao tác vuốt phím cách",
+"Switch Language": "Chuyển ngôn ngữ",
+"Move Cursor": "Di chuyển con trỏ",
+"Swipe spacebar left/right to switch languages. Hold spacebar still opens cursor trackpad.": "Vuốt trái/phải trên phím cách để chuyển ngôn ngữ. Nhấn giữ phím cách vẫn mở bàn di con trỏ.",
+"Swipe spacebar left/right to switch languages (enable 2+ keyboards in Keyboards). Hold spacebar still opens cursor trackpad.": "Vuốt trái/phải trên phím cách để chuyển ngôn ngữ (bật từ 2 bàn phím trở lên trong mục Bàn phím). Nhấn giữ phím cách vẫn mở bàn di con trỏ.",
+"Slide along the spacebar to move the cursor immediately, without holding first. Hold spacebar also opens trackpad.": "Lướt dọc theo phím cách để di chuyển con trỏ ngay mà không cần nhấn giữ trước. Nhấn giữ phím cách vẫn mở bàn di con trỏ.",
+"Horizontal spacebar swipe is off. Hold spacebar still opens cursor trackpad when enabled.": "Đã tắt vuốt ngang phím cách. Nhấn giữ phím cách vẫn mở bàn di con trỏ khi được bật.",
+"Quick Menu (Hold Emoji / Globe)": "Menu nhanh (Nhấn giữ Emoji / Địa cầu)",
+"Choose and reorder items shown when holding Emoji or Globe": "Chọn và sắp xếp các mục hiển thị khi nhấn giữ phím Emoji hoặc Địa cầu",
+"Quick Menu": "Menu nhanh",
+"Tap to add or remove. ↑ ↓ change the order. At least one item stays active.": "Chạm để thêm hoặc bớt. ↑ ↓ để đổi thứ tự. Luôn giữ lại ít nhất một mục.",
+"One-Handed Mode": "Chế độ một tay"
 }

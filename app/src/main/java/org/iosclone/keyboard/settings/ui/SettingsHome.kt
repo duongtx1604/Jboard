@@ -250,6 +250,8 @@ fun rowIconFor(title: String): RowIcon {
     return when {
         has("incognito") -> RowIcon.Res(R.drawable.ic_t_incognito)
         has("toolbar", "in the prediction bar") -> RowIcon.Res(R.drawable.ic_more_vert)
+        has("quick menu") -> RowIcon.Res(R.drawable.ic_more_vert)
+        has("spacebar swipe") -> RowIcon.Res(R.drawable.ic_kb_full)
         has("link & email") -> RowIcon.Res(R.drawable.ic_link)
         has("word list") -> RowIcon.Res(R.drawable.ic_text_doc)
         has("colour editor", "picture", "save theme", "load theme", "share theme") -> RowIcon.Res(R.drawable.ic_s_palette)
