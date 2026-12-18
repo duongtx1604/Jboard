@@ -8,9 +8,13 @@ import android.net.Uri
 import android.os.Environment
 import com.jboard.keyboard.clipboard.ClipboardDatabase
 import com.jboard.keyboard.clipboard.ClipboardManagerHelper
+import com.jboard.keyboard.layout.CustomLayouts
 import com.jboard.keyboard.layout.LanguageLayout
+import com.jboard.keyboard.settings.CustomFonts
+import com.jboard.keyboard.settings.FullBackup
 import com.jboard.keyboard.settings.FullBackupManager
 import com.jboard.keyboard.settings.KeyboardPreferences
+import com.jboard.keyboard.theme.AppearanceConfig
 import com.jboard.keyboard.theme.ThemeMode
 import org.json.JSONArray
 import org.json.JSONObject
@@ -29,6 +33,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.ByteArrayInputStream
 import java.io.File
+import java.io.InputStream
 import java.io.RandomAccessFile
 import java.text.Normalizer
 
@@ -574,5 +579,168 @@ class FullBackupAndViKoEmojiTest {
         assertTrue(PredictiveEmojiEngine.getSuggestedEmojis(nfdCoffee)!!.contains("☕"))
         val nfdLove = Normalizer.normalize("yêu", Normalizer.Form.NFD)
         assertTrue(PredictiveEmojiEngine.getSuggestedEmojis(nfdLove)!!.contains("❤️"))
+    }
+
+    @Test
+    fun fullBackupPartialImportDoesNotWipeUnrelatedUserDbAndPreservesFreq() {
+        val db = UserDictionaryDb.getInstance(context)
+        db.restoreWords(listOf(Triple("keepword", LanguageLayout.QWERTY.name, 222)))
+        db.restoreBigrams(listOf(Triple("keep", "pair", 15)))
+        db.addIgnoredWord("keepignored")
+
+        // 1. Preferences-only partial backup must NOT wipe userDb
+        val prefsOnly = """{"schema":"jboard_full_backup","version":1,"preferences":{"sound_volume":{"type":"int","value":55}}}"""
+        FullBackupManager.importFromJson(context, prefsOnly, replaceExisting = true)
+        assertEquals(listOf("keepword" to 222), db.getAllWordsForLanguage(LanguageLayout.QWERTY.name))
+        assertEquals(listOf("pair" to 15), db.getAllBigrams()["keep"])
+        assertEquals(setOf("keepignored"), db.getAllIgnoredWords())
+        assertTrue(
+            context.getSharedPreferences(FullBackupManager.KEYBOARD_PREFS_NAME, Context.MODE_PRIVATE)
+                .getLong(FullBackupManager.KEY_FULL_BACKUP_RESTORED_AT, 0L) > 0L
+        )
+
+        // 2. Ignored-only partial backup replaces ignored words but keeps words and bigrams
+        val ignoredOnly = """{"schema":"jboard_full_backup","version":1,"ignoredAutocorrectWords":["newignored"]}"""
+        FullBackupManager.importFromJson(context, ignoredOnly, replaceExisting = true)
+        assertEquals(listOf("keepword" to 222), db.getAllWordsForLanguage(LanguageLayout.QWERTY.name))
+        assertEquals(listOf("pair" to 15), db.getAllBigrams()["keep"])
+        assertEquals(setOf("newignored"), db.getAllIgnoredWords())
+
+        // 3. PersonalDictionary-only partial backup keeps ignored words and preserves exact word/bigram freq
+        val pdOnly = """
+            {
+              "schema": "jboard_full_backup",
+              "version": 1,
+              "personalDictionary": {
+                "learnedWords": [{"word": "newword", "lang": "VIETNAMESE", "freq": 777}],
+                "learnedBigrams": [{"prev": "xin", "next": "chào", "freq": 99}]
+              }
+            }
+        """.trimIndent()
+        FullBackupManager.importFromJson(context, pdOnly, replaceExisting = true)
+        assertTrue(db.getAllWordsForLanguage(LanguageLayout.QWERTY.name).isEmpty())
+        assertEquals(listOf("newword" to 777), db.getAllWordsForLanguage(LanguageLayout.VIETNAMESE.name))
+        assertEquals(listOf("chào" to 99), db.getAllBigrams()["xin"])
+        assertEquals(setOf("newignored"), db.getAllIgnoredWords())
+    }
+
+    @Test
+    fun fullBackupRejectsLongVersionWrapAroundAndMismatchedPrefTypesWithoutMutating() {
+        val rawPrefs = context.getSharedPreferences(FullBackupManager.KEYBOARD_PREFS_NAME, Context.MODE_PRIVATE)
+        rawPrefs.edit().putInt("sound_volume", 77).putBoolean("liquid_glass", true).commit()
+
+        val invalidPayloads = listOf(
+            // Long wrap-around: (1L << 32) + 1 == 1 as 32-bit Int
+            """{"schema":"jboard_full_backup","version":4294967297}""",
+            """{"schema":"jboard_full_backup","version":1,"preferences":{"a":{"type":"boolean","value":"true"}}}""",
+            """{"schema":"jboard_full_backup","version":1,"preferences":{"a":{"type":"int","value":"123"}}}""",
+            """{"schema":"jboard_full_backup","version":1,"preferences":{"a":{"type":"int","value":4294967297}}}""",
+            """{"schema":"jboard_full_backup","version":1,"preferences":{"a":{"type":"long","value":1.5}}}""",
+            """{"schema":"jboard_full_backup","version":1,"preferences":{"a":{"type":"float","value":"loud"}}}""",
+            """{"schema":"jboard_full_backup","version":1,"preferences":{"a":{"type":"string","value":42}}}""",
+            """{"schema":"jboard_full_backup","version":1,"preferences":{"a":{"type":"string_set","value":[1,2]}}}""",
+            """{"schema":"jboard_full_backup","version":1,"preferences":{"a":{"type":"string_set","value":"nope"}}}"""
+        )
+
+        for (payload in invalidPayloads) {
+            assertFalse("Must reject: $payload", FullBackupManager.validate(payload).valid)
+            try {
+                FullBackupManager.importFromJson(context, payload, replaceExisting = true)
+                fail("Expected BackupValidationException for: $payload")
+            } catch (_: FullBackupManager.BackupValidationException) {
+                // Expected
+            }
+        }
+
+        // State must remain completely untouched
+        assertEquals(77, rawPrefs.getInt("sound_volume", -1))
+        assertTrue(rawPrefs.getBoolean("liquid_glass", false))
+
+        // Existing pref type mismatch is skipped without ClassCastException
+        val typeConflict = """{"schema":"jboard_full_backup","version":1,"preferences":{"sound_volume":{"type":"string","value":"loud"}}}"""
+        FullBackupManager.importFromJson(context, typeConflict, replaceExisting = false)
+        assertEquals(77, rawPrefs.getInt("sound_volume", -1))
+
+        // appearance_per_key imagePath values are stripped on import
+        val perKeyJson = JSONObject().put("a", JSONObject().put("image", "/data/data/com.jboard.keyboard/shared_prefs/secret.xml").put("tint", 123)).toString()
+        val withImage = JSONObject()
+            .put("schema", "jboard_full_backup")
+            .put("version", 1)
+            .put("preferences", JSONObject().put("appearance_per_key", JSONObject().put("type", "string").put("value", perKeyJson)))
+            .toString()
+        FullBackupManager.importFromJson(context, withImage, replaceExisting = false)
+        val parsedPerKey = AppearanceConfig.parsePerKey(rawPrefs.getString("appearance_per_key", null))
+        assertNull("imagePath must be stripped on import", parsedPerKey["a"]?.imagePath)
+    }
+
+    @Test
+    fun fullBackupUriCapLegacySecretsAndImportLimits() {
+        fun zeroStream(length: Long): InputStream = object : InputStream() {
+            private var remaining = length
+            override fun read(): Int = if (remaining > 0) { remaining--; ' '.code } else -1
+            override fun read(b: ByteArray, off: Int, len: Int): Int {
+                if (remaining <= 0) return -1
+                val take = minOf(len.toLong(), remaining).toInt()
+                b.fill(' '.code.toByte(), off, off + take)
+                remaining -= take
+                return take
+            }
+        }
+
+        val bigUri = Uri.parse("content://com.jboard.test/huge_backup.json")
+        shadowOf(context.contentResolver).registerInputStream(bigUri, zeroStream(FullBackupManager.MAX_IMPORT_BYTES.toLong() + 1L))
+        try {
+            FullBackupManager.importFromUri(context, bigUri)
+            fail("Expected BackupValidationException for oversized backup URI")
+        } catch (_: FullBackupManager.BackupValidationException) {
+            // Expected
+        }
+
+        // Legacy FullBackup.restore skips SECRETS and rejects '.', '..', '' image names
+        val rawPrefs = context.getSharedPreferences(FullBackupManager.KEYBOARD_PREFS_NAME, Context.MODE_PRIVATE)
+        rawPrefs.edit().putString("gemini_api_key", "LOCAL_KEY").commit()
+        val legacyPayload = JSONObject()
+            .put("format", 1)
+            .put("prefs", JSONObject().put("jboard_prefs", JSONObject()
+                .put("gemini_api_key", JSONObject().put("s", "EVIL_KEY"))
+                .put("theme_mode", JSONObject().put("s", "LIGHT"))))
+            .put("keyImages", JSONObject()
+                .put(".", "")
+                .put("..", "")
+                .put("", ""))
+            .toString()
+        val summary = FullBackup.restore(context, legacyPayload)
+        assertTrue(summary.contains("0 key images"))
+        assertEquals("LOCAL_KEY", rawPrefs.getString("gemini_api_key", null))
+
+        // CustomLayouts > 100 KB rejected
+        assertNull(CustomLayouts.parse("a ".repeat(CustomLayouts.MAX_INPUT_BYTES / 2 + 10)))
+
+        // ImportedDictionaries > 50 MB rejected
+        val chunk = "word".repeat(2500) // 10,000 bytes
+        try {
+            ImportedDictionaries.import(context, LanguageLayout.QWERTY, sequence {
+                repeat(6000) { yield(chunk) }
+            })
+            fail("Expected IllegalArgumentException for oversized dictionary")
+        } catch (_: IllegalArgumentException) {
+            // Expected
+        }
+
+        // AutocorrectUndoManager.reload() refreshes ignored words from UserDictionaryDb
+        val db = UserDictionaryDb.getInstance(context)
+        db.addIgnoredWord("initial")
+        val undo = AutocorrectUndoManager(db)
+        assertTrue(undo.isIgnored("initial"))
+        db.clearIgnoredWords()
+        db.addIgnoredWord("reloaded")
+        undo.reload()
+        assertFalse(undo.isIgnored("initial"))
+        assertTrue(undo.isIgnored("reloaded"))
+
+        // CustomFonts returns TOO_BIG instead of silently truncating oversized stream
+        val bigFontUri = Uri.parse("content://com.jboard.test/huge_font.ttf")
+        shadowOf(context.contentResolver).registerInputStream(bigFontUri, zeroStream(CustomFonts.MAX_BYTES + 64L))
+        assertEquals(CustomFonts.Result.Failed(CustomFonts.Problem.TOO_BIG), CustomFonts.import(context, bigFontUri))
     }
 }

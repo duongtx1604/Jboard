@@ -153,6 +153,26 @@ class AutocorrectUndoManager(
         lastReplacement = null
     }
 
+    /** Clears in-memory ignored words and reloads them from [UserDictionaryDb]. */
+    fun reload() {
+        val allIgnored = try {
+            userDb?.getAllIgnoredWords()
+        } catch (_: Exception) {
+            null
+        }
+        synchronized(ignoredWords) {
+            ignoredWords.clear()
+            if (allIgnored != null) {
+                ignoredWords.addAll(allIgnored)
+            }
+        }
+        synchronized(stateLock) {
+            undoCount.clear()
+            suppressedOnceWords.clear()
+        }
+        lastReplacement = null
+    }
+
     /** Forget every "don't correct this" word (memory; the database is cleared by the caller). */
     fun clearAllIgnored() {
         synchronized(ignoredWords) { ignoredWords.clear() }

@@ -42,7 +42,11 @@ object CustomFonts {
         val size = try { context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length } ?: -1L } catch (_: Exception) { -1L }
         if (size > MAX_BYTES) Result.Failed(Problem.TOO_BIG)
         else {
-            val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes(MAX_BYTES + 1) }
+            val bytes = try {
+                context.contentResolver.openInputStream(uri)?.use { it.readBytesCapped(MAX_BYTES) }
+            } catch (_: TooBigException) {
+                return Result.Failed(Problem.TOO_BIG)
+            }
             if (bytes == null) Result.Failed(Problem.UNREADABLE) else importBytes(context, bytes, nameFromUri(context, uri))
         }
     } catch (_: Exception) { Result.Failed(Problem.UNREADABLE) }
@@ -196,9 +200,17 @@ object CustomFonts {
         } ?: uri.lastPathSegment
     } catch (_: Exception) { uri.lastPathSegment }
 
-    private fun java.io.InputStream.readBytes(limit: Long): ByteArray {
+    private class TooBigException : Exception()
+
+    private fun java.io.InputStream.readBytesCapped(limit: Long): ByteArray {
         val out = java.io.ByteArrayOutputStream(); val buf = ByteArray(64 * 1024); var total = 0L
-        while (true) { val n = read(buf); if (n < 0) break; total += n; if (total > limit) break; out.write(buf, 0, n) }
+        while (true) {
+            val n = read(buf)
+            if (n < 0) break
+            total += n
+            if (total > limit) throw TooBigException()
+            out.write(buf, 0, n)
+        }
         return out.toByteArray()
     }
 }

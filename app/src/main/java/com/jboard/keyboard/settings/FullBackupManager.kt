@@ -2,14 +2,18 @@ package com.jboard.keyboard.settings
 
 import android.content.Context
 import android.net.Uri
+import android.os.Process
 import android.util.Log
 import com.jboard.keyboard.clipboard.ClipboardDatabase
 import com.jboard.keyboard.dictionary.TextReplacementManager
 import com.jboard.keyboard.dictionary.UserDictionaryDb
 import com.jboard.keyboard.layout.LanguageLayout
+import com.jboard.keyboard.theme.AppearanceConfig
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.InputStream
 
 /**
  * Unified, versioned, 100% offline backup and restore manager for all user settings and data:
@@ -26,7 +30,9 @@ object FullBackupManager {
 
     const val SCHEMA_ID = "jboard_full_backup"
     const val SCHEMA_VERSION = 1
+    const val MAX_IMPORT_BYTES = 24 * 1024 * 1024
     const val KEYBOARD_PREFS_NAME = "jboard_prefs"
+    const val KEY_FULL_BACKUP_RESTORED_AT = "full_backup_restored_at"
     const val PERSONAL_BIGRAMS_DIR = "jboard_core"
     const val PERSONAL_BIGRAMS_FILE = "personal_bigrams.json"
 
@@ -89,6 +95,7 @@ object FullBackupManager {
                     entry.put("value", value)
                 }
                 is Float -> {
+                    if (!value.isFinite()) continue
                     entry.put("type", "float")
                     entry.put("value", value.toDouble())
                 }
@@ -174,15 +181,16 @@ object FullBackupManager {
         // 3. Pinned Clipboard entries
         val pinnedClipsArray = JSONArray()
         try {
-            val clipDb = ClipboardDatabase(appContext)
-            for (clip in clipDb.getAllClips().filter { it.isPinned }) {
-                pinnedClipsArray.put(
-                    JSONObject().apply {
-                        put("text", clip.text)
-                        put("timestamp", clip.timestamp)
-                        put("mimeType", clip.mimeType)
-                    }
-                )
+            ClipboardDatabase(appContext).use { clipDb ->
+                for (clip in clipDb.getPinnedClipsReadOnly()) {
+                    pinnedClipsArray.put(
+                        JSONObject().apply {
+                            put("text", clip.text)
+                            put("timestamp", clip.timestamp)
+                            put("mimeType", clip.mimeType)
+                        }
+                    )
+                }
             }
         } catch (e: Exception) {
             Log.w(TAG, "Failed to export pinned clipboard entries", e)
@@ -234,6 +242,10 @@ object FullBackupManager {
             return ValidationResult(false, 0, "Malformed JSON: ${e.message}")
         }
 
+        return validateRoot(root)
+    }
+
+    private fun validateRoot(root: JSONObject): ValidationResult {
         val schema = root.optString("schema", "")
         if (schema != SCHEMA_ID) {
             return ValidationResult(false, 0, "Invalid backup schema: expected '$SCHEMA_ID', got '$schema'")
@@ -246,10 +258,12 @@ object FullBackupManager {
         if (versionObj !is Int && versionObj !is Long) {
             return ValidationResult(false, 0, "Invalid 'version' field type")
         }
-        val version = (versionObj as Number).toInt()
-        if (version < 1 || version > SCHEMA_VERSION) {
-            return ValidationResult(false, version, "Unsupported backup version: $version (supported: 1..$SCHEMA_VERSION)")
+        val versionLong = (versionObj as Number).toLong()
+        if (versionLong < 1L || versionLong > SCHEMA_VERSION.toLong()) {
+            val reported = if (versionLong in Int.MIN_VALUE.toLong()..Int.MAX_VALUE.toLong()) versionLong.toInt() else 0
+            return ValidationResult(false, reported, "Unsupported backup version: $versionLong (supported: 1..$SCHEMA_VERSION)")
         }
+        val version = versionLong.toInt()
 
         // Validate preferences section
         if (root.has("preferences") && !root.isNull("preferences")) {
@@ -265,8 +279,9 @@ object FullBackupManager {
                 if (!entry.has("value") || entry.isNull("value")) {
                     return ValidationResult(false, version, "Preference '$key' is missing 'value'")
                 }
-                if (type == "string_set" && entry.optJSONArray("value") == null) {
-                    return ValidationResult(false, version, "Preference '$key' string_set value must be a JSON array")
+                val rawVal = entry.opt("value")
+                if (!isValidPrefValue(type, rawVal)) {
+                    return ValidationResult(false, version, "Preference '$key' value does not match declared type '$type'")
                 }
             }
         }
@@ -327,27 +342,84 @@ object FullBackupManager {
      *   `personal_bigrams.json` before applying the backup for an exact round-trip restore.
      * @throws BackupValidationException if schema validation fails.
      */
+    private fun isValidPrefValue(type: String, rawVal: Any?): Boolean = when (type) {
+        "boolean" -> rawVal is Boolean
+        "int" -> (rawVal is Int || rawVal is Long) &&
+            (rawVal as Number).toLong() in Int.MIN_VALUE.toLong()..Int.MAX_VALUE.toLong()
+        "long" -> rawVal is Int || rawVal is Long
+        "float" -> rawVal is Number &&
+            rawVal.toDouble().isFinite() &&
+            rawVal.toDouble().toFloat().isFinite()
+        "string" -> rawVal is String
+        "string_set" -> {
+            val arr = rawVal as? JSONArray ?: return false
+            (0 until arr.length()).all { i -> arr.opt(i) is String }
+        }
+        else -> false
+    }
+
+    private fun matchesExistingPrefType(existing: Any, declaredType: String): Boolean = when (declaredType) {
+        "boolean" -> existing is Boolean
+        "int" -> existing is Int
+        "long" -> existing is Long
+        "float" -> existing is Float
+        "string" -> existing is String
+        "string_set" -> existing is Set<*>
+        else -> false
+    }
+
+    private fun sanitizeAppearancePerKey(rawValue: String): String {
+        val styles = AppearanceConfig.parsePerKey(rawValue).mapValues { (_, s) ->
+            if (s.imagePath != null) s.copy(imagePath = null) else s
+        }
+        return AppearanceConfig(perKey = styles).perKeyJson()
+    }
+
+    private fun readStreamCapped(input: InputStream, maxBytes: Int): ByteArray {
+        val out = ByteArrayOutputStream()
+        val buf = ByteArray(16 * 1024)
+        var total = 0L
+        while (true) {
+            val n = input.read(buf)
+            if (n < 0) break
+            total += n
+            if (total > maxBytes) {
+                throw BackupValidationException("Backup file exceeds maximum size of $maxBytes bytes")
+            }
+            out.write(buf, 0, n)
+        }
+        return out.toByteArray()
+    }
+
     fun importFromJson(
         context: Context,
         jsonString: String,
         replaceExisting: Boolean = true
     ): RestoreResult {
-        val validation = validate(jsonString)
+        if (jsonString.isBlank()) {
+            throw BackupValidationException("Backup JSON is empty")
+        }
+        val root = try {
+            JSONObject(jsonString)
+        } catch (e: Exception) {
+            throw BackupValidationException("Malformed JSON: ${e.message}")
+        }
+        val validation = validateRoot(root)
         if (!validation.valid) {
             throw BackupValidationException(validation.error ?: "Invalid backup schema")
         }
 
         val appContext = context.applicationContext ?: context
-        val root = JSONObject(jsonString)
 
         // 1. Restore SharedPreferences (jboard_prefs)
         var settingsRestored = 0
         val kbPrefs = appContext.getSharedPreferences(KEYBOARD_PREFS_NAME, Context.MODE_PRIVATE)
         val prefsJson = root.optJSONObject("preferences")
         if (prefsJson != null) {
+            val existingPrefs = kbPrefs.all
             val editor = kbPrefs.edit()
             if (replaceExisting) {
-                for (existingKey in kbPrefs.all.keys) {
+                for (existingKey in existingPrefs.keys) {
                     if (existingKey !in EXCLUDED_PREF_KEYS) {
                         editor.remove(existingKey)
                     }
@@ -356,29 +428,41 @@ object FullBackupManager {
             for (key in prefsJson.keys()) {
                 if (key in EXCLUDED_PREF_KEYS) continue
                 val entry = prefsJson.optJSONObject(key) ?: continue
-                when (entry.optString("type")) {
+                val declaredType = entry.optString("type")
+                val existing = existingPrefs[key]
+                if (existing != null && !matchesExistingPrefType(existing, declaredType)) {
+                    Log.w(TAG, "Skipping preference '$key': backup type '$declaredType' mismatches existing ${existing.javaClass.simpleName}")
+                    continue
+                }
+                val rawVal = entry.opt("value")
+                when (declaredType) {
                     "boolean" -> {
-                        editor.putBoolean(key, entry.getBoolean("value"))
+                        editor.putBoolean(key, rawVal as Boolean)
                         settingsRestored++
                     }
                     "int" -> {
-                        editor.putInt(key, entry.getInt("value"))
+                        editor.putInt(key, (rawVal as Number).toInt())
                         settingsRestored++
                     }
                     "long" -> {
-                        editor.putLong(key, entry.getLong("value"))
+                        editor.putLong(key, (rawVal as Number).toLong())
                         settingsRestored++
                     }
                     "float" -> {
-                        editor.putFloat(key, entry.getDouble("value").toFloat())
-                        settingsRestored++
+                        val f = (rawVal as Number).toDouble().toFloat()
+                        if (f.isFinite()) {
+                            editor.putFloat(key, f)
+                            settingsRestored++
+                        }
                     }
                     "string" -> {
-                        editor.putString(key, entry.getString("value"))
+                        val str = rawVal as String
+                        val sanitized = if (key == "appearance_per_key") sanitizeAppearancePerKey(str) else str
+                        editor.putString(key, sanitized)
                         settingsRestored++
                     }
                     "string_set" -> {
-                        val arr = entry.getJSONArray("value")
+                        val arr = rawVal as JSONArray
                         val set = linkedSetOf<String>()
                         for (i in 0 until arr.length()) {
                             set.add(arr.getString(i))
@@ -423,10 +507,6 @@ object FullBackupManager {
         }
 
         val userDb = UserDictionaryDb.getInstance(appContext)
-        if (replaceExisting) {
-            userDb.clearAll()
-        }
-
         var userWordsRestored = 0
         var userBigramsRestored = 0
         val pdJson = root.optJSONObject("personalDictionary")
@@ -435,6 +515,7 @@ object FullBackupManager {
                 for (existingWord in trManager.getPersonalWords()) {
                     trManager.removePersonalWord(existingWord)
                 }
+                userDb.clearWordsAndBigrams()
             }
             val wordsArr = pdJson.optJSONArray("words")
             if (wordsArr != null) {
@@ -449,31 +530,32 @@ object FullBackupManager {
 
             val learnedWordsArr = pdJson.optJSONArray("learnedWords")
             if (learnedWordsArr != null) {
+                val wordsToRestore = ArrayList<Triple<String, String, Int>>(learnedWordsArr.length())
                 for (i in 0 until learnedWordsArr.length()) {
                     val item = learnedWordsArr.optJSONObject(i) ?: continue
                     val word = item.optString("word", "").trim()
                     val lang = item.optString("lang", LanguageLayout.QWERTY.name).ifBlank { LanguageLayout.QWERTY.name }
+                    val freq = item.optInt("freq", 100)
                     if (word.isNotEmpty()) {
-                        userDb.insertOrIncrementWord(word, lang)
-                        userWordsRestored++
+                        wordsToRestore.add(Triple(word, lang, freq))
                     }
                 }
+                userWordsRestored = userDb.restoreWords(wordsToRestore)
             }
 
             val learnedBigramsArr = pdJson.optJSONArray("learnedBigrams")
             if (learnedBigramsArr != null) {
+                val bigramsToRestore = ArrayList<Triple<String, String, Int>>(learnedBigramsArr.length())
                 for (i in 0 until learnedBigramsArr.length()) {
                     val item = learnedBigramsArr.optJSONObject(i) ?: continue
                     val prev = item.optString("prev", "").trim()
                     val next = item.optString("next", "").trim()
-                    val freq = item.optInt("freq", 1).coerceIn(1, 50)
+                    val freq = item.optInt("freq", 1).coerceAtLeast(1)
                     if (prev.isNotEmpty() && next.isNotEmpty()) {
-                        repeat(freq) {
-                            userDb.learnBigram(prev, next)
-                        }
-                        userBigramsRestored++
+                        bigramsToRestore.add(Triple(prev, next, freq))
                     }
                 }
+                userBigramsRestored = userDb.restoreBigrams(bigramsToRestore)
             }
         }
 
@@ -481,20 +563,22 @@ object FullBackupManager {
         var pinnedClipsRestored = 0
         val pinnedClipsArr = root.optJSONArray("pinnedClipboard")
         if (pinnedClipsArr != null) {
-            val clipDb = ClipboardDatabase(appContext)
-            if (replaceExisting) {
-                for (existing in clipDb.getAllClips().filter { it.isPinned }) {
-                    clipDb.deleteClip(existing.id)
+            ClipboardDatabase(appContext).use { clipDb ->
+                if (replaceExisting) {
+                    for (existing in clipDb.getPinnedClipsReadOnly()) {
+                        clipDb.deleteClip(existing.id)
+                    }
                 }
-            }
-            for (i in 0 until pinnedClipsArr.length()) {
-                val item = pinnedClipsArr.optJSONObject(i) ?: continue
-                val text = item.optString("text", "")
-                if (text.isNotBlank()) {
-                    val id = clipDb.addClip(text)
-                    if (id > 0) {
-                        clipDb.setPinned(id, true)
-                        pinnedClipsRestored++
+                for (i in 0 until pinnedClipsArr.length()) {
+                    val item = pinnedClipsArr.optJSONObject(i) ?: continue
+                    val text = item.optString("text", "")
+                    val timestamp = item.optLong("timestamp", System.currentTimeMillis())
+                    val mimeType = item.optString("mimeType", "text/plain").ifBlank { "text/plain" }
+                    if (text.isNotBlank()) {
+                        val id = clipDb.restorePinnedClip(text, timestamp, mimeType)
+                        if (id > 0) {
+                            pinnedClipsRestored++
+                        }
                     }
                 }
             }
@@ -504,6 +588,9 @@ object FullBackupManager {
         var ignoredWordsRestored = 0
         val ignoredArr = root.optJSONArray("ignoredAutocorrectWords")
         if (ignoredArr != null) {
+            if (replaceExisting) {
+                userDb.clearIgnoredWords()
+            }
             for (i in 0 until ignoredArr.length()) {
                 val word = ignoredArr.optString(i, "").trim()
                 if (word.isNotEmpty()) {
@@ -522,17 +609,28 @@ object FullBackupManager {
             if (parentDir != null && !parentDir.exists()) {
                 parentDir.mkdirs()
             }
-            val tmpFile = File(bigramsFile.parentFile, "$PERSONAL_BIGRAMS_FILE.tmp")
-            tmpFile.writeText(bigramsJson.toString(2), Charsets.UTF_8)
-            if (!tmpFile.renameTo(bigramsFile)) {
-                // Fallback if renameTo fails across filesystems
-                bigramsFile.writeText(bigramsJson.toString(2), Charsets.UTF_8)
+            val tmpFile = File(
+                bigramsFile.parentFile,
+                "$PERSONAL_BIGRAMS_FILE.tmp.${Process.myPid()}.${System.nanoTime()}"
+            )
+            try {
+                val serialized = bigramsJson.toString(2)
+                tmpFile.writeText(serialized, Charsets.UTF_8)
+                if (!tmpFile.renameTo(bigramsFile)) {
+                    // Fallback if renameTo fails across filesystems
+                    bigramsFile.writeText(serialized, Charsets.UTF_8)
+                    tmpFile.delete()
+                }
+            } catch (e: Exception) {
                 tmpFile.delete()
+                throw e
             }
             personalBigramsRestored = true
         } else if (replaceExisting && bigramsFile.exists()) {
             bigramsFile.delete()
         }
+
+        kbPrefs.edit().putLong(KEY_FULL_BACKUP_RESTORED_AT, System.currentTimeMillis()).commit()
 
         return RestoreResult(
             settingsRestored = settingsRestored,
@@ -566,8 +664,9 @@ object FullBackupManager {
      * Reads, validates, and restores a full backup from a SAF [Uri].
      */
     fun importFromUri(context: Context, uri: Uri, replaceExisting: Boolean = true): RestoreResult {
-        val raw = context.contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) }
-            ?: throw BackupValidationException("Unable to read backup file from URI")
+        val raw = context.contentResolver.openInputStream(uri)?.use {
+            readStreamCapped(it, MAX_IMPORT_BYTES).toString(Charsets.UTF_8)
+        } ?: throw BackupValidationException("Unable to read backup file from URI")
         return importFromJson(context, raw, replaceExisting)
     }
 }

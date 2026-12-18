@@ -14,6 +14,7 @@ import java.io.File
  */
 object ImportedDictionaries {
     const val MAX_WORDS = 200_000
+    const val MAX_INPUT_BYTES = 50L * 1024L * 1024L
 
     /** Languages a list can be added to (Chinese, Japanese and Korean build words differently). */
     fun canImport(language: LanguageLayout) = language !in setOf(LanguageLayout.CHINESE_PINYIN, LanguageLayout.JAPANESE, LanguageLayout.KOREAN)
@@ -60,10 +61,18 @@ object ImportedDictionaries {
         return t
     }
 
-    /** Reads [text] and saves it as [language]'s list (replacing an older one). Returns the number of words. */
+    /** Reads [lines] and saves it as [language]'s list (replacing an older one). Returns the number of words. */
     fun import(context: Context, language: LanguageLayout, lines: Sequence<String>): Int {
         val best = LinkedHashMap<String, Int>()
+        var totalBytes = 0L
         for (l in lines) {
+            if (totalBytes + l.length.toLong() + 1L > MAX_INPUT_BYTES) {
+                throw IllegalArgumentException("Dictionary exceeds maximum size of 50 MB")
+            }
+            totalBytes += utf8ByteLength(l) + 1L
+            if (totalBytes > MAX_INPUT_BYTES) {
+                throw IllegalArgumentException("Dictionary exceeds maximum size of 50 MB")
+            }
             val (w, f) = parseLine(l) ?: continue
             if (best.size >= MAX_WORDS && w !in best) continue
             best[w] = maxOf(best[w] ?: 0, f)
@@ -78,6 +87,22 @@ object ImportedDictionaries {
         dest.delete()
         if (!tmp.renameTo(dest)) { tmp.copyTo(dest, overwrite = true); tmp.delete() }
         return best.size
+    }
+
+    private fun utf8ByteLength(s: String): Long {
+        var bytes = 0L
+        var i = 0
+        while (i < s.length) {
+            val c = s[i].code
+            bytes += when {
+                c < 0x80 -> 1L
+                c < 0x800 -> 2L
+                c in 0xD800..0xDBFF && i + 1 < s.length -> { i++; 4L }
+                else -> 3L
+            }
+            i++
+        }
+        return bytes
     }
 
     /** Frequency 1..255 → a corpus-like count (a list word ranks like a fairly common word). */

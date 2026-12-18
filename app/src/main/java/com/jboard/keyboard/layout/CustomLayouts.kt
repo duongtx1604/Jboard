@@ -14,6 +14,7 @@ object CustomLayouts {
 
     const val MAX_ROWS = 5
     const val MAX_KEYS = 14
+    const val MAX_INPUT_BYTES = 100 * 1024
     /** JSON starts with {, [[, [" or [{ (a text layout may start with a "[" key). */
     private val JSON_START = Regex("""^(\{|\[\s*[\[{"])""")
 
@@ -24,6 +25,9 @@ object CustomLayouts {
     fun problem(text: String): String? = try { parseOrThrow(text); null } catch (e: IllegalArgumentException) { e.message ?: "Not a layout" }
 
     private fun parseOrThrow(text: String): List<List<Key>> {
+        require(text.length <= MAX_INPUT_BYTES && text.toByteArray(Charsets.UTF_8).size <= MAX_INPUT_BYTES) {
+            "The layout is too large (max 100 KB)."
+        }
         val t = text.trim()
         require(t.isNotEmpty()) { "The layout is empty." }
         val rows = if (JSON_START.containsMatchIn(t)) parseJson(t) else parseText(t)

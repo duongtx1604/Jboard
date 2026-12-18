@@ -14,7 +14,9 @@ import com.jboard.keyboard.dictionary.UserDictionaryDb
 import com.jboard.keyboard.theme.AppearanceConfig
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.InputStream
 
 /**
  * One-file backup of everything the user set up: settings, themes, per-key images,
@@ -27,6 +29,7 @@ import java.io.File
 object FullBackup {
     private const val TAG = "FullBackup"
     const val FILE_NAME = "iOSKeyboard-backup.json"
+    private const val MAX_IMPORT_BYTES = 24 * 1024 * 1024
     private val PREF_FILES = listOf("jboard_prefs", "jboard_text_replacements", "ios_keyboard_learning")
     /** API keys never leave the phone, in backups or anywhere else. */
     val SECRETS = setOf("gemini_api_key", "custom_ai_key")
@@ -89,7 +92,9 @@ object FullBackup {
         val images = root.optJSONObject("keyImages") ?: JSONObject()
         var imageCount = 0
         for (name in images.keys()) {
-            File(imageDir, File(name).name).writeBytes(Base64.decode(images.getString(name), Base64.NO_WRAP))
+            val safeName = File(name).name
+            if (safeName.isEmpty() || safeName == "." || safeName == "..") continue
+            File(imageDir, safeName).writeBytes(Base64.decode(images.getString(name), Base64.NO_WRAP))
             imageCount++
         }
 
@@ -99,6 +104,7 @@ object FullBackup {
             val entries = prefs.optJSONObject(file) ?: continue
             val edit = context.getSharedPreferences(file, Context.MODE_PRIVATE).edit()
             for (k in entries.keys()) {
+                if (k in SECRETS) continue
                 val t = entries.getJSONObject(k)
                 when {
                     t.has("b") -> edit.putBoolean(k, t.getBoolean("b"))
@@ -134,7 +140,11 @@ object FullBackup {
     private fun fixImagePaths(key: String, value: String, imageDir: File): String {
         if (key != "appearance_per_key") return value
         val styles = AppearanceConfig.parsePerKey(value).mapValues { (_, s) ->
-            s.imagePath?.let { s.copy(imagePath = File(imageDir, File(it).name).absolutePath) } ?: s
+            s.imagePath?.let { raw ->
+                val safeName = File(raw).name
+                if (safeName.isEmpty() || safeName == "." || safeName == "..") s.copy(imagePath = null)
+                else s.copy(imagePath = File(imageDir, safeName).absolutePath)
+            } ?: s
         }
         return AppearanceConfig(perKey = styles).perKeyJson()
     }
@@ -166,8 +176,23 @@ object FullBackup {
     }
 
     fun restoreFromUri(context: Context, uri: Uri): String {
-        val text = context.contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) }
-            ?: error("Can't read that file")
+        val text = context.contentResolver.openInputStream(uri)?.use {
+            readStreamCapped(it, MAX_IMPORT_BYTES).toString(Charsets.UTF_8)
+        } ?: error("Can't read that file")
         return restore(context, text)
+    }
+
+    private fun readStreamCapped(input: InputStream, maxBytes: Int): ByteArray {
+        val out = ByteArrayOutputStream()
+        val buf = ByteArray(16 * 1024)
+        var total = 0L
+        while (true) {
+            val n = input.read(buf)
+            if (n < 0) break
+            total += n
+            if (total > maxBytes) throw IllegalArgumentException("Backup file exceeds maximum size of $maxBytes bytes")
+            out.write(buf, 0, n)
+        }
+        return out.toByteArray()
     }
 }
