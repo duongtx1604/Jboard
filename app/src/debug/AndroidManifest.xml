@@ -12,7 +12,7 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="ioskbtest" android:host="insets" />
+                <data android:scheme="jboardtest" android:host="insets" />
             </intent-filter>
         </activity>
     </application>

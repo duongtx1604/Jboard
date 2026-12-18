@@ -4,6 +4,8 @@
     android:settingsActivity="com.jboard.keyboard.settings.SettingsActivity">
     <subtype android:label="@string/ime_name" android:subtypeLocale="en_US" />
     <subtype android:label="@string/ime_name" android:subtypeLocale="en_GB" />
+    <subtype android:label="@string/ime_name" android:subtypeLocale="vi_VN" />
+    <subtype android:label="@string/ime_name" android:subtypeLocale="ko_KR" />
     <subtype android:label="@string/ime_name" android:subtypeLocale="es" />
     <subtype android:label="@string/ime_name" android:subtypeLocale="fr" />
     <subtype android:label="@string/ime_name" android:subtypeLocale="de" />
