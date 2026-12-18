@@ -1,15 +1,24 @@
 package com.jboard.keyboard.view
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.InsetDrawable
 import android.graphics.drawable.RippleDrawable
+import android.os.Handler
+import android.os.Looper
+import android.text.TextUtils
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.core.view.AccessibilityDelegateCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import com.jboard.keyboard.i18n.tr
 import com.jboard.keyboard.theme.ThemeColors
 
@@ -45,6 +54,26 @@ class TextEditPanelView(
         private set
 
     private val ui = GlassUi(context, theme)
+    private val basePadLeft = ui.dp(10f)
+    private val basePadTop = ui.dp(8f)
+    private val basePadRight = ui.dp(10f)
+    private val basePadBottom = ui.dp(10f)
+    private var lastAppliedTheme: ThemeColors? = null
+
+    private val repeatHandler = Handler(Looper.getMainLooper())
+    private var activeRepeatRunnable: Runnable? = null
+    private var activeRepeatView: View? = null
+
+    private val buttonAccessibilityDelegate = object : AccessibilityDelegateCompat() {
+        override fun onInitializeAccessibilityNodeInfo(
+            host: View,
+            info: AccessibilityNodeInfoCompat
+        ) {
+            super.onInitializeAccessibilityNodeInfo(host, info)
+            info.className = "android.widget.Button"
+        }
+    }
+
     private val titleView = TextView(context)
     private lateinit var closeButton: View
 
@@ -52,6 +81,9 @@ class TextEditPanelView(
     private lateinit var selectButton: TextView
 
     companion object {
+        const val REPEAT_INITIAL_DELAY_MS = 400L
+        const val REPEAT_INTERVAL_MS = 60L
+
         const val TAG_ARROW_LEFT = "arrow_left"
         const val TAG_ARROW_RIGHT = "arrow_right"
         const val TAG_ARROW_UP = "arrow_up"
@@ -69,7 +101,7 @@ class TextEditPanelView(
 
     init {
         orientation = VERTICAL
-        setPadding(ui.dp(10f), ui.dp(8f), ui.dp(10f), ui.dp(10f))
+        setPadding(0, 0, 0, 0)
 
         // Header bar with title and Close button
         val header = LinearLayout(context).apply {
@@ -88,7 +120,7 @@ class TextEditPanelView(
 
         closeButton = buildCloseButton()
         header.addView(closeButton)
-        addView(header, LayoutParams(LayoutParams.MATCH_PARENT, ui.dp(36f)).apply {
+        addView(header, LayoutParams(LayoutParams.MATCH_PARENT, ui.dp(48f)).apply {
             bottomMargin = ui.dp(6f)
         })
 
@@ -111,7 +143,7 @@ class TextEditPanelView(
                 cellParams(endMargin = true)
             )
             addView(
-                makeActionButton("↑", tr("Cursor Up"), TAG_ARROW_UP, 20f) {
+                makeActionButton("↑", tr("Cursor Up"), TAG_ARROW_UP, 20f, repeatable = true) {
                     onMoveCursor?.invoke(Direction.UP, isSelecting)
                 },
                 cellParams(endMargin = true)
@@ -133,8 +165,23 @@ class TextEditPanelView(
             typeface = ui.semibold
             gravity = Gravity.CENTER
             includeFontPadding = false
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            val hPad = ui.dp(6f)
+            setPadding(hPad, 0, hPad, 0)
             isClickable = true
             isFocusable = true
+            ViewCompat.setAccessibilityDelegate(this, object : AccessibilityDelegateCompat() {
+                override fun onInitializeAccessibilityNodeInfo(
+                    host: View,
+                    info: AccessibilityNodeInfoCompat
+                ) {
+                    super.onInitializeAccessibilityNodeInfo(host, info)
+                    info.className = "android.widget.ToggleButton"
+                    info.isCheckable = true
+                    info.isChecked = isSelecting
+                }
+            })
             setOnClickListener {
                 setSelecting(!isSelecting)
                 onSelectToggle?.invoke(isSelecting)
@@ -142,14 +189,14 @@ class TextEditPanelView(
         }
         val row2 = createRow().apply {
             addView(
-                makeActionButton("←", tr("Cursor Left"), TAG_ARROW_LEFT, 20f) {
+                makeActionButton("←", tr("Cursor Left"), TAG_ARROW_LEFT, 20f, repeatable = true) {
                     onMoveCursor?.invoke(Direction.LEFT, isSelecting)
                 },
                 cellParams(endMargin = true)
             )
             addView(selectButton, cellParams(endMargin = true))
             addView(
-                makeActionButton("→", tr("Cursor Right"), TAG_ARROW_RIGHT, 20f) {
+                makeActionButton("→", tr("Cursor Right"), TAG_ARROW_RIGHT, 20f, repeatable = true) {
                     onMoveCursor?.invoke(Direction.RIGHT, isSelecting)
                 },
                 cellParams(endMargin = false)
@@ -165,13 +212,13 @@ class TextEditPanelView(
                 cellParams(endMargin = true)
             )
             addView(
-                makeActionButton("↓", tr("Cursor Down"), TAG_ARROW_DOWN, 20f) {
+                makeActionButton("↓", tr("Cursor Down"), TAG_ARROW_DOWN, 20f, repeatable = true) {
                     onMoveCursor?.invoke(Direction.DOWN, isSelecting)
                 },
                 cellParams(endMargin = true)
             )
             addView(
-                makeActionButton("⌫", tr("Backspace"), TAG_BACKSPACE, 19f) {
+                makeActionButton("⌫", tr("Backspace"), TAG_BACKSPACE, 19f, repeatable = true) {
                     onBackspace?.invoke()
                 },
                 cellParams(endMargin = false)
@@ -208,12 +255,28 @@ class TextEditPanelView(
         applyTheme(theme)
     }
 
+    override fun setPadding(left: Int, top: Int, right: Int, bottom: Int) {
+        super.setPadding(
+            left + basePadLeft,
+            top + basePadTop,
+            right + basePadRight,
+            bottom + basePadBottom
+        )
+    }
+
+    override fun onDetachedFromWindow() {
+        cancelRepeat()
+        super.onDetachedFromWindow()
+    }
+
     fun setSelecting(active: Boolean) {
         isSelecting = active
         styleSelectButton()
     }
 
     fun applyTheme(newTheme: ThemeColors) {
+        if (lastAppliedTheme == newTheme) return
+        lastAppliedTheme = newTheme
         theme = newTheme
         ui.theme = newTheme
         setBackgroundColor(theme.keyboardBackground)
@@ -230,18 +293,21 @@ class TextEditPanelView(
     fun currentTheme(): ThemeColors = theme
 
     private fun buildCloseButton(): View {
+        val touchSize = ui.dp(48f)
         val icon = ui.icon("ic_xmark")
-        return if (icon != null) {
+        val view = if (icon != null) {
             ImageView(context).apply {
                 setImageDrawable(icon)
                 scaleType = ImageView.ScaleType.CENTER_INSIDE
-                val p = ui.dp(8f)
+                val p = ui.dp(16f)
                 setPadding(p, p, p, p)
                 contentDescription = tr("Close")
                 tag = TAG_CLOSE
                 isClickable = true
                 isFocusable = true
-                layoutParams = LayoutParams(ui.dp(32f), ui.dp(32f))
+                minimumWidth = touchSize
+                minimumHeight = touchSize
+                layoutParams = LayoutParams(touchSize, touchSize)
                 setOnClickListener { onClose?.invoke() }
             }
         } else {
@@ -255,23 +321,34 @@ class TextEditPanelView(
                 tag = TAG_CLOSE
                 isClickable = true
                 isFocusable = true
-                layoutParams = LayoutParams(ui.dp(32f), ui.dp(32f))
+                minimumWidth = touchSize
+                minimumHeight = touchSize
+                layoutParams = LayoutParams(touchSize, touchSize)
                 setOnClickListener { onClose?.invoke() }
             }
         }
+        ViewCompat.setAccessibilityDelegate(view, buttonAccessibilityDelegate)
+        return view
     }
 
     private fun styleCloseButton() {
+        val inset = ui.dp(8f)
         val bg = RippleDrawable(
             ColorStateList.valueOf(ui.pressColor()),
-            GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(ui.cardColor())
-            },
-            GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(Color.WHITE)
-            }
+            InsetDrawable(
+                GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(ui.cardColor())
+                },
+                inset
+            ),
+            InsetDrawable(
+                GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(Color.WHITE)
+                },
+                inset
+            )
         )
         closeButton.background = bg
         when (val v = closeButton) {
@@ -298,11 +375,35 @@ class TextEditPanelView(
             ui.rounded(Color.WHITE, 12f)
         )
 
+    private fun startRepeat(view: View, action: () -> Unit) {
+        cancelRepeat()
+        activeRepeatView = view
+        val runnable = object : Runnable {
+            override fun run() {
+                action()
+                if (activeRepeatRunnable === this) {
+                    repeatHandler.postDelayed(this, REPEAT_INTERVAL_MS)
+                }
+            }
+        }
+        activeRepeatRunnable = runnable
+        repeatHandler.postDelayed(runnable, REPEAT_INITIAL_DELAY_MS)
+    }
+
+    private fun cancelRepeat() {
+        activeRepeatRunnable?.let { repeatHandler.removeCallbacks(it) }
+        activeRepeatRunnable = null
+        activeRepeatView?.isPressed = false
+        activeRepeatView = null
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
     private fun makeActionButton(
         label: String,
         description: String,
         buttonTag: String,
         textSizeSp: Float,
+        repeatable: Boolean = false,
         onClick: () -> Unit
     ): TextView = TextView(context).apply {
         text = label
@@ -313,9 +414,32 @@ class TextEditPanelView(
         gravity = Gravity.CENTER
         includeFontPadding = false
         maxLines = 1
+        ellipsize = TextUtils.TruncateAt.END
+        val hPad = ui.dp(6f)
+        setPadding(hPad, 0, hPad, 0)
         isClickable = true
         isFocusable = true
+        ViewCompat.setAccessibilityDelegate(this, buttonAccessibilityDelegate)
         setOnClickListener { onClick() }
+        if (repeatable) {
+            setOnTouchListener { v, event ->
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        startRepeat(v, onClick)
+                        v.drawableHotspotChanged(event.x, event.y)
+                        v.isPressed = true
+                        onClick()
+                        true
+                    }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        cancelRepeat()
+                        v.isPressed = false
+                        true
+                    }
+                    else -> false
+                }
+            }
+        }
         normalButtons.add(this)
     }
 
