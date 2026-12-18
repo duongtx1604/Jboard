@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.Locale
 
 /**
  * Manages iOS-style text replacement shortcuts (e.g. "omw" -> "On my way!") and
@@ -454,6 +455,44 @@ class TextReplacementManager(context: Context) {
                 "ko", "ko_kr", "ko-kr" -> "ko"
                 else -> LANG_ALL
             }
+        }
+
+        /**
+         * Adapts the casing of an expanded Text Replacement [phrase] to match how the user typed
+         * the shortcut ([raw] / [composed]):
+         * - Phrases that do not start with a lowercase letter (e.g. "On my way!"), mixed-case
+         *   phrases (e.g. "iPhone"), or email/URL literals (e.g. "jack@example.com") are preserved.
+         * - If `composed.ifEmpty { raw }.trim()` has length >= 2 and all its letters are uppercase
+         *   (with at least 2 letters, e.g. "KH", "ĐC"), returns `phrase.uppercase(locale)`.
+         * - Else if the first character of `sample` is uppercase (e.g. "K", "V", "Kh", "Đc"),
+         *   capitalizes the first character of `phrase` using [locale].
+         */
+        fun applyShortcutCase(
+            phrase: String,
+            raw: String,
+            composed: String,
+            locale: Locale = Locale.getDefault()
+        ): String {
+            if (phrase.isEmpty()) return phrase
+            if (!phrase[0].isLowerCase()) return phrase
+            if (phrase.any { it.isUpperCase() }) return phrase
+            if (!phrase.any { it.isWhitespace() } && (phrase.contains('@') || phrase.contains("://"))) {
+                return phrase
+            }
+
+            val sample = composed.ifEmpty { raw }.trim()
+            if (sample.isEmpty()) return phrase
+
+            val letters = sample.filter { it.isLetter() }
+            if (sample.length >= 2 && letters.length >= 2 && letters.all { it.isUpperCase() }) {
+                return phrase.uppercase(locale)
+            }
+            if (sample[0].isUpperCase()) {
+                return phrase.replaceFirstChar { ch ->
+                    if (ch.isLowerCase()) ch.titlecase(locale) else ch.toString()
+                }
+            }
+            return phrase
         }
         private const val PREFS_NAME = "ios_text_replacements"
         private const val KEYBOARD_PREFS_NAME = "ios_keyboard_prefs"
