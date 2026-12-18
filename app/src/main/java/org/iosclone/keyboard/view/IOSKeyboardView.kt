@@ -1167,7 +1167,12 @@ class IOSKeyboardView @JvmOverloads constructor(
             }
 
             MotionEvent.ACTION_MOVE -> {
-                if (longPressConsumed) return true
+                if (longPressConsumed) {
+                    if (IOSContextMenu.onActiveMenuMove(event.rawX, event.rawY)) {
+                        playFeedback(SoundType.STANDARD, soundToo = false)
+                    }
+                    return true
+                }
                 if (isTrackpadMode) {
                     trackpadDx += x - trackpadLastX
                     trackpadDy += y - trackpadLastY
@@ -1321,6 +1326,7 @@ class IOSKeyboardView @JvmOverloads constructor(
                 popupOverlay?.hideMagnifier()
 
                 if (longPressConsumed) {
+                    IOSContextMenu.onActiveMenuUp(event.rawX, event.rawY)
                     longPressConsumed = false
                     pressedKey = null
                     invalidate()
@@ -1405,6 +1411,7 @@ class IOSKeyboardView @JvmOverloads constructor(
             }
 
             MotionEvent.ACTION_CANCEL -> {
+                IOSContextMenu.clearActiveHover()
                 cancelPendingTouchWork()
                 gestureStrokePoints.clear()
                 gestureTrailRenderer.clear()
