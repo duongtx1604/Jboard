@@ -2092,20 +2092,22 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         lastKeyWasSpace = false
         val ic = currentInputConnection ?: return
         punctSpaceRemoved = null
-        // "word ." → "word.": punctuation typed after a space hugs the word (iOS / Gboard), so
-        // a space from a suggestion, glide or autocorrect never ends up before it. French keeps
-        // its space before ! and ? (French typography); ; and : are left alone so ":)" still works. Backspace right after puts the space back.
+        // "word ." → "word." and "word? ?" → "word??": punctuation typed after a space hugs the word
+        // (and repeated .!? hugs the previous .!? so "???", "...", "!!!", "?!" never get split by auto-space).
+        // French keeps its space before ! and ? (French typography); ; and : are left alone so ":)" still works.
         if (text.length == 1 && text[0] in SPACE_HUGGING_PUNCT && wordBuffer.isEmpty() &&
             !(preferences.activeLanguage == LanguageLayout.AZERTY && text[0] in "!?")) {
             val before = ic.getTextBeforeCursor(3, 0)?.toString().orEmpty()
             val selected = ic.getSelectedText(0)
-            if (before.length >= 2 && before.last() == ' ' && before[before.length - 2].let { it.isLetterOrDigit() || it in ")\"'’”»" } &&
-                selected.isNullOrEmpty()) {
+            val prevChar = if (before.length >= 2 && before.last() == ' ') before[before.length - 2] else '\u0000'
+            val hugsWord = prevChar.isLetterOrDigit() || prevChar in ")\"'’”»"
+            val hugsRepeatedPunct = text[0] in ".!?" && prevChar in ".!?"
+            if ((hugsWord || hugsRepeatedPunct) && selected.isNullOrEmpty()) {
                 ic.beginBatchEdit()
                 ic.deleteSurroundingText(1, 0)
                 ic.commitText(text, 1)
                 ic.endBatchEdit()
-                punctSpaceRemoved = text[0]
+                punctSpaceRemoved = if (hugsWord) text[0] else null
                 wordBuffer.clear(); currentWordTouches.clear()
                 if (text[0] in ".!?" && currentMode != KeyboardMode.NUMERIC && currentMode != KeyboardMode.SYMBOL &&
                     preferences.autoCapitalizationEnabled && supportsAutoCapitalization(currentLanguage)) {
@@ -2186,9 +2188,18 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             return false
         }
         if (text.length != 1 || text[0] !in ",.!?;:") return false
-        val before = try { ic.getTextBeforeCursor(2, 0)?.toString().orEmpty() } catch (_: Exception) { "" }
-        if (before.isEmpty()) return false
-        return before.last().isLetter()
+        val before = try { ic.getTextBeforeCursor(48, 0)?.toString().orEmpty() } catch (_: Exception) { "" }
+        if (before.isEmpty() || !before.last().isLetter()) return false
+        val token = before.takeLastWhile { !it.isWhitespace() }
+        // Never insert auto-space inside URLs, emails, paths, or domain tokens (e.g. https://www.test.com, duong@gmail.com).
+        val p = text[0]
+        if (p == ':' && token.lowercase() in setOf("http", "https", "ftp", "ssh", "file", "mailto", "tel")) {
+            return false
+        }
+        if (p == '.' && (token.equals("www", ignoreCase = true) || token.any { it == '@' || it == '/' || it == ':' || it == '.' || it == '_' })) {
+            return false
+        }
+        return true
     }
 
     override fun onDelete() {
