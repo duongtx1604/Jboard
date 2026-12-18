@@ -1,6 +1,14 @@
 use bamboo_core::{Config, Engine, InputMethod, Mode, ToneStyle, W2uMode};
 
-/// Configuration for the Jboard Vietnamese Telex engine.
+/// Vietnamese input method supported by `bamboo-core`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ViInputMethod {
+    #[default]
+    Telex,
+    Vni,
+}
+
+/// Configuration for the Jboard Vietnamese Telex/VNI engine.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ViTelexConfig {
     /// `true` => iOS modern tone placement (`hoà`, `hoá`, `thuỷ`) mapped to `ToneStyle::Traditional`.
@@ -12,6 +20,8 @@ pub struct ViTelexConfig {
     /// `true` => `auto_correct(true)` with `extended_onsets(false)` so English words pass through.
     /// `false` => `auto_correct(false)`.
     pub en_passthrough: bool,
+    /// Active Vietnamese input method (`Telex` or `Vni`).
+    pub input_method: ViInputMethod,
 }
 
 impl Default for ViTelexConfig {
@@ -20,6 +30,7 @@ impl Default for ViTelexConfig {
             modern_ios_tone: true,
             w_to_u: true,
             en_passthrough: true,
+            input_method: ViInputMethod::Telex,
         }
     }
 }
@@ -82,7 +93,11 @@ impl ViTelexEngine {
 
     /// Creates a new `ViTelexEngine` with the given [`ViTelexConfig`].
     pub fn with_config(config: ViTelexConfig) -> Self {
-        let engine = Engine::with_config(InputMethod::telex(), config.to_bamboo_config());
+        let method = match config.input_method {
+            ViInputMethod::Telex => InputMethod::telex(),
+            ViInputMethod::Vni => InputMethod::vni(),
+        };
+        let engine = Engine::with_config(method, config.to_bamboo_config());
         Self {
             engine,
             config,
@@ -97,19 +112,39 @@ impl ViTelexEngine {
     }
 
     /// Updates the engine configuration in place.
+    /// Re-initializes the underlying `bamboo-core` engine if `input_method` changed.
     pub fn update_config(&mut self, config: ViTelexConfig) {
+        let method_changed = self.config.input_method != config.input_method;
         self.config = config;
-        self.engine.set_config(config.to_bamboo_config());
-        self.sync_composed();
+        if method_changed {
+            let method = match config.input_method {
+                ViInputMethod::Telex => InputMethod::telex(),
+                ViInputMethod::Vni => InputMethod::vni(),
+            };
+            self.engine = Engine::with_config(method, config.to_bamboo_config());
+            self.raw_buffer.clear();
+            self.composed_text.clear();
+        } else {
+            self.engine.set_config(config.to_bamboo_config());
+            self.sync_composed();
+        }
     }
 
-    /// Convenience helper matching the JNI `nativeViConfig` signature.
+    /// Convenience helper matching the JNI `nativeViConfig` signature (preserves `input_method`).
     pub fn set_config(&mut self, modern_ios_tone: bool, w_to_u: bool, en_passthrough: bool) {
         self.update_config(ViTelexConfig {
             modern_ios_tone,
             w_to_u,
             en_passthrough,
+            input_method: self.config.input_method,
         });
+    }
+
+    /// Switches between Vietnamese Telex and VNI input methods at runtime.
+    pub fn set_input_method(&mut self, input_method: ViInputMethod) {
+        let mut cfg = self.config;
+        cfg.input_method = input_method;
+        self.update_config(cfg);
     }
 
     /// Processes a single character keystroke in Vietnamese Telex mode without allocating
@@ -176,9 +211,12 @@ impl ViTelexEngine {
     pub fn rebuild_from_text(&mut self, word: &str) -> ViTelexResult {
         self.engine.reset();
         self.raw_buffer.clear();
-        let telex_keys = word_to_telex_keys(word);
-        if !telex_keys.is_empty() {
-            for ch in telex_keys.chars() {
+        let replay_keys = match self.config.input_method {
+            ViInputMethod::Telex => word_to_telex_keys(word),
+            ViInputMethod::Vni => word_to_vni_keys(word),
+        };
+        if !replay_keys.is_empty() {
+            for ch in replay_keys.chars() {
                 self.engine.process_key(ch, Mode::Vietnamese);
             }
             self.sync_composed();
@@ -187,7 +225,7 @@ impl ViTelexEngine {
                 return self.snapshot();
             }
         }
-        // Fallback for non-standard/mixed text that cannot round-trip through Telex replay.
+        // Fallback for non-standard/mixed text that cannot round-trip through keystroke replay.
         self.engine.reset();
         self.engine.rebuild_from_text(word);
         self.raw_buffer.push_str(word);
@@ -378,6 +416,111 @@ fn word_to_telex_keys(word: &str) -> String {
             'ỷ' => ('y', None, Some('r')),
             'ỹ' => ('y', None, Some('x')),
             'ỵ' => ('y', None, Some('j')),
+            _ => (lower, None, None),
+        };
+        if is_upper {
+            out.push(base.to_ascii_uppercase());
+        } else {
+            out.push(base);
+        }
+        if let Some(m) = mod_key {
+            out.push(m);
+        }
+        if let Some(t) = tone {
+            tone_key = Some(t);
+        }
+    }
+
+    if let Some(t) = tone_key {
+        out.push(t);
+    }
+    out
+}
+
+/// Converts a Vietnamese word into its canonical VNI keystroke sequence so
+/// replaying it into `bamboo-core` in VNI mode restores full live editing state
+/// (e.g. `"được"` -> `"d9uo7c5"`, `"tiếng"` -> `"tie6ng1"`).
+fn word_to_vni_keys(word: &str) -> String {
+    let mut out = String::with_capacity(word.len() + 4);
+    let mut tone_key: Option<char> = None;
+
+    for ch in word.chars() {
+        let is_upper = ch.is_uppercase();
+        let lower = ch.to_lowercase().next().unwrap_or(ch);
+        let (base, mod_key, tone): (char, Option<char>, Option<char>) = match lower {
+            'đ' => ('d', Some('9'), None),
+            'a' => ('a', None, None),
+            'á' => ('a', None, Some('1')),
+            'à' => ('a', None, Some('2')),
+            'ả' => ('a', None, Some('3')),
+            'ã' => ('a', None, Some('4')),
+            'ạ' => ('a', None, Some('5')),
+            'ă' => ('a', Some('8'), None),
+            'ắ' => ('a', Some('8'), Some('1')),
+            'ằ' => ('a', Some('8'), Some('2')),
+            'ẳ' => ('a', Some('8'), Some('3')),
+            'ẵ' => ('a', Some('8'), Some('4')),
+            'ặ' => ('a', Some('8'), Some('5')),
+            'â' => ('a', Some('6'), None),
+            'ấ' => ('a', Some('6'), Some('1')),
+            'ầ' => ('a', Some('6'), Some('2')),
+            'ẩ' => ('a', Some('6'), Some('3')),
+            'ẫ' => ('a', Some('6'), Some('4')),
+            'ậ' => ('a', Some('6'), Some('5')),
+            'e' => ('e', None, None),
+            'é' => ('e', None, Some('1')),
+            'è' => ('e', None, Some('2')),
+            'ẻ' => ('e', None, Some('3')),
+            'ẽ' => ('e', None, Some('4')),
+            'ẹ' => ('e', None, Some('5')),
+            'ê' => ('e', Some('6'), None),
+            'ế' => ('e', Some('6'), Some('1')),
+            'ề' => ('e', Some('6'), Some('2')),
+            'ể' => ('e', Some('6'), Some('3')),
+            'ễ' => ('e', Some('6'), Some('4')),
+            'ệ' => ('e', Some('6'), Some('5')),
+            'i' => ('i', None, None),
+            'í' => ('i', None, Some('1')),
+            'ì' => ('i', None, Some('2')),
+            'ỉ' => ('i', None, Some('3')),
+            'ĩ' => ('i', None, Some('4')),
+            'ị' => ('i', None, Some('5')),
+            'o' => ('o', None, None),
+            'ó' => ('o', None, Some('1')),
+            'ò' => ('o', None, Some('2')),
+            'ỏ' => ('o', None, Some('3')),
+            'õ' => ('o', None, Some('4')),
+            'ọ' => ('o', None, Some('5')),
+            'ô' => ('o', Some('6'), None),
+            'ố' => ('o', Some('6'), Some('1')),
+            'ồ' => ('o', Some('6'), Some('2')),
+            'ổ' => ('o', Some('6'), Some('3')),
+            'ỗ' => ('o', Some('6'), Some('4')),
+            'ộ' => ('o', Some('6'), Some('5')),
+            'ơ' => ('o', Some('7'), None),
+            'ớ' => ('o', Some('7'), Some('1')),
+            'ờ' => ('o', Some('7'), Some('2')),
+            'ở' => ('o', Some('7'), Some('3')),
+            'ỡ' => ('o', Some('7'), Some('4')),
+            'ợ' => ('o', Some('7'), Some('5')),
+            'u' => ('u', None, None),
+            'ú' => ('u', None, Some('1')),
+            'ù' => ('u', None, Some('2')),
+            'ủ' => ('u', None, Some('3')),
+            'ũ' => ('u', None, Some('4')),
+            'ụ' => ('u', None, Some('5')),
+            'ư' => ('u', Some('7'), None),
+            'ứ' => ('u', Some('7'), Some('1')),
+            'ừ' => ('u', Some('7'), Some('2')),
+            'ử' => ('u', Some('7'), Some('3')),
+            'ữ' => ('u', Some('7'), Some('4')),
+            'ự' => ('u', Some('7'), Some('5')),
+            'y' => ('y', None, None),
+            'ý' => ('y', None, Some('1')),
+            'ỳ' => ('y', None, Some('2')),
+            'ỷ' => ('y', None, Some('3')),
+            'ỹ' => ('y', None, Some('4')),
+            'ỵ' => ('y', None, Some('5')),
             _ => (lower, None, None),
         };
         if is_upper {
@@ -877,5 +1020,162 @@ mod tests {
 
         engine.reset();
         assert_eq!(engine.push_str("w").composed, "w");
+    }
+
+    // ========================================================================
+    // VNI Input Method Tests (>= 15 unit tests)
+    // ========================================================================
+
+    fn type_vni(input: &str) -> String {
+        let cfg = ViTelexConfig {
+            input_method: ViInputMethod::Vni,
+            ..Default::default()
+        };
+        type_word_with_config(input, cfg)
+    }
+
+    #[test]
+    fn test_vni_tone_sac_1() {
+        assert_eq!(type_vni("a1"), "á");
+    }
+
+    #[test]
+    fn test_vni_tone_huyen_2() {
+        assert_eq!(type_vni("a2"), "à");
+    }
+
+    #[test]
+    fn test_vni_tone_hoi_3() {
+        assert_eq!(type_vni("a3"), "ả");
+    }
+
+    #[test]
+    fn test_vni_tone_nga_4() {
+        assert_eq!(type_vni("a4"), "ã");
+    }
+
+    #[test]
+    fn test_vni_tone_nang_5() {
+        assert_eq!(type_vni("a5"), "ạ");
+    }
+
+    #[test]
+    fn test_vni_circumflex_6_a_e_o() {
+        assert_eq!(type_vni("a6"), "â");
+        assert_eq!(type_vni("e6"), "ê");
+        assert_eq!(type_vni("o6"), "ô");
+    }
+
+    #[test]
+    fn test_vni_breve_8_a() {
+        assert_eq!(type_vni("a8"), "ă");
+    }
+
+    #[test]
+    fn test_vni_horn_7_o_and_u() {
+        assert_eq!(type_vni("o7"), "ơ");
+        assert_eq!(type_vni("u7"), "ư");
+    }
+
+    #[test]
+    fn test_vni_d_stroke_9() {
+        assert_eq!(type_vni("d9"), "đ");
+        assert_eq!(type_vni("D9"), "Đ");
+    }
+
+    #[test]
+    fn test_vni_compound_word_tieng_viet() {
+        assert_eq!(type_vni("tie6ng1"), "tiếng");
+        assert_eq!(type_vni("vie6t5"), "việt");
+    }
+
+    #[test]
+    fn test_vni_compound_word_nguoi_duoc_khong() {
+        assert_eq!(type_vni("nguo7i2"), "người");
+        assert_eq!(type_vni("d9uo7c5"), "được");
+        assert_eq!(type_vni("kho6ng"), "không");
+    }
+
+    #[test]
+    fn test_vni_modern_vs_classic_tone_placement() {
+        let modern = ViTelexConfig {
+            modern_ios_tone: true,
+            input_method: ViInputMethod::Vni,
+            ..Default::default()
+        };
+        let classic = ViTelexConfig {
+            modern_ios_tone: false,
+            input_method: ViInputMethod::Vni,
+            ..Default::default()
+        };
+        assert_eq!(type_word_with_config("hoa2", modern), "hoà");
+        assert_eq!(type_word_with_config("hoa2", classic), "hòa");
+        assert_eq!(type_word_with_config("thuy3", modern), "thuỷ");
+        assert_eq!(type_word_with_config("thuy3", classic), "thủy");
+    }
+
+    #[test]
+    fn test_vni_remove_tone_with_0() {
+        assert_eq!(type_vni("a10"), "a");
+        assert_eq!(type_vni("kho6ng10"), "không");
+    }
+
+    #[test]
+    fn test_vni_double_digit_escape() {
+        assert_eq!(type_vni("a11"), "a1");
+        assert_eq!(type_vni("d99"), "d9");
+    }
+
+    #[test]
+    fn test_vni_backspace_preserves_remaining_marks() {
+        let mut engine = ViTelexEngine::with_config(ViTelexConfig {
+            input_method: ViInputMethod::Vni,
+            ..Default::default()
+        });
+        engine.push_str("tie6ng1");
+        assert_eq!(engine.composed_text(), "tiếng");
+        let after = engine.backspace();
+        assert_eq!(after.composed, "tiến");
+    }
+
+    #[test]
+    fn test_vni_rebuild_from_text_and_edit_tone() {
+        let mut engine = ViTelexEngine::with_config(ViTelexConfig {
+            input_method: ViInputMethod::Vni,
+            ..Default::default()
+        });
+        let res = engine.rebuild_from_text("hoa");
+        assert_eq!(res.composed, "hoa");
+        let with_tone = engine.push_char('2');
+        assert_eq!(with_tone.composed, "hoà");
+    }
+
+    #[test]
+    fn test_vni_english_passthrough_no_telex_interference() {
+        // In VNI mode, Telex letters like 's', 'f', 'w', 'r' never corrupt English words!
+        assert_eq!(type_vni("server"), "server");
+        assert_eq!(type_vni("wifi"), "wifi");
+        assert_eq!(type_vni("hello"), "hello");
+    }
+
+    #[test]
+    fn test_vni_runtime_switch_between_telex_and_vni_preserves_config() {
+        let mut engine = ViTelexEngine::new();
+        assert_eq!(engine.config().input_method, ViInputMethod::Telex);
+        assert_eq!(engine.push_str("as").composed, "á");
+
+        engine.set_input_method(ViInputMethod::Vni);
+        assert_eq!(engine.config().input_method, ViInputMethod::Vni);
+        assert_eq!(engine.push_str("a1").composed, "á");
+
+        // Updating tone config must preserve VNI input method.
+        engine.reset();
+        engine.set_config(false, true, true);
+        assert_eq!(engine.config().input_method, ViInputMethod::Vni);
+        assert_eq!(engine.push_str("hoa2").composed, "hòa");
+
+        // Switch back to Telex.
+        engine.set_input_method(ViInputMethod::Telex);
+        assert_eq!(engine.push_str("hoaf").composed, "hòa");
     }
 }

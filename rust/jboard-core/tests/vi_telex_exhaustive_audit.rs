@@ -178,7 +178,7 @@ fn audit_telex_exhaustive_edge_cases() {
     }
 
     // Also check classic tone style
-    let classic = ViTelexConfig { modern_ios_tone: false, w_to_u: true, en_passthrough: true };
+    let classic = ViTelexConfig { modern_ios_tone: false, w_to_u: true, en_passthrough: true, ..Default::default() };
     for &(input, expected) in &[("hoaf", "hòa"), ("khoer", "khỏe"), ("thuyr", "thủy")] {
         let actual = commit_cfg(input, classic);
         if actual != expected {

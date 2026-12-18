@@ -1,13 +1,14 @@
 //! JNI bridge exporting `Java_com_jboard_keyboard_core_JboardCore_*` symbols
 //! matching the `JboardCore.kt` specification.
 
+use crate::glide_decoder::{decode_glide as run_glide_decode, GlideContext};
 use crate::ko_hangul::KoHangulEngine;
 use crate::lexicon_fst::{decompose_ko_jamo, fold_vi_ascii, LexiconFst};
 use crate::personal_ngram::{PersonalNgramStore, PERSONAL_BIGRAMS_FILE};
 use crate::spatial_autocorrect::{autocorrect_word as run_spatial_autocorrect, AutocorrectContext};
 use crate::spatial_model::SpatialModel;
 use crate::text_replacement::TextReplacementEngine;
-use crate::vi_telex::ViTelexEngine;
+use crate::vi_telex::{ViInputMethod, ViTelexEngine};
 
 use jni::objects::{JCharArray, JClass, JFloatArray, JObject, JObjectArray, JString};
 use jni::sys::{jboolean, jchar, jint, jlong, jobjectArray, jstring, JNI_FALSE, JNI_TRUE};
@@ -595,6 +596,36 @@ impl JboardCoreState {
         };
         run_spatial_autocorrect(&ctx)
     }
+
+    /// Decodes a continuous swipe/glide touch path `(xs, ys)` against the active key grid
+    /// into top `max_items` candidate words for EN (`en.fst`), VI (`vi_folded.fst -> vi.fst`),
+    /// or KO (`ko_jamo.fst -> ko.fst`), filtering out any blocked words.
+    pub fn decode_glide(
+        &self,
+        lang_code: i32,
+        xs: &[f32],
+        ys: &[f32],
+        max_items: usize,
+    ) -> Vec<String> {
+        if max_items == 0 {
+            return Vec::new();
+        }
+        let ctx = GlideContext {
+            lang_code,
+            spatial: &self.spatial,
+            en_fst: &self.en_fst,
+            vi_fst: &self.vi_fst,
+            ko_fst: &self.ko_fst,
+            vi_folded_fst: &self.vi_folded_fst,
+            ko_jamo_fst: &self.ko_jamo_fst,
+        };
+        let lang_tag = Self::lang_tag(lang_code);
+        run_glide_decode(&ctx, xs, ys, max_items + 4)
+            .into_iter()
+            .filter(|w| !self.personal_ngrams.is_blocked(lang_tag, w))
+            .take(max_items)
+            .collect()
+    }
 }
 
 #[inline]
@@ -917,6 +948,24 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeViConfig(
         w_to_u == JNI_TRUE,
         en_passthrough == JNI_TRUE,
     );
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeViInputMethod(
+    _env: JNIEnv,
+    _class: JClass,
+    handle: jlong,
+    is_vni: jboolean,
+) {
+    let Some(state) = (unsafe { state_mut(handle) }) else {
+        return;
+    };
+    let method = if is_vni == JNI_TRUE {
+        ViInputMethod::Vni
+    } else {
+        ViInputMethod::Telex
+    };
+    state.vi_telex.set_input_method(method);
 }
 
 #[no_mangle]
@@ -1321,4 +1370,40 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeAutocorrec
             .unwrap_or_else(|_| JObject::null().into_raw()),
         None => JObject::null().into_raw(),
     }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeDecodeGlide(
+    mut env: JNIEnv,
+    _class: JClass,
+    handle: jlong,
+    lang_code: jint,
+    xs: JFloatArray,
+    ys: JFloatArray,
+    max_items: jint,
+) -> jobjectArray {
+    let Some(state) = (unsafe { state_ref(handle) }) else {
+        return new_string_array(&mut env, &[]);
+    };
+    if xs.is_null() || ys.is_null() || max_items <= 0 {
+        return new_string_array(&mut env, &[]);
+    }
+    let (Ok(lx), Ok(ly)) = (env.get_array_length(&xs), env.get_array_length(&ys)) else {
+        return new_string_array(&mut env, &[]);
+    };
+    let n = lx.min(ly).max(0) as usize;
+    if n < 2 {
+        return new_string_array(&mut env, &[]);
+    }
+    let mut xs_vec = vec![0f32; n];
+    let mut ys_vec = vec![0f32; n];
+    if env.get_float_array_region(&xs, 0, &mut xs_vec).is_err()
+        || env.get_float_array_region(&ys, 0, &mut ys_vec).is_err()
+    {
+        return new_string_array(&mut env, &[]);
+    }
+
+    let decoded = state.decode_glide(lang_code, &xs_vec, &ys_vec, max_items as usize);
+    let refs: Vec<&str> = decoded.iter().map(String::as_str).collect();
+    new_string_array(&mut env, &refs)
 }
