@@ -26,6 +26,9 @@ class KeyboardPreferences(context: Context) {
             "emoji"
         )
         val DEFAULT_GLOBE_MENU_ITEMS = listOf("languages", "settings", "one_handed")
+        const val SPACE_SWIPE_LANGUAGE = "language"
+        const val SPACE_SWIPE_CURSOR = "cursor"
+        const val SPACE_SWIPE_OFF = "off"
     }
 
     private val prefs: SharedPreferences =
@@ -269,10 +272,35 @@ class KeyboardPreferences(context: Context) {
         get() = prefs.getBoolean("swipe_delete_words", true)
         set(value) = prefs.edit().putBoolean("swipe_delete_words", value).apply()
 
+    /** What swiping horizontally along the space bar does: "language", "cursor", or "off". */
+    var spaceSwipeAction: String
+        get() {
+            val saved = prefs.getString("space_swipe_action", null)
+            return when (saved) {
+                SPACE_SWIPE_LANGUAGE, SPACE_SWIPE_CURSOR, SPACE_SWIPE_OFF -> saved
+                else -> if (prefs.getBoolean("space_swipe_cursor", true)) SPACE_SWIPE_CURSOR else SPACE_SWIPE_LANGUAGE
+            }
+        }
+        set(value) {
+            val normalized = when (value) {
+                SPACE_SWIPE_LANGUAGE, SPACE_SWIPE_CURSOR, SPACE_SWIPE_OFF -> value
+                else -> SPACE_SWIPE_LANGUAGE
+            }
+            prefs.edit()
+                .putString("space_swipe_action", normalized)
+                .putBoolean("space_swipe_cursor", normalized == SPACE_SWIPE_CURSOR)
+                .apply()
+        }
+
     /** Swipe along the space bar to move the cursor straight away (no hold). */
     var spaceSwipeCursor: Boolean
-        get() = prefs.getBoolean("space_swipe_cursor", true)
-        set(value) = prefs.edit().putBoolean("space_swipe_cursor", value).apply()
+        get() = spaceSwipeAction == SPACE_SWIPE_CURSOR
+        set(value) {
+            prefs.edit()
+                .putBoolean("space_swipe_cursor", value)
+                .putString("space_swipe_action", if (value) SPACE_SWIPE_CURSOR else SPACE_SWIPE_LANGUAGE)
+                .apply()
+        }
 
     /** Hold a top-row letter for its number (1–0), with small hints on the keys. */
     var longPressNumbers: Boolean

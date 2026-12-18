@@ -1,14 +1,24 @@
 package org.iosclone.keyboard
 
 import android.content.Context
+import android.os.Looper
+import android.os.SystemClock
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.widget.ImageView
 import android.widget.TextView
+import org.iosclone.keyboard.layout.KeyDefinition
+import org.iosclone.keyboard.layout.KeyType
+import org.iosclone.keyboard.layout.KeyboardLayoutFactory
+import org.iosclone.keyboard.layout.KeyboardMode
 import org.iosclone.keyboard.layout.LanguageLayout
+import org.iosclone.keyboard.layout.OneHandedMode
+import org.iosclone.keyboard.service.KeyboardActionListener
 import org.iosclone.keyboard.settings.KeyboardPreferences
 import org.iosclone.keyboard.ui.TypingHarness
+import org.iosclone.keyboard.view.IOSKeyboardView
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -18,7 +28,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.time.Duration
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w393dp-h852dp-xxhdpi")
@@ -43,6 +55,8 @@ class JboardUxWave4Test {
             block(h)
         } finally {
             h.service.onDestroy()
+            h.activity.finish()
+            System.gc()
         }
     }
 
@@ -286,5 +300,168 @@ class JboardUxWave4Test {
             assertFalse("Clipboard should be removed", "Clipboard" in trimmedLabels)
             assertFalse("Incognito Mode should be removed", "Incognito Mode" in trimmedLabels)
         }
+    }
+
+    @Test
+    fun spaceSwipeActionBackwardCompatibilityWithLegacySpaceSwipeCursor() {
+        assertEquals("language", KeyboardPreferences.SPACE_SWIPE_LANGUAGE)
+        assertEquals("cursor", KeyboardPreferences.SPACE_SWIPE_CURSOR)
+        assertEquals("off", KeyboardPreferences.SPACE_SWIPE_OFF)
+
+        val rawPrefs = appContext.getSharedPreferences("ios_keyboard_prefs", Context.MODE_PRIVATE)
+        val prefs = KeyboardPreferences(appContext)
+
+        // Fresh install defaults to legacy space_swipe_cursor=true -> SPACE_SWIPE_CURSOR
+        assertEquals(KeyboardPreferences.SPACE_SWIPE_CURSOR, prefs.spaceSwipeAction)
+        assertTrue(prefs.spaceSwipeCursor)
+
+        // Legacy space_swipe_cursor=false without space_swipe_action migrates to SPACE_SWIPE_LANGUAGE
+        rawPrefs.edit().clear().putBoolean("space_swipe_cursor", false).commit()
+        assertEquals(KeyboardPreferences.SPACE_SWIPE_LANGUAGE, prefs.spaceSwipeAction)
+        assertFalse(prefs.spaceSwipeCursor)
+
+        // Legacy space_swipe_cursor=true without space_swipe_action migrates to SPACE_SWIPE_CURSOR
+        rawPrefs.edit().clear().putBoolean("space_swipe_cursor", true).commit()
+        assertEquals(KeyboardPreferences.SPACE_SWIPE_CURSOR, prefs.spaceSwipeAction)
+        assertTrue(prefs.spaceSwipeCursor)
+
+        // Legacy boolean setter writes both keys
+        prefs.spaceSwipeCursor = false
+        assertEquals(KeyboardPreferences.SPACE_SWIPE_LANGUAGE, prefs.spaceSwipeAction)
+        assertEquals(KeyboardPreferences.SPACE_SWIPE_LANGUAGE, rawPrefs.getString("space_swipe_action", null))
+        assertFalse(rawPrefs.getBoolean("space_swipe_cursor", true))
+        assertFalse(prefs.spaceSwipeCursor)
+
+        prefs.spaceSwipeCursor = true
+        assertEquals(KeyboardPreferences.SPACE_SWIPE_CURSOR, prefs.spaceSwipeAction)
+        assertEquals(KeyboardPreferences.SPACE_SWIPE_CURSOR, rawPrefs.getString("space_swipe_action", null))
+        assertTrue(rawPrefs.getBoolean("space_swipe_cursor", false))
+        assertTrue(prefs.spaceSwipeCursor)
+
+        // Explicit 'off' mode reports spaceSwipeCursor=false
+        prefs.spaceSwipeAction = KeyboardPreferences.SPACE_SWIPE_OFF
+        assertEquals(KeyboardPreferences.SPACE_SWIPE_OFF, prefs.spaceSwipeAction)
+        assertFalse(prefs.spaceSwipeCursor)
+    }
+
+    @Test
+    fun spaceSwipeActionThreeModesDecoupledFromLongPressTrackpad() {
+        val prefs = KeyboardPreferences(appContext)
+        val recorder = object : KeyboardActionListener {
+            val languageSwipes = mutableListOf<Int>()
+            val cursorSteps = mutableListOf<Int>()
+            val trackpadStates = mutableListOf<Boolean>()
+            val keys = mutableListOf<KeyType>()
+            override fun onKey(key: KeyDefinition) { keys += key.keyType }
+            override fun onText(text: String, touchX: Float, touchY: Float) {}
+            override fun onDelete() {}
+            override fun onShiftToggle() {}
+            override fun onModeChange(mode: KeyboardMode) {}
+            override fun onLanguageSwitch() {}
+            override fun onLanguageSwipe(direction: Int) { languageSwipes += direction }
+            override fun onLanguageSelected(language: LanguageLayout) {}
+            override fun onOneHandedModeChange(oneHandedMode: OneHandedMode) {}
+            override fun onEmojiPickerRequested() {}
+            override fun onCursorMoved(deltaSteps: Int) { cursorSteps += deltaSteps }
+            override fun onTrackpadStateChanged(active: Boolean) { trackpadStates += active }
+            override fun onGlideTypingCompleted(candidates: List<String>) {}
+            override fun getDictionaryTrie(): org.iosclone.keyboard.dictionary.Trie? = null
+            fun reset() {
+                languageSwipes.clear()
+                cursorSteps.clear()
+                trackpadStates.clear()
+                keys.clear()
+            }
+        }
+
+        val view = IOSKeyboardView(appContext)
+        view.preferences = prefs
+        view.actionListener = recorder
+        val qwerty = KeyboardLayoutFactory.createLayout(LanguageLayout.QWERTY, KeyboardMode.LOWERCASE)
+        view.layout = qwerty
+        val wSpec = View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY)
+        val hSpec = View.MeasureSpec.makeMeasureSpec(720, View.MeasureSpec.AT_MOST)
+        view.measure(wSpec, hSpec)
+        view.layout(0, 0, view.measuredWidth, view.measuredHeight)
+
+        val space = qwerty.rows.flatten().first { it.keyType == KeyType.SPACE }
+        val d = appContext.resources.displayMetrics.density
+        var now = SystemClock.uptimeMillis()
+
+        fun swipeSpace(pathDp: List<Pair<Float, Float>>, holdMs: Long = 0L) {
+            val x0 = space.bounds.centerX()
+            val y0 = space.bounds.centerY()
+            val downTime = now
+            val down = MotionEvent.obtain(downTime, now, MotionEvent.ACTION_DOWN, x0, y0, 0)
+            view.onTouchEvent(down)
+            down.recycle()
+            if (holdMs > 0L) {
+                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(holdMs))
+                now += holdMs
+            }
+            var lastX = x0
+            var lastY = y0
+            for ((dxDp, dyDp) in pathDp) {
+                now += 16L
+                lastX = x0 + dxDp * d
+                lastY = y0 + dyDp * d
+                val move = MotionEvent.obtain(downTime, now, MotionEvent.ACTION_MOVE, lastX, lastY, 0)
+                view.onTouchEvent(move)
+                move.recycle()
+            }
+            now += 16L
+            val up = MotionEvent.obtain(downTime, now, MotionEvent.ACTION_UP, lastX, lastY, 0)
+            view.onTouchEvent(up)
+            up.recycle()
+            now += 50L
+        }
+
+        // 1) 'language' mode: horizontal swipe switches language once without cursor move or space
+        prefs.spacebarTrackpadEnabled = true
+        prefs.spaceSwipeAction = KeyboardPreferences.SPACE_SWIPE_LANGUAGE
+        recorder.reset()
+
+        swipeSpace(listOf(20f to 0f, 50f to 0f, 80f to 0f))
+        assertEquals("language mode should fire onLanguageSwipe(+1) once", listOf(1), recorder.languageSwipes)
+        assertTrue("language mode must not move cursor", recorder.cursorSteps.isEmpty())
+        assertTrue("language mode must not enter trackpad", recorder.trackpadStates.isEmpty())
+        assertTrue("language mode must not type Space", recorder.keys.isEmpty())
+
+        recorder.reset()
+        swipeSpace(listOf(-20f to 0f, -50f to 0f))
+        assertEquals("language mode left swipe fires onLanguageSwipe(-1) once", listOf(-1), recorder.languageSwipes)
+
+        // 2) 'cursor' mode: moves cursor immediately on horizontal drag (>14dp) EVEN WHEN spacebarTrackpadEnabled=false
+        prefs.spacebarTrackpadEnabled = false
+        prefs.spaceSwipeAction = KeyboardPreferences.SPACE_SWIPE_CURSOR
+        recorder.reset()
+
+        swipeSpace(listOf(-20f to 0f, -45f to 0f, -70f to 0f))
+        assertTrue("cursor mode must not switch language", recorder.languageSwipes.isEmpty())
+        assertEquals("cursor mode enters and exits trackpad even when spacebarTrackpadEnabled=false", listOf(true, false), recorder.trackpadStates)
+        assertTrue("cursor mode moves cursor left", recorder.cursorSteps.sum() < 0)
+        assertTrue("cursor mode must not type Space", recorder.keys.isEmpty())
+
+        // 3) 'off' mode: ignores horizontal swipe, lets Space tap work, and keeps long-press trackpad when enabled
+        prefs.spacebarTrackpadEnabled = true
+        prefs.spaceSwipeAction = KeyboardPreferences.SPACE_SWIPE_OFF
+        recorder.reset()
+
+        swipeSpace(listOf(20f to 0f, 50f to 0f))
+        assertTrue("off mode must not switch language", recorder.languageSwipes.isEmpty())
+        assertTrue("off mode must not move cursor", recorder.cursorSteps.isEmpty())
+        assertTrue("off mode must not enter trackpad on horizontal swipe", recorder.trackpadStates.isEmpty())
+        assertEquals("off mode release still types Space", listOf(KeyType.SPACE), recorder.keys)
+
+        // Explicit Space tap still types Space
+        recorder.reset()
+        swipeSpace(emptyList())
+        assertEquals("off mode tap types Space", listOf(KeyType.SPACE), recorder.keys)
+
+        // Long-press still opens trackpad when spacebarTrackpadEnabled=true
+        recorder.reset()
+        swipeSpace(emptyList(), holdMs = 700L)
+        assertEquals("off mode long-press still opens trackpad when enabled", listOf(true, false), recorder.trackpadStates)
+        assertTrue("off mode long-press trackpad does not type Space", recorder.keys.isEmpty())
     }
 }
