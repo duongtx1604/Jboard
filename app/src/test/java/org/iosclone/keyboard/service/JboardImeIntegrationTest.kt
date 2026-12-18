@@ -340,4 +340,96 @@ class JboardImeIntegrationTest {
             assertEquals("ko On my way! không ", h.text)
         }
     }
+
+    @Test
+    fun vietnameseInlineToneEditOnCommittedWordAndAfterBackspace() {
+        withHarness({
+            enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.VIETNAMESE, LanguageLayout.KOREAN)
+            activeLanguage = LanguageLayout.VIETNAMESE
+            autoCapitalizationEnabled = false
+        }) { h ->
+            h.forceCase = true
+            // 1. Type "sữa " directly into field (simulating already-committed Vietnamese word).
+            h.field.setText("sữa ")
+            h.field.setSelection(4)
+            h.service.onUpdateSelection(0, 0, 4, 4, -1, -1)
+
+            // 2. Backspace deletes space and reopens "sữa"; simulate async onUpdateSelection from EditText.
+            h.backspace()
+            h.service.onUpdateSelection(4, 4, 3, 3, -1, -1)
+            assertEquals("sữa", h.text)
+            assertEquals("reopenVietnameseWord must survive stale onUpdateSelection", "sữa", h.service.viStateForTest().first)
+
+            // 3. Typing 'r' feeds into the reopened composing word (native Rust turns "sữa"+'r' -> "sửa"; JVM fallback appends).
+            h.raw("r")
+            val expectedAfterR = if (JboardCore.isNativeLoaded) "sửa" else "sữar"
+            assertEquals(expectedAfterR, h.text)
+
+            // 4. Commit and simulate moving cursor back to the end of an already-committed word (viComposing == "").
+            h.space()
+            h.field.setText("sửa sữa ")
+            h.field.setSelection(7)
+            h.service.onUpdateSelection(8, 8, 7, 7, -1, -1)
+            assertEquals("", h.service.viStateForTest().first)
+
+            // Typing 'r' at "sữa|" must auto-reattach "sữa" before pushing 'r'!
+            h.raw("r")
+            val expectedInline = if (JboardCore.isNativeLoaded) "sửa sửa " else "sửa sữar "
+            assertEquals(expectedInline, h.text)
+            assertEquals(expectedAfterR, h.service.viStateForTest().first)
+        }
+    }
+
+    @Test
+    fun vietnameseShortcutUndoSurvivesSelectionCallbackAndSuppressesReExpansion() {
+        val trm = TextReplacementManager(appContext)
+        trm.addOrUpdateShortcut("v", "vậy", instant = false, lang = "vi")
+
+        withHarness({
+            enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.VIETNAMESE, LanguageLayout.KOREAN)
+            activeLanguage = LanguageLayout.VIETNAMESE
+            autoCapitalizationEnabled = false
+        }) { h ->
+            h.forceCase = true
+            h.service.syncCoreShortcutsForTest()
+
+            // Type "v " -> expands to "vậy ".
+            h.raw("v")
+            h.space()
+            assertEquals("vậy ", h.text)
+
+            // Simulate Android firing async onUpdateSelection right after expansion (previously wiped pendingShortcutUndo!).
+            h.service.onUpdateSelection(1, 1, 4, 4, -1, -1)
+
+            // Press Backspace -> undoes to literal "v" and suppresses re-expansion once.
+            h.backspace()
+            assertEquals("v", h.text)
+
+            // Press Space -> MUST keep literal "v " instead of re-expanding to "vậy "!
+            h.space()
+            assertEquals("v ", h.text)
+
+            // Next word: "v " expands normally again!
+            h.raw("v")
+            h.space()
+            assertEquals("v vậy ", h.text)
+        }
+    }
+
+    @Test
+    fun clipboardUpdateClipTextAndQuickPasteTimestampOffer() {
+        val db = org.iosclone.keyboard.clipboard.ClipboardDatabase(appContext)
+        val id = db.addClip("hello world")
+        assertTrue(id > 0)
+        assertTrue(db.updateClipText(id, "edited clipboard text"))
+        val updated = db.getAllClips().first { it.id == id }
+        assertEquals("edited clipboard text", updated.text)
+
+        val helper = org.iosclone.keyboard.clipboard.ClipboardManagerHelper(appContext)
+        var offered: String? = null
+        helper.onNewClipAvailable = { offered = it }
+        helper.copyToClipboard("fresh samsung style clip")
+        helper.checkCurrentClip()
+        assertEquals("fresh samsung style clip", offered)
+    }
 }

@@ -111,6 +111,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     private var oneHandedMode = OneHandedMode.NORMAL
     private var currentTheme: ThemeColors = ThemeColors.Light
     private var emojiSearchActive = false
+    private var clipboardEditActive = false
 
     private val wordBuffer = StringBuilder()
     private val currentWordTouches = mutableListOf<org.iosclone.keyboard.dictionary.TouchPoint>()
@@ -125,6 +126,8 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     private var pendingShortcutUndo: TextReplacementUndo? = null
     /** Shortcut just undone via Backspace: skip re-expanding it on the immediately following Space/punctuation. */
     private var suppressedShortcutOnce: String? = null
+    /** Uptime when reopenVietnameseWord() last re-attached a committed word (guards stale onUpdateSelection). */
+    private var lastViReopenAt: Long = 0L
     private var lastShiftPressTime = 0L
     private var lastSpacePressTime = 0L
     private var returnActionId = EditorInfo.IME_ACTION_NONE
@@ -391,6 +394,17 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
                 if (preferences.clipboardAutoSuggest && clip != pastedClip) {
                     clipOfferedAt = android.os.SystemClock.uptimeMillis()
                     suggestionStripView?.showQuickPaste(clip)
+                    mainHandler.removeCallbacks(expireQuickPaste)
+                    mainHandler.postDelayed(expireQuickPaste, org.iosclone.keyboard.clipboard.ClipboardManagerHelper.OFFER_FOR_MS)
+                }
+            }
+        }
+        clipboardHelper.onNewMediaClipAvailable = { entry ->
+            mainHandler.post {
+                val key = entry.mediaPath ?: entry.uriString ?: entry.text
+                if (preferences.clipboardAutoSuggest && key != pastedClip) {
+                    clipOfferedAt = android.os.SystemClock.uptimeMillis()
+                    suggestionStripView?.showQuickPasteMedia(entry)
                     mainHandler.removeCallbacks(expireQuickPaste)
                     mainHandler.postDelayed(expireQuickPaste, org.iosclone.keyboard.clipboard.ClipboardManagerHelper.OFFER_FOR_MS)
                 }
@@ -754,8 +768,15 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             onCandidateSelected = { candidate -> commitCandidate(candidate) }
             onCandidateLongPressed = { candidate, anchor -> showRemoveSuggestionMenu(candidate, anchor) }
             onQuickPasteSelected = { pasteText ->
-                currentInputConnection?.commitText(pasteText, 1)
+                pasteTextReplacingComposing(pasteText)
                 clipPasted(pasteText)
+            }
+            onQuickPasteMediaSelected = { entry ->
+                commitMediaClip(entry)
+                clipPasted(entry.mediaPath ?: entry.uriString ?: entry.text)
+            }
+            onQuickPasteDismissed = {
+                mainHandler.removeCallbacks(expireQuickPaste)
             }
             onClipboardRequested = { showClipboardDrawer() }
             onMicRequested = { toggleDictation() }
@@ -978,6 +999,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         org.iosclone.keyboard.i18n.I18n.init(this)
         if (org.iosclone.keyboard.i18n.I18n.current != builtLanguage && rootLayout != null) setInputView(onCreateInputView())
         super.onStartInputView(info, restarting)
+        clipboardHelper.checkCurrentClip()
         appearanceCache = null
         rootFrame?.post { updateBottomGap() }
 
@@ -1055,9 +1077,22 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         if (preferences.swipeUndoRedo) recordHistory()
         // "word ." → "word." leaves the cursor where it was; any other move ends the backspace undo.
         if (punctSpaceRemoved != null && (newSelStart != oldSelStart || newSelEnd != newSelStart)) punctSpaceRemoved = null
-        if (pendingShortcutUndo != null && (newSelStart != oldSelStart || newSelEnd != newSelStart)) pendingShortcutUndo = null
-        // Cursor moved away from a word being composed (Korean / Japanese / Chinese): keep it as it is.
-        if (isComposing() && (newSelStart != newSelEnd || newSelEnd != candidatesEnd)) resetComposition(commit = true)
+        // Don't wipe pendingShortcutUndo on the async selection callback triggered by the expansion itself!
+        pendingShortcutUndo?.let { undo ->
+            val elapsed = System.currentTimeMillis() - undo.timestamp
+            if (newSelStart != newSelEnd) {
+                pendingShortcutUndo = null
+            } else if (elapsed > 250L && newSelStart != oldSelStart) {
+                val before = try { currentInputConnection?.getTextBeforeCursor(undo.expandedWithSeparator.length + 4, 0)?.toString().orEmpty() } catch (_: Exception) { "" }
+                if (!before.endsWith(undo.expandedWithSeparator)) pendingShortcutUndo = null
+            }
+        }
+        // Cursor moved away from a word being composed (Vietnamese / Korean / Japanese / Chinese): keep it as it is.
+        val recentlyReopenedVi = currentLanguage == LanguageLayout.VIETNAMESE &&
+            viComposing.isNotEmpty() &&
+            newSelStart == newSelEnd &&
+            (android.os.SystemClock.uptimeMillis() - lastViReopenAt) < 250L
+        if (isComposing() && !recentlyReopenedVi && (newSelStart != newSelEnd || newSelEnd != candidatesEnd)) resetComposition(commit = true)
         // Cursor moved by the user while live dictation words are showing: they step aside.
         if (liveDictation.showingLive && (newSelStart != newSelEnd || newSelEnd != candidatesEnd)) liveDictation.userEdited()
         if (keyboardView?.isTrackpadMode == true) return
@@ -1581,15 +1616,21 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, (300 * density).toInt())
             bindHelper(clipboardHelper)
             onClipSelected = { text ->
-                currentInputConnection?.commitText(text, 1)
+                pasteTextReplacingComposing(text)
                 clipPasted(text)
                 showMainKeyboard()
             }
             onMediaClipSelected = { entry ->
                 commitMediaClip(entry)
+                clipPasted(entry.mediaPath ?: entry.uriString ?: entry.text)
                 showMainKeyboard()
             }
-            onCloseRequested = { showMainKeyboard() }
+            onEditClipRequested = { clip -> startClipboardEdit(clip) }
+            onEditClipFinished = { endClipboardEdit(reopenDrawer = true) }
+            onCloseRequested = {
+                if (clipboardEditActive) endClipboardEdit(reopenDrawer = false)
+                showMainKeyboard()
+            }
         }
 
         contentContainer?.addView(clipboardDrawerView, 0)
@@ -1764,6 +1805,58 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         }
     }
 
+    /** Samsung-style paste: replaces active composing word or selected text cleanly. */
+    private fun pasteTextReplacingComposing(text: String) {
+        val ic = currentInputConnection ?: return
+        ic.beginBatchEdit()
+        if (currentLanguage == LanguageLayout.VIETNAMESE && viComposing.isNotEmpty()) {
+            viComposing = ""
+            viRaw = ""
+            if (coreHandle != 0L) JboardCore.viReset(coreHandle)
+            ic.setComposingText("", 1)
+        } else if (currentLanguage == LanguageLayout.KOREAN && (koComposing.isNotEmpty() || koWordBuffer.isNotEmpty())) {
+            val prefixLen = koCommittedPrefix.length
+            if (koComposing.isNotEmpty()) ic.setComposingText("", 1)
+            ic.finishComposingText()
+            if (prefixLen > 0) ic.deleteSurroundingText(prefixLen, 0)
+            resetKoState()
+        } else if (wordBuffer.isNotEmpty()) {
+            val len = wordBuffer.length
+            val before = try { ic.getTextBeforeCursor(len, 0)?.toString().orEmpty() } catch (_: Exception) { "" }
+            if (before == wordBuffer.toString()) ic.deleteSurroundingText(len, 0)
+            wordBuffer.clear()
+            currentWordTouches.clear()
+        }
+        clearCoreTouches()
+        ic.commitText(text, 1)
+        ic.endBatchEdit()
+        updateNextWordPredictions()
+        refreshAutoCapitalization()
+    }
+
+    /** Inline Samsung-style clipboard item editor above the live keyboard. */
+    private fun startClipboardEdit(clip: org.iosclone.keyboard.clipboard.ClipboardEntry) {
+        clipboardEditActive = true
+        val drawer = ensureClipboard()
+        drawer.beginEdit(clip)
+        setPanelHeight(drawer, (124 * resources.displayMetrics.density).toInt())
+        currentMode = KeyboardMode.LOWERCASE
+        updateKeyboardLayout()
+        keyboardView?.visibility = View.VISIBLE
+    }
+
+    private fun endClipboardEdit(reopenDrawer: Boolean) {
+        if (!clipboardEditActive) return
+        clipboardEditActive = false
+        clipboardDrawerView?.endEdit()
+        if (reopenDrawer) {
+            setPanelHeight(clipboardDrawerView, (300 * resources.displayMetrics.density).toInt())
+            showClipboardDrawer()
+        } else {
+            updateKeyboardLayout()
+        }
+    }
+
     // ---------------------------------------------------------------- KeyboardActionListener
 
     override fun onKey(key: KeyDefinition) {
@@ -1789,6 +1882,17 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             when (key.keyType) {
                 KeyType.SPACE -> emojiPickerView?.appendSearch(" ")
                 KeyType.RETURN -> endEmojiSearch()
+                else -> Unit
+            }
+            return
+        }
+        if (clipboardEditActive) {
+            when (key.keyType) {
+                KeyType.SPACE -> clipboardDrawerView?.appendEditText(" ")
+                KeyType.RETURN -> {
+                    clipboardDrawerView?.saveEdit()
+                    endClipboardEdit(reopenDrawer = true)
+                }
                 else -> Unit
             }
             return
@@ -1891,6 +1995,10 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         }
         if (emojiSearchActive) {
             emojiPickerView?.appendSearch(text)
+            return
+        }
+        if (clipboardEditActive) {
+            clipboardDrawerView?.appendEditText(text)
             return
         }
         if (translateActive) {
@@ -2007,6 +2115,10 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         }
         if (emojiSearchActive) {
             emojiPickerView?.deleteSearchChar()
+            return
+        }
+        if (clipboardEditActive) {
+            clipboardDrawerView?.deleteEditChar()
             return
         }
         if (translateActive) {
@@ -3141,6 +3253,9 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         ic.endBatchEdit()
         dictionaryEngine.undoManager.reset()
         suppressedShortcutOnce = undo.originalTyped.trim().lowercase()
+        lastKeyWasSpace = false
+        spaceFollowedWord = false
+        lastSpacePressTime = 0L
         wordBuffer.clear()
         currentWordTouches.clear()
         clearCoreTouches()
@@ -3211,6 +3326,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         val res = JboardCore.viRebuild(coreHandle, word)
         viComposing = res.composed.ifEmpty { word }
         viRaw = res.raw.ifEmpty { word }
+        lastViReopenAt = android.os.SystemClock.uptimeMillis()
         clearCoreTouches()
         ic.beginBatchEdit()
         ic.deleteSurroundingText(word.length, 0)
@@ -3457,6 +3573,20 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
                 }
                 return false
             }
+            // iOS-style inline word editing: if cursor was placed right after an already-committed
+            // Vietnamese word (e.g. "sữa|") and the user types a tone/modifier letter ('r', 'z', etc.),
+            // re-attach that word into the Telex engine first so "sữa" + 'r' -> "sửa".
+            if (viComposing.isEmpty() && coreHandle != 0L) {
+                val selected = try { ic.getSelectedText(0) } catch (_: Exception) { null }
+                if (selected.isNullOrEmpty()) {
+                    val before = try { ic.getTextBeforeCursor(32, 0)?.toString().orEmpty() } catch (_: Exception) { "" }
+                    val after = try { ic.getTextAfterCursor(1, 0)?.toString().orEmpty() } catch (_: Exception) { "" }
+                    val word = before.takeLastWhile { it.isLetter() }
+                    if (word.isNotEmpty() && word.length <= 24 && (after.isEmpty() || !after[0].isLetter())) {
+                        reopenVietnameseWord(ic, word)
+                    }
+                }
+            }
             recordCoreTouch(c, touchX, touchY)
             val res = if (coreHandle != 0L) JboardCore.viPush(coreHandle, c) else JboardCore.ViResult(viComposing + c, viRaw + c)
             viComposing = res.composed
@@ -3701,6 +3831,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
                 committedWord = phrase
             } else {
                 val committed = (if (coreHandle != 0L) JboardCore.viCommitWord(coreHandle) else "").ifEmpty { currentComposing }
+                suppressedShortcutOnce = null
                 viComposing = ""
                 viRaw = ""
                 ic.beginBatchEdit()

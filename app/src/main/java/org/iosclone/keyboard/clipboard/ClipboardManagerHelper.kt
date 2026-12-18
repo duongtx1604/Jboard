@@ -12,6 +12,7 @@ class ClipboardManagerHelper(private val context: Context) {
     private val db = ClipboardDatabase(context)
 
     var onNewClipAvailable: ((String) -> Unit)? = null
+    var onNewMediaClipAvailable: ((ClipboardEntry) -> Unit)? = null
 
     /** When false, copies are not saved to the history (quick paste still works). */
     var historyEnabled: () -> Boolean = { true }
@@ -35,6 +36,10 @@ class ClipboardManagerHelper(private val context: Context) {
 
     fun pinClip(id: Long, isPinned: Boolean) {
         db.setPinned(id, isPinned)
+    }
+
+    fun updateClipText(id: Long, newText: String): Boolean {
+        return db.updateClipText(id, newText)
     }
 
     fun deleteClip(id: Long) {
@@ -114,9 +119,25 @@ class ClipboardManagerHelper(private val context: Context) {
                 // 1. Copied image (or rich media URI)
                 if (uri != null && resolvedMime.startsWith("image/")) {
                     val cachedPath = saveMediaToLocalCache(uri, resolvedMime)
-                    if (cachedPath != null && historyEnabled()) {
+                    if (cachedPath != null) {
                         val label = description?.label?.toString()?.takeIf { it.isNotBlank() } ?: "Image"
-                        db.addMediaClip(label, resolvedMime, cachedPath, uri.toString())
+                        val id = if (historyEnabled()) db.addMediaClip(label, resolvedMime, cachedPath, uri.toString()) else -1L
+                        val copiedAt = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && description != null)
+                            description.timestamp.takeIf { it > 0 } else null
+                        val age = clipAgeMs(copiedAt)
+                        if (age in 0..OFFER_FOR_MS) {
+                            onNewMediaClipAvailable?.invoke(
+                                ClipboardEntry(
+                                    id = id,
+                                    text = label,
+                                    timestamp = System.currentTimeMillis(),
+                                    isPinned = false,
+                                    mimeType = resolvedMime,
+                                    mediaPath = cachedPath,
+                                    uriString = uri.toString()
+                                )
+                            )
+                        }
                     }
                     return
                 }
@@ -132,16 +153,24 @@ class ClipboardManagerHelper(private val context: Context) {
                         if (uri != null) db.addMediaClip(text, resolvedMime, null, uri.toString())
                         else db.addClip(text)
                     }
-                    // Offered in the bar only if it was copied just now (iOS), not an old
-                    // clip still sitting in the clipboard when the keyboard starts.
+                    // Offered in the bar only if it was copied recently (ClipDescription.timestamp is epoch ms).
                     val copiedAt = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && description != null)
                         description.timestamp.takeIf { it > 0 } else null
-                    val age = copiedAt?.let { android.os.SystemClock.elapsedRealtime() - it } ?: 0L
+                    val age = clipAgeMs(copiedAt)
                     if (age in 0..OFFER_FOR_MS) onNewClipAvailable?.invoke(text)
                 }
             }
         } catch (e: Exception) {
             Log.e("ClipboardManagerHelper", "Error checking primary clip", e)
+        }
+    }
+
+    private fun clipAgeMs(copiedAt: Long?): Long {
+        if (copiedAt == null || copiedAt <= 0L) return 0L
+        return if (copiedAt > 1_000_000_000_000L) {
+            System.currentTimeMillis() - copiedAt
+        } else {
+            android.os.SystemClock.elapsedRealtime() - copiedAt
         }
     }
 
