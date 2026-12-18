@@ -12,7 +12,10 @@ package com.jboard.keyboard.ime
  * - Full Hangul syllable assembly, Dokkaebibul (final consonant moving to next syllable on vowel),
  *   all 11 compound batchim (ㄳ ㄵ ㄶ ㄺ ㄻ ㄼ ㄽ ㄾ ㄿ ㅀ ㅄ), and jamo-level Backspace.
  */
-class CheonjiinEngine {
+class CheonjiinEngine(
+    private val nowMs: () -> Long = { System.currentTimeMillis() },
+    private val cycleTimeoutMs: Long = 1000L
+) {
 
     companion object {
         const val KEY_I = 'ㅣ'        // U+3163
@@ -142,6 +145,13 @@ class CheonjiinEngine {
     /** Whether the next tap of the same consonant group is allowed to cycle. */
     private var canCycleConsonant: Boolean = false
 
+    /** Timestamp (from [nowMs]) of the most recent consonant tap. */
+    private var lastConsonantTapMs: Long = 0L
+
+    /** True when a consonant multi-tap cycle is active and can be broken without emitting space. */
+    val isCyclingConsonant: Boolean
+        get() = canCycleConsonant && (nowMs() - lastConsonantTapMs < cycleTimeoutMs)
+
     fun isVowelKey(c: Char): Boolean {
         val norm = normalizeKey(c)
         return norm == KEY_I || norm == KEY_ARAEA || norm == KEY_EU
@@ -167,6 +177,7 @@ class CheonjiinEngine {
      */
     fun inputKeyLabel(label: String): String {
         if (label.isEmpty()) return ""
+        if (Character.isHighSurrogate(label[0])) return flush() + label
         return input(label[0])
     }
 
@@ -180,7 +191,14 @@ class CheonjiinEngine {
         val key = normalizeKey(c)
         return when {
             isVowelKey(key) -> handleVowel(key)
-            isConsonantKey(key) -> handleConsonant(key)
+            isConsonantKey(key) -> {
+                val now = nowMs()
+                if (canCycleConsonant && now - lastConsonantTapMs >= cycleTimeoutMs) {
+                    breakConsonantCycle()
+                }
+                lastConsonantTapMs = now
+                handleConsonant(key)
+            }
             else -> {
                 val flushed = flush()
                 flushed + c
@@ -214,13 +232,15 @@ class CheonjiinEngine {
             deferredPrev = null
         }
 
-        if (jong != null) {
-            val pair = SPLIT_JONG[jong!!]
+        val currentJong = jong
+        if (currentJong != null) {
+            val pair = SPLIT_JONG[currentJong]
             jong = pair?.get(0)
             return true
         }
-        if (jung != null) {
-            jung = VOWEL_BACKSPACE[jung!!]
+        val currentJung = jung
+        if (currentJung != null) {
+            jung = VOWEL_BACKSPACE[currentJung]
             return true
         }
         if (cho != null) {
@@ -241,6 +261,7 @@ class CheonjiinEngine {
         deferredPrev = null
         lastJongGroupKey = null
         canCycleConsonant = false
+        lastConsonantTapMs = 0L
     }
 
     private fun handleVowel(vKey: Char): String {
@@ -256,9 +277,10 @@ class CheonjiinEngine {
         }
 
         // Case 1: There is a final consonant (jong) -> Dokkaebibul splits it to next syllable.
-        if (jong != null) {
-            val pair = SPLIT_JONG[jong!!]
-            val (keep, move) = if (pair != null) pair[0] to pair[1] else null to jong!!
+        val currentJong = jong
+        if (currentJong != null) {
+            val pair = SPLIT_JONG[currentJong]
+            val (keep, move) = if (pair != null) pair[0] to pair[1] else null to currentJong
             jong = keep
             val done = committed + renderCurrent()
             cho = move
@@ -268,8 +290,9 @@ class CheonjiinEngine {
         }
 
         // Case 2: A vowel is already in progress -> try Cheonjiin vowel transition.
-        if (jung != null) {
-            val next = VOWEL_TRANSITIONS[jung!! to vKey]
+        val currentJung = jung
+        if (currentJung != null) {
+            val next = VOWEL_TRANSITIONS[currentJung to vKey]
             if (next != null) {
                 jung = next
                 return committed
@@ -288,14 +311,17 @@ class CheonjiinEngine {
     }
 
     private fun handleConsonant(groupKey: Char): String {
-        val group = CONSONANT_GROUPS[groupKey]!!
+        val group = CONSONANT_GROUPS[groupKey] ?: return flush() + groupKey
+        val prev = deferredPrev
+        val currentCho = cho
+        val currentJung = jung
+        val currentJong = jong
 
         // Case 1: Deferred previous syllable + pending cho in the same group -> cycle cho
         // and check if the cycled consonant forms a compound batchim with deferredPrev.jong!
-        val prev = deferredPrev
-        if (prev != null && cho != null && jung == null && jong == null) {
-            if (canCycleConsonant && CHAR_TO_GROUP_KEY[cho!!] == groupKey) {
-                val nextCons = nextInGroup(group, cho!!)
+        if (prev != null && currentCho != null && currentJung == null && currentJong == null) {
+            if (canCycleConsonant && CHAR_TO_GROUP_KEY[currentCho] == groupKey) {
+                val nextCons = nextInGroup(group, currentCho)
                 val combined = JONG_PAIRS["${prev.jong}$nextCons"]
                 if (combined != null) {
                     cho = prev.cho
@@ -325,7 +351,7 @@ class CheonjiinEngine {
         }
 
         // Case 2: Empty state -> start cho.
-        if (cho == null && jung == null && jong == null) {
+        if (currentCho == null && currentJung == null && currentJong == null) {
             cho = group[0]
             canCycleConsonant = true
             lastJongGroupKey = null
@@ -333,9 +359,9 @@ class CheonjiinEngine {
         }
 
         // Case 3: Only cho is present -> cycle if same group & cycling allowed, else commit cho.
-        if (cho != null && jung == null && jong == null) {
-            if (canCycleConsonant && CHAR_TO_GROUP_KEY[cho!!] == groupKey) {
-                cho = nextInGroup(group, cho!!)
+        if (currentCho != null && currentJung == null && currentJong == null) {
+            if (canCycleConsonant && CHAR_TO_GROUP_KEY[currentCho] == groupKey) {
+                cho = nextInGroup(group, currentCho)
                 return ""
             }
             val done = renderCurrent()
@@ -345,7 +371,7 @@ class CheonjiinEngine {
         }
 
         // Case 4: Lone vowel OR incomplete araea vowel (ㆍ / ᆢ) -> commit and start new cho.
-        if (cho == null || jung == null || isPendingAraea(jung!!)) {
+        if (currentCho == null || currentJung == null || isPendingAraea(currentJung)) {
             val done = renderCurrent()
             cho = group[0]
             jung = null
@@ -356,7 +382,7 @@ class CheonjiinEngine {
         }
 
         // Case 5: Complete syllable (cho + valid jung), no jong yet -> attach group[0] as jong.
-        if (jong == null) {
+        if (currentJong == null) {
             jong = group[0]
             lastJongGroupKey = groupKey
             canCycleConsonant = true
@@ -364,7 +390,6 @@ class CheonjiinEngine {
         }
 
         // Case 6: Complete syllable with jong already present.
-        val currentJong = jong!!
 
         // Subcase 6a: Same consonant group as the last jong consonant -> cycle it!
         if (canCycleConsonant && lastJongGroupKey == groupKey) {
@@ -422,7 +447,7 @@ class CheonjiinEngine {
         // (e.g. ㄴ+ㅎ=ㄶ, ㄹ+ㅁ=ㄻ, ㄹ+ㅌ=ㄾ, ㄹ+ㅍ=ㄿ).
         val canCombineOnLaterTap = group.drop(1).any { JONG_PAIRS.containsKey("$currentJong$it") }
         if (canCombineOnLaterTap) {
-            deferredPrev = SyllableState(cho!!, jung!!, currentJong)
+            deferredPrev = SyllableState(currentCho, currentJung, currentJong)
             cho = firstCandidate
             jung = null
             jong = null
@@ -442,7 +467,7 @@ class CheonjiinEngine {
     }
 
     private fun normalizeKey(c: Char): Char = when (c) {
-        '·', '•', '.' -> if (c == '·') KEY_ARAEA else c
+        '·' -> KEY_ARAEA
         else -> c
     }
 
@@ -455,14 +480,19 @@ class CheonjiinEngine {
         return if (idx < 0) group[0] else group[(idx + 1) % group.size]
     }
 
-    private fun renderCurrent(): String = when {
-        cho != null && jung != null && !isPendingAraea(jung!!) -> renderSyllable(cho!!, jung!!, jong)
-        cho != null && jung == KEY_ARAEA -> "${cho}$KEY_ARAEA"
-        cho != null && jung == DOUBLE_ARAEA -> "${cho}$KEY_ARAEA$KEY_ARAEA"
-        cho != null -> cho.toString()
-        jung == DOUBLE_ARAEA -> "$KEY_ARAEA$KEY_ARAEA"
-        jung != null -> jung.toString()
-        else -> ""
+    private fun renderCurrent(): String {
+        val c = cho
+        val v = jung
+        val t = jong
+        return when {
+            c != null && v != null && !isPendingAraea(v) -> renderSyllable(c, v, t)
+            c != null && v == KEY_ARAEA -> "$c$KEY_ARAEA"
+            c != null && v == DOUBLE_ARAEA -> "$c$KEY_ARAEA$KEY_ARAEA"
+            c != null -> c.toString()
+            v == DOUBLE_ARAEA -> "$KEY_ARAEA$KEY_ARAEA"
+            v != null -> v.toString()
+            else -> ""
+        }
     }
 
     private fun renderSyllable(c: Char, v: Char, t: Char?): String {
