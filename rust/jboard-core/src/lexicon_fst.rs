@@ -374,7 +374,7 @@ impl LexiconFst {
     }
 
     /// Exact-key lookup for mapped FSTs whose keys are `<folded>\t<accented>`.
-    /// Scans ONLY entries matching `<exact_key>\t*` (typically 1-6 entries) in O(key_len).
+    /// Scans all entries matching `<exact_key>\t*` and retains the top-`limit` by frequency.
     pub fn lookup_mapped_exact(&self, exact_key: &str, limit: usize) -> Vec<(String, u64)> {
         let Some(map) = self.map.as_ref() else {
             return Vec::new();
@@ -391,21 +391,36 @@ impl LexiconFst {
         prefix.push('\t');
         let prefix_bytes = prefix.as_bytes();
         let mut stream = map.range().ge(prefix_bytes).into_stream();
-        let mut results: Vec<(String, u64)> = Vec::with_capacity(limit.min(16));
+        let mut results: Vec<(String, u64)> = Vec::with_capacity(limit.min(32));
         while let Some((key_bytes, freq)) = stream.next() {
             if !key_bytes.starts_with(prefix_bytes) {
                 break;
             }
             if let Ok(val) = std::str::from_utf8(&key_bytes[prefix_bytes.len()..]) {
                 if !val.is_empty() {
-                    results.push((val.to_string(), freq));
-                    if results.len() >= limit {
-                        break;
+                    if results.len() < limit {
+                        results.push((val.to_string(), freq));
+                        if results.len() == limit {
+                            results.sort_unstable_by(|a, b| {
+                                b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0))
+                            });
+                        }
+                    } else {
+                        let last = &results[limit - 1];
+                        if freq > last.1 || (freq == last.1 && val < last.0.as_str()) {
+                            results.pop();
+                            results.push((val.to_string(), freq));
+                            results.sort_unstable_by(|a, b| {
+                                b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0))
+                            });
+                        }
                     }
                 }
             }
         }
-        results.sort_unstable_by(|a, b| b.1.cmp(&a.1));
+        if results.len() < limit {
+            results.sort_unstable_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+        }
         results
     }
 
@@ -535,7 +550,8 @@ impl LexiconFst {
                 if let Ok(rest) = std::str::from_utf8(&key_bytes[prefix_len..]) {
                     if let Some(next_ch) = rest.chars().next() {
                         let weight = freq.max(1);
-                        *counts.entry(next_ch).or_insert(0) += weight;
+                        let entry = counts.entry(next_ch).or_insert(0);
+                        *entry = entry.saturating_add(weight);
                         total = total.saturating_add(weight);
                     }
                 }
@@ -892,5 +908,36 @@ mod tests {
         let bi = ngram.predict_ngram("", "chào", 2);
         assert_eq!(bi[0].0, "em");
         assert_eq!(bi[1].0, "anh");
+    }
+
+    #[test]
+    fn test_lookup_mapped_exact_returns_top_k_not_first_lex() {
+        // Insert 20 variants under the same folded key where lexicographically later entries
+        // have the highest frequencies; limit=3 must return the top 3 by frequency.
+        let mut pairs: Vec<(String, u64)> = Vec::new();
+        for i in 0..20u64 {
+            pairs.push((format!("ma\tvariant_{i:02}"), i + 1));
+        }
+        let refs: Vec<(&str, u64)> = pairs.iter().map(|(k, v)| (k.as_str(), *v)).collect();
+        let fst = LexiconFst::build_from_pairs(&refs).unwrap();
+
+        let top3 = fst.lookup_mapped_exact("ma", 3);
+        assert_eq!(top3.len(), 3);
+        assert_eq!(top3[0], ("variant_19".to_string(), 20));
+        assert_eq!(top3[1], ("variant_18".to_string(), 19));
+        assert_eq!(top3[2], ("variant_17".to_string(), 18));
+    }
+
+    #[test]
+    fn test_next_char_distribution_saturating_add_no_overflow() {
+        let fst = LexiconFst::build_from_pairs(&[
+            ("aa1", u64::MAX - 5),
+            ("aa2", u64::MAX - 5),
+            ("ab1", 10),
+        ])
+        .unwrap();
+        let dist = fst.next_char_distribution("a");
+        assert_eq!(dist[0].0, 'a');
+        assert!(dist[0].1.is_finite());
     }
 }

@@ -1,10 +1,12 @@
 //! Asymmetric 2D Gaussian touch model, Adaptive Touch Offset EMA, and
 //! Dynamic Hit-Target Resizing (Bayesian posterior).
 
+use crate::personal_ngram::write_bytes_atomic;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs;
 use std::path::Path;
+use std::time::{Duration, Instant};
 
 /// Horizontal Gaussian spread relative to key width (`sigma_x = 0.48 * kw`).
 pub const SIGMA_X_RATIO: f64 = 0.48;
@@ -62,12 +64,46 @@ struct PersistedOffsets {
 pub struct SpatialModel {
     grids: HashMap<i32, KeyGrid>,
     offsets: HashMap<i32, HashMap<char, TouchOffset>>,
+    dirty: bool,
+    dirty_ops: u32,
+    last_persist: Option<Instant>,
 }
 
 impl SpatialModel {
     /// Creates an empty `SpatialModel`.
     pub fn new() -> Self {
         Self::default()
+    }
+
+    #[inline]
+    pub(crate) fn is_dirty(&self) -> bool {
+        self.dirty
+    }
+
+    #[inline]
+    pub(crate) fn mark_dirty(&mut self) {
+        if !self.dirty && self.last_persist.is_none() {
+            self.last_persist = Some(Instant::now());
+        }
+        self.dirty = true;
+        self.dirty_ops = self.dirty_ops.saturating_add(1);
+    }
+
+    #[inline]
+    pub(crate) fn should_debounce_flush(&self, max_ops: u32, min_interval: Duration) -> bool {
+        self.dirty
+            && (self.dirty_ops >= max_ops
+                || self
+                    .last_persist
+                    .map(|t| t.elapsed() >= min_interval)
+                    .unwrap_or(false))
+    }
+
+    #[inline]
+    pub(crate) fn mark_persisted(&mut self) {
+        self.dirty = false;
+        self.dirty_ops = 0;
+        self.last_persist = Some(Instant::now());
     }
 
     /// Replaces the key geometry grid for `lang_code` while preserving learned touch offsets.
@@ -144,6 +180,9 @@ impl SpatialModel {
     where
         F: Fn(char) -> f64,
     {
+        if !x.is_finite() || !y.is_finite() {
+            return None;
+        }
         let grid = self.grids.get(&lang_code)?;
         if grid.keys.is_empty() {
             return None;
@@ -158,6 +197,9 @@ impl SpatialModel {
                 best_d2 = d2;
                 best_idx = i;
             }
+        }
+        if !best_d2.is_finite() {
+            return None;
         }
 
         let k0 = &grid.keys[best_idx];
@@ -229,6 +271,9 @@ impl SpatialModel {
         let lang_offsets = self.offsets.entry(lang_code).or_default();
 
         for i in 0..len {
+            if !tx[i].is_finite() || !ty[i].is_finite() {
+                continue;
+            }
             let norm_ch = chars[i].to_lowercase().next().unwrap_or(chars[i]);
             let Some(key) = grid
                 .keys
@@ -240,6 +285,9 @@ impl SpatialModel {
 
             let raw_dx = tx[i] as f64 - key.cx;
             let raw_dy = ty[i] as f64 - key.cy;
+            if !raw_dx.is_finite() || !raw_dy.is_finite() {
+                continue;
+            }
             let entry = lang_offsets.entry(norm_ch).or_default();
             entry.dx = ((1.0 - EMA_ALPHA) * entry.dx + EMA_ALPHA * raw_dx).clamp(-max_dx, max_dx);
             entry.dy = ((1.0 - EMA_ALPHA) * entry.dy + EMA_ALPHA * raw_dy).clamp(-max_dy, max_dy);
@@ -282,8 +330,7 @@ impl SpatialModel {
         }
     }
 
-    /// Persists learned touch offsets as JSON to `path`.
-    pub fn save_offsets_to_file(&self, path: &Path) -> std::io::Result<()> {
+    pub(crate) fn serialize_offsets_json(&self) -> std::io::Result<String> {
         let mut persisted = PersistedOffsets {
             version: 1,
             offsets: HashMap::new(),
@@ -295,12 +342,15 @@ impl SpatialModel {
             }
             persisted.offsets.insert(lang, inner);
         }
-        let json = serde_json::to_string(&persisted)
-            .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
-        if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent)?;
-        }
-        fs::write(path, json)
+        serde_json::to_string(&persisted)
+            .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))
+    }
+
+    /// Persists learned touch offsets atomically as JSON to `path`
+    /// (sibling `.tmp.<pid>.<seq>`, `sync_all`, `rename`, removing temp file on error).
+    pub fn save_offsets_to_file(&self, path: &Path) -> std::io::Result<()> {
+        let json = self.serialize_offsets_json()?;
+        write_bytes_atomic(path, json.as_bytes(), "touch_offsets.json")
     }
 
     /// Loads previously persisted touch offsets from `path` if it exists.
@@ -316,7 +366,9 @@ impl SpatialModel {
             let mut inner = HashMap::with_capacity(map.len());
             for (k, off) in map {
                 if let Some(ch) = k.chars().next() {
-                    inner.insert(ch, off);
+                    if off.dx.is_finite() && off.dy.is_finite() {
+                        inner.insert(ch, off);
+                    }
                 }
             }
             self.offsets.insert(lang, inner);
@@ -479,5 +531,72 @@ mod tests {
 
         assert!((loaded.get_offset(0, 'e').dx - expected_e.dx).abs() < 1e-9);
         assert!((loaded.get_offset(0, 'r').dy - expected_r.dy).abs() < 1e-9);
+    }
+
+    #[test]
+    fn test_rejects_non_finite_touch_coordinates() {
+        let mut model = sample_qwerty_row();
+        for &(x, y) in &[
+            (f64::NAN, 60.0),
+            (250.0, f64::NAN),
+            (f64::INFINITY, 60.0),
+            (250.0, f64::NEG_INFINITY),
+            (f64::NAN, f64::INFINITY),
+        ] {
+            assert_eq!(model.resolve_touch(0, "", x, y, false, |_| 0.5), None);
+            assert_eq!(model.resolve_touch(0, "th", x, y, true, |_| 0.5), None);
+        }
+
+        // Seed a valid offset on 'e', then feed non-finite touches alongside a valid touch on 'r'.
+        model.record_accepted_touches(0, &['e'], &[260.0], &[70.0]);
+        let before_e = model.get_offset(0, 'e');
+        model.record_accepted_touches(
+            0,
+            &['e', 'e', 'q', 'r'],
+            &[f32::NAN, f32::INFINITY, 50.0, 340.0],
+            &[60.0, 60.0, f32::NEG_INFINITY, 50.0],
+        );
+        let after_e = model.get_offset(0, 'e');
+        assert_eq!(after_e, before_e);
+        assert!(after_e.dx.is_finite() && after_e.dy.is_finite());
+        assert_eq!(model.get_offset(0, 'q'), TouchOffset::default());
+        assert!(model.get_offset(0, 'r').dx < 0.0);
+    }
+
+    #[test]
+    fn test_save_offsets_relative_path_atomic() {
+        struct RemoveOnDrop(std::path::PathBuf);
+        impl Drop for RemoveOnDrop {
+            fn drop(&mut self) {
+                let _ = fs::remove_file(&self.0);
+            }
+        }
+
+        let mut model = sample_qwerty_row();
+        model.record_accepted_touches(0, &['e'], &[262.0], &[68.0]);
+        let expected = model.get_offset(0, 'e');
+
+        let rel_name = format!("jboard_rel_offset_test_{}.json", std::process::id());
+        let rel_path = Path::new(&rel_name);
+        assert_eq!(rel_path.parent(), Some(Path::new("")));
+        let _guard = RemoveOnDrop(rel_path.to_path_buf());
+
+        model
+            .save_offsets_to_file(rel_path)
+            .expect("relative-path atomic save must succeed");
+
+        let mut loaded = sample_qwerty_row();
+        loaded.load_offsets_from_file(rel_path).unwrap();
+        assert!((loaded.get_offset(0, 'e').dx - expected.dx).abs() < 1e-9);
+        assert!((loaded.get_offset(0, 'e').dy - expected.dy).abs() < 1e-9);
+
+        // No leftover temp file for this relative filename.
+        let tmp_prefix = format!(".{rel_name}.tmp.");
+        let leftovers: Vec<_> = fs::read_dir(".")
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .filter(|e| e.file_name().to_string_lossy().starts_with(&tmp_prefix))
+            .collect();
+        assert!(leftovers.is_empty(), "leftover tmp files: {leftovers:?}");
     }
 }
