@@ -4,12 +4,46 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
+fn default_lang() -> String {
+    "all".to_string()
+}
+
+fn normalize_lang(lang: &str) -> String {
+    let trimmed = lang.trim();
+    if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("all") {
+        return "all".to_string();
+    }
+    match trimmed.to_ascii_lowercase().as_str() {
+        "vi" | "vi_vn" | "vi-vn" => "vi".to_string(),
+        "en" | "en_us" | "en-us" => "en".to_string(),
+        "ko" | "ko_kr" | "ko-kr" => "ko".to_string(),
+        other => other.to_string(),
+    }
+}
+
+#[inline]
+fn lang_matches(entry_lang: &str, active_lang: &str) -> bool {
+    let e = entry_lang.trim();
+    if e.is_empty() || e.eq_ignore_ascii_case("all") {
+        return true;
+    }
+    let a = active_lang.trim();
+    if a.is_empty() || a.eq_ignore_ascii_case("all") {
+        return true;
+    }
+    let e_base = e.split(['-', '_']).next().unwrap_or(e);
+    let a_base = a.split(['-', '_']).next().unwrap_or(a);
+    e_base.eq_ignore_ascii_case(a_base)
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ShortcutEntry {
     pub key: String,
     pub phrase: String,
     #[serde(default)]
     pub instant: bool,
+    #[serde(default = "default_lang")]
+    pub lang: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -68,9 +102,10 @@ impl TextReplacementEngine {
     pub fn apply_payload(&mut self, payload: TextReplacementPayload) {
         self.global_instant_expand = payload.global_instant_expand;
         self.shortcuts.clear();
-        for entry in payload.shortcuts {
+        for mut entry in payload.shortcuts {
             let norm_key = entry.key.trim().to_lowercase();
             if !norm_key.is_empty() && !entry.phrase.is_empty() {
+                entry.lang = normalize_lang(&entry.lang);
                 self.shortcuts.insert(norm_key, entry);
             }
         }
@@ -93,6 +128,7 @@ impl TextReplacementEngine {
     /// Dual lookup matching `raw` first (e.g. `wfh` even when Vietnamese Telex displays `ưfh`),
     /// then `composed` (e.g. Korean `ㅇㅇ` or accented Vietnamese shortcuts).
     ///
+    /// - Delegates to [`Self::match_shortcut_for_lang`] with `active_lang = "all"` for backwards compatibility.
     /// - When `trigger_is_boundary == true` (Space / Enter / punctuation), matches any shortcut.
     /// - When `trigger_is_boundary == false` (mid-typing), matches ONLY if
     ///   `global_instant_expand || entry.instant`.
@@ -102,7 +138,24 @@ impl TextReplacementEngine {
         composed: &str,
         trigger_is_boundary: bool,
     ) -> Option<&str> {
+        self.match_shortcut_for_lang(raw, composed, trigger_is_boundary, "all")
+    }
+
+    /// Language-scoped dual `(raw, composed)` lookup.
+    ///
+    /// An entry matches when `entry.lang == "all"` (or empty), `active_lang == "all"` (or empty),
+    /// or `entry.lang` matches `active_lang` (case-insensitive, supporting locale tags like `vi-VN`).
+    pub fn match_shortcut_for_lang(
+        &self,
+        raw: &str,
+        composed: &str,
+        trigger_is_boundary: bool,
+        active_lang: &str,
+    ) -> Option<&str> {
         let entry = self.lookup_entry(raw, composed)?;
+        if !lang_matches(&entry.lang, active_lang) {
+            return None;
+        }
         if trigger_is_boundary || self.global_instant_expand || entry.instant {
             Some(entry.phrase.as_str())
         } else {
@@ -316,5 +369,79 @@ mod tests {
         let mut engine = loaded_engine();
         assert!(engine.sync_from_json("{bad json").is_err());
         assert_eq!(engine.shortcut_count(), 6);
+    }
+
+    #[test]
+    fn test_lang_scoped_vi_only_vs_global_shortcuts() {
+        let mut engine = TextReplacementEngine::new();
+        let json = r#"{
+            "version": 1,
+            "globalInstantExpand": false,
+            "shortcuts": [
+                { "key": "ko", "phrase": "không", "instant": false, "lang": "vi" },
+                { "key": "dc", "phrase": "được", "instant": true, "lang": "VI" },
+                { "key": "omw", "phrase": "On my way!", "instant": false, "lang": "en" },
+                { "key": "wfh", "phrase": "Work from home", "instant": false },
+                { "key": ";sig", "phrase": "Best regards", "instant": true, "lang": "all" }
+            ],
+            "personalWords": []
+        }"#;
+        engine.sync_from_json(json).unwrap();
+
+        // VI-only shortcut matches in VI and "all" (backwards-compatible match_shortcut), but not EN/KO.
+        assert_eq!(
+            engine.match_shortcut_for_lang("ko", "ko", true, "vi"),
+            Some("không")
+        );
+        assert_eq!(
+            engine.match_shortcut_for_lang("ko", "ko", true, "vi-VN"),
+            Some("không")
+        );
+        assert_eq!(engine.match_shortcut_for_lang("ko", "ko", true, "en"), None);
+        assert_eq!(engine.match_shortcut_for_lang("ko", "ko", true, "ko"), None);
+        assert_eq!(
+            engine.match_shortcut_for_lang("ko", "ko", true, "all"),
+            Some("không")
+        );
+        assert_eq!(engine.match_shortcut("ko", "ko", true), Some("không"));
+
+        // VI-only instant shortcut must not expand mid-typing in EN.
+        assert_eq!(
+            engine.match_shortcut_for_lang("dc", "dc", false, "vi"),
+            Some("được")
+        );
+        assert_eq!(engine.match_shortcut_for_lang("dc", "dc", false, "en"), None);
+
+        // EN-only shortcut matches in EN, not VI.
+        assert_eq!(
+            engine.match_shortcut_for_lang("omw", "omw", true, "en"),
+            Some("On my way!")
+        );
+        assert_eq!(engine.match_shortcut_for_lang("omw", "omw", true, "vi"), None);
+
+        // Global shortcuts (default omitted lang or explicit "all") match in every language.
+        for active in ["en", "vi", "ko", "all"] {
+            assert_eq!(
+                engine.match_shortcut_for_lang("wfh", "ưfh", true, active),
+                Some("Work from home")
+            );
+            assert_eq!(
+                engine.match_shortcut_for_lang(";sig", ";sig", false, active),
+                Some("Best regards")
+            );
+        }
+
+        // Export/reimport roundtrip preserves lang scoping.
+        let exported = engine.export_json().unwrap();
+        let mut reloaded = TextReplacementEngine::new();
+        reloaded.sync_from_json(&exported).unwrap();
+        assert_eq!(
+            reloaded.match_shortcut_for_lang("ko", "ko", true, "vi"),
+            Some("không")
+        );
+        assert_eq!(
+            reloaded.match_shortcut_for_lang("ko", "ko", true, "en"),
+            None
+        );
     }
 }

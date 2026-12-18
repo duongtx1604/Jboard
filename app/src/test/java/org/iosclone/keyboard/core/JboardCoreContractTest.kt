@@ -50,6 +50,18 @@ class JboardCoreContractTest {
             .toSet()
 
         assertEquals(expectedNativeMethods, actualNativeMethods)
+
+        val matchMethod = JboardCore::class.java.declaredMethods.first { it.name == "nativeMatchShortcut" }
+        assertEquals(
+            listOf(
+                Long::class.javaPrimitiveType,
+                String::class.java,
+                String::class.java,
+                Boolean::class.javaPrimitiveType,
+                String::class.java
+            ),
+            matchMethod.parameterTypes.toList()
+        )
     }
 
     @Test
@@ -211,6 +223,66 @@ class JboardCoreContractTest {
 
             val viSuggestions = JboardCore.suggest(handle, JboardCore.LANG_VI, "sà", 3)
             assertEquals(listOf("Sài Gòn"), viSuggestions)
+        } finally {
+            JboardCore.destroy(handle)
+        }
+    }
+
+    @Test
+    fun testLangScopedShortcutMatching() {
+        val handle = JboardCore.init()
+        try {
+            val payload = """
+                {
+                  "version": 1,
+                  "globalInstantExpand": false,
+                  "shortcuts": [
+                    {"key": "ko", "phrase": "không", "instant": false, "lang": "vi"},
+                    {"key": "omw", "phrase": "On my way!", "instant": false, "lang": "en"},
+                    {"key": "wfh", "phrase": "working from home", "instant": false},
+                    {"key": ";mail", "phrase": "jack@example.com", "instant": true, "lang": "all"}
+                  ],
+                  "personalWords": []
+                }
+            """.trimIndent()
+            JboardCore.syncShortcuts(handle, payload)
+
+            // VI-only shortcut matches in VI and "all", not in EN or KO.
+            assertEquals(
+                "không",
+                JboardCore.matchShortcut(handle, raw = "ko", composed = "ko", triggerIsBoundary = true, activeLang = "vi")
+            )
+            assertNull(
+                JboardCore.matchShortcut(handle, raw = "ko", composed = "ko", triggerIsBoundary = true, activeLang = "en")
+            )
+            assertNull(
+                JboardCore.matchShortcut(handle, raw = "ko", composed = "ko", triggerIsBoundary = true, activeLang = "ko")
+            )
+            assertEquals(
+                "không",
+                JboardCore.matchShortcut(handle, raw = "ko", composed = "ko", triggerIsBoundary = true)
+            )
+
+            // EN-only shortcut matches in EN, not in VI.
+            assertEquals(
+                "On my way!",
+                JboardCore.matchShortcut(handle, raw = "omw", composed = "omw", triggerIsBoundary = true, activeLang = "en")
+            )
+            assertNull(
+                JboardCore.matchShortcut(handle, raw = "omw", composed = "omw", triggerIsBoundary = true, activeLang = "vi")
+            )
+
+            // Global shortcuts match across all languages (including dual raw/composed lookup).
+            for (lang in listOf("en", "vi", "ko", "all")) {
+                assertEquals(
+                    "working from home",
+                    JboardCore.matchShortcut(handle, raw = "wfh", composed = "ưfh", triggerIsBoundary = true, activeLang = lang)
+                )
+                assertEquals(
+                    "jack@example.com",
+                    JboardCore.matchShortcut(handle, raw = ";mail", composed = ";mail", triggerIsBoundary = false, activeLang = lang)
+                )
+            }
         } finally {
             JboardCore.destroy(handle)
         }

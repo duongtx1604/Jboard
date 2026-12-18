@@ -554,16 +554,19 @@ pub extern "system" fn Java_org_iosclone_keyboard_core_JboardCore_nativeMatchSho
     raw: JString,
     composed: JString,
     trigger_is_boundary: jboolean,
+    active_lang: JString,
 ) -> jstring {
     let Some(state) = (unsafe { state_ref(handle) }) else {
         return JObject::null().into_raw();
     };
     let raw_str = read_jstring(&mut env, &raw);
     let composed_str = read_jstring(&mut env, &composed);
-    match state.text_replacement.match_shortcut(
+    let active_lang_str = read_jstring(&mut env, &active_lang);
+    match state.text_replacement.match_shortcut_for_lang(
         &raw_str,
         &composed_str,
         trigger_is_boundary == JNI_TRUE,
+        &active_lang_str,
     ) {
         Some(phrase) => env
             .new_string(phrase)
