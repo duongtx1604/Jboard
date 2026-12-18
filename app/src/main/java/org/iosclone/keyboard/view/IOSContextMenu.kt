@@ -34,6 +34,16 @@ class IOSContextMenu(
     private var popup: PopupWindow? = null
     private val d = context.resources.displayMetrics.density
 
+    private data class HitTarget(
+        val view: View,
+        val selected: Boolean,
+        val isChip: Boolean,
+        val action: () -> Unit
+    )
+    private val hitTargets = mutableListOf<HitTarget>()
+    private var hoveredTarget: HitTarget? = null
+    private val screenLoc = IntArray(2)
+
     fun chipRow(chips: List<Pair<String, () -> Unit>>) = apply {
         if (chips.isNotEmpty()) chipRows += chips.map { ChipItem(it.first, it.second) }
     }
@@ -46,6 +56,8 @@ class IOSContextMenu(
 
     /** Builds the card (also used directly by screenshot tests). */
     fun buildContent(): LinearLayout {
+        hitTargets.clear()
+        hoveredTarget = null
         val panelColor = if (theme.isDark) 0xFC2C2C2E.toInt() else 0xFCFFFFFF.toInt()
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
@@ -98,6 +110,78 @@ class IOSContextMenu(
         cornerRadius = 22f * d
     }
 
+    private fun hoverPill(isChip: Boolean) = GradientDrawable().apply {
+        setColor(theme.accentBlue)
+        cornerRadius = (if (isChip) 14f else 22f) * d
+    }
+
+    private fun chipNormalBg() = GradientDrawable().apply {
+        setColor(if (theme.isDark) 0x1EFFFFFF else ColorMath.withAlpha(0xFF787880.toInt(), 0x1C))
+        cornerRadius = 14f * d
+    }
+
+    private fun applyTargetVisual(target: HitTarget, hovered: Boolean) {
+        val v = target.view
+        v.background = when {
+            hovered -> hoverPill(target.isChip)
+            target.isChip -> chipNormalBg()
+            else -> pill(target.selected)
+        }
+        when (v) {
+            is TextView -> v.setTextColor(if (hovered) android.graphics.Color.WHITE else theme.textPrimary)
+            is ImageView -> v.setColorFilter(if (hovered) android.graphics.Color.WHITE else theme.textPrimary)
+        }
+    }
+
+    private fun findHitTarget(screenX: Float, screenY: Float): HitTarget? {
+        for (target in hitTargets) {
+            val v = target.view
+            if (v.width <= 0 || v.height <= 0) continue
+            v.getLocationOnScreen(screenLoc)
+            val left = screenLoc[0].toFloat()
+            val top = screenLoc[1].toFloat()
+            if (screenX >= left && screenX <= left + v.width && screenY >= top && screenY <= top + v.height) {
+                return target
+            }
+        }
+        return null
+    }
+
+    /**
+     * Tracks a finger sliding directly from a long-pressed key (Emoji/Globe/Period)
+     * onto the open menu without lifting (iOS-style hold-and-slide selection).
+     * Returns true when the highlighted item changed (for subtle haptic feedback).
+     */
+    fun updateHover(screenX: Float, screenY: Float): Boolean {
+        if (!isShowing) return false
+        val next = findHitTarget(screenX, screenY)
+        if (next === hoveredTarget) return false
+        hoveredTarget?.let { applyTargetVisual(it, hovered = false) }
+        hoveredTarget = next
+        next?.let { applyTargetVisual(it, hovered = true) }
+        return next != null
+    }
+
+    /**
+     * Called on ACTION_UP after a long-press opened this menu.
+     * If the finger is over an item, executes it and dismisses the menu (returns true);
+     * otherwise leaves the menu open for normal tap selection (returns false).
+     */
+    fun commitHover(screenX: Float, screenY: Float): Boolean {
+        if (!isShowing) return false
+        updateHover(screenX, screenY)
+        val chosen = hoveredTarget ?: return false
+        hoveredTarget = null
+        popup?.dismiss()
+        chosen.action()
+        return true
+    }
+
+    fun clearHover() {
+        hoveredTarget?.let { applyTargetVisual(it, hovered = false) }
+        hoveredTarget = null
+    }
+
     private fun row(item: Item): View = TextView(context).apply {
         text = tr(item.title)
         textSize = 17f
@@ -112,6 +196,7 @@ class IOSContextMenu(
         background = pill(item.selected)
         isClickable = true
         setOnClickListener { popup?.dismiss(); item.action() }
+        hitTargets += HitTarget(this, item.selected, isChip = false, action = item.action)
     }
 
     private fun chipButton(chip: ChipItem): View = TextView(context).apply {
@@ -124,12 +209,10 @@ class IOSContextMenu(
             val m = (2 * d).toInt()
             setMargins(m, 0, m, 0)
         }
-        background = GradientDrawable().apply {
-            setColor(if (theme.isDark) 0x1EFFFFFF else ColorMath.withAlpha(0xFF787880.toInt(), 0x1C))
-            cornerRadius = 14f * d
-        }
+        background = chipNormalBg()
         isClickable = true
         setOnClickListener { popup?.dismiss(); chip.action() }
+        hitTargets += HitTarget(this, selected = false, isChip = true, action = chip.action)
     }
 
     private fun iconButton(ic: IconItem): View = ImageView(context).apply {
@@ -145,6 +228,7 @@ class IOSContextMenu(
         contentDescription = ic.description
         background = pill(ic.selected)
         setOnClickListener { popup?.dismiss(); ic.action() }
+        hitTargets += HitTarget(this, ic.selected, isChip = false, action = ic.action)
     }
 
     /**
@@ -199,5 +283,21 @@ class IOSContextMenu(
 
         fun anyOpenForTest(): Boolean = open.any { it.isShowing }
         fun lastForTest(): IOSContextMenu? = open.lastOrNull()
+
+        /** Forwards continuous hold-and-slide finger movement to the active popup menu. */
+        fun onActiveMenuMove(screenX: Float, screenY: Float): Boolean {
+            val active = open.lastOrNull { it.isShowing } ?: return false
+            return active.updateHover(screenX, screenY)
+        }
+
+        /** Commits the hovered menu item on finger release, or keeps menu open if released outside. */
+        fun onActiveMenuUp(screenX: Float, screenY: Float): Boolean {
+            val active = open.lastOrNull { it.isShowing } ?: return false
+            return active.commitHover(screenX, screenY)
+        }
+
+        fun clearActiveHover() {
+            for (m in open.toList()) m.clearHover()
+        }
     }
 }
