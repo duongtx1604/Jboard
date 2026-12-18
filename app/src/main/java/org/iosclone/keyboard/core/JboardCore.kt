@@ -150,7 +150,8 @@ object JboardCore {
         handle: Long,
         raw: String,
         composed: String,
-        triggerIsBoundary: Boolean
+        triggerIsBoundary: Boolean,
+        activeLang: String
     ): String?
 
     // =========================================================================
@@ -396,13 +397,14 @@ object JboardCore {
         handle: Long,
         raw: String,
         composed: String,
-        triggerIsBoundary: Boolean
+        triggerIsBoundary: Boolean,
+        activeLang: String = "all"
     ): String? {
         if (handle == 0L) return null
         if (isNativeLoaded) {
-            return nativeMatchShortcut(handle, raw, composed, triggerIsBoundary)
+            return nativeMatchShortcut(handle, raw, composed, triggerIsBoundary, activeLang)
         }
-        return fallbackStates[handle]?.matchShortcut(raw, composed, triggerIsBoundary)
+        return fallbackStates[handle]?.matchShortcut(raw, composed, triggerIsBoundary, activeLang)
     }
 
     // =========================================================================
@@ -412,7 +414,23 @@ object JboardCore {
     private val fallbackNextHandle = AtomicLong(1L)
     private val fallbackStates = ConcurrentHashMap<Long, FallbackState>()
 
-    private data class FallbackShortcut(val key: String, val phrase: String, val instant: Boolean)
+    private data class FallbackShortcut(
+        val key: String,
+        val phrase: String,
+        val instant: Boolean,
+        val lang: String = "all"
+    )
+
+    private fun normalizeShortcutLang(lang: String?): String {
+        val trimmed = lang?.trim()?.lowercase(Locale.ROOT).orEmpty()
+        if (trimmed.isEmpty() || trimmed == "all") return "all"
+        return when (trimmed) {
+            "vi", "vi_vn", "vi-vn" -> "vi"
+            "en", "en_us", "en-us" -> "en"
+            "ko", "ko_kr", "ko-kr" -> "ko"
+            else -> trimmed
+        }
+    }
     private data class FallbackPersonalWord(val word: String, val lang: String, val freq: Long)
     private data class FallbackGrid(val chars: CharArray, val cx: FloatArray, val cy: FloatArray)
 
@@ -582,8 +600,9 @@ object JboardCore {
                         val key = obj.optString("key").trim().lowercase(Locale.ROOT)
                         val phrase = obj.optString("phrase")
                         val instant = obj.optBoolean("instant", false)
+                        val lang = normalizeShortcutLang(obj.optString("lang", "all"))
                         if (key.isNotEmpty() && phrase.isNotEmpty()) {
-                            shortcuts[key] = FallbackShortcut(key, phrase, instant)
+                            shortcuts[key] = FallbackShortcut(key, phrase, instant, lang)
                         }
                     }
                 }
@@ -604,10 +623,21 @@ object JboardCore {
         }
 
         @Synchronized
-        fun matchShortcut(raw: String, composed: String, triggerIsBoundary: Boolean): String? {
+        fun matchShortcut(
+            raw: String,
+            composed: String,
+            triggerIsBoundary: Boolean,
+            activeLang: String = "all"
+        ): String? {
             val rawKey = raw.trim().lowercase(Locale.ROOT)
             val compKey = composed.trim().lowercase(Locale.ROOT)
-            val entry = shortcuts[rawKey] ?: shortcuts[compKey] ?: return null
+            val entry = (if (rawKey.isNotEmpty()) shortcuts[rawKey] else null)
+                ?: (if (compKey.isNotEmpty()) shortcuts[compKey] else null)
+                ?: return null
+            val normActive = normalizeShortcutLang(activeLang)
+            if (entry.lang != "all" && normActive != "all" && entry.lang != normActive) {
+                return null
+            }
             return if (triggerIsBoundary || globalInstantExpand || entry.instant) {
                 entry.phrase
             } else {
