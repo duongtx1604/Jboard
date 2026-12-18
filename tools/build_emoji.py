@@ -43,7 +43,7 @@ def main(src):
     # (The hand list lived in EmojiData.kt up to 1.5.4; read it from git history.)
     import subprocess
     try:
-        old_src = subprocess.run(["git", "show", "334ebd0:app/src/main/java/org/iosclone/keyboard/emoji/EmojiData.kt"],
+        old_src = subprocess.run(["git", "show", "334ebd0:app/src/main/java/com/jboard/keyboard/emoji/EmojiData.kt"],
                                  cwd=ROOT, capture_output=True, text=True, check=True).stdout
     except Exception:
         old_src = ""

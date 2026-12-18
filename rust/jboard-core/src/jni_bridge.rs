@@ -1,4 +1,4 @@
-//! JNI bridge exporting `Java_org_iosclone_keyboard_core_JboardCore_*` symbols
+//! JNI bridge exporting `Java_com_jboard_keyboard_core_JboardCore_*` symbols
 //! matching the `JboardCore.kt` specification.
 
 use crate::ko_hangul::KoHangulEngine;
@@ -568,7 +568,7 @@ fn load_fst_from_fd(fd: jint, off: jlong, len: jlong) -> LexiconFst {
 
 #[no_mangle]
 #[allow(clippy::too_many_arguments)]
-pub extern "system" fn Java_org_iosclone_keyboard_core_JboardCore_nativeInit(
+pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeInit(
     mut env: JNIEnv,
     _class: JClass,
     en_fd: jint,
@@ -613,7 +613,7 @@ pub extern "system" fn Java_org_iosclone_keyboard_core_JboardCore_nativeInit(
 
 #[no_mangle]
 #[allow(clippy::too_many_arguments)]
-pub extern "system" fn Java_org_iosclone_keyboard_core_JboardCore_nativeInitExtraFsts(
+pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeInitExtraFsts(
     _env: JNIEnv,
     _class: JClass,
     handle: jlong,
@@ -640,7 +640,7 @@ pub extern "system" fn Java_org_iosclone_keyboard_core_JboardCore_nativeInitExtr
 }
 
 #[no_mangle]
-pub extern "system" fn Java_org_iosclone_keyboard_core_JboardCore_nativeDestroy(
+pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeDestroy(
     _env: JNIEnv,
     _class: JClass,
     handle: jlong,
@@ -657,7 +657,7 @@ pub extern "system" fn Java_org_iosclone_keyboard_core_JboardCore_nativeDestroy(
 
 #[no_mangle]
 #[allow(clippy::too_many_arguments)]
-pub extern "system" fn Java_org_iosclone_keyboard_core_JboardCore_nativeUpdateKeyGrid(
+pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeUpdateKeyGrid(
     env: JNIEnv,
     _class: JClass,
     handle: jlong,
@@ -706,7 +706,7 @@ pub extern "system" fn Java_org_iosclone_keyboard_core_JboardCore_nativeUpdateKe
 
 #[no_mangle]
 #[allow(clippy::too_many_arguments)]
-pub extern "system" fn Java_org_iosclone_keyboard_core_JboardCore_nativeResolveTouch(
+pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeResolveTouch(
     mut env: JNIEnv,
     _class: JClass,
     handle: jlong,
@@ -733,7 +733,7 @@ pub extern "system" fn Java_org_iosclone_keyboard_core_JboardCore_nativeResolveT
 }
 
 #[no_mangle]
-pub extern "system" fn Java_org_iosclone_keyboard_core_JboardCore_nativeRecordAcceptedTouches(
+pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeRecordAcceptedTouches(
     env: JNIEnv,
     _class: JClass,
     handle: jlong,
@@ -783,7 +783,7 @@ pub extern "system" fn Java_org_iosclone_keyboard_core_JboardCore_nativeRecordAc
 }
 
 #[no_mangle]
-pub extern "system" fn Java_org_iosclone_keyboard_core_JboardCore_nativeResetTouchOffsets(
+pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeResetTouchOffsets(
     _env: JNIEnv,
     _class: JClass,
     handle: jlong,
@@ -802,7 +802,7 @@ pub extern "system" fn Java_org_iosclone_keyboard_core_JboardCore_nativeResetTou
 // ============================================================================
 
 #[no_mangle]
-pub extern "system" fn Java_org_iosclone_keyboard_core_JboardCore_nativeViConfig(
+pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeViConfig(
     _env: JNIEnv,
     _class: JClass,
     handle: jlong,
@@ -821,7 +821,7 @@ pub extern "system" fn Java_org_iosclone_keyboard_core_JboardCore_nativeViConfig
 }
 
 #[no_mangle]
-pub extern "system" fn Java_org_iosclone_keyboard_core_JboardCore_nativeViPush(
+pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeViPush(
     mut env: JNIEnv,
     _class: JClass,
     handle: jlong,
@@ -839,7 +839,7 @@ pub extern "system" fn Java_org_iosclone_keyboard_core_JboardCore_nativeViPush(
 }
 
 #[no_mangle]
-pub extern "system" fn Java_org_iosclone_keyboard_core_JboardCore_nativeViBackspace(
+pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeViBackspace(
     mut env: JNIEnv,
     _class: JClass,
     handle: jlong,
@@ -854,7 +854,7 @@ pub extern "system" fn Java_org_iosclone_keyboard_core_JboardCore_nativeViBacksp
 }
 
 #[no_mangle]
-pub extern "system" fn Java_org_iosclone_keyboard_core_JboardCore_nativeViRebuild(
+pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeViRebuild(
     mut env: JNIEnv,
     _class: JClass,
     handle: jlong,
@@ -869,7 +869,7 @@ pub extern "system" fn Java_org_iosclone_keyboard_core_JboardCore_nativeViRebuil
 }
 
 #[no_mangle]
-pub extern "system" fn Java_org_iosclone_keyboard_core_JboardCore_nativeViCommitWord(
+pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeViCommitWord(
     env: JNIEnv,
     _class: JClass,
     handle: jlong,
@@ -887,7 +887,7 @@ pub extern "system" fn Java_org_iosclone_keyboard_core_JboardCore_nativeViCommit
 }
 
 #[no_mangle]
-pub extern "system" fn Java_org_iosclone_keyboard_core_JboardCore_nativeViReset(
+pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeViReset(
     _env: JNIEnv,
     _class: JClass,
     handle: jlong,
@@ -902,7 +902,7 @@ pub extern "system" fn Java_org_iosclone_keyboard_core_JboardCore_nativeViReset(
 // ============================================================================
 
 #[no_mangle]
-pub extern "system" fn Java_org_iosclone_keyboard_core_JboardCore_nativeKoPush(
+pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeKoPush(
     mut env: JNIEnv,
     _class: JClass,
     handle: jlong,
@@ -921,7 +921,7 @@ pub extern "system" fn Java_org_iosclone_keyboard_core_JboardCore_nativeKoPush(
 }
 
 #[no_mangle]
-pub extern "system" fn Java_org_iosclone_keyboard_core_JboardCore_nativeKoBackspace(
+pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeKoBackspace(
     mut env: JNIEnv,
     _class: JClass,
     handle: jlong,
@@ -937,7 +937,7 @@ pub extern "system" fn Java_org_iosclone_keyboard_core_JboardCore_nativeKoBacksp
 }
 
 #[no_mangle]
-pub extern "system" fn Java_org_iosclone_keyboard_core_JboardCore_nativeKoFlush(
+pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeKoFlush(
     mut env: JNIEnv,
     _class: JClass,
     handle: jlong,
@@ -950,7 +950,7 @@ pub extern "system" fn Java_org_iosclone_keyboard_core_JboardCore_nativeKoFlush(
 }
 
 #[no_mangle]
-pub extern "system" fn Java_org_iosclone_keyboard_core_JboardCore_nativeKoReset(
+pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeKoReset(
     _env: JNIEnv,
     _class: JClass,
     handle: jlong,
@@ -965,7 +965,7 @@ pub extern "system" fn Java_org_iosclone_keyboard_core_JboardCore_nativeKoReset(
 // ============================================================================
 
 #[no_mangle]
-pub extern "system" fn Java_org_iosclone_keyboard_core_JboardCore_nativeSuggest(
+pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeSuggest(
     mut env: JNIEnv,
     _class: JClass,
     handle: jlong,
@@ -984,7 +984,7 @@ pub extern "system" fn Java_org_iosclone_keyboard_core_JboardCore_nativeSuggest(
 }
 
 #[no_mangle]
-pub extern "system" fn Java_org_iosclone_keyboard_core_JboardCore_nativeSuggestInContext(
+pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeSuggestInContext(
     mut env: JNIEnv,
     _class: JClass,
     handle: jlong,
@@ -1007,7 +1007,7 @@ pub extern "system" fn Java_org_iosclone_keyboard_core_JboardCore_nativeSuggestI
 }
 
 #[no_mangle]
-pub extern "system" fn Java_org_iosclone_keyboard_core_JboardCore_nativeRecordCommittedContext(
+pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeRecordCommittedContext(
     mut env: JNIEnv,
     _class: JClass,
     handle: jlong,
@@ -1026,7 +1026,7 @@ pub extern "system" fn Java_org_iosclone_keyboard_core_JboardCore_nativeRecordCo
 }
 
 #[no_mangle]
-pub extern "system" fn Java_org_iosclone_keyboard_core_JboardCore_nativeBlockSuggestion(
+pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeBlockSuggestion(
     mut env: JNIEnv,
     _class: JClass,
     handle: jlong,
@@ -1041,7 +1041,7 @@ pub extern "system" fn Java_org_iosclone_keyboard_core_JboardCore_nativeBlockSug
 }
 
 #[no_mangle]
-pub extern "system" fn Java_org_iosclone_keyboard_core_JboardCore_nativePredictNext(
+pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativePredictNext(
     mut env: JNIEnv,
     _class: JClass,
     handle: jlong,
@@ -1062,7 +1062,7 @@ pub extern "system" fn Java_org_iosclone_keyboard_core_JboardCore_nativePredictN
 }
 
 #[no_mangle]
-pub extern "system" fn Java_org_iosclone_keyboard_core_JboardCore_nativeRecordCommittedWord(
+pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeRecordCommittedWord(
     mut env: JNIEnv,
     _class: JClass,
     handle: jlong,
@@ -1079,7 +1079,7 @@ pub extern "system" fn Java_org_iosclone_keyboard_core_JboardCore_nativeRecordCo
 }
 
 #[no_mangle]
-pub extern "system" fn Java_org_iosclone_keyboard_core_JboardCore_nativeSyncShortcuts(
+pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeSyncShortcuts(
     mut env: JNIEnv,
     _class: JClass,
     handle: jlong,
@@ -1093,7 +1093,7 @@ pub extern "system" fn Java_org_iosclone_keyboard_core_JboardCore_nativeSyncShor
 }
 
 #[no_mangle]
-pub extern "system" fn Java_org_iosclone_keyboard_core_JboardCore_nativeMatchShortcut(
+pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeMatchShortcut(
     mut env: JNIEnv,
     _class: JClass,
     handle: jlong,
@@ -1124,7 +1124,7 @@ pub extern "system" fn Java_org_iosclone_keyboard_core_JboardCore_nativeMatchSho
 
 #[no_mangle]
 #[allow(clippy::too_many_arguments)]
-pub extern "system" fn Java_org_iosclone_keyboard_core_JboardCore_nativeAutocorrectWord(
+pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeAutocorrectWord(
     mut env: JNIEnv,
     _class: JClass,
     handle: jlong,

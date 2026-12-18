@@ -31,7 +31,7 @@ val copyRobolectricJars = tasks.register<Sync>("copyRobolectricJars") {
 }
 
 android {
-    namespace = "org.iosclone.keyboard"
+    namespace = "com.jboard.keyboard"
     compileSdk = 35
 
     defaultConfig {

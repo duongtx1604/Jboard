@@ -4,12 +4,12 @@ This document details the internal systems architecture, rendering pipeline, hap
 
 ```mermaid
 flowchart TD
-    HostApp[Host Android Application] <-->|InputConnection| IME[IOSInputMethodService]
+    HostApp[Host Android Application] <-->|InputConnection| IME[JboardInputMethodService]
     
     subgraph UI Layer
         IME -->|Orchestrates| TopStrip[SuggestionStripView & TranslationBarView]
         IME -->|Orchestrates| Container[Content FrameLayout]
-        Container --> CanvasView[IOSKeyboardView\nDirect Canvas Render <50ms]
+        Container --> CanvasView[JboardKeyboardView\nDirect Canvas Render <50ms]
         Container --> EmojiView[EmojiPickerView\nApple Glyph Decoupled]
         Container --> ClipboardView[ClipboardDrawerView\nPinned & History]
     end
@@ -33,7 +33,7 @@ flowchart TD
 
 ---
 
-## 1. Custom Canvas Rendering Engine (`IOSKeyboardView`)
+## 1. Custom Canvas Rendering Engine (`JboardKeyboardView`)
 
 Unlike standard hybrid or View-heavy keyboard implementations that instantiate dozens of nested `Button` or `TextView` objects inside XML layouts, this project utilizes a **single custom Canvas View**:
 - **Key Geometry:** Row heights and column weights are calculated dynamically in `KeyboardLayout.measure()`.

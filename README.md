@@ -1,9 +1,9 @@
-# Jboard — iOS-Style Android Keyboard with Rust Core (EN / VI / KO)
+# Jboard — Jboard-Style Android Keyboard with Rust Core (EN / VI / KO)
 
 [![Release](https://img.shields.io/github/v/release/duongtx1604/Jboard?sort=semver)](https://github.com/duongtx1604/Jboard/releases)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
 
-**Jboard** (`com.jboard.keyboard`) is a custom, **100% offline** Android Input Method Editor (IME) combining an iOS-faithful **Direct Canvas UI** (`<8.3ms` @ 120Hz) with a zero-GC **Rust native core** (`libjboard_core.so`, `arm64-v8a`) tailored for **English, Vietnamese (Telex), and Korean (2-beolsik)**.
+**Jboard** (`com.jboard.keyboard`) is a custom, **100% offline** Android Input Method Editor (IME) combining an Classic **Direct Canvas UI** (`<8.3ms` @ 120Hz) with a zero-GC **Rust native core** (`libjboard_core.so`, `arm64-v8a`) tailored for **English, Vietnamese (Telex), and Korean (2-beolsik)**.
 
 > Forked from [`qxmcu/ios-keyboard-android`](https://github.com/qxmcu/ios-keyboard-android) (Apache-2.0) and powered by [`bamboo-vi/bamboo-core`](https://github.com/bamboo-vi/bamboo-core) (MIT) for Vietnamese Telex and [`BurntSushi/fst`](https://github.com/BurntSushi/fst) for memory-mapped dictionaries.
 
@@ -20,11 +20,11 @@
 
 ## Key Features
 
-### 1. Authentic iOS Look, Feel & Audio
-- **iOS 17–18 Classic by default** (automatic Light/Dark following system theme) + optional **iOS 26 Liquid Glass** in Settings.
-- **Direct Canvas rendering** (`IOSKeyboardView`): tactile keycaps, bottom shadow, instant key magnifier popup, 3-column iOS prediction bar, and Spacebar cursor trackpad.
-- **Keystroke audio & Apple Taptic micro-haptics**: 3 distinct `SoundPool` PCM acoustic profiles (standard key, delete, space/return) and crisp `VibrationEffect` pulses.
-- **Bundled iOS Emoji font (`AppleColorEmoji.ttf`)**: included directly inside the APK for 100% offline emoji rendering with zero downloads required.
+### 1. Authentic Jboard Look, Feel & Audio
+- **Jboard 17–18 Classic by default** (automatic Light/Dark following system theme) + optional **Frosted Glass** in Settings.
+- **Direct Canvas rendering** (`JboardKeyboardView`): tactile keycaps, bottom shadow, instant key magnifier popup, 3-column Jboard prediction bar, and Spacebar cursor trackpad.
+- **Keystroke audio & micro-click haptics**: 3 distinct `SoundPool` PCM acoustic profiles (standard key, delete, space/return) and crisp `VibrationEffect` pulses.
+- **Bundled Color Emoji font**: included directly inside the APK for 100% offline emoji rendering with zero downloads required.
 - **Gesture Navigation safe bottom bar**: reserves bottom gesture/corner button insets so Globe and Mic never overlap Android's hide-keyboard or IME switcher buttons.
 
 ### 2. Three Languages Built Right In (EN / VI / KO)
@@ -32,7 +32,7 @@ Switch seamlessly via the **Globe** key (`English` $\leftrightarrow$ `Tiếng Vi
 - **Vietnamese Telex (`bamboo-core` v0.6.1 in Rust):**
   - Full Telex including **`w` $\rightarrow$ `ư`**, **`W` $\rightarrow$ `Ư`**, **`ww` $\rightarrow$ `w`**, `aw` $\rightarrow$ `ă`, `ow` $\rightarrow$ `ơ`, `dd` $\rightarrow$ `đ`.
   - Accurate `gi`/`qu` (`giá`/`gì`, `quà`/`quý`) and `uô`/`ươ` (`được`, `hươu`, `lưu`, `người`, `tiếng`) handling.
-  - Default **modern iOS tone placement** (`hoà`, `thuỷ`) with a Settings toggle for classic placement (`hòa`, `thủy`).
+  - Default **modern Jboard tone placement** (`hoà`, `thuỷ`) with a Settings toggle for classic placement (`hòa`, `thủy`).
   - Smart English passthrough (`yes`, `word`, `browser`, `server`, `focus`, `wifi` stay intact), free tone placement, and inline word repair on Backspace (`rebuild_from_text`).
   - Vietnamese prediction strip (`vi.fst` + Personal Dictionary) without forcing auto-correct on Space.
 - **Korean 2-beolsik (두벌식 in Rust):**
@@ -49,7 +49,7 @@ Switch seamlessly via the **Globe** key (`English` $\leftrightarrow$ `Tiếng Vi
 ### 4. Text Replacement, Personal Dictionary & Gboard-Grade Tools
 - **Text Replacement across EN / VI / KO:**
   - Dual `(raw, composed)` lookup so shortcuts containing `w` (e.g. `wfh` $\rightarrow$ `Work from home`) expand reliably even in Vietnamese Telex mode.
-  - Default iOS behavior: auto-expand on **Space or punctuation** with **1-tap Backspace Undo**, plus optional **Instant Expand** mode (global or per shortcut) and multi-line phrases.
+  - Default Jboard behavior: auto-expand on **Space or punctuation** with **1-tap Backspace Undo**, plus optional **Instant Expand** mode (global or per shortcut) and multi-line phrases.
   - **JSON Import/Export** via Android Storage Access Framework (SAF) for both Text Replacement and Personal Dictionary.
 - **Enhanced Clipboard:** history, pinned items, 2-minute Quick Paste / OTP chip on the suggestion bar, and **Android 13+ `EXTRA_IS_SENSITIVE` protection** so passwords from password managers are never saved.
 - **Voice-to-Text (`en-US` / `vi-VN` / `ko-KR`):** automatically follows your active keyboard language via Android's system `SpeechRecognizer` without requiring `INTERNET` permission.
@@ -82,11 +82,11 @@ cd ../..
 
 # 3. Run Jboard Android unit/integration tests & build APK
 ./gradlew testDebugUnitTest \
-  --tests "org.iosclone.keyboard.JboardPrivacyDefaultsTest" \
-  --tests "org.iosclone.keyboard.core.JboardCoreContractTest" \
-  --tests "org.iosclone.keyboard.dictionary.JboardToolsTest" \
-  --tests "org.iosclone.keyboard.view.DynamicHitTargetViewTest" \
-  --tests "org.iosclone.keyboard.service.JboardImeIntegrationTest" \
+  --tests "com.jboard.keyboard.JboardPrivacyDefaultsTest" \
+  --tests "com.jboard.keyboard.core.JboardCoreContractTest" \
+  --tests "com.jboard.keyboard.dictionary.JboardToolsTest" \
+  --tests "com.jboard.keyboard.view.DynamicHitTargetViewTest" \
+  --tests "com.jboard.keyboard.service.JboardImeIntegrationTest" \
   assembleDebug
 
 # 4. Verify zero network permissions
