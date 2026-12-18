@@ -8,6 +8,8 @@
 /captures
 .externalNativeBuild
 .cxx
+target/
+rust/*/target/
 *.apk
 *.aab
 *.hprof
@@ -17,10 +19,8 @@ keystore.properties
 *.keystore
 .kotlin/
 
-# Jboard long-goal local artifacts & keystores
+# Jboard long-goal local artifacts
 .artifacts/
-keystore.properties
-*.jks
 __pycache__/
 *.pyc
 

@@ -1,5 +1,18 @@
 # Third-party notices
 
+Jboard is a 100% offline Android IME based on
+[qxmcu/ios-keyboard-android](https://github.com/qxmcu/ios-keyboard-android)
+(Apache License 2.0). Obsolete online/bundled dictation and translation dependencies from
+upstream (Vosk, JNA, Google ML Kit Translation, and Gemini Writing Tools) are not
+included in Jboard; optional voice dictation uses Android's system `SpeechRecognizer`.
+
+## Rust native core (`rust/jboard-core`)
+- **bamboo-core** — https://github.com/bamboo-vi/bamboo-core — MIT License (Vietnamese Telex engine).
+- **fst** — https://github.com/BurntSushi/fst — Unlicense / MIT dual license (memory-mapped finite-state transducers).
+- **jni** — https://github.com/jni-rs/jni-rs — MIT / Apache-2.0 dual license.
+- **memmap2** — https://github.com/RazrFalcon/memmap2-rs — MIT / Apache-2.0 dual license.
+- **serde** & **serde_json** — https://github.com/serde-rs/serde — MIT / Apache-2.0 dual license.
+
 ## SymSpell
 Spelling-correction algorithm (Symmetric Delete) ported to Kotlin in
 `app/src/main/java/com/jboard/keyboard/dictionary/SymSpellLexicon.kt`, and the
@@ -25,12 +38,6 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
-
-## Vosk (offline dictation)
-`com.alphacephei:vosk-android` — https://github.com/alphacep/vosk-api — Apache License 2.0.
-Speech models are downloaded by the user from https://alphacephei.com/vosk/models
-(Apache 2.0). JNA (`net.java.dev.jna`) — Apache License 2.0 / LGPL 2.1 dual licence.
-`app/src/test/resources/audio/vosk_test.wav` is Vosk's sample recording (Apache 2.0).
 
 ## Word lists
 - `assets/dictionaries/en_words.txt`, `en_glide.txt`, `en_ngrams.txt` combine:
@@ -64,14 +71,10 @@ Rebuild with `python3 tools/build_dictionaries.py <SymSpell files dir> <main_en_
 - `zh_pinyin.txt` (pinyin → words): from [CC-CEDICT](https://cc-cedict.org/) (CC BY-SA 4.0), ranked with
   FrequencyWords zh_cn counts (CC BY-SA 4.0). Rebuild both with `python3 tools/build_cjk.py`.
 
-## Google ML Kit Translation
-On-device translation (`com.google.mlkit:translate`), used under the
-[ML Kit Terms of Service](https://developers.google.com/ml-kit/terms). Language packs are downloaded
-from Google once, then translation runs offline.
-
 ## Other
-- Apple Color Emoji font and iOS design references belong to Apple Inc.; this
-  project is not affiliated with Apple.
+- `AppleColorEmoji.ttf` artwork and iOS design references belong to Apple Inc.; this
+  project is not affiliated with Apple. For repository issues or rights-holder notices,
+  please open an issue at https://github.com/duongtx1604/Jboard/issues.
 
 
 ## Unicode emoji data

@@ -3,7 +3,7 @@
 [![Release](https://img.shields.io/github/v/release/duongtx1604/Jboard?sort=semver)](https://github.com/duongtx1604/Jboard/releases)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
 
-**Jboard** (`com.jboard.keyboard`) is a custom, **100% offline** Android Input Method Editor (IME) combining an Classic **Direct Canvas UI** (`<8.3ms` @ 120Hz) with a zero-GC **Rust native core** (`libjboard_core.so`, `arm64-v8a`) tailored for **English, Vietnamese (Telex), and Korean (2-beolsik)**.
+**Jboard** (`com.jboard.keyboard`) is a custom, **100% offline** Android Input Method Editor (IME) combining an iOS Classic **Direct Canvas UI** (`<8.3ms` @ 120Hz) with a zero-GC **Rust native core** (`libjboard_core.so`, `arm64-v8a`) tailored for **English, Vietnamese (Telex), and Korean (2-beolsik)**.
 
 > Forked from [`qxmcu/ios-keyboard-android`](https://github.com/qxmcu/ios-keyboard-android) (Apache-2.0) and powered by [`bamboo-vi/bamboo-core`](https://github.com/bamboo-vi/bamboo-core) (MIT) for Vietnamese Telex and [`BurntSushi/fst`](https://github.com/BurntSushi/fst) for memory-mapped dictionaries.
 
@@ -21,7 +21,7 @@
 ## Key Features
 
 ### 1. Authentic Jboard Look, Feel & Audio
-- **Jboard 17–18 Classic by default** (automatic Light/Dark following system theme) + optional **Frosted Glass** in Settings.
+- **iOS 17–18 Classic by default** (automatic Light/Dark following system theme) + optional **Frosted Glass** in Settings.
 - **Direct Canvas rendering** (`JboardKeyboardView`): tactile keycaps, bottom shadow, instant key magnifier popup, 3-column Jboard prediction bar, and Spacebar cursor trackpad.
 - **Keystroke audio & micro-click haptics**: 3 distinct `SoundPool` PCM acoustic profiles (standard key, delete, space/return) and crisp `VibrationEffect` pulses.
 - **Bundled Color Emoji font**: included directly inside the APK for 100% offline emoji rendering with zero downloads required.
@@ -32,7 +32,7 @@ Switch seamlessly via the **Globe** key (`English` $\leftrightarrow$ `Tiếng Vi
 - **Vietnamese Telex (`bamboo-core` v0.6.1 in Rust):**
   - Full Telex including **`w` $\rightarrow$ `ư`**, **`W` $\rightarrow$ `Ư`**, **`ww` $\rightarrow$ `w`**, `aw` $\rightarrow$ `ă`, `ow` $\rightarrow$ `ơ`, `dd` $\rightarrow$ `đ`.
   - Accurate `gi`/`qu` (`giá`/`gì`, `quà`/`quý`) and `uô`/`ươ` (`được`, `hươu`, `lưu`, `người`, `tiếng`) handling.
-  - Default **modern Jboard tone placement** (`hoà`, `thuỷ`) with a Settings toggle for classic placement (`hòa`, `thủy`).
+  - Default **modern iOS tone placement** (`hoà`, `thuỷ`) with a Settings toggle for classic placement (`hòa`, `thủy`).
   - Smart English passthrough (`yes`, `word`, `browser`, `server`, `focus`, `wifi` stay intact), free tone placement, and inline word repair on Backspace (`rebuild_from_text`).
   - Vietnamese prediction strip (`vi.fst` + Personal Dictionary) without forcing auto-correct on Space.
 - **Korean 2-beolsik (두벌식 in Rust):**
@@ -76,7 +76,7 @@ Jboard strips all network and package-installer permissions (including transitiv
 # 1. Run Rust unit tests (Telex, Hangul, Spatial, FST, Text Replacement)
 cd rust/jboard-core && cargo test
 
-# 2. Cross-compile ARM64 native library (release, ~640 KB)
+# 2. Cross-compile ARM64 native library (release, ~830 KB)
 cargo ndk -t arm64-v8a -o ../../app/src/main/jniLibs build --release
 cd ../..
 
