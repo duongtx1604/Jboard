@@ -31,6 +31,10 @@ class KeyboardPreferences(context: Context) {
         const val SPACE_SWIPE_LANGUAGE = "language"
         const val SPACE_SWIPE_CURSOR = "cursor"
         const val SPACE_SWIPE_OFF = "off"
+        const val VI_INPUT_TELEX = "telex"
+        const val VI_INPUT_VNI = "vni"
+        const val KO_LAYOUT_2BEOLSIK = "2beolsik"
+        const val KO_LAYOUT_CHEONJIIN = "cheonjiin"
     }
 
     private val prefs: SharedPreferences =
@@ -711,6 +715,33 @@ class KeyboardPreferences(context: Context) {
     var globalInstantExpand: Boolean
         get() = prefs.getBoolean("global_instant_expand", false)
         set(value) = prefs.edit().putBoolean("global_instant_expand", value).apply()
+
+    /** Bilingual English + Vietnamese mode: merges EN+VI suggestions and autocorrects EN typos in VI mode. */
+    var bilingualEnViEnabled: Boolean
+        get() = prefs.getBoolean("bilingual_en_vi_enabled", false)
+        set(value) = prefs.edit().putBoolean("bilingual_en_vi_enabled", value).apply()
+
+    /** Vietnamese input method: "telex" (default) or "vni". */
+    var viInputMethod: String
+        get() = when (val saved = prefs.getString("vi_input_method", VI_INPUT_TELEX)) {
+            VI_INPUT_TELEX, VI_INPUT_VNI -> saved
+            else -> VI_INPUT_TELEX
+        }
+        set(value) {
+            val normalized = if (value == VI_INPUT_VNI) VI_INPUT_VNI else VI_INPUT_TELEX
+            prefs.edit().putString("vi_input_method", normalized).apply()
+        }
+
+    /** Korean keyboard layout style: "2beolsik" (default) or "cheonjiin". */
+    var koLayoutStyle: String
+        get() = when (val saved = prefs.getString("ko_layout_style", KO_LAYOUT_2BEOLSIK)) {
+            KO_LAYOUT_2BEOLSIK, KO_LAYOUT_CHEONJIIN -> saved
+            else -> KO_LAYOUT_2BEOLSIK
+        }
+        set(value) {
+            val normalized = if (value == KO_LAYOUT_CHEONJIIN) KO_LAYOUT_CHEONJIIN else KO_LAYOUT_2BEOLSIK
+            prefs.edit().putString("ko_layout_style", normalized).apply()
+        }
 
     /** Fully custom page (Custom Layouts): "letters_<LANG>", "numbers", "symbols" → layout text, or null. */
     fun customPage(page: String): String? = prefs.getString("custom_page_$page", null)?.takeIf { it.isNotBlank() }

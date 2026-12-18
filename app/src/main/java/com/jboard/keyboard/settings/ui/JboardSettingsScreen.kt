@@ -141,6 +141,40 @@ private fun JboardSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdate
             (context as? android.app.Activity)?.recreate()
         }
     }
+    var alertSpec by remember { mutableStateOf<IOSAlertSpec?>(null) }
+    val fullBackupExportLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            val ok = com.jboard.keyboard.settings.FullBackupManager.exportToUri(context, uri)
+            Toast.makeText(
+                context,
+                com.jboard.keyboard.i18n.tr(if (ok) "Full backup exported" else "Couldn't save the backup"),
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+    val fullBackupImportLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            try {
+                val res = com.jboard.keyboard.settings.FullBackupManager.importFromUri(context, uri)
+                val msg = com.jboard.keyboard.i18n.tr("Backup restored ({0} settings, {1} shortcuts)")
+                    .replace("{0}", res.settingsRestored.toString())
+                    .replace("{1}", res.shortcutsRestored.toString())
+                Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                (context as? android.app.Activity)?.recreate()
+            } catch (e: Exception) {
+                alertSpec = IOSAlertSpec(
+                    title = "Restore Failed",
+                    message = com.jboard.keyboard.i18n.tr("Pick a valid Jboard full backup JSON file. ({0})")
+                        .replace("{0}", e.message ?: "parse error"),
+                    confirmText = "OK"
+                )
+            }
+        }
+    }
 
     var showNumberRow by remember { mutableStateOf(prefs.showNumberRow) }
     var showPeriodKey by remember { mutableStateOf(prefs.showPeriodKey) }
@@ -152,6 +186,11 @@ private fun JboardSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdate
     var topCornerRadius by remember { mutableIntStateOf(prefs.topCornerRadiusDp) }
     var toolsButtonInBar by remember { mutableStateOf(prefs.toolsButtonInBar) }
     var multilingual by remember { mutableStateOf(prefs.multilingualTyping) }
+    var bilingualEnVi by remember { mutableStateOf(prefs.bilingualEnViEnabled) }
+    var viInputMethod by remember { mutableStateOf(prefs.viInputMethod) }
+    var koLayoutStyle by remember { mutableStateOf(prefs.koLayoutStyle) }
+    var hiddenIgnoredTick by remember { mutableIntStateOf(0) }
+    val hiddenIgnoredCount = remember(hiddenIgnoredTick) { countHiddenAndIgnoredWords(context) }
     var keysBelow by remember { mutableStateOf(prefs.keysBelowKeyboard) }
     var toolsKey by remember { mutableStateOf(prefs.toolsKey) }
     var swipeDelete by remember { mutableStateOf(prefs.swipeToDeleteWords) }
@@ -199,7 +238,6 @@ private fun JboardSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdate
     val animationNames = remember { linkedMapOf("ios" to "Classic (Letter Preview)", "bounce" to "Bounce", "glow" to "Glow", "classic" to "Classic Android") }
     var learnedCount by remember { mutableStateOf(com.jboard.keyboard.dictionary.UserDictionaryDb.getInstance(context).learnedWordCount()) }
     var sheetSpec by remember { mutableStateOf<JboardActionSheetSpec?>(null) }
-    var alertSpec by remember { mutableStateOf<IOSAlertSpec?>(null) }
     var showFontSheet by remember { mutableStateOf(false) }
     var fontListTick by remember { mutableStateOf(0) }
     fun fontOptions(): List<FontOption> =
@@ -1069,6 +1107,53 @@ private fun JboardSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdate
                     }
                 )
                 JboardSettingsToggleRow(
+                    title = "Bilingual EN + VI",
+                    subtitle = "Type English and Vietnamese together without switching keyboards",
+                    checked = bilingualEnVi,
+                    onCheckedChange = {
+                        bilingualEnVi = it
+                        prefs.bilingualEnViEnabled = it
+                    }
+                )
+                JboardSettingsActionRow(
+                    title = "Vietnamese Input Method",
+                    subtitle = "Choose Telex or VNI for typing Vietnamese accents",
+                    trailingText = if (viInputMethod == KeyboardPreferences.VI_INPUT_VNI) "VNI" else "Telex",
+                    onClick = {
+                        val methods = listOf(
+                            KeyboardPreferences.VI_INPUT_TELEX to "Telex",
+                            KeyboardPreferences.VI_INPUT_VNI to "VNI"
+                        )
+                        sheetSpec = JboardActionSheetSpec(
+                            title = "Vietnamese Input Method",
+                            options = methods.map { it.second },
+                            selectedIndex = methods.indexOfFirst { it.first == viInputMethod }.coerceAtLeast(0)
+                        ) { which ->
+                            viInputMethod = methods[which].first
+                            prefs.viInputMethod = viInputMethod
+                        }
+                    }
+                )
+                JboardSettingsActionRow(
+                    title = "Korean Layout",
+                    subtitle = "Choose standard 2-Beolsik or compact 3×4 Cheonjiin",
+                    trailingText = if (koLayoutStyle == KeyboardPreferences.KO_LAYOUT_CHEONJIIN) "Cheonjiin" else "2-Beolsik",
+                    onClick = {
+                        val layouts = listOf(
+                            KeyboardPreferences.KO_LAYOUT_2BEOLSIK to "2-Beolsik",
+                            KeyboardPreferences.KO_LAYOUT_CHEONJIIN to "Cheonjiin"
+                        )
+                        sheetSpec = JboardActionSheetSpec(
+                            title = "Korean Layout",
+                            options = layouts.map { it.second },
+                            selectedIndex = layouts.indexOfFirst { it.first == koLayoutStyle }.coerceAtLeast(0)
+                        ) { which ->
+                            koLayoutStyle = layouts[which].first
+                            prefs.koLayoutStyle = koLayoutStyle
+                        }
+                    }
+                )
+                JboardSettingsToggleRow(
                     title = "Dedicated Number Row",
                     subtitle = "Display 5th row with numbers 1-0 above QWERTY",
                     checked = showNumberRow,
@@ -1460,6 +1545,33 @@ private fun JboardSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdate
             JboardSectionHeader(title = "Data Management & Uninstall")
             JboardGroupedCard {
                 JboardSettingsActionRow(
+                    title = "Export Full Backup (JSON)",
+                    subtitle = "Save all settings, shortcuts, dictionary, pinned clips and blocked words to a JSON file",
+                    onClick = { fullBackupExportLauncher.launch("jboard-full-backup.json") }
+                )
+                JboardSettingsActionRow(
+                    title = "Restore Full Backup (JSON)",
+                    subtitle = "Restore all settings, shortcuts, dictionary and pinned clips from a JSON backup",
+                    onClick = { fullBackupImportLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) }
+                )
+                JboardSettingsActionRow(
+                    title = "Hidden & Ignored Words",
+                    subtitle = "View, unblock individual words, or clear blocked suggestions and ignored autocorrect words",
+                    trailingText = hiddenIgnoredCount.toString(),
+                    onClick = {
+                        dialogs.overlay {
+                            HiddenAndIgnoredWordsSheet(
+                                dialogs = dialogs,
+                                onChanged = { hiddenIgnoredTick++ },
+                                onDone = {
+                                    hiddenIgnoredTick++
+                                    dialogs.close()
+                                }
+                            )
+                        }
+                    }
+                )
+                JboardSettingsActionRow(
                     title = "Back Up Everything",
                     subtitle = "Settings, themes, key images, shortcuts and learned words → Downloads",
                     onClick = {
@@ -1759,4 +1871,278 @@ private fun importMessage(sm: com.jboard.keyboard.settings.ShareSetup.Summary): 
         sm.font?.let { com.jboard.keyboard.i18n.tr("Key font: {0}").replace("{0}", it) }
     )
     return parts.joinToString("\n") + if (tail.isNotEmpty()) "\n\n" + tail else ""
+}
+
+private data class BlockedSuggestionItem(val lang: String, val word: String)
+
+private fun loadBlockedSuggestions(context: Context): List<BlockedSuggestionItem> {
+    val file = com.jboard.keyboard.settings.FullBackupManager.getPersonalBigramsFile(context)
+    if (!file.exists()) return emptyList()
+    return try {
+        val root = org.json.JSONObject(file.readText(Charsets.UTF_8))
+        val blockedObj = root.optJSONObject("blocked") ?: return emptyList()
+        val result = mutableListOf<BlockedSuggestionItem>()
+        val keys = blockedObj.keys()
+        while (keys.hasNext()) {
+            val lang = keys.next()
+            val arr = blockedObj.optJSONArray(lang) ?: continue
+            for (i in 0 until arr.length()) {
+                val word = arr.optString(i).trim()
+                if (word.isNotEmpty()) result.add(BlockedSuggestionItem(lang, word))
+            }
+        }
+        result.sortedWith(compareBy<BlockedSuggestionItem> { it.lang }.thenBy { it.word })
+    } catch (_: Exception) {
+        emptyList()
+    }
+}
+
+private fun writePersonalBigramsAtomic(file: java.io.File, root: org.json.JSONObject) {
+    val parent = file.parentFile
+    if (parent != null && !parent.exists()) parent.mkdirs()
+    val tmp = java.io.File(parent, "${file.name}.tmp")
+    tmp.writeText(root.toString(2), Charsets.UTF_8)
+    if (!tmp.renameTo(file)) {
+        file.writeText(root.toString(2), Charsets.UTF_8)
+        tmp.delete()
+    }
+}
+
+private fun unblockSuggestionWord(context: Context, lang: String, word: String) {
+    val file = com.jboard.keyboard.settings.FullBackupManager.getPersonalBigramsFile(context)
+    if (!file.exists()) return
+    try {
+        val root = org.json.JSONObject(file.readText(Charsets.UTF_8))
+        val blockedObj = root.optJSONObject("blocked") ?: return
+        val arr = blockedObj.optJSONArray(lang) ?: return
+        val remaining = org.json.JSONArray()
+        for (i in 0 until arr.length()) {
+            val item = arr.optString(i)
+            if (item != word) remaining.put(item)
+        }
+        if (remaining.length() == 0) {
+            blockedObj.remove(lang)
+        } else {
+            blockedObj.put(lang, remaining)
+        }
+        root.put("blocked", blockedObj)
+        writePersonalBigramsAtomic(file, root)
+    } catch (_: Exception) {}
+}
+
+private fun clearAllBlockedSuggestions(context: Context) {
+    val file = com.jboard.keyboard.settings.FullBackupManager.getPersonalBigramsFile(context)
+    if (!file.exists()) return
+    try {
+        val root = org.json.JSONObject(file.readText(Charsets.UTF_8))
+        root.put("blocked", org.json.JSONObject())
+        writePersonalBigramsAtomic(file, root)
+    } catch (_: Exception) {}
+}
+
+private fun clearAllIgnoredAutocorrectWords(context: Context) {
+    val userDb = com.jboard.keyboard.dictionary.UserDictionaryDb.getInstance(context)
+    for (word in userDb.getAllIgnoredWords()) {
+        userDb.removeIgnoredWord(word)
+    }
+}
+
+private fun countHiddenAndIgnoredWords(context: Context): Int {
+    val blockedCount = loadBlockedSuggestions(context).size
+    val ignoredCount = com.jboard.keyboard.dictionary.UserDictionaryDb.getInstance(context).getAllIgnoredWords().size
+    return blockedCount + ignoredCount
+}
+
+/** Full-screen overlay to view, unblock individual words, or clear blocked suggestions & ignored autocorrect words. */
+@Composable
+private fun HiddenAndIgnoredWordsSheet(
+    dialogs: SettingsDialogs,
+    onChanged: () -> Unit,
+    onDone: () -> Unit
+) = CompactDialogText {
+    val context = LocalContext.current
+    val dark = isSystemInDarkTheme()
+    val text = if (dark) IOSDarkText else IOSLightText
+    val sub = if (dark) IOSDarkTextSecondary else IOSLightTextSecondary
+    val sep = if (dark) IOSDarkSeparator else IOSLightSeparator
+    val userDb = remember { com.jboard.keyboard.dictionary.UserDictionaryDb.getInstance(context) }
+    var tick by remember { mutableIntStateOf(0) }
+    val blockedWords = remember(tick) { loadBlockedSuggestions(context) }
+    val ignoredWords = remember(tick) { userDb.getAllIgnoredWords().sorted() }
+    val totalCount = blockedWords.size + ignoredWords.size
+
+    Box(
+        Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)).tapOutsideToClose(onDone),
+        contentAlignment = Alignment.BottomCenter
+    ) {
+        Column(
+            Modifier
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(8.dp)
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(if (dark) IOSDarkCardBackground else IOSLightCardBackground)
+                .keepTapsInside()
+                .testTag("hidden_ignored_words_sheet")
+        ) {
+            androidx.compose.foundation.layout.Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "Hidden & Ignored Words",
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = text,
+                    modifier = Modifier.weight(1f)
+                )
+                if (totalCount > 0) {
+                    Text(
+                        "Clear All",
+                        fontSize = 15.sp,
+                        color = Color(0xFFFF3B30),
+                        modifier = Modifier.clickable {
+                            dialogs.alert(
+                                IOSAlertSpec(
+                                    title = "Clear All Hidden & Ignored Words?",
+                                    message = "All blocked suggestions and ignored autocorrect words will be restored.",
+                                    confirmText = "Clear All",
+                                    dismissText = "Cancel",
+                                    destructive = true,
+                                    onConfirm = {
+                                        clearAllBlockedSuggestions(context)
+                                        clearAllIgnoredAutocorrectWords(context)
+                                        tick++
+                                        onChanged()
+                                        Toast.makeText(
+                                            context,
+                                            com.jboard.keyboard.i18n.tr("Hidden & ignored words cleared"),
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                )
+                            )
+                        }.padding(end = 16.dp)
+                    )
+                }
+                Text(
+                    "Done",
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = glassAccent(dark),
+                    modifier = Modifier.clickable { onDone() }
+                )
+            }
+            androidx.compose.material3.HorizontalDivider(thickness = 0.5.dp, color = sep)
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState())
+                    .padding(bottom = 12.dp)
+            ) {
+                if (totalCount == 0) {
+                    Text(
+                        "No hidden suggestions or ignored autocorrect words.",
+                        fontSize = 14.sp,
+                        color = sub,
+                        modifier = Modifier.padding(16.dp)
+                    )
+                } else {
+                    Text(
+                        "Hidden Suggestions",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = sub,
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp)
+                    )
+                    if (blockedWords.isEmpty()) {
+                        Text(
+                            "No hidden suggestions",
+                            fontSize = 14.sp,
+                            color = sub,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+                        )
+                    } else {
+                        for (item in blockedWords) {
+                            androidx.compose.foundation.layout.Row(
+                                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                androidx.compose.material3.Text(
+                                    text = "${item.word} (${item.lang.uppercase()})",
+                                    fontSize = 15.sp,
+                                    color = text,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Text(
+                                    "Unblock",
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = glassAccent(dark),
+                                    modifier = Modifier.clickable {
+                                        unblockSuggestionWord(context, item.lang, item.word)
+                                        tick++
+                                        onChanged()
+                                    }.padding(horizontal = 8.dp, vertical = 4.dp)
+                                )
+                            }
+                            androidx.compose.material3.HorizontalDivider(
+                                modifier = Modifier.padding(start = 16.dp),
+                                thickness = 0.5.dp,
+                                color = sep
+                            )
+                        }
+                    }
+
+                    Text(
+                        "Ignored Autocorrect Words",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = sub,
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 4.dp)
+                    )
+                    if (ignoredWords.isEmpty()) {
+                        Text(
+                            "No ignored autocorrect words",
+                            fontSize = 14.sp,
+                            color = sub,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+                        )
+                    } else {
+                        for (word in ignoredWords) {
+                            androidx.compose.foundation.layout.Row(
+                                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                androidx.compose.material3.Text(
+                                    text = word,
+                                    fontSize = 15.sp,
+                                    color = text,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Text(
+                                    "Unblock",
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = glassAccent(dark),
+                                    modifier = Modifier.clickable {
+                                        userDb.removeIgnoredWord(word)
+                                        tick++
+                                        onChanged()
+                                    }.padding(horizontal = 8.dp, vertical = 4.dp)
+                                )
+                            }
+                            androidx.compose.material3.HorizontalDivider(
+                                modifier = Modifier.padding(start = 16.dp),
+                                thickness = 0.5.dp,
+                                color = sep
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
