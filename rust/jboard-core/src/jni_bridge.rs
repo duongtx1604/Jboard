@@ -118,7 +118,8 @@ impl JboardCoreState {
                 if merged.len() >= max_items {
                     break;
                 }
-                if Self::candidate_matches_prefix(lang_code, &w, prefix)
+                if !self.personal_ngrams.is_blocked(lang_tag, &w)
+                    && Self::candidate_matches_prefix(lang_code, &w, prefix)
                     && !merged.iter().any(|e| e.eq_ignore_ascii_case(&w))
                 {
                     merged.push(w);
@@ -130,12 +131,14 @@ impl JboardCoreState {
         if merged.len() < max_items {
             let personal = self
                 .text_replacement
-                .suggest_personal_words(lang_tag, prefix, max_items);
+                .suggest_personal_words(lang_tag, prefix, max_items + 4);
             for w in personal {
                 if merged.len() >= max_items {
                     break;
                 }
-                if !merged.iter().any(|e| e.eq_ignore_ascii_case(&w)) {
+                if !self.personal_ngrams.is_blocked(lang_tag, &w)
+                    && !merged.iter().any(|e| e.eq_ignore_ascii_case(&w))
+                {
                     merged.push(w);
                 }
             }
@@ -143,14 +146,17 @@ impl JboardCoreState {
 
         // 3. Learned Personal Unigrams (words the user has actually committed >= 2 times).
         if merged.len() < max_items {
-            let learned = self.personal_ngrams.suggest_unigrams(lang_tag, max_items, |w| {
+            let learned = self.personal_ngrams.suggest_unigrams(lang_tag, max_items + 4, |w| {
                 Self::candidate_matches_prefix(lang_code, w, prefix)
             });
             for (w, cnt) in learned {
                 if merged.len() >= max_items {
                     break;
                 }
-                if cnt >= 2 && !merged.iter().any(|e| e.eq_ignore_ascii_case(&w)) {
+                if cnt >= 2
+                    && !self.personal_ngrams.is_blocked(lang_tag, &w)
+                    && !merged.iter().any(|e| e.eq_ignore_ascii_case(&w))
+                {
                     merged.push(w);
                 }
             }
@@ -158,12 +164,14 @@ impl JboardCoreState {
 
         // 4. Fill remaining slots from FST lexicons.
         if merged.len() < max_items {
-            let base = self.suggest(lang_code, prefix, max_items);
+            let base = self.suggest(lang_code, prefix, max_items + 4);
             for w in base {
                 if merged.len() >= max_items {
                     break;
                 }
-                if !merged.iter().any(|e| e.eq_ignore_ascii_case(&w)) {
+                if !self.personal_ngrams.is_blocked(lang_tag, &w)
+                    && !merged.iter().any(|e| e.eq_ignore_ascii_case(&w))
+                {
                     merged.push(w);
                 }
             }
@@ -179,18 +187,22 @@ impl JboardCoreState {
         }
 
         let mut merged: Vec<String> = Vec::with_capacity(max_items);
+        let lang_tag = Self::lang_tag(lang_code);
+        let fetch_k = max_items + 6;
 
         // 1. Personal dictionary words take priority for exact/prefix matches.
         let personal = self.text_replacement.suggest_personal_words(
-            Self::lang_tag(lang_code),
+            lang_tag,
             prefix,
-            max_items,
+            fetch_k,
         );
         for w in personal {
             if merged.len() >= max_items {
                 break;
             }
-            if !merged.iter().any(|e| e.eq_ignore_ascii_case(&w)) {
+            if !self.personal_ngrams.is_blocked(lang_tag, &w)
+                && !merged.iter().any(|e| e.eq_ignore_ascii_case(&w))
+            {
                 merged.push(w);
             }
         }
@@ -199,101 +211,94 @@ impl JboardCoreState {
             return merged;
         }
 
-        // 2. Fill remaining slots from language-specific zero-copy FSTs.
+        // 2. Fill remaining slots from language-specific zero-copy FSTs (filtering blocked words).
         match lang_code {
             LANG_VI => {
-                let exact_hits = self.vi_fst.suggest_prefix(prefix, max_items);
                 let folded = fold_vi_ascii(prefix);
-                let folded_hits = if !self.vi_folded_fst.is_empty() && !folded.is_empty() {
-                    self.vi_folded_fst.suggest_mapped_prefix(&folded, max_items)
-                } else {
-                    Vec::new()
-                };
-
                 let has_diacritics = prefix.to_lowercase() != folded;
-                if has_diacritics || folded_hits.is_empty() {
-                    for (w, _) in exact_hits {
-                        if merged.len() >= max_items {
-                            break;
-                        }
-                        if !merged.iter().any(|e| e.eq_ignore_ascii_case(&w)) {
-                            merged.push(w);
-                        }
-                    }
+                if !has_diacritics && !self.vi_folded_fst.is_empty() && !folded.is_empty() {
+                    // Pure ASCII VI prefix: vi_folded.fst already indexes ALL Vietnamese words
+                    // (both accented and unaccented) — single FST scan cuts latency in half!
+                    let folded_hits = self.vi_folded_fst.suggest_mapped_prefix(&folded, fetch_k);
                     for (w, _) in folded_hits {
                         if merged.len() >= max_items {
                             break;
                         }
-                        if !merged.iter().any(|e| e.eq_ignore_ascii_case(&w)) {
+                        if !self.personal_ngrams.is_blocked(lang_tag, &w)
+                            && !merged.iter().any(|e| e.eq_ignore_ascii_case(&w))
+                        {
                             merged.push(w);
                         }
                     }
                 } else {
-                    // Pure ASCII VI prefix (e.g. "di", "khong", "tieng"): merge exact & folded
-                    // candidates by frequency so high-frequency diacritic words like "đi",
-                    // "không", "tiếng" surface cleanly at the top.
-                    let mut combined: Vec<(String, u64)> =
-                        Vec::with_capacity(exact_hits.len() + folded_hits.len());
-                    for (w, freq) in exact_hits.into_iter().chain(folded_hits.into_iter()) {
-                        if let Some(existing) =
-                            combined.iter_mut().find(|(ew, _)| ew.eq_ignore_ascii_case(&w))
-                        {
-                            if freq > existing.1 {
-                                existing.1 = freq;
-                            }
-                        } else {
-                            combined.push((w, freq));
-                        }
-                    }
-                    combined.sort_unstable_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
-                    for (w, _) in combined {
+                    let exact_hits = self.vi_fst.suggest_prefix(prefix, fetch_k);
+                    for (w, _) in exact_hits {
                         if merged.len() >= max_items {
                             break;
                         }
-                        if !merged.iter().any(|e| e.eq_ignore_ascii_case(&w)) {
+                        if !self.personal_ngrams.is_blocked(lang_tag, &w)
+                            && !merged.iter().any(|e| e.eq_ignore_ascii_case(&w))
+                        {
                             merged.push(w);
+                        }
+                    }
+                    if merged.len() < max_items && !self.vi_folded_fst.is_empty() && !folded.is_empty() {
+                        let folded_hits = self.vi_folded_fst.suggest_mapped_prefix(&folded, fetch_k);
+                        for (w, _) in folded_hits {
+                            if merged.len() >= max_items {
+                                break;
+                            }
+                            if !self.personal_ngrams.is_blocked(lang_tag, &w)
+                                && !merged.iter().any(|e| e.eq_ignore_ascii_case(&w))
+                            {
+                                merged.push(w);
+                            }
                         }
                     }
                 }
             }
             LANG_KO => {
-                // Jamo-NFD prefix lookup first so mid-composition syllables (e.g. "하" -> "한국")
-                // match full Korean words immediately.
                 if !self.ko_jamo_fst.is_empty() {
                     let jamo_prefix = decompose_ko_jamo(prefix);
                     if !jamo_prefix.is_empty() {
                         let jamo_hits = self
                             .ko_jamo_fst
-                            .suggest_mapped_prefix(&jamo_prefix, max_items);
+                            .suggest_mapped_prefix(&jamo_prefix, fetch_k);
                         for (w, _) in jamo_hits {
                             if merged.len() >= max_items {
                                 break;
                             }
-                            if !merged.iter().any(|e| e.eq_ignore_ascii_case(&w)) {
+                            if !self.personal_ngrams.is_blocked(lang_tag, &w)
+                                && !merged.iter().any(|e| e.eq_ignore_ascii_case(&w))
+                            {
                                 merged.push(w);
                             }
                         }
                     }
                 }
                 if merged.len() < max_items {
-                    let exact_hits = self.ko_fst.suggest_prefix(prefix, max_items);
+                    let exact_hits = self.ko_fst.suggest_prefix(prefix, fetch_k);
                     for (w, _) in exact_hits {
                         if merged.len() >= max_items {
                             break;
                         }
-                        if !merged.iter().any(|e| e.eq_ignore_ascii_case(&w)) {
+                        if !self.personal_ngrams.is_blocked(lang_tag, &w)
+                            && !merged.iter().any(|e| e.eq_ignore_ascii_case(&w))
+                        {
                             merged.push(w);
                         }
                     }
                 }
             }
             _ => {
-                let fst_hits = self.en_fst.suggest_prefix(prefix, max_items);
+                let fst_hits = self.en_fst.suggest_prefix(prefix, fetch_k);
                 for (w, _) in fst_hits {
                     if merged.len() >= max_items {
                         break;
                     }
-                    if !merged.iter().any(|e| e.eq_ignore_ascii_case(&w)) {
+                    if !self.personal_ngrams.is_blocked(lang_tag, &w)
+                        && !merged.iter().any(|e| e.eq_ignore_ascii_case(&w))
+                    {
                         merged.push(w);
                     }
                 }
@@ -332,12 +337,14 @@ impl JboardCoreState {
         if prev1.trim().is_empty() {
             let personal_starters =
                 self.personal_ngrams
-                    .predict_with_context(lang_tag, "", "", max_items);
+                    .predict_with_context(lang_tag, "", "", max_items + 6);
             for (w, _) in personal_starters {
                 if merged.len() >= max_items {
                     break;
                 }
-                if !merged.iter().any(|e| e.eq_ignore_ascii_case(&w)) {
+                if !self.personal_ngrams.is_blocked(lang_tag, &w)
+                    && !merged.iter().any(|e| e.eq_ignore_ascii_case(&w))
+                {
                     merged.push(w);
                 }
             }
@@ -345,27 +352,36 @@ impl JboardCoreState {
                 if merged.len() >= max_items {
                     break;
                 }
-                if !merged.iter().any(|e| e.eq_ignore_ascii_case(def)) {
+                if !self.personal_ngrams.is_blocked(lang_tag, def)
+                    && !merged.iter().any(|e| e.eq_ignore_ascii_case(def))
+                {
                     merged.push(def.to_owned());
                 }
             }
             return merged;
         }
 
+        let fetch_k = max_items + 6;
         let personal_hits =
             self.personal_ngrams
-                .predict_with_context(lang_tag, prev2, prev1, max_items);
-        let static_hits = self
+                .predict_with_context(lang_tag, prev2, prev1, fetch_k);
+        let static_hits: Vec<(String, u64)> = self
             .ngram_for_lang(lang_code)
-            .map(|fst| fst.predict_ngram(prev2, prev1, max_items))
-            .unwrap_or_default();
+            .map(|fst| fst.predict_ngram(prev2, prev1, fetch_k))
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|(w, _)| !self.personal_ngrams.is_blocked(lang_tag, w))
+            .collect();
 
         // 1. Established personal habits (`count >= 2`) take top priority.
         for (w, cnt) in &personal_hits {
             if merged.len() >= max_items {
                 break;
             }
-            if *cnt >= 2 && !merged.iter().any(|e| e.eq_ignore_ascii_case(w)) {
+            if *cnt >= 2
+                && !self.personal_ngrams.is_blocked(lang_tag, w)
+                && !merged.iter().any(|e| e.eq_ignore_ascii_case(w))
+            {
                 merged.push(w.clone());
             }
         }
@@ -384,7 +400,9 @@ impl JboardCoreState {
             if merged.len() >= max_items {
                 break;
             }
-            if !merged.iter().any(|e| e.eq_ignore_ascii_case(w)) {
+            if !self.personal_ngrams.is_blocked(lang_tag, w)
+                && !merged.iter().any(|e| e.eq_ignore_ascii_case(w))
+            {
                 merged.push(w.clone());
             }
         }
@@ -424,6 +442,18 @@ impl JboardCoreState {
             word,
         );
         if recorded && !self.state_dir.as_os_str().is_empty() {
+            let _ = self
+                .personal_ngrams
+                .save_atomic(&self.personal_bigrams_path());
+        }
+    }
+
+    /// Blocks/hides `word` from future suggestions for `lang_code` and persists atomically.
+    pub fn block_suggestion(&mut self, lang_code: i32, word: &str) {
+        let blocked = self
+            .personal_ngrams
+            .block_word(Self::lang_tag(lang_code), word);
+        if blocked && !self.state_dir.as_os_str().is_empty() {
             let _ = self
                 .personal_ngrams
                 .save_atomic(&self.personal_bigrams_path());
@@ -955,6 +985,21 @@ pub extern "system" fn Java_org_iosclone_keyboard_core_JboardCore_nativeRecordCo
     let prev1_str = read_jstring(&mut env, &prev1);
     let word_str = read_jstring(&mut env, &word);
     state.record_committed_context(lang_code, &prev2_str, &prev1_str, &word_str);
+}
+
+#[no_mangle]
+pub extern "system" fn Java_org_iosclone_keyboard_core_JboardCore_nativeBlockSuggestion(
+    mut env: JNIEnv,
+    _class: JClass,
+    handle: jlong,
+    lang_code: jint,
+    word: JString,
+) {
+    let Some(state) = (unsafe { state_mut(handle) }) else {
+        return;
+    };
+    let word_str = read_jstring(&mut env, &word);
+    state.block_suggestion(lang_code, &word_str);
 }
 
 #[no_mangle]

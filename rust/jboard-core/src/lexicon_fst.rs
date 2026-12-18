@@ -16,11 +16,12 @@ use std::os::unix::io::FromRawFd;
 
 /// Maximum word length supported by stack-allocated Weighted Damerau-Levenshtein (`63` chars).
 pub const MAX_DL_LEN: usize = 63;
-/// Maximum number of FST prefix entries scanned per query (high enough that 1-char prefixes
-/// like 't', 'c', 'h', 'ㅇ' never truncate alphabetically before high-frequency words).
-const MAX_PREFIX_SCAN: usize = 16_000;
+/// Maximum number of FST prefix entries scanned per query.
+const MAX_PREFIX_SCAN_SHORT: usize = 1_500;
+const MAX_PREFIX_SCAN: usize = 3_500;
 /// Maximum number of mapped (`<key>\t<value>`) FST entries scanned per prefix query.
-const MAX_MAPPED_PREFIX_SCAN: usize = 16_000;
+const MAX_MAPPED_PREFIX_SCAN_SHORT: usize = 1_750;
+const MAX_MAPPED_PREFIX_SCAN: usize = 3_500;
 
 /// Smoothly ranks prefix matches by frequency while boosting exact matches and gently penalizing
 /// overly long tail completions so natural everyday words surface ahead of obscure compounds.
@@ -245,14 +246,18 @@ impl LexiconFst {
         }
 
         let lower = prefix.to_lowercase();
+        let lower_bytes = lower.as_bytes();
         let prefix_chars = lower.chars().count();
-        let aut = Str::new(&lower).starts_with();
-        let mut stream = map.search(aut).into_stream();
+        let scan_limit = if prefix_chars <= 1 { MAX_PREFIX_SCAN_SHORT } else { MAX_PREFIX_SCAN };
+        let mut stream = map.range().ge(lower_bytes).into_stream();
 
         let mut results: Vec<(String, u64)> = Vec::with_capacity(limit.min(32));
         let mut scanned = 0usize;
 
         while let Some((key_bytes, raw_freq)) = stream.next() {
+            if !key_bytes.starts_with(lower_bytes) {
+                break;
+            }
             scanned += 1;
             if let Ok(word) = std::str::from_utf8(key_bytes) {
                 let freq = rank_prefix_score(raw_freq, prefix_chars, word.chars().count());
@@ -261,7 +266,8 @@ impl LexiconFst {
                     if results.len() == limit {
                         results.sort_unstable_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
                     }
-                } else if let Some(last) = results.last() {
+                } else {
+                    let last = &results[limit - 1];
                     if freq > last.1 || (freq == last.1 && word < last.0.as_str()) {
                         results.pop();
                         results.push((word.to_owned(), freq));
@@ -269,7 +275,7 @@ impl LexiconFst {
                     }
                 }
             }
-            if scanned >= MAX_PREFIX_SCAN {
+            if scanned >= scan_limit {
                 break;
             }
         }
@@ -297,29 +303,38 @@ impl LexiconFst {
             Cow::Borrowed(folded_prefix)
         };
 
+        let query_bytes = query.as_bytes();
         let query_chars = query.chars().count();
-        let aut = Str::new(query.as_ref()).starts_with();
-        let mut stream = map.search(aut).into_stream();
+        let scan_limit = if query_chars <= 1 { MAX_MAPPED_PREFIX_SCAN_SHORT } else { MAX_MAPPED_PREFIX_SCAN };
+        let mut stream = map.range().ge(query_bytes).into_stream();
 
         let mut results: Vec<(String, u64)> = Vec::with_capacity(limit.min(32));
         let mut scanned = 0usize;
 
         while let Some((key_bytes, raw_freq)) = stream.next() {
+            if !key_bytes.starts_with(query_bytes) {
+                break;
+            }
             scanned += 1;
             if let Ok(key_str) = std::str::from_utf8(key_bytes) {
                 if let Some((mapped_key, value)) = key_str.split_once('\t') {
                     if !value.is_empty() {
-                        let freq = if mapped_key.chars().count() == query_chars {
+                        // O(1) byte-length fast path (zero per-entry UTF-8 char iteration).
+                        let freq = if mapped_key.len() == query_bytes.len() {
                             raw_freq.saturating_mul(3) / 2
+                        } else if value.len() <= 12 {
+                            raw_freq
                         } else {
-                            let val_chars = value.chars().count();
-                            if val_chars <= 5 {
-                                raw_freq
-                            } else {
-                                let denom = 8u64.saturating_add((val_chars - 5) as u64);
-                                raw_freq.saturating_mul(8) / denom
-                            }
+                            let denom = 8u64.saturating_add(((value.len() - 12) / 2) as u64);
+                            raw_freq.saturating_mul(8) / denom
                         };
+                        // Fast reject before heap allocation or dedup scan when top-k is already full.
+                        if results.len() == limit && freq < results[limit - 1].1 {
+                            if scanned >= scan_limit {
+                                break;
+                            }
+                            continue;
+                        }
                         if let Some(existing) = results.iter_mut().find(|(w, _)| w == value) {
                             if freq > existing.1 {
                                 existing.1 = freq;
@@ -334,7 +349,8 @@ impl LexiconFst {
                                     b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0))
                                 });
                             }
-                        } else if let Some(last) = results.last() {
+                        } else {
+                            let last = &results[limit - 1];
                             if freq > last.1 || (freq == last.1 && value < last.0.as_str()) {
                                 results.pop();
                                 results.push((value.to_owned(), freq));
@@ -346,7 +362,7 @@ impl LexiconFst {
                     }
                 }
             }
-            if scanned >= MAX_MAPPED_PREFIX_SCAN {
+            if scanned >= scan_limit {
                 break;
             }
         }
@@ -411,14 +427,17 @@ impl LexiconFst {
         prefix: &str,
         limit: usize,
     ) -> Vec<(String, u64)> {
-        let aut = Str::new(prefix).starts_with();
-        let mut stream = map.search(aut).into_stream();
-        let prefix_len = prefix.len();
+        let prefix_bytes = prefix.as_bytes();
+        let mut stream = map.range().ge(prefix_bytes).into_stream();
+        let prefix_len = prefix_bytes.len();
 
         let mut results: Vec<(String, u64)> = Vec::with_capacity(limit.min(32));
         let mut scanned = 0usize;
 
         while let Some((key_bytes, weight)) = stream.next() {
+            if !key_bytes.starts_with(prefix_bytes) {
+                break;
+            }
             scanned += 1;
             if key_bytes.len() > prefix_len {
                 if let Ok(key_str) = std::str::from_utf8(key_bytes) {

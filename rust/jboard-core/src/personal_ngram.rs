@@ -8,7 +8,7 @@
 //! 4. **Personal Trigrams** `(lang, prev2, prev1, next) -> (count, last_seq)` — learns 3-word phrases.
 
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File};
 use std::io::Write;
 use std::path::Path;
@@ -21,6 +21,8 @@ const MAX_BIGRAM_ENTRIES: usize = 4096;
 const MAX_TRIGRAM_ENTRIES: usize = 2048;
 const MAX_UNIGRAM_ENTRIES: usize = 4096;
 const MAX_STARTER_ENTRIES: usize = 512;
+const MAX_BLOCKED_WORDS: usize = 1024;
+const DECAY_INTERVAL: u64 = 5000;
 const MAX_WORD_CHARS: usize = 48;
 
 static TMP_COUNTER: AtomicU64 = AtomicU64::new(0);
@@ -67,9 +69,11 @@ struct PersistedModelV2 {
     unigrams: BTreeMap<String, BTreeMap<String, LearnedStat>>,
     #[serde(default)]
     starters: BTreeMap<String, BTreeMap<String, LearnedStat>>,
+    #[serde(default)]
+    blocked: BTreeMap<String, BTreeSet<String>>,
 }
 
-/// On-device adaptive personal language model (unigrams, starters, bigrams, trigrams).
+/// On-device adaptive personal language model (unigrams, starters, bigrams, trigrams, blocklist).
 #[derive(Debug, Default, Clone)]
 pub struct PersonalNgramStore {
     seq: u64,
@@ -77,10 +81,12 @@ pub struct PersonalNgramStore {
     trigrams: BTreeMap<String, BTreeMap<String, BTreeMap<String, LearnedStat>>>,
     unigrams: BTreeMap<String, BTreeMap<String, LearnedStat>>,
     starters: BTreeMap<String, BTreeMap<String, LearnedStat>>,
+    blocked: BTreeMap<String, BTreeSet<String>>,
     bigram_count: usize,
     trigram_count: usize,
     unigram_count: usize,
     starter_count: usize,
+    blocked_count: usize,
 }
 
 impl PersonalNgramStore {
@@ -103,10 +109,136 @@ impl PersonalNgramStore {
         self.trigrams.clear();
         self.unigrams.clear();
         self.starters.clear();
+        self.blocked.clear();
         self.bigram_count = 0;
         self.trigram_count = 0;
         self.unigram_count = 0;
         self.starter_count = 0;
+        self.blocked_count = 0;
+    }
+
+    /// Returns `(unigrams, starters, bigrams, trigrams, blocked)` counts for diagnostics & stress tests.
+    pub fn memory_counts(&self) -> (usize, usize, usize, usize, usize) {
+        (
+            self.unigram_count,
+            self.starter_count,
+            self.bigram_count,
+            self.trigram_count,
+            self.blocked_count,
+        )
+    }
+
+    /// Permanently hides `word` from suggestions for `lang` and purges it from all learned tables.
+    pub fn block_word(&mut self, lang: &str, word: &str) -> bool {
+        let lang_norm = lang.trim().to_lowercase();
+        let word_norm = word.trim().to_lowercase();
+        if lang_norm.is_empty() || word_norm.is_empty() || word_norm.chars().count() > MAX_WORD_CHARS {
+            return false;
+        }
+
+        // Purge from unigrams & starters
+        if let Some(m) = self.unigrams.get_mut(&lang_norm) {
+            if m.remove(&word_norm).is_some() {
+                self.unigram_count = self.unigram_count.saturating_sub(1);
+            }
+        }
+        if let Some(m) = self.starters.get_mut(&lang_norm) {
+            if m.remove(&word_norm).is_some() {
+                self.starter_count = self.starter_count.saturating_sub(1);
+            }
+        }
+        // Purge from bigrams (as next or prev)
+        if let Some(prev_map) = self.bigrams.get_mut(&lang_norm) {
+            if let Some(removed) = prev_map.remove(&word_norm) {
+                self.bigram_count = self.bigram_count.saturating_sub(removed.len());
+            }
+            for next_map in prev_map.values_mut() {
+                if next_map.remove(&word_norm).is_some() {
+                    self.bigram_count = self.bigram_count.saturating_sub(1);
+                }
+            }
+            prev_map.retain(|_, v| !v.is_empty());
+        }
+        // Purge from trigrams (as next)
+        if let Some(tri_map) = self.trigrams.get_mut(&lang_norm) {
+            for next_map in tri_map.values_mut() {
+                if next_map.remove(&word_norm).is_some() {
+                    self.trigram_count = self.trigram_count.saturating_sub(1);
+                }
+            }
+            tri_map.retain(|_, v| !v.is_empty());
+        }
+
+        let set = self.blocked.entry(lang_norm).or_default();
+        if set.insert(word_norm) {
+            self.blocked_count += 1;
+            if self.blocked_count > MAX_BLOCKED_WORDS {
+                if let Some((drop_lang, drop_word)) = self
+                    .blocked
+                    .iter()
+                    .find_map(|(l, s)| s.iter().next().map(|w| (l.clone(), w.clone())))
+                {
+                    if let Some(s) = self.blocked.get_mut(&drop_lang) {
+                        if s.remove(&drop_word) {
+                            self.blocked_count = self.blocked_count.saturating_sub(1);
+                        }
+                    }
+                }
+            }
+        }
+        true
+    }
+
+    /// Returns `true` if `word` was explicitly hidden/removed by the user for `lang`.
+    #[inline]
+    pub fn is_blocked(&self, lang: &str, word: &str) -> bool {
+        let lang_norm = lang.trim().to_lowercase();
+        let word_norm = word.trim().to_lowercase();
+        self.blocked
+            .get(&lang_norm)
+            .map(|s| s.contains(&word_norm))
+            .unwrap_or(false)
+    }
+
+    /// Periodic aging decay so stale habits fade smoothly while active vocabulary stays sharp
+    /// and memory stays strictly bounded over 100k+ typed words.
+    fn apply_aging_decay(&mut self) {
+        let cutoff = self.seq.saturating_sub(2000);
+        let decay_flat = |map: &mut BTreeMap<String, BTreeMap<String, LearnedStat>>, count: &mut usize| {
+            for words in map.values_mut() {
+                words.retain(|_, st| {
+                    if st.last_seq < cutoff {
+                        st.count /= 2;
+                        st.count > 0
+                    } else {
+                        true
+                    }
+                });
+            }
+            map.retain(|_, v| !v.is_empty());
+            *count = map.values().map(|m| m.len()).sum();
+        };
+        let decay_nested = |map: &mut BTreeMap<String, BTreeMap<String, BTreeMap<String, LearnedStat>>>, count: &mut usize| {
+            for prev_map in map.values_mut() {
+                for next_map in prev_map.values_mut() {
+                    next_map.retain(|_, st| {
+                        if st.last_seq < cutoff {
+                            st.count /= 2;
+                            st.count > 0
+                        } else {
+                            true
+                        }
+                    });
+                }
+                prev_map.retain(|_, v| !v.is_empty());
+            }
+            map.retain(|_, v| !v.is_empty());
+            *count = map.values().flat_map(|m| m.values()).map(|m| m.len()).sum();
+        };
+        decay_flat(&mut self.unigrams, &mut self.unigram_count);
+        decay_flat(&mut self.starters, &mut self.starter_count);
+        decay_nested(&mut self.bigrams, &mut self.bigram_count);
+        decay_nested(&mut self.trigrams, &mut self.trigram_count);
     }
 
     /// Records a committed transition `(prev_word, next_word)` for `lang`.
@@ -131,12 +263,15 @@ impl PersonalNgramStore {
         {
             return false;
         }
-        // Ignore pure punctuation/digits as learned words.
-        if !word_norm.chars().any(|c| c.is_alphabetic()) {
+        // Ignore pure punctuation/digits or explicitly blocked words.
+        if !word_norm.chars().any(|c| c.is_alphabetic()) || self.is_blocked(&lang_norm, &word_norm) {
             return false;
         }
 
         self.seq = self.seq.saturating_add(1);
+        if self.seq % DECAY_INTERVAL == 0 {
+            self.apply_aging_decay();
+        }
         let now = self.seq;
 
         // 1. Always learn personal unigram.
@@ -348,6 +483,7 @@ impl PersonalNgramStore {
             trigrams: self.trigrams.clone(),
             unigrams: self.unigrams.clone(),
             starters: self.starters.clone(),
+            blocked: self.blocked.clone(),
         };
         let json = serde_json::to_string(&persisted)
             .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
@@ -390,6 +526,7 @@ impl PersonalNgramStore {
             self.trigrams = persisted.trigrams;
             self.unigrams = persisted.unigrams;
             self.starters = persisted.starters;
+            self.blocked = persisted.blocked;
         } else {
             // Migrate v1 bigrams cleanly.
             for (lang, prev_map) in persisted.bigrams {
@@ -420,6 +557,7 @@ impl PersonalNgramStore {
             .sum();
         self.unigram_count = self.unigrams.values().map(|m| m.len()).sum();
         self.starter_count = self.starters.values().map(|m| m.len()).sum();
+        self.blocked_count = self.blocked.values().map(|s| s.len()).sum();
         Ok(())
     }
 

@@ -192,6 +192,13 @@ object JboardCore {
     )
 
     @JvmStatic
+    external fun nativeBlockSuggestion(
+        handle: Long,
+        langCode: Int,
+        word: String
+    )
+
+    @JvmStatic
     external fun nativeSyncShortcuts(handle: Long, json: String)
 
     @JvmStatic
@@ -541,6 +548,19 @@ object JboardCore {
         }
     }
 
+    fun blockSuggestion(
+        handle: Long,
+        langCode: Int,
+        word: String
+    ) {
+        if (handle == 0L || word.isBlank()) return
+        if (isNativeLoaded) {
+            nativeBlockSuggestion(handle, langCode, word)
+        } else {
+            fallbackStates[handle]?.blockSuggestion(langCode, word)
+        }
+    }
+
     fun syncShortcuts(handle: Long, json: String) {
         if (handle == 0L) return
         if (isNativeLoaded) {
@@ -608,6 +628,7 @@ object JboardCore {
         private val shortcuts = HashMap<String, FallbackShortcut>()
         private val personalWords = ArrayList<FallbackPersonalWord>()
         private val personalBigrams = HashMap<Int, HashMap<String, HashMap<String, Int>>>()
+        private val blockedWords = HashMap<Int, HashSet<String>>()
 
         @Synchronized
         fun updateKeyGrid(langCode: Int, chars: CharArray, cx: FloatArray, cy: FloatArray) {
@@ -804,6 +825,17 @@ object JboardCore {
         }
 
         @Synchronized
+        fun blockSuggestion(langCode: Int, word: String) {
+            val norm = word.trim().lowercase(Locale.ROOT)
+            if (norm.isEmpty()) return
+            blockedWords.getOrPut(langCode) { HashSet() }.add(norm)
+            personalBigrams[langCode]?.values?.forEach { it.remove(norm) }
+        }
+
+        private fun isBlocked(langCode: Int, word: String): Boolean =
+            blockedWords[langCode]?.contains(word.trim().lowercase(Locale.ROOT)) == true
+
+        @Synchronized
         fun suggest(langCode: Int, prefix: String, limit: Int): List<String> {
             val langTag = when (langCode) {
                 LANG_VI -> "vi"
@@ -813,7 +845,7 @@ object JboardCore {
             val lower = prefix.lowercase(Locale.ROOT)
             return personalWords
                 .asSequence()
-                .filter { (it.lang.isEmpty() || it.lang == langTag) && it.word.lowercase(Locale.ROOT).startsWith(lower) }
+                .filter { !isBlocked(langCode, it.word) && (it.lang.isEmpty() || it.lang == langTag) && it.word.lowercase(Locale.ROOT).startsWith(lower) }
                 .sortedByDescending { it.freq }
                 .map { it.word }
                 .distinct()
@@ -856,7 +888,7 @@ object JboardCore {
             val prevNorm = prev1.trim().lowercase(Locale.ROOT)
             val prev2Norm = prev2.trim().lowercase(Locale.ROOT)
             val wordNorm = word.trim().lowercase(Locale.ROOT)
-            if (wordNorm.isEmpty()) return
+            if (wordNorm.isEmpty() || isBlocked(langCode, wordNorm)) return
             val byPrev = personalBigrams.getOrPut(langCode) { HashMap() }
             val byNext = byPrev.getOrPut(prevNorm) { HashMap() }
             byNext[wordNorm] = (byNext[wordNorm] ?: 0) + 1
@@ -896,7 +928,7 @@ object JboardCore {
                 }
                 for (d in defaults) {
                     if (merged.size >= limit) break
-                    if (merged.none { it.equals(d, ignoreCase = true) }) merged.add(d)
+                    if (!isBlocked(langCode, d) && merged.none { it.equals(d, ignoreCase = true) }) merged.add(d)
                 }
             }
             return merged

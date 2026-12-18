@@ -285,4 +285,44 @@ class JboardViKoPredictionTest {
             db.close()
         }
     }
+
+    @Test
+    fun longPressSuggestionRemovesAndBlocksWordPermanently() {
+        withHarness({
+            activeLanguage = LanguageLayout.VIETNAMESE
+            predictiveTextEnabled = true
+        }) { h ->
+            // Teach a custom VI phrase 'xin jboard'
+            h.raw("xin"); h.space()
+            h.raw("jboard"); h.space()
+            h.raw("xin"); h.space()
+            assertTrue("Expected 'jboard' predicted after 'xin', got ${h.suggestions}", h.suggestions.any { it.equals("jboard", ignoreCase = true) })
+
+            // Simulate long-press on SuggestionStripView slot containing 'jboard'
+            var longPressedWord: String? = null
+            var tappedWord: String? = null
+            h.strip.onCandidateSelected = { tappedWord = it }
+            h.strip.onCandidateLongPressed = { w, _ -> longPressedWord = w }
+
+            val cx = h.strip.width / 2f
+            val cy = h.strip.height / 2f
+            val t0 = android.os.SystemClock.uptimeMillis()
+            val down = android.view.MotionEvent.obtain(t0, t0, android.view.MotionEvent.ACTION_DOWN, cx, cy, 0)
+            h.strip.onTouchEvent(down); down.recycle()
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(500, java.util.concurrent.TimeUnit.MILLISECONDS)
+            val up = android.view.MotionEvent.obtain(t0, t0 + 520L, android.view.MotionEvent.ACTION_UP, cx, cy, 0)
+            h.strip.onTouchEvent(up); up.recycle()
+
+            assertEquals("Long-press on center suggestion must fire onCandidateLongPressed", "jboard", longPressedWord)
+            assertEquals("Long-press must NOT also commit the word on release", null, tappedWord)
+
+            // Block the word via IME service -> disappears immediately and never returns
+            h.service.blockSuggestionWord("jboard")
+            assertFalse("Blocked word must disappear immediately from suggestions", h.suggestions.any { it.equals("jboard", ignoreCase = true) })
+
+            h.field.setText("")
+            h.raw("xin"); h.space()
+            assertFalse("Blocked word must NEVER be predicted again", h.suggestions.any { it.equals("jboard", ignoreCase = true) })
+        }
+    }
 }

@@ -33,6 +33,8 @@ class SuggestionStripView @JvmOverloads constructor(
 ) : View(context, attrs, defStyleAttr) {
 
     var onCandidateSelected: ((String) -> Unit)? = null
+    /** Long-press on a suggestion slot: offers to remove/hide that word from future suggestions. */
+    var onCandidateLongPressed: ((String, RectF) -> Unit)? = null
     var onQuickPasteSelected: ((String) -> Unit)? = null
     var onWritingToolsRequested: (() -> Unit)? = null
     var onClipboardRequested: (() -> Unit)? = null
@@ -43,6 +45,21 @@ class SuggestionStripView @JvmOverloads constructor(
     private var swipeDownX = 0f
     private var swipeDownY = 0f
     private var swiped = false
+    private var longPressConsumed = false
+    private val longPressHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val candidateLongPressRunnable = Runnable {
+        val p = pressed
+        if (p in 0..2) {
+            val word = slots[p]
+            if (word.isNotBlank()) {
+                longPressConsumed = true
+                pressed = NONE
+                performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+                invalidate()
+                onCandidateLongPressed?.invoke(word, RectF(slotRects[p]))
+            }
+        }
+    }
 
     var showOrb = false
         set(v) { field = v; invalidate() }
@@ -395,16 +412,25 @@ class SuggestionStripView @JvmOverloads constructor(
     override fun onTouchEvent(e: MotionEvent): Boolean {
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                longPressHandler.removeCallbacks(candidateLongPressRunnable)
                 computeRects()
                 pressed = hit(e.x, e.y)
-                swipeDownX = e.x; swipeDownY = e.y; swiped = false
+                swipeDownX = e.x; swipeDownY = e.y; swiped = false; longPressConsumed = false
+                if (pressed in 0..2 && onCandidateLongPressed != null) {
+                    longPressHandler.postDelayed(candidateLongPressRunnable, 420L)
+                }
                 invalidate()
                 return pressed != NONE || (onSwipe != null && accentItems == null)
             }
             MotionEvent.ACTION_MOVE -> {
+                if (longPressConsumed) return true
                 val dx = e.x - swipeDownX
+                val dy = e.y - swipeDownY
+                if (kotlin.math.hypot(dx, dy) > 14f * d) {
+                    longPressHandler.removeCallbacks(candidateLongPressRunnable)
+                }
                 if (onSwipe != null && !swiped && kotlin.math.abs(dx) > 56 * resources.displayMetrics.density &&
-                    kotlin.math.abs(dx) > 2 * kotlin.math.abs(e.y - swipeDownY)) {
+                    kotlin.math.abs(dx) > 2 * kotlin.math.abs(dy)) {
                     swiped = true
                     pressed = NONE
                     invalidate()
@@ -412,6 +438,13 @@ class SuggestionStripView @JvmOverloads constructor(
                 return true
             }
             MotionEvent.ACTION_UP -> {
+                longPressHandler.removeCallbacks(candidateLongPressRunnable)
+                if (longPressConsumed) {
+                    longPressConsumed = false
+                    pressed = NONE
+                    invalidate()
+                    return true
+                }
                 if (swiped) {
                     swiped = false
                     performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
@@ -435,7 +468,13 @@ class SuggestionStripView @JvmOverloads constructor(
                 }
                 return true
             }
-            MotionEvent.ACTION_CANCEL -> { pressed = NONE; invalidate(); return true }
+            MotionEvent.ACTION_CANCEL -> {
+                longPressHandler.removeCallbacks(candidateLongPressRunnable)
+                longPressConsumed = false
+                pressed = NONE
+                invalidate()
+                return true
+            }
         }
         return true
     }
