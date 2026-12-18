@@ -27,6 +27,15 @@ class KeyMagnifierPopup {
     private var pressStartTime: Long = 0L
     private val edgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
 
+    // Cached path geometry so the 70ms ease-in frames don't rebuild Bezier contours every frame.
+    private var cachedPathKey: KeyDefinition? = null
+    private var cachedPathViewWidth: Float = -1f
+    private var cachedPathDensity: Float = -1f
+    private var cachedLeft: Float = 0f
+    private var cachedRight: Float = 0f
+    private var cachedTop: Float = 0f
+    private var cachedShoulder: Float = 0f
+
     fun onKeyDown(key: KeyDefinition) {
         activeKey = key
         pressStartTime = android.os.SystemClock.uptimeMillis()
@@ -50,19 +59,54 @@ class KeyMagnifierPopup {
         if (key.isModifier() || key.label.length > 2) return
         val d = density
         val b = key.bounds
-        val bubbleW = b.width() * 1.42f
-        val bubbleH = b.height() * 1.18f
-        val r = minOf(11f * d, bubbleW * 0.22f)
-        val keyR = minOf(8f * d, b.width() * 0.22f)
-        val margin = 3f * d
+        val left: Float
+        val right: Float
+        val top: Float
+        val shoulder: Float
+        if (cachedPathKey === key && cachedPathViewWidth == viewWidth && cachedPathDensity == d) {
+            left = cachedLeft
+            right = cachedRight
+            top = cachedTop
+            shoulder = cachedShoulder
+        } else {
+            val bubbleW = b.width() * 1.42f
+            val bubbleH = b.height() * 1.18f
+            val r = minOf(11f * d, bubbleW * 0.22f)
+            val keyR = minOf(8f * d, b.width() * 0.22f)
+            val margin = 3f * d
 
-        var left = b.centerX() - bubbleW / 2f
-        left = left.coerceIn(margin, maxOf(margin, viewWidth - margin - bubbleW))
-        val right = left + bubbleW
-        val top = b.top - bubbleH + 2f * d
-        // Where the bubble's straight sides end and the curves into the key begin.
-        val shoulder = b.top - bubbleH * 0.18f
-        val neck = b.top + b.height() * 0.24f
+            left = (b.centerX() - bubbleW / 2f).coerceIn(margin, maxOf(margin, viewWidth - margin - bubbleW))
+            right = left + bubbleW
+            top = b.top - bubbleH + 2f * d
+            // Where the bubble's straight sides end and the curves into the key begin.
+            shoulder = b.top - bubbleH * 0.18f
+            val neck = b.top + b.height() * 0.24f
+
+            bubblePath.reset()
+            bubblePath.moveTo(left + r, top)
+            bubblePath.lineTo(right - r, top)
+            bubblePath.quadTo(right, top, right, top + r)
+            bubblePath.lineTo(right, shoulder)
+            // Right S-curve: leaves the bubble straight down, arrives at the key straight down.
+            bubblePath.cubicTo(right, shoulder + (neck - shoulder) * 0.55f, b.right, neck - (neck - shoulder) * 0.55f, b.right, neck)
+            bubblePath.lineTo(b.right, b.bottom - keyR)
+            bubblePath.quadTo(b.right, b.bottom, b.right - keyR, b.bottom)
+            bubblePath.lineTo(b.left + keyR, b.bottom)
+            bubblePath.quadTo(b.left, b.bottom, b.left, b.bottom - keyR)
+            bubblePath.lineTo(b.left, neck)
+            bubblePath.cubicTo(b.left, neck - (neck - shoulder) * 0.55f, left, shoulder + (neck - shoulder) * 0.55f, left, shoulder)
+            bubblePath.lineTo(left, top + r)
+            bubblePath.quadTo(left, top, left + r, top)
+            bubblePath.close()
+
+            cachedPathKey = key
+            cachedPathViewWidth = viewWidth
+            cachedPathDensity = d
+            cachedLeft = left
+            cachedRight = right
+            cachedTop = top
+            cachedShoulder = shoulder
+        }
 
         // Ease-out over APPEAR_MS: from 92% size and 55% opacity to full.
         val t = (if (activeKey === key) (Motion.progressMs(android.os.SystemClock.uptimeMillis() - pressStartTime).toFloat() / APPEAR_MS) else 1f).coerceIn(0f, 1f)
@@ -70,34 +114,21 @@ class KeyMagnifierPopup {
         val scale = 0.92f + 0.08f * e
         val alpha = 0.55f + 0.45f * e
 
-        bubblePath.reset()
-        bubblePath.moveTo(left + r, top)
-        bubblePath.lineTo(right - r, top)
-        bubblePath.quadTo(right, top, right, top + r)
-        bubblePath.lineTo(right, shoulder)
-        // Right S-curve: leaves the bubble straight down, arrives at the key straight down.
-        bubblePath.cubicTo(right, shoulder + (neck - shoulder) * 0.55f, b.right, neck - (neck - shoulder) * 0.55f, b.right, neck)
-        bubblePath.lineTo(b.right, b.bottom - keyR)
-        bubblePath.quadTo(b.right, b.bottom, b.right - keyR, b.bottom)
-        bubblePath.lineTo(b.left + keyR, b.bottom)
-        bubblePath.quadTo(b.left, b.bottom, b.left, b.bottom - keyR)
-        bubblePath.lineTo(b.left, neck)
-        bubblePath.cubicTo(b.left, neck - (neck - shoulder) * 0.55f, left, shoulder + (neck - shoulder) * 0.55f, left, shoulder)
-        bubblePath.lineTo(left, top + r)
-        bubblePath.quadTo(left, top, left + r, top)
-        bubblePath.close()
-
         canvas.save()
         canvas.scale(scale, scale, b.centerX(), b.bottom)
 
-        // Soft, even shadow (no hard offset copy of the shape).
-        val shadowA = ((if (theme.isDark) 0.45f else 0.16f) * alpha * 255).toInt()
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
-            shadowPaint.color = theme.popupBackground
-            shadowPaint.alpha = (255 * alpha).toInt()
-            shadowPaint.setShadowLayer(7f * d, 0f, 1.5f * d, android.graphics.Color.argb(shadowA, 0, 0, 0))
-            canvas.drawPath(bubblePath, shadowPaint)
-        }
+        // Fast 2-layer soft drop shadow (avoids per-frame Skia setShadowLayer Gaussian blur on Bezier path).
+        val baseShadowA = (if (theme.isDark) 0.36f else 0.14f) * alpha * 255f
+        shadowPaint.color = android.graphics.Color.argb((baseShadowA * 0.42f).toInt(), 0, 0, 0)
+        canvas.save()
+        canvas.translate(0f, 2.5f * d)
+        canvas.drawPath(bubblePath, shadowPaint)
+        canvas.restore()
+        shadowPaint.color = android.graphics.Color.argb((baseShadowA * 0.65f).toInt(), 0, 0, 0)
+        canvas.save()
+        canvas.translate(0f, 1.2f * d)
+        canvas.drawPath(bubblePath, shadowPaint)
+        canvas.restore()
         bubblePaint.color = theme.popupBackground
         bubblePaint.alpha = (255 * alpha).toInt()
         canvas.drawPath(bubblePath, bubblePaint)

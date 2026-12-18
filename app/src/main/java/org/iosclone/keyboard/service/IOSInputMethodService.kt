@@ -130,6 +130,17 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     private var returnActionId = EditorInfo.IME_ACTION_NONE
     private var returnActionLabel = "return"
 
+    /** Background single-thread executor for suggestion/prediction lookups so keystrokes never block the UI thread. */
+    private val suggestionExecutor = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+        Thread(r, "jboard-suggest").apply {
+            isDaemon = true
+            priority = Thread.NORM_PRIORITY - 1
+        }
+    }
+    private val suggestionGeneration = java.util.concurrent.atomic.AtomicLong(0L)
+    /** Synchronous in Robolectric unit tests for determinism; async on real Android devices for 120Hz zero-jank. */
+    internal var asyncSuggestionsEnabled: Boolean = !"robolectric".equals(Build.FINGERPRINT, ignoreCase = true)
+
     /** Settings changed while the keyboard is up (e.g. from the settings preview): restyle live. */
     private val prefListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key == TouchOffsetResetter.PREF_RESET_AT && coreHandle != 0L) {
@@ -2837,71 +2848,121 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             return
         }
         val ic = currentInputConnection ?: return
-        val textBefore = ic.getTextBeforeCursor(100, 0)?.toString() ?: ""
-        val previousWords = extractPreviousWords(textBefore)
+        val rawInput = wordBuffer.toString()
+        val autocorrectOn = preferences.autocorrectEnabled
+        val touchPoints = currentWordTouches.takeIf { it.size == rawInput.length }?.toList()
         val keyMatrix = wordKeyMatrix()
-        val result = dictionaryEngine.getSuggestions(
-            rawInput = wordBuffer.toString(),
-            previousWords = previousWords,
-            autocorrectEnabled = preferences.autocorrectEnabled,
-            touchPoints = currentWordTouches.takeIf { it.size == wordBuffer.length },
-            keyMatrix = keyMatrix
-        )
-        suggestionStripView?.setSuggestions(result)
+        val gen = suggestionGeneration.incrementAndGet()
+
+        val compute: () -> org.iosclone.keyboard.dictionary.AutocorrectResult = {
+            val textBefore = try { ic.getTextBeforeCursor(100, 0)?.toString() ?: "" } catch (_: Throwable) { "" }
+            val previousWords = extractPreviousWordsFor(textBefore, rawInput)
+            dictionaryEngine.getSuggestions(
+                rawInput = rawInput,
+                previousWords = previousWords,
+                autocorrectEnabled = autocorrectOn,
+                touchPoints = touchPoints,
+                keyMatrix = keyMatrix
+            )
+        }
+        if (!asyncSuggestionsEnabled) {
+            suggestionStripView?.setSuggestions(compute())
+            return
+        }
+        try {
+            suggestionExecutor.execute {
+                if (gen != suggestionGeneration.get()) return@execute
+                val result = compute()
+                if (gen != suggestionGeneration.get()) return@execute
+                mainHandler.post {
+                    if (gen == suggestionGeneration.get()) {
+                        suggestionStripView?.setSuggestions(result)
+                    }
+                }
+            }
+        } catch (_: java.util.concurrent.RejectedExecutionException) {
+            // Service shutting down
+        }
     }
 
     private fun updateNextWordPredictions() {
         if (!preferences.predictiveTextEnabled) {
+            suggestionGeneration.incrementAndGet()
             suggestionStripView?.clearSuggestions()
             return
         }
         val ic = currentInputConnection ?: return
-        val textBefore = ic.getTextBeforeCursor(100, 0)?.toString() ?: ""
-        // Mid-word (cursor right after letters) there is nothing to predict yet.
-        if (textBefore.isNotEmpty() && (textBefore.last().isLetterOrDigit())) {
-            suggestionStripView?.clearSuggestions()
-            return
-        }
-        val previousWords = extractPreviousWords(textBefore)
-        if (currentLanguage == LanguageLayout.VIETNAMESE || currentLanguage == LanguageLayout.KOREAN) {
-            val prev1 = previousWords.lastOrNull() ?: ""
-            val prev2 = if (previousWords.size >= 2) previousWords[previousWords.size - 2] else ""
-            val rawNextWords = if (coreHandle != 0L) {
-                JboardCore.predictNext(coreHandle, coreLangCode(), prev2, prev1, 3)
+        val lang = currentLanguage
+        val langCode = coreLangCode()
+        val handle = coreHandle
+        val autoCapOn = preferences.autoCapitalizationEnabled
+        val autocorrectOn = preferences.autocorrectEnabled
+        val gen = suggestionGeneration.incrementAndGet()
+
+        val compute: () -> org.iosclone.keyboard.dictionary.AutocorrectResult? = {
+            val textBefore = try { ic.getTextBeforeCursor(100, 0)?.toString() ?: "" } catch (_: Throwable) { "" }
+            // Mid-word (cursor right after letters) there is nothing to predict yet.
+            if (textBefore.isNotEmpty() && textBefore.last().isLetterOrDigit()) {
+                null
             } else {
-                emptyList()
-            }
-            val atSentenceStart = currentLanguage == LanguageLayout.VIETNAMESE &&
-                preferences.autoCapitalizationEnabled &&
-                isAtSentenceStart(textBefore)
-            val viLocale = java.util.Locale("vi", "VN")
-            val nextWords = if (atSentenceStart) {
-                rawNextWords.map { w -> w.replaceFirstChar { it.titlecase(viLocale) } }
-            } else {
-                rawNextWords
-            }
-            if (nextWords.isEmpty()) {
-                suggestionStripView?.clearSuggestions()
-            } else {
-                suggestionStripView?.setSuggestions(
-                    org.iosclone.keyboard.dictionary.AutocorrectResult(
-                        centerCandidate = nextWords.getOrElse(0) { "" },
-                        leftCandidate = nextWords.getOrElse(1) { "" },
-                        rightCandidate = nextWords.getOrElse(2) { "" },
-                        isExactMatch = true,
-                        rawTypedWord = "",
-                        isAutocorrectCandidate = false
+                val previousWords = extractPreviousWordsFor(textBefore, "")
+                if (lang == LanguageLayout.VIETNAMESE || lang == LanguageLayout.KOREAN) {
+                    val prev1 = previousWords.lastOrNull() ?: ""
+                    val prev2 = if (previousWords.size >= 2) previousWords[previousWords.size - 2] else ""
+                    val rawNextWords = if (handle != 0L) {
+                        JboardCore.predictNext(handle, langCode, prev2, prev1, 3)
+                    } else {
+                        emptyList()
+                    }
+                    val atSentenceStart = lang == LanguageLayout.VIETNAMESE &&
+                        autoCapOn &&
+                        isAtSentenceStart(textBefore)
+                    val viLocale = java.util.Locale("vi", "VN")
+                    val nextWords = if (atSentenceStart) {
+                        rawNextWords.map { w -> w.replaceFirstChar { it.titlecase(viLocale) } }
+                    } else {
+                        rawNextWords
+                    }
+                    if (nextWords.isEmpty()) {
+                        null
+                    } else {
+                        org.iosclone.keyboard.dictionary.AutocorrectResult(
+                            centerCandidate = nextWords.getOrElse(0) { "" },
+                            leftCandidate = nextWords.getOrElse(1) { "" },
+                            rightCandidate = nextWords.getOrElse(2) { "" },
+                            isExactMatch = true,
+                            rawTypedWord = "",
+                            isAutocorrectCandidate = false
+                        )
+                    }
+                } else {
+                    dictionaryEngine.getSuggestions(
+                        rawInput = "",
+                        previousWords = previousWords,
+                        autocorrectEnabled = autocorrectOn
                     )
-                )
+                }
             }
+        }
+        if (!asyncSuggestionsEnabled) {
+            val res = compute()
+            if (res == null) suggestionStripView?.clearSuggestions() else suggestionStripView?.setSuggestions(res)
             return
         }
-        val nextResult = dictionaryEngine.getSuggestions(
-            rawInput = "",
-            previousWords = previousWords,
-            autocorrectEnabled = preferences.autocorrectEnabled
-        )
-        suggestionStripView?.setSuggestions(nextResult)
+        try {
+            suggestionExecutor.execute {
+                if (gen != suggestionGeneration.get()) return@execute
+                val res = compute()
+                if (gen != suggestionGeneration.get()) return@execute
+                mainHandler.post {
+                    if (gen == suggestionGeneration.get()) {
+                        if (res == null) suggestionStripView?.clearSuggestions() else suggestionStripView?.setSuggestions(res)
+                    }
+                }
+            }
+        } catch (_: java.util.concurrent.RejectedExecutionException) {
+            // Service shutting down
+        }
     }
 
     /**
@@ -2909,9 +2970,11 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
      * without the word being typed (that one is what we are predicting). Works for
      * accented letters (é, ñ, ü …) too.
      */
-    private fun extractPreviousWords(text: String): List<String> {
+    private fun extractPreviousWords(text: String): List<String> =
+        extractPreviousWordsFor(text, wordBuffer.toString())
+
+    private fun extractPreviousWordsFor(text: String, typing: String): List<String> {
         var t = text
-        val typing = wordBuffer.toString()
         if (typing.isNotEmpty() && t.endsWith(typing)) t = t.dropLast(typing.length)
         val sentenceStart = t.indexOfLast { it == '.' || it == '!' || it == '?' || it == '\n' }
         if (sentenceStart >= 0) t = t.substring(sentenceStart + 1)
@@ -3156,113 +3219,164 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         updateVietnameseSuggestions()
     }
 
-    private fun previousTwoWordsBeforeComposing(composing: String): Pair<String, String> {
-        val ic = currentInputConnection ?: return "" to ""
-        var textBefore = try { ic.getTextBeforeCursor(100, 0)?.toString() ?: "" } catch (_: Exception) { "" }
+    private fun previousTwoWordsBeforeComposing(
+        ic: android.view.inputmethod.InputConnection?,
+        composing: String
+    ): Pair<String, String> {
+        if (ic == null) return "" to ""
+        var textBefore = try { ic.getTextBeforeCursor(100, 0)?.toString() ?: "" } catch (_: Throwable) { "" }
         if (composing.isNotEmpty() && textBefore.endsWith(composing)) {
             textBefore = textBefore.dropLast(composing.length)
         }
-        val prevWords = extractPreviousWords(textBefore)
+        val prevWords = extractPreviousWordsFor(textBefore, "")
         val prev1 = prevWords.lastOrNull() ?: ""
         val prev2 = if (prevWords.size >= 2) prevWords[prevWords.size - 2] else ""
         return prev2 to prev1
     }
 
-    private fun matchSuggestionCase(suggestion: String, typed: String): String {
+    private fun matchSuggestionCase(suggestion: String, typed: String, lang: LanguageLayout = currentLanguage): String {
         if (suggestion.isEmpty() || typed.isEmpty()) return suggestion
-        val locale = if (currentLanguage == LanguageLayout.VIETNAMESE) java.util.Locale("vi", "VN") else java.util.Locale.ROOT
+        val locale = if (lang == LanguageLayout.VIETNAMESE) java.util.Locale("vi", "VN") else java.util.Locale.ROOT
         return org.iosclone.keyboard.dictionary.TextReplacementManager.applyShortcutCase(suggestion, typed, typed, locale)
     }
 
     private fun updateVietnameseSuggestions() {
-        if (!preferences.predictiveTextEnabled || viComposing.isEmpty()) {
+        val raw = viRaw
+        val composing = viComposing
+        if (!preferences.predictiveTextEnabled || composing.isEmpty()) {
+            suggestionGeneration.incrementAndGet()
             suggestionStripView?.clearSuggestions()
             return
         }
-        val candidates = ArrayList<String>(4)
-        val shortcut = matchTextReplacement(raw = viRaw, composed = viComposing, triggerIsBoundary = true)
-        if (!shortcut.isNullOrBlank()) {
-            candidates.add(shortcut)
-        }
-        if (coreHandle != 0L) {
-            val (prev2, prev1) = previousTwoWordsBeforeComposing(viComposing)
-            for (s in JboardCore.suggestInContext(coreHandle, JboardCore.LANG_VI, prev2, prev1, viComposing, 3)) {
-                val styled = matchSuggestionCase(s, viComposing)
-                if (styled.isNotBlank() && candidates.none { it.equals(styled, ignoreCase = true) }) {
-                    candidates.add(styled)
+        val ic = currentInputConnection
+        val handle = coreHandle
+        val shortcut = matchTextReplacement(raw = raw, composed = composing, triggerIsBoundary = true)
+        val hasUserDb = ::userDictionaryDb.isInitialized
+        val gen = suggestionGeneration.incrementAndGet()
+
+        val compute: () -> org.iosclone.keyboard.dictionary.AutocorrectResult = {
+            val candidates = ArrayList<String>(4)
+            if (!shortcut.isNullOrBlank()) {
+                candidates.add(shortcut)
+            }
+            if (handle != 0L) {
+                val (prev2, prev1) = previousTwoWordsBeforeComposing(ic, composing)
+                for (s in JboardCore.suggestInContext(handle, JboardCore.LANG_VI, prev2, prev1, composing, 3)) {
+                    val styled = matchSuggestionCase(s, composing, LanguageLayout.VIETNAMESE)
+                    if (styled.isNotBlank() && candidates.none { it.equals(styled, ignoreCase = true) }) {
+                        candidates.add(styled)
+                    }
                 }
             }
-        }
-        if (::userDictionaryDb.isInitialized && candidates.size < 3) {
-            val lower = viComposing.lowercase()
-            for ((w, _) in userDictionaryDb.getAllWordsForLanguage(LanguageLayout.VIETNAMESE.name)) {
-                if (w.lowercase().startsWith(lower) && candidates.none { it.equals(w, ignoreCase = true) }) {
-                    candidates.add(w)
-                    if (candidates.size >= 3) break
+            if (hasUserDb && candidates.size < 3) {
+                val lower = composing.lowercase()
+                for ((w, _) in userDictionaryDb.getAllWordsForLanguage(LanguageLayout.VIETNAMESE.name)) {
+                    if (w.lowercase().startsWith(lower) && candidates.none { it.equals(w, ignoreCase = true) }) {
+                        candidates.add(w)
+                        if (candidates.size >= 3) break
+                    }
                 }
             }
-        }
-        if (candidates.isEmpty()) {
-            suggestionStripView?.setSuggestions(
+            if (candidates.isEmpty()) {
                 org.iosclone.keyboard.dictionary.AutocorrectResult(
-                    centerCandidate = viComposing,
+                    centerCandidate = composing,
                     leftCandidate = "",
                     rightCandidate = "",
                     isExactMatch = true,
-                    rawTypedWord = viComposing,
+                    rawTypedWord = composing,
                     isAutocorrectCandidate = false
                 )
-            )
+            } else {
+                // Vietnamese Telex NEVER auto-corrects on Space (isAutocorrectCandidate = false).
+                org.iosclone.keyboard.dictionary.AutocorrectResult(
+                    centerCandidate = candidates.getOrElse(0) { "" },
+                    leftCandidate = candidates.getOrElse(1) { "" },
+                    rightCandidate = candidates.getOrElse(2) { "" },
+                    isExactMatch = true,
+                    rawTypedWord = composing,
+                    isAutocorrectCandidate = false,
+                    shortcutReplacement = shortcut
+                )
+            }
+        }
+        if (!asyncSuggestionsEnabled) {
+            suggestionStripView?.setSuggestions(compute())
             return
         }
-        // Vietnamese Telex NEVER auto-corrects on Space (isAutocorrectCandidate = false).
-        suggestionStripView?.setSuggestions(
-            org.iosclone.keyboard.dictionary.AutocorrectResult(
-                centerCandidate = candidates.getOrElse(0) { "" },
-                leftCandidate = candidates.getOrElse(1) { "" },
-                rightCandidate = candidates.getOrElse(2) { "" },
-                isExactMatch = true,
-                rawTypedWord = viComposing,
-                isAutocorrectCandidate = false,
-                shortcutReplacement = shortcut
-            )
-        )
+        try {
+            suggestionExecutor.execute {
+                if (gen != suggestionGeneration.get()) return@execute
+                val res = compute()
+                if (gen != suggestionGeneration.get()) return@execute
+                mainHandler.post {
+                    if (gen == suggestionGeneration.get()) {
+                        suggestionStripView?.setSuggestions(res)
+                    }
+                }
+            }
+        } catch (_: java.util.concurrent.RejectedExecutionException) {
+            // Service shutting down
+        }
     }
 
     private fun updateKoreanSuggestions() {
         val word = koWordBuffer.toString()
         if (!preferences.predictiveTextEnabled || word.isEmpty()) {
+            suggestionGeneration.incrementAndGet()
             suggestionStripView?.clearSuggestions()
             return
         }
-        val candidates = ArrayList<String>(4)
+        val ic = currentInputConnection
+        val handle = coreHandle
         val shortcut = matchTextReplacement(raw = word, composed = word, triggerIsBoundary = true)
-        if (!shortcut.isNullOrBlank()) {
-            candidates.add(shortcut)
-        }
-        if (coreHandle != 0L) {
-            val (prev2, prev1) = previousTwoWordsBeforeComposing(word)
-            for (s in JboardCore.suggestInContext(coreHandle, JboardCore.LANG_KO, prev2, prev1, word, 3)) {
-                if (s.isNotBlank() && candidates.none { it.equals(s, ignoreCase = true) }) {
-                    candidates.add(s)
+        val gen = suggestionGeneration.incrementAndGet()
+
+        val compute: () -> org.iosclone.keyboard.dictionary.AutocorrectResult? = {
+            val candidates = ArrayList<String>(4)
+            if (!shortcut.isNullOrBlank()) {
+                candidates.add(shortcut)
+            }
+            if (handle != 0L) {
+                val (prev2, prev1) = previousTwoWordsBeforeComposing(ic, word)
+                for (s in JboardCore.suggestInContext(handle, JboardCore.LANG_KO, prev2, prev1, word, 3)) {
+                    if (s.isNotBlank() && candidates.none { it.equals(s, ignoreCase = true) }) {
+                        candidates.add(s)
+                    }
                 }
             }
+            if (candidates.isEmpty()) {
+                null
+            } else {
+                org.iosclone.keyboard.dictionary.AutocorrectResult(
+                    centerCandidate = candidates.getOrElse(0) { "" },
+                    leftCandidate = candidates.getOrElse(1) { "" },
+                    rightCandidate = candidates.getOrElse(2) { "" },
+                    isExactMatch = true,
+                    rawTypedWord = word,
+                    isAutocorrectCandidate = false,
+                    shortcutReplacement = shortcut
+                )
+            }
         }
-        if (candidates.isEmpty()) {
-            suggestionStripView?.clearSuggestions()
+        if (!asyncSuggestionsEnabled) {
+            val res = compute()
+            if (res == null) suggestionStripView?.clearSuggestions() else suggestionStripView?.setSuggestions(res)
             return
         }
-        suggestionStripView?.setSuggestions(
-            org.iosclone.keyboard.dictionary.AutocorrectResult(
-                centerCandidate = candidates.getOrElse(0) { "" },
-                leftCandidate = candidates.getOrElse(1) { "" },
-                rightCandidate = candidates.getOrElse(2) { "" },
-                isExactMatch = true,
-                rawTypedWord = word,
-                isAutocorrectCandidate = false,
-                shortcutReplacement = shortcut
-            )
-        )
+        try {
+            suggestionExecutor.execute {
+                if (gen != suggestionGeneration.get()) return@execute
+                val res = compute()
+                if (gen != suggestionGeneration.get()) return@execute
+                mainHandler.post {
+                    if (gen == suggestionGeneration.get()) {
+                        if (res == null) suggestionStripView?.clearSuggestions() else suggestionStripView?.setSuggestions(res)
+                    }
+                }
+            }
+        } catch (_: java.util.concurrent.RejectedExecutionException) {
+            // Service shutting down
+        }
     }
 
     private fun cjkDict(): org.iosclone.keyboard.ime.CjkConverter? {
@@ -4175,6 +4289,9 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             try { getSystemService(WindowManager::class.java)?.removeCrossWindowBlurEnabledListener(l) } catch (_: Throwable) {}
         }
         if (running?.get() === this) running = null
+        suggestionGeneration.incrementAndGet()
+        suggestionExecutor.shutdownNow()
+        try { suggestionExecutor.awaitTermination(200, java.util.concurrent.TimeUnit.MILLISECONDS) } catch (_: InterruptedException) {}
         translator.close()
         if (coreHandle != 0L) {
             JboardCore.destroy(coreHandle)

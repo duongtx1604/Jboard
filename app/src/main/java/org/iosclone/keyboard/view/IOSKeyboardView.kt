@@ -130,14 +130,16 @@ class IOSKeyboardView @JvmOverloads constructor(
         set(value) {
             field = value
             imageShaders.clear()
+            invalidateGridCache()
             invalidate()
         }
 
     /** Settings preview: taps pick a key instead of typing. */
     var previewMode: Boolean = false
+        set(value) { if (field != value) { field = value; invalidateGridCache() } }
     var onKeyPicked: ((KeyDefinition) -> Unit)? = null
     var highlightedKeyId: String? = null
-        set(value) { field = value; invalidate() }
+        set(value) { if (field != value) { field = value; invalidateGridCache(); invalidate() } }
 
     /**
      * Layout Editor (preview only): hold a letter and drag it onto another; on release the
@@ -218,7 +220,7 @@ class IOSKeyboardView @JvmOverloads constructor(
 
     /** Mic in the bar is drawn on a dark disc while dictation runs (iOS). */
     var dictationActive: Boolean = false
-        set(value) { if (field != value) { field = value; invalidate() } }
+        set(value) { if (field != value) { field = value; invalidateGridCache(); invalidate() } }
 
     var bottomInset: Float = 0f
 
@@ -226,6 +228,7 @@ class IOSKeyboardView @JvmOverloads constructor(
         val newInset = insetPx.toFloat()
         if (bottomInset != newInset) {
             bottomInset = newInset
+            invalidateGridCache()
             requestLayout()
             invalidate()
         }
@@ -236,6 +239,7 @@ class IOSKeyboardView @JvmOverloads constructor(
             field = value
             value?.rowGapDp = rowGapDp()
             if (width > 0 && height > 0 && value != null) measureAndPushKeyGrid(value, width.toFloat(), height.toFloat())
+            invalidateGridCache()
             // Re-measure whenever anything that decides the keyboard's height changed
             // (rows, bar, Keyboard Height, Bottom Offset, screen size) — not only rows.
             if (sizeKey() != measuredSizeKey) requestLayout()
@@ -255,6 +259,7 @@ class IOSKeyboardView @JvmOverloads constructor(
     fun refreshSize() {
         if (sizeKey() != measuredSizeKey) requestLayout()
         layout?.let { if (width > 0 && height > 0) measureAndPushKeyGrid(it, width.toFloat(), height.toFloat()) }
+        invalidateGridCache()
         invalidate()
     }
 
@@ -363,6 +368,22 @@ class IOSKeyboardView @JvmOverloads constructor(
     private val glassShaders = HashMap<Long, Pair<Shader, Shader>>()
     private val imageShaders = HashMap<String, Pair<String, BitmapShader>>()
 
+    // Offscreen static key-grid bitmap cache: blits all unpressed keys in 1 GPU draw call.
+    private var gridCacheBitmap: Bitmap? = null
+    private var gridCacheCanvas: Canvas? = null
+    private var gridCacheDirty: Boolean = true
+
+    private fun invalidateGridCache() {
+        gridCacheDirty = true
+    }
+
+    private fun releaseGridCache() {
+        gridCacheBitmap?.recycle()
+        gridCacheBitmap = null
+        gridCacheCanvas = null
+        gridCacheDirty = true
+    }
+
     // Popups (magnifier is drawn by the overlay above the prediction bar)
     var popupOverlay: KeyPopupOverlayView? = null
     private val magnifierPopup = KeyMagnifierPopup()
@@ -423,7 +444,12 @@ class IOSKeyboardView @JvmOverloads constructor(
 
     // Space-bar trackpad
     var isTrackpadMode = false
-        private set
+        private set(value) {
+            if (field != value) {
+                field = value
+                invalidateGridCache()
+            }
+        }
     /** Trackpad with a second finger resting on the keys: the moving finger selects. */
     var isTrackpadSelecting = false
         private set
@@ -469,6 +495,7 @@ class IOSKeyboardView @JvmOverloads constructor(
 
     override fun onDetachedFromWindow() {
         mainHandler.removeCallbacksAndMessages(null)
+        releaseGridCache()
         super.onDetachedFromWindow()
     }
 
@@ -476,6 +503,7 @@ class IOSKeyboardView @JvmOverloads constructor(
         currentTheme = theme
         iconTints.clear()
         glassShaders.clear()
+        invalidateGridCache()
         invalidate()
     }
 
@@ -531,6 +559,7 @@ class IOSKeyboardView @JvmOverloads constructor(
         super.onSizeChanged(w, h, oldw, oldh)
         glassShaders.clear()
         imageShaders.clear()
+        releaseGridCache()
         layout?.let {
             it.rowGapDp = rowGapDp()
             measureAndPushKeyGrid(it, w.toFloat(), h.toFloat())
@@ -538,6 +567,43 @@ class IOSKeyboardView @JvmOverloads constructor(
     }
 
     // ---------------------------------------------------------------- drawing
+
+    private fun ensureGridCache(l: KeyboardLayout, radius: Float, d: Float): Bitmap? {
+        val w = width
+        val h = height
+        if (w <= 0 || h <= 0) return null
+        var bmp = gridCacheBitmap
+        if (bmp == null || bmp.isRecycled || bmp.width != w || bmp.height != h) {
+            bmp?.takeIf { !it.isRecycled }?.recycle()
+            bmp = try {
+                Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            } catch (_: OutOfMemoryError) {
+                null
+            } ?: return null
+            gridCacheBitmap = bmp
+            gridCacheCanvas = Canvas(bmp)
+            gridCacheDirty = true
+        }
+        if (gridCacheDirty) {
+            bmp.eraseColor(Color.TRANSPARENT)
+            val c = gridCacheCanvas ?: Canvas(bmp).also { gridCacheCanvas = it }
+            for (row in l.rows) {
+                for (key in row) {
+                    drawKey(c, l, key, pressed = false, radius, d)
+                }
+            }
+            drawBar(c, l, d, allowPressed = false)
+            if (l.oneHandedMode != OneHandedMode.NORMAL && !l.oneHandedSideButtonBounds.isEmpty) {
+                val b = l.oneHandedSideButtonBounds
+                c.save()
+                if (l.oneHandedMode == OneHandedMode.RIGHT_DOCKED) c.rotate(180f, b.centerX(), b.centerY())
+                drawIcon(c, "ic_chevron_right", b.centerX(), b.centerY(), 24f * d, currentTheme.textSecondary)
+                c.restore()
+            }
+            gridCacheDirty = false
+        }
+        return bmp
+    }
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
@@ -548,6 +614,53 @@ class IOSKeyboardView @JvmOverloads constructor(
         // Key Press Animation (Settings): Bounce dips the key and springs it back,
         // Glow lights it up and fades out. iOS (default) draws nothing extra.
         val anim = if (previewMode) "ios" else preferences.keyPressAnimation
+        val useGridCache = (anim == "ios" || anim == "classic") && !previewMode
+        if (useGridCache) {
+            val cached = ensureGridCache(l, radius, d)
+            if (cached != null) {
+                val pk = if (isTrackpadMode) null else pressedKey
+                if (pk === l.barLeftKeyDefinition && !l.globeButtonBounds.isEmpty) {
+                    val b = l.globeButtonBounds
+                    canvas.save()
+                    canvas.clipOutRect(b.left, b.top, b.right, b.bottom)
+                    canvas.drawBitmap(cached, 0f, 0f, null)
+                    canvas.restore()
+                    val k = (l.barHeightDp / 46f).coerceIn(0.74f, 1f)
+                    val icon = if (l.barLeftKey == KeyType.EMOJI) "ic_emoji" else "ic_globe"
+                    drawIcon(canvas, icon, b.centerX(), b.centerY(), 27f * d * k, currentTheme.textSecondary)
+                } else if (pk === l.dictationKeyDefinition && !l.dictationButtonBounds.isEmpty && !dictationActive) {
+                    val b = l.dictationButtonBounds
+                    canvas.save()
+                    canvas.clipOutRect(b.left, b.top, b.right, b.bottom)
+                    canvas.drawBitmap(cached, 0f, 0f, null)
+                    canvas.restore()
+                    val k = (l.barHeightDp / 46f).coerceIn(0.74f, 1f)
+                    drawIcon(canvas, if (l.micIsTools) "ic_more_vert" else if (l.micIsTranslate) "ic_translate" else "ic_dictation", b.centerX(), b.centerY(), 26f * d * k, currentTheme.textSecondary)
+                } else if (pk != null && !pk.bounds.isEmpty) {
+                    val b = pk.bounds
+                    canvas.save()
+                    canvas.clipOutRect(b.left - 1f, b.top - 1f, b.right + 1f, b.bottom + 2f * d)
+                    canvas.drawBitmap(cached, 0f, 0f, null)
+                    canvas.restore()
+                    drawKey(canvas, l, pk, pressed = true, radius, d)
+                } else {
+                    canvas.drawBitmap(cached, 0f, 0f, null)
+                }
+
+                if (isGliding && preferences.gestureTypingEnabled) {
+                    if (preferences.showGlideTrail) gestureTrailRenderer.draw(canvas, currentTheme.gestureTrailColor, 8f * d)
+                }
+                if (popupOverlay == null && !previewMode) {
+                    val p = pressedKey
+                    if (p != null && letterPreviewOn() && !isGliding && !isTrackpadMode && accentItems == null) {
+                        magnifierPopup.draw(canvas, p, currentTheme, d, width.toFloat())
+                        if (magnifierPopup.isAnimating()) postInvalidateOnAnimation()
+                    }
+                }
+                return
+            }
+        }
+
         val now = android.os.SystemClock.uptimeMillis()
         val cur = if (isTrackpadMode || isGliding) null else pressedKey
         lastDrawnPressed?.let { if (it !== cur) released[it] = now }
@@ -791,14 +904,14 @@ class IOSKeyboardView @JvmOverloads constructor(
         dr.draw(canvas)
     }
 
-    private fun drawBar(canvas: Canvas, l: KeyboardLayout, d: Float) {
+    private fun drawBar(canvas: Canvas, l: KeyboardLayout, d: Float, allowPressed: Boolean = true) {
         val t = currentTheme
         // Icons shrink with a tighter bar (Space Below the Keys), never below 20 dp.
         val k = (l.barHeightDp / 46f).coerceIn(0.74f, 1f)
         if (!l.globeButtonBounds.isEmpty) {
             val b = l.globeButtonBounds
             val icon = if (l.barLeftKey == KeyType.EMOJI) "ic_emoji" else "ic_globe"
-            val pressed = pressedKey === l.barLeftKeyDefinition
+            val pressed = allowPressed && pressedKey === l.barLeftKeyDefinition
             drawIcon(canvas, icon, b.centerX(), b.centerY(), 27f * d * k, if (pressed) t.textSecondary else t.bottomIcon)
         }
         if (!l.dictationButtonBounds.isEmpty) {
@@ -808,7 +921,7 @@ class IOSKeyboardView @JvmOverloads constructor(
                 canvas.drawCircle(b.centerX(), b.centerY(), 19f * d * k, discPaint)
                 drawIcon(canvas, "ic_dictation", b.centerX(), b.centerY(), 24f * d * k, t.dictationActiveIcon)
             } else {
-                val pressed = pressedKey === l.dictationKeyDefinition
+                val pressed = allowPressed && pressedKey === l.dictationKeyDefinition
                 drawIcon(canvas, if (l.micIsTools) "ic_more_vert" else if (l.micIsTranslate) "ic_translate" else "ic_dictation", b.centerX(), b.centerY(), 26f * d * k, if (pressed) t.textSecondary else t.bottomIcon)
             }
         }
