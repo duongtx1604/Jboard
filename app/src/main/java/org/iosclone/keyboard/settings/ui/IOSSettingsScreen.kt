@@ -148,6 +148,7 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
     var showCommaKey by remember { mutableStateOf(prefs.showCommaKey) }
     var showMicKey by remember { mutableStateOf(prefs.showMicKey) }
     var showTopBar by remember { mutableStateOf(prefs.showTopBar) }
+    var topSpacing by remember { mutableIntStateOf(prefs.topSpacingDp) }
     var toolsButtonInBar by remember { mutableStateOf(prefs.toolsButtonInBar) }
     var multilingual by remember { mutableStateOf(prefs.multilingualTyping) }
     var keysBelow by remember { mutableStateOf(prefs.keysBelowKeyboard) }
@@ -466,8 +467,6 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
         ) {
             SettingsLargeTitle(t.label)
             if (t == SettingsTab.KEYBOARD) {
-            BannerCarousel(banners)
-            Spacer(modifier = Modifier.height(6.dp))
             // App Language: first thing in Settings, so anyone can find it without reading English.
             IOSSectionHeader(title = "App Language")
             IOSGroupedCard {
@@ -1126,6 +1125,18 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
                         prefs.showTopBar = it
                     }
                 )
+                if (!showTopBar) {
+                    IOSSettingsSliderRow(
+                        title = "Top Padding",
+                        value = topSpacing.toFloat(),
+                        valueRange = 0f..32f,
+                        onValueChange = {
+                            topSpacing = it.toInt()
+                            prefs.topSpacingDp = it.toInt()
+                        },
+                        valueDisplay = "${topSpacing}dp"
+                    )
+                }
                 IOSSettingsToggleRow(
                     title = "Predictive Text",
                     subtitle = "Show word suggestions while typing",

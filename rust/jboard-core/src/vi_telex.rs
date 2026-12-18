@@ -156,11 +156,26 @@ impl ViTelexEngine {
     }
 
     /// Rebuilds the engine state from an existing word (e.g. when reopening the word
-    /// before the cursor after deleting a space) so subsequent tones/marks/backspace edit it.
+    /// before the cursor after deleting a space or moving the cursor) so subsequent
+    /// Telex keys (including `d` -> `đ`, `a/e/o/w` vowel mods, and tones `s/f/r/x/j/z`)
+    /// edit it identically to iOS Vietnamese Telex.
     pub fn rebuild_from_text(&mut self, word: &str) -> ViTelexResult {
         self.engine.reset();
-        self.engine.rebuild_from_text(word);
         self.raw_buffer.clear();
+        let telex_keys = word_to_telex_keys(word);
+        if !telex_keys.is_empty() {
+            for ch in telex_keys.chars() {
+                self.engine.process_key(ch, Mode::Vietnamese);
+            }
+            self.sync_composed();
+            if self.composed_text == word {
+                self.raw_buffer.push_str(word);
+                return self.snapshot();
+            }
+        }
+        // Fallback for non-standard/mixed text that cannot round-trip through Telex replay.
+        self.engine.reset();
+        self.engine.rebuild_from_text(word);
         self.raw_buffer.push_str(word);
         self.sync_composed();
         self.snapshot()
@@ -228,6 +243,111 @@ impl ViTelexEngine {
         self.composed_text.clear();
         self.composed_text.push_str(self.engine.output_str());
     }
+}
+
+/// Converts a Vietnamese word into its canonical Telex keystroke sequence so
+/// replaying it into `bamboo-core` restores full live Telex editing state
+/// (e.g. `"dau"` -> `"dau"` so next `'d'` -> `"đau"`, `"sữa"` -> `"suwax"` so next `'r'` -> `"sửa"`).
+fn word_to_telex_keys(word: &str) -> String {
+    let mut out = String::with_capacity(word.len() + 4);
+    let mut tone_key: Option<char> = None;
+
+    for ch in word.chars() {
+        let is_upper = ch.is_uppercase();
+        let lower = ch.to_lowercase().next().unwrap_or(ch);
+        let (base, mod_key, tone): (char, Option<char>, Option<char>) = match lower {
+            'đ' => ('d', Some('d'), None),
+            'a' => ('a', None, None),
+            'á' => ('a', None, Some('s')),
+            'à' => ('a', None, Some('f')),
+            'ả' => ('a', None, Some('r')),
+            'ã' => ('a', None, Some('x')),
+            'ạ' => ('a', None, Some('j')),
+            'ă' => ('a', Some('w'), None),
+            'ắ' => ('a', Some('w'), Some('s')),
+            'ằ' => ('a', Some('w'), Some('f')),
+            'ẳ' => ('a', Some('w'), Some('r')),
+            'ẵ' => ('a', Some('w'), Some('x')),
+            'ặ' => ('a', Some('w'), Some('j')),
+            'â' => ('a', Some('a'), None),
+            'ấ' => ('a', Some('a'), Some('s')),
+            'ầ' => ('a', Some('a'), Some('f')),
+            'ẩ' => ('a', Some('a'), Some('r')),
+            'ẫ' => ('a', Some('a'), Some('x')),
+            'ậ' => ('a', Some('a'), Some('j')),
+            'e' => ('e', None, None),
+            'é' => ('e', None, Some('s')),
+            'è' => ('e', None, Some('f')),
+            'ẻ' => ('e', None, Some('r')),
+            'ẽ' => ('e', None, Some('x')),
+            'ẹ' => ('e', None, Some('j')),
+            'ê' => ('e', Some('e'), None),
+            'ế' => ('e', Some('e'), Some('s')),
+            'ề' => ('e', Some('e'), Some('f')),
+            'ể' => ('e', Some('e'), Some('r')),
+            'ễ' => ('e', Some('e'), Some('x')),
+            'ệ' => ('e', Some('e'), Some('j')),
+            'i' => ('i', None, None),
+            'í' => ('i', None, Some('s')),
+            'ì' => ('i', None, Some('f')),
+            'ỉ' => ('i', None, Some('r')),
+            'ĩ' => ('i', None, Some('x')),
+            'ị' => ('i', None, Some('j')),
+            'o' => ('o', None, None),
+            'ó' => ('o', None, Some('s')),
+            'ò' => ('o', None, Some('f')),
+            'ỏ' => ('o', None, Some('r')),
+            'õ' => ('o', None, Some('x')),
+            'ọ' => ('o', None, Some('j')),
+            'ô' => ('o', Some('o'), None),
+            'ố' => ('o', Some('o'), Some('s')),
+            'ồ' => ('o', Some('o'), Some('f')),
+            'ổ' => ('o', Some('o'), Some('r')),
+            'ỗ' => ('o', Some('o'), Some('x')),
+            'ộ' => ('o', Some('o'), Some('j')),
+            'ơ' => ('o', Some('w'), None),
+            'ớ' => ('o', Some('w'), Some('s')),
+            'ờ' => ('o', Some('w'), Some('f')),
+            'ở' => ('o', Some('w'), Some('r')),
+            'ỡ' => ('o', Some('w'), Some('x')),
+            'ợ' => ('o', Some('w'), Some('j')),
+            'u' => ('u', None, None),
+            'ú' => ('u', None, Some('s')),
+            'ù' => ('u', None, Some('f')),
+            'ủ' => ('u', None, Some('r')),
+            'ũ' => ('u', None, Some('x')),
+            'ụ' => ('u', None, Some('j')),
+            'ư' => ('u', Some('w'), None),
+            'ứ' => ('u', Some('w'), Some('s')),
+            'ừ' => ('u', Some('w'), Some('f')),
+            'ử' => ('u', Some('w'), Some('r')),
+            'ữ' => ('u', Some('w'), Some('x')),
+            'ự' => ('u', Some('w'), Some('j')),
+            'y' => ('y', None, None),
+            'ý' => ('y', None, Some('s')),
+            'ỳ' => ('y', None, Some('f')),
+            'ỷ' => ('y', None, Some('r')),
+            'ỹ' => ('y', None, Some('x')),
+            'ỵ' => ('y', None, Some('j')),
+            _ => (lower, None, None),
+        };
+        if is_upper {
+            out.push(base.to_ascii_uppercase());
+        } else {
+            out.push(base);
+        }
+        if let Some(m) = mod_key {
+            out.push(m);
+        }
+        if let Some(t) = tone {
+            tone_key = Some(t);
+        }
+    }
+
+    if let Some(t) = tone_key {
+        out.push(t);
+    }
+    out
 }
 
 #[cfg(test)]
@@ -597,6 +717,15 @@ mod tests {
         // Change tone on multi-char word: "tiếng" + 'f' -> "tiềng"
         assert_eq!(engine.rebuild_from_text("tiếng").composed, "tiếng");
         assert_eq!(engine.push_char('f').composed, "tiềng");
+
+        // Reopen plain word and apply Telex 'd' -> 'đ' and vowel mod 'a' -> 'â':
+        // "dau" + 'd' -> "đau", "dau" + 'a' -> "dâu", "dau" + 'a' + 's' -> "dấu"
+        assert_eq!(engine.rebuild_from_text("dau").composed, "dau");
+        assert_eq!(engine.push_char('d').composed, "đau");
+
+        assert_eq!(engine.rebuild_from_text("dau").composed, "dau");
+        assert_eq!(engine.push_char('a').composed, "dâu");
+        assert_eq!(engine.push_char('s').composed, "dấu");
     }
 
     // --- Parallel raw_buffer, reset, and runtime config updates ---

@@ -336,11 +336,18 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     }
 
     private var accentBarActive = false
+    private var quickPasteActive = false
 
     private fun updateTopBarVisibility() {
         val mainShowing = keyboardView?.visibility == View.VISIBLE
-        suggestionStripView?.visibility =
-            if (!translateActive && mainShowing && (preferences.showTopBar || accentBarActive)) View.VISIBLE else View.GONE
+        val showBar = !translateActive && mainShowing && (preferences.showTopBar || accentBarActive || quickPasteActive)
+        suggestionStripView?.visibility = if (showBar) View.VISIBLE else View.GONE
+        // When Top Bar is hidden, add customizable topSpacingDp padding above the keys
+        // so the rounded Liquid Glass / keyboard top corners never clip Q/P.
+        val topPadPx = if (!showBar && mainShowing) {
+            (preferences.topSpacingDp * resources.displayMetrics.density).toInt()
+        } else 0
+        contentContainer?.setPadding(0, topPadPx, 0, 0)
     }
 
     fun topBarVisibilityForTest(): Int = suggestionStripView?.visibility ?: View.GONE
@@ -436,7 +443,9 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             mainHandler.post {
                 if (preferences.clipboardAutoSuggest && clip != pastedClip) {
                     clipOfferedAt = android.os.SystemClock.uptimeMillis()
+                    quickPasteActive = true
                     suggestionStripView?.showQuickPaste(clip)
+                    updateTopBarVisibility()
                     mainHandler.removeCallbacks(expireQuickPaste)
                     mainHandler.postDelayed(expireQuickPaste, org.iosclone.keyboard.clipboard.ClipboardManagerHelper.OFFER_FOR_MS)
                 }
@@ -447,7 +456,9 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
                 val key = entry.mediaPath ?: entry.uriString ?: entry.text
                 if (preferences.clipboardAutoSuggest && key != pastedClip) {
                     clipOfferedAt = android.os.SystemClock.uptimeMillis()
+                    quickPasteActive = true
                     suggestionStripView?.showQuickPasteMedia(entry)
+                    updateTopBarVisibility()
                     mainHandler.removeCallbacks(expireQuickPaste)
                     mainHandler.postDelayed(expireQuickPaste, org.iosclone.keyboard.clipboard.ClipboardManagerHelper.OFFER_FOR_MS)
                 }
@@ -819,6 +830,8 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
                 clipPasted(entry.mediaPath ?: entry.uriString ?: entry.text)
             }
             onQuickPasteDismissed = {
+                quickPasteActive = false
+                updateTopBarVisibility()
                 mainHandler.removeCallbacks(expireQuickPaste)
             }
             onClipboardRequested = { showClipboardDrawer() }
@@ -1045,7 +1058,11 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         org.iosclone.keyboard.i18n.I18n.init(this)
         if (org.iosclone.keyboard.i18n.I18n.current != builtLanguage && rootLayout != null) setInputView(onCreateInputView())
         super.onStartInputView(info, restarting)
+        updateTopBarVisibility()
         clipboardHelper.checkCurrentClip()
+        // Android 13+: clipboard access requires IME window focus, which can arrive ~150ms after onStartInputView.
+        mainHandler.postDelayed({ clipboardHelper.checkCurrentClip() }, 220L)
+        mainHandler.postDelayed({ clipboardHelper.checkCurrentClip() }, 700L)
         appearanceCache = null
         rootFrame?.post { updateBottomGap() }
 
@@ -1178,13 +1195,19 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     /** The last clip pasted (from the bar, the clipboard panel or the app's own Paste). */
     private var pastedClip: String? = null
     private var clipOfferedAt = 0L
-    private val expireQuickPaste = Runnable { suggestionStripView?.showQuickPaste(null) }
+    private val expireQuickPaste = Runnable {
+        quickPasteActive = false
+        suggestionStripView?.showQuickPaste(null)
+        updateTopBarVisibility()
+    }
 
     /** A clip was pasted: stop offering it (it isn't offered again after page switches). */
     private fun clipPasted(text: String) {
         pastedClip = text
+        quickPasteActive = false
         mainHandler.removeCallbacks(expireQuickPaste)
         suggestionStripView?.showQuickPaste(null)
+        updateTopBarVisibility()
     }
 
     /** The app pasted the offered clip itself (its own Paste menu): it shows up before the cursor. */
