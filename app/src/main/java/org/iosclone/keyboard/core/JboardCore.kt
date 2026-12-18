@@ -210,6 +210,18 @@ object JboardCore {
         activeLang: String
     ): String?
 
+    @JvmStatic
+    external fun nativeAutocorrectWord(
+        handle: Long,
+        langCode: Int,
+        prev2: String,
+        prev1: String,
+        typedWord: String,
+        rawWord: String,
+        touchX: FloatArray?,
+        touchY: FloatArray?
+    ): String?
+
     // =========================================================================
     // High-level safe API (native when loaded, graceful JVM fallback otherwise)
     // =========================================================================
@@ -584,6 +596,23 @@ object JboardCore {
         return fallbackStates[handle]?.matchShortcut(raw, composed, triggerIsBoundary, activeLang)
     }
 
+    fun autocorrectWord(
+        handle: Long,
+        langCode: Int,
+        prev2: String,
+        prev1: String,
+        typedWord: String,
+        rawWord: String = typedWord,
+        touchX: FloatArray? = null,
+        touchY: FloatArray? = null
+    ): String? {
+        if (handle == 0L || typedWord.isBlank()) return null
+        if (isNativeLoaded) {
+            return nativeAutocorrectWord(handle, langCode, prev2, prev1, typedWord, rawWord, touchX, touchY)
+        }
+        return fallbackStates[handle]?.autocorrectWord(langCode, prev2, prev1, typedWord, rawWord)
+    }
+
     // =========================================================================
     // Graceful JVM fallback for host unit tests (when arm64 .so is not loaded)
     // =========================================================================
@@ -933,5 +962,71 @@ object JboardCore {
             }
             return merged
         }
+
+        @Synchronized
+        fun autocorrectWord(
+            langCode: Int,
+            @Suppress("UNUSED_PARAMETER") prev2: String,
+            @Suppress("UNUSED_PARAMETER") prev1: String,
+            typedWord: String,
+            rawWord: String
+        ): String? {
+            val trimmed = typedWord.trim()
+            if (trimmed.length < 2 || trimmed.length > 32) return null
+            if (trimmed.any { it.isDigit() || it in "@/.:#_-" }) return null
+            val letters = trimmed.filter { it.isLetter() }
+            if (letters.length < 2) return null
+            if (langCode != LANG_KO) {
+                if (letters.all { it.isUpperCase() }) return null
+                if (trimmed.drop(1).any { it.isUpperCase() }) return null
+            }
+            if (personalWords.any { it.word.equals(trimmed, ignoreCase = true) }) return null
+
+            val locale = if (langCode == LANG_VI) Locale("vi", "VN") else Locale.ROOT
+            val lower = trimmed.lowercase(locale)
+            val rawLower = rawWord.trim().lowercase(Locale.ROOT)
+            val table = when (langCode) {
+                LANG_VI -> FALLBACK_VI_AUTOCORRECT
+                LANG_KO -> FALLBACK_KO_AUTOCORRECT
+                else -> FALLBACK_EN_AUTOCORRECT
+            }
+            val candidate = table[lower] ?: table[rawLower] ?: return null
+            if (isBlocked(langCode, candidate)) return null
+            val styled = if (langCode != LANG_KO && trimmed.first().isUpperCase()) {
+                candidate.replaceFirstChar { it.titlecase(locale) }
+            } else {
+                candidate
+            }
+            return if (styled == trimmed) null else styled
+        }
     }
+
+    private val FALLBACK_EN_AUTOCORRECT = mapOf(
+        "teh" to "the",
+        "helo" to "hello",
+        "recieve" to "receive",
+        "adn" to "and",
+        "wrold" to "world",
+        "thier" to "their",
+        "becuase" to "because"
+    )
+
+    private val FALLBACK_VI_AUTOCORRECT = mapOf(
+        "khômg" to "không",
+        "khomg" to "không",
+        "đươcj" to "được",
+        "duocj" to "được",
+        "việy" to "việt",
+        "nguoiw" to "người",
+        "ngươif" to "người",
+        "củs" to "của",
+        "tôu" to "tôi"
+    )
+
+    private val FALLBACK_KO_AUTOCORRECT = mapOf(
+        "안넝" to "안녕",
+        "감사하니다" to "감사합니다",
+        "하교" to "학교",
+        "사라해" to "사랑해"
+    )
 }

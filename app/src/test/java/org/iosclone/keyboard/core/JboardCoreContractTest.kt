@@ -47,7 +47,8 @@ class JboardCoreContractTest {
             "nativeRecordCommittedContext",
             "nativeBlockSuggestion",
             "nativeSyncShortcuts",
-            "nativeMatchShortcut"
+            "nativeMatchShortcut",
+            "nativeAutocorrectWord"
         )
 
         val actualNativeMethods = JboardCore::class.java.declaredMethods
@@ -55,7 +56,7 @@ class JboardCoreContractTest {
             .map { it.name }
             .toSet()
 
-        assertEquals(25, expectedNativeMethods.size)
+        assertEquals(26, expectedNativeMethods.size)
         assertEquals(expectedNativeMethods, actualNativeMethods)
 
         val matchMethod = JboardCore::class.java.declaredMethods.first { it.name == "nativeMatchShortcut" }
@@ -104,6 +105,22 @@ class JboardCoreContractTest {
             ),
             recordWordMethod.parameterTypes.toList()
         )
+
+        val autocorrectMethod = JboardCore::class.java.declaredMethods.first { it.name == "nativeAutocorrectWord" }
+        assertEquals(
+            listOf(
+                Long::class.javaPrimitiveType,
+                Int::class.javaPrimitiveType,
+                String::class.java,
+                String::class.java,
+                String::class.java,
+                String::class.java,
+                FloatArray::class.java,
+                FloatArray::class.java
+            ),
+            autocorrectMethod.parameterTypes.toList()
+        )
+        assertEquals(String::class.java, autocorrectMethod.returnType)
     }
 
     @Test
@@ -359,5 +376,43 @@ class JboardCoreContractTest {
         } finally {
             JboardCore.destroy(handle)
         }
+    }
+
+    @Test
+    fun testAutocorrectWordFallbackAndGuardrails() {
+        val handle = JboardCore.init()
+        try {
+            // EN / VI / KO spatial autocorrect fallback
+            assertEquals("the", JboardCore.autocorrectWord(handle, JboardCore.LANG_EN, "", "", "teh"))
+            assertEquals("The", JboardCore.autocorrectWord(handle, JboardCore.LANG_EN, "", "", "Teh"))
+            assertEquals("không", JboardCore.autocorrectWord(handle, JboardCore.LANG_VI, "", "", "khômg", "khoomg"))
+            assertEquals("Không", JboardCore.autocorrectWord(handle, JboardCore.LANG_VI, "", "", "Khômg", "Khoomg"))
+            assertEquals("안녕", JboardCore.autocorrectWord(handle, JboardCore.LANG_KO, "", "", "안넝", "안넝"))
+
+            // Guardrails: ALL CAPS, CamelCase, digits/URL/email, short words
+            assertNull(JboardCore.autocorrectWord(handle, JboardCore.LANG_EN, "", "", "TEH"))
+            assertNull(JboardCore.autocorrectWord(handle, JboardCore.LANG_EN, "", "", "tEh"))
+            assertNull(JboardCore.autocorrectWord(handle, JboardCore.LANG_EN, "", "", "teh1"))
+            assertNull(JboardCore.autocorrectWord(handle, JboardCore.LANG_EN, "", "", "a@b.com"))
+            assertNull(JboardCore.autocorrectWord(handle, JboardCore.LANG_EN, "", "", "a"))
+
+            // Blocked suggestion must not be returned
+            JboardCore.blockSuggestion(handle, JboardCore.LANG_VI, "không")
+            assertNull(JboardCore.autocorrectWord(handle, JboardCore.LANG_VI, "", "", "khômg", "khoomg"))
+
+            // Personal dictionary word must not be autocorrected away
+            JboardCore.syncShortcuts(
+                handle,
+                """{"version":1,"globalInstantExpand":false,"shortcuts":[],"personalWords":[{"word":"teh","lang":"en","freq":500}]}"""
+            )
+            assertNull(JboardCore.autocorrectWord(handle, JboardCore.LANG_EN, "", "", "teh"))
+
+            // Zero handle safely returns null
+            assertNull(JboardCore.autocorrectWord(0L, JboardCore.LANG_EN, "", "", "helo"))
+        } finally {
+            JboardCore.destroy(handle)
+        }
+        // Destroyed handle safely returns null
+        assertNull(JboardCore.autocorrectWord(handle, JboardCore.LANG_EN, "", "", "helo"))
     }
 }

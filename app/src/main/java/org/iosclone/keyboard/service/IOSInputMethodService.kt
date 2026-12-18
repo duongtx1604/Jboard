@@ -105,6 +105,8 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
 
     /** Whether the current text field is suitable for auto-capitalization (no passwords/URIs/e-mails). */
     private var autoCapEligibleField = false
+    /** Whether the current text field permits autocorrection (false for URL/Email/Password/NO_SUGGESTIONS/non-text). */
+    private var autocorrectEligibleField = true
     /** Link / email / plain field (KeyboardLayoutFactory.FIELD_*): web fields get "/" "@" and .com keys. */
     private var fieldKind = KeyboardLayoutFactory.FIELD_TEXT
     private var currentLanguage = LanguageLayout.QWERTY
@@ -128,6 +130,14 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     private var suppressedShortcutOnce: String? = null
     /** Uptime when reopenVietnameseWord() last re-attached a committed word (guards stale onUpdateSelection). */
     private var lastViReopenAt: Long = 0L
+    /** Uptime when Backspace last undid an autocorrection (guards stale onUpdateSelection). */
+    private var lastAutocorrectUndoAt: Long = 0L
+    /**
+     * Set whenever the user backspaces into / manually reopens an existing word, or undoes an
+     * autocorrection via Backspace. Suggestions still appear on the strip, but Space/punctuation
+     * preserves the manual edit verbatim until a new word begins.
+     */
+    private var manualEditNoAutocorrect = false
     private var lastShiftPressTime = 0L
     private var lastSpacePressTime = 0L
     private var returnActionId = EditorInfo.IME_ACTION_NONE
@@ -280,6 +290,39 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         coreTouchX.clear()
         coreTouchY.clear()
     }
+
+    private fun snapshotCoreTouchCoords(): Pair<FloatArray?, FloatArray?> {
+        val n = minOf(coreTouchX.size, coreTouchY.size)
+        if (n <= 0) return null to null
+        return FloatArray(n) { coreTouchX[it] } to FloatArray(n) { coreTouchY[it] }
+    }
+
+    private fun isAutocorrectEligibleInputType(inputType: Int): Boolean {
+        val inputClass = inputType and EditorInfo.TYPE_MASK_CLASS
+        if (inputClass != EditorInfo.TYPE_CLASS_TEXT) return false
+        if ((inputType and EditorInfo.TYPE_TEXT_FLAG_NO_SUGGESTIONS) != 0) return false
+        val inputVariation = inputType and EditorInfo.TYPE_MASK_VARIATION
+        return inputVariation != EditorInfo.TYPE_TEXT_VARIATION_URI &&
+            inputVariation != EditorInfo.TYPE_TEXT_VARIATION_EMAIL_ADDRESS &&
+            inputVariation != EditorInfo.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS &&
+            inputVariation != EditorInfo.TYPE_TEXT_VARIATION_PASSWORD &&
+            inputVariation != EditorInfo.TYPE_TEXT_VARIATION_WEB_PASSWORD &&
+            inputVariation != EditorInfo.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD &&
+            inputVariation != EditorInfo.TYPE_TEXT_VARIATION_FILTER
+    }
+
+    private fun isAutocorrectAllowedForCurrentField(): Boolean {
+        if (!preferences.autocorrectEnabled) return false
+        if (!autocorrectEligibleField) return false
+        if (fieldKind != KeyboardLayoutFactory.FIELD_TEXT) return false
+        return true
+    }
+
+    private fun isViKoSpatialAutocorrectAllowed(): Boolean =
+        isAutocorrectAllowedForCurrentField() && preferences.viKoSpatialAutocorrectEnabled
+
+    internal fun isManualEditNoAutocorrectForTest(): Boolean = manualEditNoAutocorrect
+    internal fun undoManagerForTest() = dictionaryEngine.undoManager
 
     private fun flushAcceptedCoreTouches() {
         if (coreHandle != 0L && preferences.adaptiveTouchOffset && coreTouchChars.isNotEmpty()) {
@@ -979,6 +1022,9 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         punctSpaceRemoved = null
         pendingShortcutUndo = null
         suppressedShortcutOnce = null
+        manualEditNoAutocorrect = false
+        lastAutocorrectUndoAt = 0L
+        autocorrectEligibleField = isAutocorrectEligibleInputType(attribute?.inputType ?: 0)
         super.onStartInput(attribute, restarting)
         wordBuffer.clear()
         currentWordTouches.clear()
@@ -1028,6 +1074,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             inputVariation == EditorInfo.TYPE_TEXT_VARIATION_WEB_PASSWORD ||
             inputVariation == EditorInfo.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
         autoCapEligibleField = inputClass == EditorInfo.TYPE_CLASS_TEXT && !noCapVariation
+        autocorrectEligibleField = isAutocorrectEligibleInputType(inputType)
         fieldNoLearning = ((info?.imeOptions ?: 0) and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0
         if (!restarting) fieldIncognitoOff = false
         fieldKind = if (inputClass != EditorInfo.TYPE_CLASS_TEXT) KeyboardLayoutFactory.FIELD_TEXT else when (inputVariation) {
@@ -1088,19 +1135,22 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             }
         }
         // Cursor moved away from a word being composed (Vietnamese / Korean / Japanese / Chinese): keep it as it is.
+        val nowUptime = android.os.SystemClock.uptimeMillis()
         val recentlyReopenedVi = currentLanguage == LanguageLayout.VIETNAMESE &&
             viComposing.isNotEmpty() &&
             newSelStart == newSelEnd &&
-            (android.os.SystemClock.uptimeMillis() - lastViReopenAt) < 250L
-        if (isComposing() && !recentlyReopenedVi && (newSelStart != newSelEnd || newSelEnd != candidatesEnd)) resetComposition(commit = true)
+            (nowUptime - lastViReopenAt) < 250L
+        val recentlyUndidAutocorrect = newSelStart == newSelEnd &&
+            (nowUptime - lastAutocorrectUndoAt) < 250L
+        if (isComposing() && !recentlyReopenedVi && !recentlyUndidAutocorrect && (newSelStart != newSelEnd || newSelEnd != candidatesEnd)) resetComposition(commit = true)
         // Cursor moved by the user while live dictation words are showing: they step aside.
         if (liveDictation.showingLive && (newSelStart != newSelEnd || newSelEnd != candidatesEnd)) liveDictation.userEdited()
         if (keyboardView?.isTrackpadMode == true) return
         noticeAppPaste()
-        if (newSelStart == newSelEnd && wordBuffer.isEmpty()) {
+        if (newSelStart == newSelEnd && wordBuffer.isEmpty() && !recentlyUndidAutocorrect) {
             checkCursorWordForSuggestions()
             refreshAutoCapitalization()
-        } else {
+        } else if (!recentlyUndidAutocorrect) {
         }
     }
 
@@ -1943,6 +1993,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
 
                 if (wordBuffer.isNotEmpty()) {
                     val typed = wordBuffer.toString()
+                    dictionaryEngine.undoManager.consumeSuppressedOnce(typed)
                     dictionaryEngine.onWordCommitted(typed, previousWords = previousWords)
                     learnFromEdit(typed)
                     flushAcceptedCoreTouches()
@@ -1950,6 +2001,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
                     editingFrom = null
                     clearCoreTouches()
                 }
+                manualEditNoAutocorrect = false
                 ic.commitText(" ", 1)
                 applyContextFix()
                 wordBuffer.clear()
@@ -1973,6 +2025,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
                 wordBuffer.clear()
                 currentWordTouches.clear()
                 clearCoreTouches()
+                manualEditNoAutocorrect = false
                 suggestionStripView?.clearSuggestions()
                 // New line (or the field sent and cleared): sentence-start predictions, like iOS,
                 // once the app has applied the Enter.
@@ -2080,7 +2133,13 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
                 updateKeyboardLayout()
             }
         } else {
-            if (wordBuffer.isNotEmpty()) flushAcceptedCoreTouches() else clearCoreTouches()
+            if (wordBuffer.isNotEmpty()) {
+                dictionaryEngine.undoManager.consumeSuppressedOnce(wordBuffer.toString())
+                flushAcceptedCoreTouches()
+            } else {
+                clearCoreTouches()
+            }
+            manualEditNoAutocorrect = false
             wordBuffer.clear()
             currentWordTouches.clear()
             if (tryInstantExpandEnglish(ic)) return
@@ -2146,15 +2205,61 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         // iOS: backspace right after an autocorrection restores what was typed
         val undoRecord = dictionaryEngine.undoManager.shouldUndoOnDelete(textBefore)
         if (undoRecord != null) {
-            val replacedWithSpace = undoRecord.autocorrectedTo + " "
-            val len = if (textBefore.endsWith(replacedWithSpace)) replacedWithSpace.length else undoRecord.autocorrectedTo.length
-            ic.deleteSurroundingText(len, 0)
-            ic.commitText(undoRecord.originalTyped, 1)
-            dictionaryEngine.learnWordNow(undoRecord.originalTyped)
-            wordBuffer.clear()
+            val replacedWithSep = undoRecord.autocorrectedTo + undoRecord.separator
+            val len = if (undoRecord.separator.isNotEmpty() && textBefore.endsWith(replacedWithSep)) {
+                replacedWithSep.length
+            } else {
+                undoRecord.autocorrectedTo.length
+            }
+            lastAutocorrectUndoAt = android.os.SystemClock.uptimeMillis()
+            lastKeyWasSpace = false
+            spaceFollowedWord = false
+            lastSpacePressTime = 0L
+            manualEditNoAutocorrect = true
             currentWordTouches.clear()
-            wordBuffer.append(undoRecord.originalTyped)
-            updateSuggestions()
+            clearCoreTouches()
+            when (currentLanguage) {
+                LanguageLayout.VIETNAMESE -> {
+                    val orig = undoRecord.originalTyped
+                    if (coreHandle != 0L) {
+                        val res = JboardCore.viRebuild(coreHandle, orig)
+                        viComposing = orig
+                        viRaw = res.raw.ifEmpty { orig }
+                    } else {
+                        viComposing = orig
+                        viRaw = orig
+                    }
+                    lastViReopenAt = lastAutocorrectUndoAt
+                    ic.beginBatchEdit()
+                    ic.deleteSurroundingText(len, 0)
+                    ic.setComposingText(orig, 1)
+                    ic.endBatchEdit()
+                    wordBuffer.clear()
+                    updateVietnameseSuggestions()
+                }
+                LanguageLayout.KOREAN -> {
+                    val orig = undoRecord.originalTyped
+                    ic.beginBatchEdit()
+                    ic.deleteSurroundingText(len, 0)
+                    ic.commitText(orig, 1)
+                    ic.endBatchEdit()
+                    resetKoState()
+                    koCommittedPrefix.append(orig)
+                    koWordBuffer.append(orig)
+                    wordBuffer.clear()
+                    updateKoreanSuggestions()
+                }
+                else -> {
+                    ic.beginBatchEdit()
+                    ic.deleteSurroundingText(len, 0)
+                    ic.commitText(undoRecord.originalTyped, 1)
+                    ic.endBatchEdit()
+                    dictionaryEngine.learnWordNow(undoRecord.originalTyped)
+                    wordBuffer.clear()
+                    wordBuffer.append(undoRecord.originalTyped)
+                    updateSuggestions()
+                }
+            }
             return
         }
 
@@ -2177,6 +2282,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         popCoreTouch()
         if (wordBuffer.isNotEmpty()) {
             wordBuffer.deleteCharAt(wordBuffer.length - 1)
+            if (wordBuffer.isEmpty()) manualEditNoAutocorrect = false
             updateSuggestions()
         } else {
             // Backspacing into a word (e.g. to fix a typo): it's the word being typed again,
@@ -2186,9 +2292,18 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             val word = now.takeLastWhile { it.isLetter() || it == '\'' }
             if (currentLanguage == LanguageLayout.VIETNAMESE && word.isNotEmpty() && word.length <= 32 && (after.isEmpty() || !after[0].isLetter())) {
                 reopenVietnameseWord(ic, word)
+            } else if (currentLanguage == LanguageLayout.KOREAN && word.isNotEmpty() && word.length <= 32 && (after.isEmpty() || !after[0].isLetter())) {
+                clearCoreTouches()
+                manualEditNoAutocorrect = true
+                koCommittedPrefix.setLength(0)
+                koCommittedPrefix.append(word)
+                koWordBuffer.setLength(0)
+                koWordBuffer.append(word)
+                updateKoreanSuggestions()
             } else if (word.isNotEmpty() && word.length <= 32 && (after.isEmpty() || !after[0].isLetter()) && !composerLanguage()) {
                 currentWordTouches.clear()
                 clearCoreTouches()
+                manualEditNoAutocorrect = true
                 if (editingFrom == null) editingFrom = word
                 wordBuffer.append(word)
                 updateSuggestions()
@@ -2613,6 +2728,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         } else if (word.isNotEmpty() && word.length <= 32 && (after.isEmpty() || !after[0].isLetter()) && !composerLanguage()) {
             currentWordTouches.clear()
             clearCoreTouches()
+            manualEditNoAutocorrect = true
             wordBuffer.clear(); wordBuffer.append(word)
             updateSuggestions()
         } else updateNextWordPredictions()
@@ -2861,23 +2977,44 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
 
     private fun autocorrectPendingWord(separator: String): Boolean {
         val ic = currentInputConnection ?: return false
-        if (!preferences.autocorrectEnabled || wordBuffer.isEmpty()) return false
+        if (!isAutocorrectAllowedForCurrentField() || wordBuffer.isEmpty()) return false
         val textBefore = ic.getTextBeforeCursor(100, 0)?.toString() ?: ""
         val previousWords = extractPreviousWords(textBefore)
         val typed = wordBuffer.toString()
         if (!textBefore.endsWith(typed)) return false
-        val result = dictionaryEngine.getSuggestions(
-            rawInput = typed,
-            previousWords = previousWords,
-            autocorrectEnabled = true,
-            touchPoints = currentWordTouches.takeIf { it.size == wordBuffer.length },
-            keyMatrix = wordKeyMatrix()
-        )
-        if (!result.isAutocorrectCandidate || result.centerCandidate.isEmpty() || result.centerCandidate == typed) return false
+        if (manualEditNoAutocorrect) {
+            dictionaryEngine.undoManager.consumeSuppressedOnce(typed)
+            manualEditNoAutocorrect = false
+            return false
+        }
+        if (dictionaryEngine.undoManager.isIgnored(typed)) return false
+        if (dictionaryEngine.undoManager.consumeSuppressedOnce(typed)) return false
+
+        val prev1 = previousWords.lastOrNull() ?: ""
+        val prev2 = if (previousWords.size >= 2) previousWords[previousWords.size - 2] else ""
+        val (tx, ty) = snapshotCoreTouchCoords()
+        val spatialFix = if (currentLanguage == LanguageLayout.QWERTY && coreHandle != 0L) {
+            JboardCore.autocorrectWord(coreHandle, JboardCore.LANG_EN, prev2, prev1, typed, typed, tx, ty)
+                ?.takeIf { it.isNotBlank() && it != typed }
+        } else null
+
+        val candidate = if (spatialFix != null) {
+            spatialFix
+        } else {
+            val result = dictionaryEngine.getSuggestions(
+                rawInput = typed,
+                previousWords = previousWords,
+                autocorrectEnabled = true,
+                touchPoints = currentWordTouches.takeIf { it.size == wordBuffer.length },
+                keyMatrix = wordKeyMatrix()
+            )
+            if (!result.isAutocorrectCandidate || result.centerCandidate.isEmpty() || result.centerCandidate == typed) return false
+            result.centerCandidate
+        }
         // A corrected word at the start of a sentence gets its capital like the layout would give it.
-        val replacement = if (isAtSentenceStart(textBefore.dropLast(typed.length)) && autoCapEligibleField)
-            result.centerCandidate.replaceFirstChar { if (it == 'ß') 'ẞ' else it.uppercaseChar() }
-        else result.centerCandidate
+        val replacement = if (preferences.autoCapitalizationEnabled && isAtSentenceStart(textBefore.dropLast(typed.length)) && autoCapEligibleField)
+            candidate.replaceFirstChar { if (it == 'ß') 'ẞ' else it.uppercaseChar() }
+        else candidate
         // Two-word places: "new york" → "New York", "san francisco" → "San Francisco".
         val prevWord = previousWords.lastOrNull()
         val before = textBefore.dropLast(typed.length)
@@ -2893,11 +3030,13 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         }
         ic.endBatchEdit()
         applyContextFix()
-        dictionaryEngine.undoManager.recordReplacement(typed, replacement)
+        dictionaryEngine.undoManager.recordReplacement(typed, replacement, separator)
         dictionaryEngine.onWordCommitted(replacement, previousWords = previousWords)
         learnFromEdit(replacement)
+        manualEditNoAutocorrect = false
         wordBuffer.clear()
         currentWordTouches.clear()
+        clearCoreTouches()
         updateNextWordPredictions()
         refreshAutoCapitalization()
         return true
@@ -2951,6 +3090,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         }
         wordBuffer.clear()
         currentWordTouches.clear()
+        manualEditNoAutocorrect = false
         updateNextWordPredictions()
     }
 
@@ -2961,7 +3101,9 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         }
         val ic = currentInputConnection ?: return
         val rawInput = wordBuffer.toString()
-        val autocorrectOn = preferences.autocorrectEnabled
+        val autocorrectOn = isAutocorrectAllowedForCurrentField() && !manualEditNoAutocorrect &&
+            !dictionaryEngine.undoManager.isIgnored(rawInput) &&
+            !dictionaryEngine.undoManager.isSuppressedOnce(rawInput)
         val touchPoints = currentWordTouches.takeIf { it.size == rawInput.length }?.toList()
         val keyMatrix = wordKeyMatrix()
         val gen = suggestionGeneration.incrementAndGet()
@@ -3288,6 +3430,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             ic.commitText(phrase + separator, 1)
             ic.endBatchEdit()
             recordTextReplacementUndo(original = cand, expanded = phrase, separator = separator)
+            manualEditNoAutocorrect = false
             wordBuffer.clear()
             currentWordTouches.clear()
             clearCoreTouches()
@@ -3311,6 +3454,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             ic.commitText(phrase, 1)
             ic.endBatchEdit()
             recordTextReplacementUndo(original = cand, expanded = phrase, separator = "")
+            manualEditNoAutocorrect = false
             wordBuffer.clear()
             currentWordTouches.clear()
             clearCoreTouches()
@@ -3327,12 +3471,44 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         viComposing = res.composed.ifEmpty { word }
         viRaw = res.raw.ifEmpty { word }
         lastViReopenAt = android.os.SystemClock.uptimeMillis()
+        manualEditNoAutocorrect = true
         clearCoreTouches()
         ic.beginBatchEdit()
         ic.deleteSurroundingText(word.length, 0)
         ic.setComposingText(viComposing, 1)
         ic.endBatchEdit()
         updateVietnameseSuggestions()
+    }
+
+    private fun tryViKoSpatialAutocorrect(
+        ic: android.view.inputmethod.InputConnection,
+        langCode: Int,
+        typed: String,
+        raw: String
+    ): String? {
+        if (typed.isEmpty() || coreHandle == 0L) return null
+        if (!isViKoSpatialAutocorrectAllowed()) return null
+        if (manualEditNoAutocorrect) {
+            dictionaryEngine.undoManager.consumeSuppressedOnce(typed)
+            if (raw.isNotEmpty() && raw != typed) dictionaryEngine.undoManager.consumeSuppressedOnce(raw)
+            return null
+        }
+        if (dictionaryEngine.undoManager.isIgnored(typed) ||
+            (raw.isNotEmpty() && dictionaryEngine.undoManager.isIgnored(raw))
+        ) {
+            return null
+        }
+        val suppressedTyped = dictionaryEngine.undoManager.consumeSuppressedOnce(typed)
+        val suppressedRaw = if (raw.isNotEmpty() && raw != typed) {
+            dictionaryEngine.undoManager.consumeSuppressedOnce(raw)
+        } else {
+            false
+        }
+        if (suppressedTyped || suppressedRaw) return null
+        val (prev2, prev1) = previousTwoWordsBeforeComposing(ic, typed)
+        val (tx, ty) = snapshotCoreTouchCoords()
+        val fix = JboardCore.autocorrectWord(coreHandle, langCode, prev2, prev1, typed, raw.ifEmpty { typed }, tx, ty)
+        return fix?.takeIf { it.isNotBlank() && it != typed }
     }
 
     private fun previousTwoWordsBeforeComposing(
@@ -3367,6 +3543,12 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         val ic = currentInputConnection
         val handle = coreHandle
         val shortcut = matchTextReplacement(raw = raw, composed = composing, triggerIsBoundary = true)
+        val spatialAllowed = isViKoSpatialAutocorrectAllowed()
+        val manualLocked = manualEditNoAutocorrect
+        val suppressedOrIgnored = dictionaryEngine.undoManager.isIgnored(composing) ||
+            dictionaryEngine.undoManager.isSuppressedOnce(composing) ||
+            (raw.isNotEmpty() && (dictionaryEngine.undoManager.isIgnored(raw) || dictionaryEngine.undoManager.isSuppressedOnce(raw)))
+        val (tx, ty) = snapshotCoreTouchCoords()
         val hasUserDb = ::userDictionaryDb.isInitialized
         val gen = suggestionGeneration.incrementAndGet()
 
@@ -3375,8 +3557,24 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             if (!shortcut.isNullOrBlank()) {
                 candidates.add(shortcut)
             }
+            var spatialFix: String? = null
             if (handle != 0L) {
                 val (prev2, prev1) = previousTwoWordsBeforeComposing(ic, composing)
+                if (spatialAllowed) {
+                    spatialFix = JboardCore.autocorrectWord(
+                        handle,
+                        JboardCore.LANG_VI,
+                        prev2,
+                        prev1,
+                        composing,
+                        raw.ifEmpty { composing },
+                        tx,
+                        ty
+                    )?.takeIf { it.isNotBlank() && it != composing }
+                    if (spatialFix != null && candidates.none { it.equals(spatialFix, ignoreCase = true) }) {
+                        candidates.add(spatialFix)
+                    }
+                }
                 for (s in JboardCore.suggestInContext(handle, JboardCore.LANG_VI, prev2, prev1, composing, 3)) {
                     val styled = matchSuggestionCase(s, composing, LanguageLayout.VIETNAMESE)
                     if (styled.isNotBlank() && candidates.none { it.equals(styled, ignoreCase = true) }) {
@@ -3403,14 +3601,17 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
                     isAutocorrectCandidate = false
                 )
             } else {
-                // Vietnamese Telex NEVER auto-corrects on Space (isAutocorrectCandidate = false).
+                val willSpatialAutocorrect = shortcut == null &&
+                    !spatialFix.isNullOrBlank() &&
+                    !manualLocked &&
+                    !suppressedOrIgnored
                 org.iosclone.keyboard.dictionary.AutocorrectResult(
                     centerCandidate = candidates.getOrElse(0) { "" },
                     leftCandidate = candidates.getOrElse(1) { "" },
                     rightCandidate = candidates.getOrElse(2) { "" },
-                    isExactMatch = true,
+                    isExactMatch = !willSpatialAutocorrect,
                     rawTypedWord = composing,
-                    isAutocorrectCandidate = false,
+                    isAutocorrectCandidate = willSpatialAutocorrect,
                     shortcutReplacement = shortcut
                 )
             }
@@ -3445,6 +3646,11 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         val ic = currentInputConnection
         val handle = coreHandle
         val shortcut = matchTextReplacement(raw = word, composed = word, triggerIsBoundary = true)
+        val spatialAllowed = isViKoSpatialAutocorrectAllowed()
+        val manualLocked = manualEditNoAutocorrect
+        val suppressedOrIgnored = dictionaryEngine.undoManager.isIgnored(word) ||
+            dictionaryEngine.undoManager.isSuppressedOnce(word)
+        val (tx, ty) = snapshotCoreTouchCoords()
         val gen = suggestionGeneration.incrementAndGet()
 
         val compute: () -> org.iosclone.keyboard.dictionary.AutocorrectResult? = {
@@ -3452,8 +3658,24 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             if (!shortcut.isNullOrBlank()) {
                 candidates.add(shortcut)
             }
+            var spatialFix: String? = null
             if (handle != 0L) {
                 val (prev2, prev1) = previousTwoWordsBeforeComposing(ic, word)
+                if (spatialAllowed) {
+                    spatialFix = JboardCore.autocorrectWord(
+                        handle,
+                        JboardCore.LANG_KO,
+                        prev2,
+                        prev1,
+                        word,
+                        word,
+                        tx,
+                        ty
+                    )?.takeIf { it.isNotBlank() && it != word }
+                    if (spatialFix != null && candidates.none { it.equals(spatialFix, ignoreCase = true) }) {
+                        candidates.add(spatialFix)
+                    }
+                }
                 for (s in JboardCore.suggestInContext(handle, JboardCore.LANG_KO, prev2, prev1, word, 3)) {
                     if (s.isNotBlank() && candidates.none { it.equals(s, ignoreCase = true) }) {
                         candidates.add(s)
@@ -3463,13 +3685,17 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             if (candidates.isEmpty()) {
                 null
             } else {
+                val willSpatialAutocorrect = shortcut == null &&
+                    !spatialFix.isNullOrBlank() &&
+                    !manualLocked &&
+                    !suppressedOrIgnored
                 org.iosclone.keyboard.dictionary.AutocorrectResult(
                     centerCandidate = candidates.getOrElse(0) { "" },
                     leftCandidate = candidates.getOrElse(1) { "" },
                     rightCandidate = candidates.getOrElse(2) { "" },
-                    isExactMatch = true,
+                    isExactMatch = !willSpatialAutocorrect,
                     rawTypedWord = word,
-                    isAutocorrectCandidate = false,
+                    isAutocorrectCandidate = willSpatialAutocorrect,
                     shortcutReplacement = shortcut
                 )
             }
@@ -3554,6 +3780,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
                         ic.commitText(phrase + sep, 1)
                         ic.endBatchEdit()
                         recordTextReplacementUndo(original = orig, expanded = phrase, separator = sep)
+                        manualEditNoAutocorrect = false
                         viComposing = ""
                         viRaw = ""
                         if (coreHandle != 0L) JboardCore.viReset(coreHandle)
@@ -3565,7 +3792,31 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
                         } else refreshAutoCapitalization()
                         return true
                     }
+                    val currentRaw = viRaw
                     val committed = (if (coreHandle != 0L) JboardCore.viCommitWord(coreHandle) else "").ifEmpty { viComposing }
+                    val spatialFix = if (c in ".,!?;:") {
+                        tryViKoSpatialAutocorrect(ic, JboardCore.LANG_VI, committed, currentRaw)
+                    } else null
+                    if (spatialFix != null) {
+                        val sep = if (shouldAutoSpaceAfterPunctuation(ic, text)) "$text " else text
+                        ic.beginBatchEdit()
+                        ic.commitText(spatialFix + sep, 1)
+                        ic.endBatchEdit()
+                        dictionaryEngine.undoManager.recordReplacement(original = committed, replaced = spatialFix, separator = sep)
+                        suppressedShortcutOnce = null
+                        manualEditNoAutocorrect = false
+                        viComposing = ""
+                        viRaw = ""
+                        clearCoreTouches()
+                        recordViKoCommittedWord(spatialFix)
+                        updateNextWordPredictions()
+                        if (c in ".!?" && currentMode != KeyboardMode.NUMERIC && currentMode != KeyboardMode.SYMBOL &&
+                            preferences.autoCapitalizationEnabled && supportsAutoCapitalization(currentLanguage)) {
+                            currentMode = KeyboardMode.UPPERCASE; updateKeyboardLayout()
+                        } else refreshAutoCapitalization()
+                        return true
+                    }
+                    manualEditNoAutocorrect = false
                     ic.commitText(committed, 1)
                     flushAcceptedCoreTouches()
                     viComposing = ""
@@ -3633,11 +3884,33 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
                         ic.commitText(phrase + sep, 1)
                         ic.endBatchEdit()
                         recordTextReplacementUndo(original = fullWord, expanded = phrase, separator = sep)
+                        manualEditNoAutocorrect = false
                         resetKoState()
                         clearCoreTouches()
                         updateNextWordPredictions()
                         return true
                     }
+                    val spatialFix = if (c in ".,!?;:") {
+                        tryViKoSpatialAutocorrect(ic, JboardCore.LANG_KO, fullWord, fullWord)
+                    } else null
+                    if (spatialFix != null) {
+                        val sep = if (shouldAutoSpaceAfterPunctuation(ic, text)) "$text " else text
+                        ic.beginBatchEdit()
+                        if (koComposing.isNotEmpty()) ic.setComposingText("", 1)
+                        ic.finishComposingText()
+                        if (koCommittedPrefix.isNotEmpty()) ic.deleteSurroundingText(koCommittedPrefix.length, 0)
+                        ic.commitText(spatialFix + sep, 1)
+                        ic.endBatchEdit()
+                        dictionaryEngine.undoManager.recordReplacement(original = fullWord, replaced = spatialFix, separator = sep)
+                        suppressedShortcutOnce = null
+                        manualEditNoAutocorrect = false
+                        resetKoState()
+                        clearCoreTouches()
+                        recordViKoCommittedWord(spatialFix)
+                        updateNextWordPredictions()
+                        return true
+                    }
+                    manualEditNoAutocorrect = false
                     if (tail.isNotEmpty()) ic.commitText(tail, 1) else ic.finishComposingText()
                     flushAcceptedCoreTouches()
                     resetKoState()
@@ -3732,6 +4005,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             viRaw = res.raw
             popCoreTouch()
             if (viComposing.isEmpty()) {
+                manualEditNoAutocorrect = false
                 ic.setComposingText("", 1)
                 ic.finishComposingText()
                 if (coreHandle != 0L) JboardCore.viReset(coreHandle)
@@ -3760,13 +4034,19 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
                 popCoreTouch()
                 ic.setComposingText(koComposing, 1)
                 if (koComposing.isEmpty()) ic.finishComposingText()
-                if (koWordBuffer.isEmpty()) updateNextWordPredictions() else updateKoreanSuggestions()
+                if (koWordBuffer.isEmpty()) {
+                    manualEditNoAutocorrect = false
+                    updateNextWordPredictions()
+                } else {
+                    updateKoreanSuggestions()
+                }
                 return true
             }
             if (koCommittedPrefix.isNotEmpty()) {
                 koCommittedPrefix.deleteCharAt(koCommittedPrefix.length - 1)
                 koWordBuffer.setLength(0)
                 koWordBuffer.append(koCommittedPrefix)
+                if (koWordBuffer.isEmpty()) manualEditNoAutocorrect = false
                 if (JboardCore.isNativeLoaded && coreHandle != 0L) JboardCore.koBackspace(coreHandle)
             }
             return false
@@ -3822,6 +4102,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
                 val orig = currentRaw.ifEmpty { currentComposing }
                 viComposing = ""
                 viRaw = ""
+                manualEditNoAutocorrect = false
                 if (coreHandle != 0L) JboardCore.viReset(coreHandle)
                 clearCoreTouches()
                 ic.beginBatchEdit()
@@ -3831,19 +4112,32 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
                 committedWord = phrase
             } else {
                 val committed = (if (coreHandle != 0L) JboardCore.viCommitWord(coreHandle) else "").ifEmpty { currentComposing }
+                val spatialFix = if (space) {
+                    tryViKoSpatialAutocorrect(ic, JboardCore.LANG_VI, committed, currentRaw)
+                } else null
                 suppressedShortcutOnce = null
+                manualEditNoAutocorrect = false
                 viComposing = ""
                 viRaw = ""
-                ic.beginBatchEdit()
-                if (committed == currentComposing) {
-                    ic.finishComposingText()
-                    if (separator.isNotEmpty()) ic.commitText(separator, 1)
+                if (spatialFix != null) {
+                    ic.beginBatchEdit()
+                    ic.commitText(spatialFix + separator, 1)
+                    ic.endBatchEdit()
+                    dictionaryEngine.undoManager.recordReplacement(original = committed, replaced = spatialFix, separator = separator)
+                    clearCoreTouches()
+                    committedWord = spatialFix
                 } else {
-                    ic.commitText(committed + separator, 1)
+                    ic.beginBatchEdit()
+                    if (committed == currentComposing) {
+                        ic.finishComposingText()
+                        if (separator.isNotEmpty()) ic.commitText(separator, 1)
+                    } else {
+                        ic.commitText(committed + separator, 1)
+                    }
+                    ic.endBatchEdit()
+                    flushAcceptedCoreTouches()
+                    committedWord = committed
                 }
-                ic.endBatchEdit()
-                flushAcceptedCoreTouches()
-                committedWord = committed
             }
             recordViKoCommittedWord(committedWord)
             if (space) {
@@ -3873,6 +4167,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             if (phrase != null) {
                 val hadComposing = koComposing.isNotEmpty()
                 val prefixLen = koCommittedPrefix.length
+                manualEditNoAutocorrect = false
                 resetKoState()
                 clearCoreTouches()
                 ic.beginBatchEdit()
@@ -3884,19 +4179,37 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
                 recordTextReplacementUndo(original = fullWord, expanded = phrase, separator = separator)
                 committedWord = phrase
             } else {
+                val spatialFix = if (space) {
+                    tryViKoSpatialAutocorrect(ic, JboardCore.LANG_KO, fullWord, fullWord)
+                } else null
                 val hadComposing = koComposing.isNotEmpty()
                 val oldComposing = koComposing
+                val prefixLen = koCommittedPrefix.length
+                suppressedShortcutOnce = null
+                manualEditNoAutocorrect = false
                 resetKoState()
-                ic.beginBatchEdit()
-                if (hadComposing && tail == oldComposing) {
+                if (spatialFix != null) {
+                    ic.beginBatchEdit()
+                    if (hadComposing) ic.setComposingText("", 1)
                     ic.finishComposingText()
-                    if (separator.isNotEmpty()) ic.commitText(separator, 1)
+                    if (prefixLen > 0) ic.deleteSurroundingText(prefixLen, 0)
+                    ic.commitText(spatialFix + separator, 1)
+                    ic.endBatchEdit()
+                    dictionaryEngine.undoManager.recordReplacement(original = fullWord, replaced = spatialFix, separator = separator)
+                    clearCoreTouches()
+                    committedWord = spatialFix
                 } else {
-                    ic.commitText(tail + separator, 1)
+                    ic.beginBatchEdit()
+                    if (hadComposing && tail == oldComposing) {
+                        ic.finishComposingText()
+                        if (separator.isNotEmpty()) ic.commitText(separator, 1)
+                    } else {
+                        ic.commitText(tail + separator, 1)
+                    }
+                    ic.endBatchEdit()
+                    flushAcceptedCoreTouches()
+                    committedWord = fullWord
                 }
-                ic.endBatchEdit()
-                flushAcceptedCoreTouches()
-                committedWord = fullWord
             }
             recordViKoCommittedWord(committedWord)
             if (space) {
@@ -3920,6 +4233,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             ic.commitText("$word ", 1)
             viComposing = ""
             viRaw = ""
+            manualEditNoAutocorrect = false
             if (coreHandle != 0L) JboardCore.viReset(coreHandle)
             clearCoreTouches()
             recordViKoCommittedWord(word)
@@ -3934,6 +4248,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             if (koCommittedPrefix.isNotEmpty()) ic.deleteSurroundingText(koCommittedPrefix.length, 0)
             ic.commitText("$word ", 1)
             ic.endBatchEdit()
+            manualEditNoAutocorrect = false
             resetKoState()
             clearCoreTouches()
             recordViKoCommittedWord(word)
@@ -3989,6 +4304,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         }
         ic?.finishComposingText()
         cjkCandidates = emptyList()
+        manualEditNoAutocorrect = false
         clearCoreTouches()
     }
 
