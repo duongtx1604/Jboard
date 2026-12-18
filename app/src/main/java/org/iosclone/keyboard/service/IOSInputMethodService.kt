@@ -130,6 +130,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     private var suppressedShortcutOnce: String? = null
     /** Uptime when reopenVietnameseWord() last re-attached a committed word (guards stale onUpdateSelection). */
     private var lastViReopenAt: Long = 0L
+    private var telexDisabledField: Boolean = false
     /** Uptime when Backspace last undid an autocorrection (guards stale onUpdateSelection). */
     private var lastAutocorrectUndoAt: Long = 0L
     /**
@@ -1091,6 +1092,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             inputVariation == EditorInfo.TYPE_TEXT_VARIATION_WEB_PASSWORD ||
             inputVariation == EditorInfo.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
         autoCapEligibleField = inputClass == EditorInfo.TYPE_CLASS_TEXT && !noCapVariation
+        telexDisabledField = noCapVariation
         autocorrectEligibleField = isAutocorrectEligibleInputType(inputType)
         fieldNoLearning = ((info?.imeOptions ?: 0) and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0
         if (!restarting) fieldIncognitoOff = false
@@ -3785,6 +3787,19 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             isExactMatch = true, rawTypedWord = ""))
     }
 
+    /**
+     * Returns true when the cursor sits inside an inline technical token (URL, email, handle,
+     * file path, snake_case identifier, or digit-attached code) where Vietnamese Telex should pause.
+     */
+    private fun isNonTelexInlineToken(ic: android.view.inputmethod.InputConnection): Boolean {
+        val before = try { ic.getTextBeforeCursor(48, 0)?.toString().orEmpty() } catch (_: Exception) { "" }
+        if (before.isEmpty()) return false
+        val token = before.takeLastWhile { !it.isWhitespace() }
+        if (token.isEmpty()) return false
+        if (token.last().isDigit()) return true
+        return token.any { it == '@' || it == '/' || it == '\\' || it == '_' || it == ':' || it == '.' }
+    }
+
     /** Tests: the conversion candidates on offer. */
     fun compositionCandidatesForTest(): List<String> = cjkCandidates.map { it.text }
 
@@ -3793,6 +3808,11 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         val c = text[0]
         val ic = currentInputConnection ?: return false
         if (currentLanguage == LanguageLayout.VIETNAMESE) {
+            // Never apply Vietnamese Telex in URL, Email, or Password fields.
+            if (telexDisabledField) {
+                if (viComposing.isNotEmpty()) resetComposition(commit = true)
+                return false
+            }
             if (!c.isLetter()) {
                 if (viComposing.isNotEmpty()) {
                     val phrase = if (c in ".,!?;:") matchTextReplacement(raw = viRaw, composed = viComposing, triggerIsBoundary = true) else null
@@ -3845,6 +3865,11 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
                     viComposing = ""
                     viRaw = ""
                 }
+                return false
+            }
+            // Never apply Telex inside inline URLs, handles, file paths, snake_case identifiers, or digit-attached codes
+            // (e.g. @duong, /mnt/hdd, user_name, google.com, v1.7, 2d).
+            if (viComposing.isEmpty() && isNonTelexInlineToken(ic)) {
                 return false
             }
             // iOS-style inline word editing: if cursor was placed right after an already-committed

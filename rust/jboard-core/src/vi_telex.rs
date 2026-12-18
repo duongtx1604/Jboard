@@ -116,6 +116,14 @@ impl ViTelexEngine {
     /// a return struct on the hot path.
     pub fn push_char_in_place(&mut self, ch: char) {
         self.raw_buffer.push(ch);
+        // Foreign onset guard: Vietnamese syllables never start with 'z', 'f', or 'j'.
+        // Keep raw ASCII verbatim so words like "zoom", "zero", "file", "java", "json"
+        // are never mangled into "zôm", "zẻo", etc.
+        if self.config.en_passthrough && starts_with_foreign_onset(&self.raw_buffer) {
+            self.composed_text.clear();
+            self.composed_text.push_str(&self.raw_buffer);
+            return;
+        }
         self.engine.process_key(ch, Mode::Vietnamese);
         self.sync_composed();
     }
@@ -138,6 +146,12 @@ impl ViTelexEngine {
     /// remaining vowels (e.g. `tiếng` -> `tiến`), keeping `raw_buffer` synchronized.
     pub fn backspace_in_place(&mut self) {
         if self.composed_text.is_empty() && self.raw_buffer.is_empty() {
+            return;
+        }
+        if self.config.en_passthrough && starts_with_foreign_onset(&self.raw_buffer) {
+            self.raw_buffer.pop();
+            self.composed_text.clear();
+            self.composed_text.push_str(&self.raw_buffer);
             return;
         }
         self.engine.remove_last_output_char();
@@ -191,8 +205,10 @@ impl ViTelexEngine {
     pub fn commit_word(&mut self) -> String {
         let result = if self.config.en_passthrough
             && !self.raw_buffer.is_empty()
-            && !self.composed_text.is_ascii()
-            && !self.engine.is_valid_word()
+            && self.composed_text != self.raw_buffer
+            && (starts_with_foreign_onset(&self.raw_buffer)
+                || (!self.composed_text.is_ascii() && !self.engine.is_valid_word())
+                || is_mangled_english_double_consonant(&self.raw_buffer, &self.composed_text))
         {
             self.raw_buffer.clone()
         } else {
@@ -348,6 +364,36 @@ fn word_to_telex_keys(word: &str) -> String {
         out.push(t);
     }
     out
+}
+
+/// Returns `true` when `raw` starts with a non-Vietnamese consonant (`z`, `f`, `j`)
+/// so words like `zoom`, `zero`, `file`, `free`, `java`, `json` pass through untouched.
+#[inline]
+fn starts_with_foreign_onset(raw: &str) -> bool {
+    matches!(
+        raw.as_bytes().first().map(|b| b.to_ascii_lowercase()),
+        Some(b'z' | b'f' | b'j')
+    )
+}
+
+/// Detects English words mangled by Telex double-tone escape dropping one consonant
+/// (e.g. `pass` -> `pas`, `boss` -> `bos`, `error` -> `eror`, `sorry` -> `sory`,
+/// `buffer` -> `bufer`, `coffee` -> `cofee`, `staff` -> `staf`, `arrow` -> `arow`)
+/// while preserving intentional short Telex escapes (`ass`->`as`, `aaa`->`aa`, `ddd`->`dd`, `www`->`ww`).
+#[inline]
+fn is_mangled_english_double_consonant(raw: &str, composed: &str) -> bool {
+    if raw.len() < 4 || !raw.is_ascii() || !composed.is_ascii() || composed.len() >= raw.len() {
+        return false;
+    }
+    let bytes = raw.as_bytes();
+    for pair in bytes.windows(2) {
+        let a = pair[0].to_ascii_lowercase();
+        let b = pair[1].to_ascii_lowercase();
+        if a == b && matches!(a, b's' | b'f' | b'r' | b'x' | b'j') {
+            return true;
+        }
+    }
+    false
 }
 
 #[cfg(test)]
