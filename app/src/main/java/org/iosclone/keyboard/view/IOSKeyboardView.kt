@@ -848,18 +848,22 @@ class IOSKeyboardView @JvmOverloads constructor(
         }
     }
 
+    private fun enterTrackpadMode() {
+        isTrackpadMode = true
+        trackpadLastX = downX; trackpadLastY = downY
+        trackpadDx = 0f; trackpadDy = 0f
+        popupOverlay?.hideMagnifier()
+        longPressHaptic()
+        actionListener?.onTrackpadStateChanged(true)
+        invalidate()
+    }
+
     private fun onLongPress() {
         val key = pressedKey?.let { withCustomAccents(it) } ?: return
         val l = layout ?: return
         when {
             key.keyType == KeyType.SPACE && preferences.spacebarTrackpadEnabled -> {
-                isTrackpadMode = true
-                trackpadLastX = downX; trackpadLastY = downY
-                trackpadDx = 0f; trackpadDy = 0f
-                popupOverlay?.hideMagnifier()
-                longPressHaptic()
-                actionListener?.onTrackpadStateChanged(true)
-                invalidate()
+                enterTrackpadMode()
             }
             key.keyType == KeyType.GLOBE || key.keyType == KeyType.EMOJI -> {
                 longPressHaptic()
@@ -1078,21 +1082,30 @@ class IOSKeyboardView @JvmOverloads constructor(
                     }
                     return true
                 }
-                // Swipe along the space bar: either move cursor immediately (if spaceSwipeCursor is on)
-                // or switch language cleanly on a horizontal swipe (keeping long-press for trackpad).
+                // Swipe along the space bar: dispatch cleanly on 3-mode spaceSwipeAction
+                // ("language" / "cursor" / "off"), decoupled from long-press spacebarTrackpadEnabled.
                 if (pk?.keyType == KeyType.SPACE) {
-                    if (preferences.spaceSwipeCursor && preferences.spacebarTrackpadEnabled &&
-                        abs(x - downX) > 14f * d && abs(x - downX) > abs(y - downY)) {
-                        mainHandler.removeCallbacks(longPressRunnable)
-                        onLongPress()
-                        return true
-                    }
-                    if (!spaceLanguageSwiped && abs(x - downX) >= 38f * d && abs(x - downX) > abs(y - downY) * 1.4f) {
-                        mainHandler.removeCallbacks(longPressRunnable)
-                        spaceLanguageSwiped = true
-                        playFeedback(SoundType.STANDARD, soundToo = false)
-                        actionListener?.onLanguageSwipe(if (x > downX) 1 else -1)
-                        return true
+                    when (preferences.spaceSwipeAction) {
+                        KeyboardPreferences.SPACE_SWIPE_CURSOR -> {
+                            if (abs(x - downX) > 14f * d && abs(x - downX) > abs(y - downY)) {
+                                mainHandler.removeCallbacks(longPressRunnable)
+                                enterTrackpadMode()
+                                return true
+                            }
+                        }
+                        KeyboardPreferences.SPACE_SWIPE_LANGUAGE -> {
+                            if (!spaceLanguageSwiped && abs(x - downX) >= 38f * d && abs(x - downX) > abs(y - downY) * 1.4f) {
+                                mainHandler.removeCallbacks(longPressRunnable)
+                                spaceLanguageSwiped = true
+                                playFeedback(SoundType.STANDARD, soundToo = false)
+                                actionListener?.onLanguageSwipe(if (x > downX) 1 else -1)
+                                return true
+                            }
+                        }
+                        KeyboardPreferences.SPACE_SWIPE_OFF -> {
+                            // Ignore horizontal swipe; tap still types Space and long-press
+                            // still opens trackpad if spacebarTrackpadEnabled is true.
+                        }
                     }
                     // Never slide from space bar onto letter keys.
                     return true
