@@ -2255,6 +2255,15 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
                         menu.item("Dictation") { startDictation() }
                     }
                 }
+                "top_bar" -> {
+                    menu.item(if (preferences.showTopBar) "Hide Top Bar" else "Show Top Bar") {
+                        preferences.showTopBar = !preferences.showTopBar
+                        updateTopBarVisibility()
+                    }
+                }
+                "undo" -> {
+                    menu.item("Undo") { undoRedo(redo = false) }
+                }
                 "emoji" -> {
                     menu.item("Emoji") { showEmojiPicker() }
                 }
@@ -2271,6 +2280,46 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         openMenu = menu
         menu.show(kv, anchor.left, anchor.top)
     }
+
+    /** Builds the Period (.) long-press floating popup with quick punctuation chips + power actions. */
+    private fun buildPeriodContextMenu(): IOSContextMenu {
+        val menu = IOSContextMenu(this, currentTheme)
+        val isWebField = preferences.webKeys && fieldKind != KeyboardLayoutFactory.FIELD_TEXT
+        if (isWebField) {
+            menu.chipRow(listOf(".com", ".vn", ".org", ".net", ".io").map { ext ->
+                ext to { onText(ext) }
+            })
+        } else {
+            menu.chipRow(listOf(",", "?", "!", ":", ";").map { ch ->
+                ch to { onText(ch) }
+            })
+            menu.chipRow(listOf("-", "(", ")", "@", "…").map { ch ->
+                ch to { onText(ch) }
+            })
+        }
+        menu.item("Clipboard") { showClipboardDrawer() }
+        if (preferences.dictationEnabled) {
+            menu.item("Dictation") { startDictation() }
+        }
+        menu.item("Undo") { undoRedo(redo = false) }
+        menu.item(if (preferences.showTopBar) "Hide Top Bar" else "Show Top Bar") {
+            preferences.showTopBar = !preferences.showTopBar
+            updateTopBarVisibility()
+        }
+        menu.item("Incognito Mode", selected = isIncognito()) { toggleIncognito() }
+        return menu
+    }
+
+    /** Period (.) held: show floating quick punctuation & actions menu right above the key. */
+    override fun onPeriodLongPress(anchor: RectF) {
+        val kv = keyboardView ?: return
+        openMenu?.dismiss()
+        val menu = buildPeriodContextMenu()
+        openMenu = menu
+        menu.show(kv, anchor.right, anchor.top, widthDp = 250, alignRight = true)
+    }
+
+    fun buildPeriodContextMenuForTest(): IOSContextMenu = buildPeriodContextMenu()
 
     /** Tests: ordered labels of the Globe long-press menu for the current preferences. */
     fun globeMenuLabelsForTest(): List<String> = buildGlobeContextMenu().titlesForTest()

@@ -419,6 +419,7 @@ class IOSKeyboardView @JvmOverloads constructor(
     /** Words selected by dragging left from ⌫ (-1 = not swiping). */
     private var deleteSwipeWords = -1
     private var spaceLanguageSwiped = false
+    private var longPressConsumed = false
 
     // Space-bar trackpad
     var isTrackpadMode = false
@@ -461,6 +462,7 @@ class IOSKeyboardView @JvmOverloads constructor(
         pressedKey = null
         isGliding = false
         spaceLanguageSwiped = false
+        longPressConsumed = false
         popupOverlay?.hideMagnifier()
         invalidate()
     }
@@ -866,11 +868,21 @@ class IOSKeyboardView @JvmOverloads constructor(
                 enterTrackpadMode()
             }
             key.keyType == KeyType.GLOBE || key.keyType == KeyType.EMOJI -> {
+                longPressConsumed = true
                 longPressHaptic()
                 val anchor = RectF(key.bounds)
                 pressedKey = null
                 invalidate()
                 actionListener?.onGlobeLongPress(anchor)
+            }
+            key.keyType == KeyType.CHARACTER && key.label == "." && !previewMode -> {
+                longPressConsumed = true
+                popupOverlay?.hideMagnifier()
+                longPressHaptic()
+                val anchor = RectF(key.bounds)
+                pressedKey = null
+                invalidate()
+                actionListener?.onPeriodLongPress(anchor)
             }
             key.accents.size > 1 -> {
                 val items = key.accents
@@ -1009,6 +1021,7 @@ class IOSKeyboardView @JvmOverloads constructor(
                 downX = x; downY = y
                 isGliding = false
                 spaceLanguageSwiped = false
+                longPressConsumed = false
                 gestureTrailRenderer.clear()
                 gestureStrokePoints.clear()
                 gestureStrokePoints.add(org.iosclone.keyboard.gesture.GesturePoint(x, y, System.currentTimeMillis()))
@@ -1029,6 +1042,7 @@ class IOSKeyboardView @JvmOverloads constructor(
             }
 
             MotionEvent.ACTION_MOVE -> {
+                if (longPressConsumed) return true
                 if (isTrackpadMode) {
                     trackpadDx += x - trackpadLastX
                     trackpadDy += y - trackpadLastY
@@ -1138,6 +1152,21 @@ class IOSKeyboardView @JvmOverloads constructor(
 
                 // A press that started on ⌫ stays on ⌫ (never slides onto a letter).
                 if (pk?.keyType == KeyType.DELETE) return true
+                // Guard Emoji, Globe, and Period keys against slight thumb jitter while holding
+                // so long-press menus open reliably without accidentally triggering a tap on release.
+                val dk = downKey
+                val isMenuHoldKey = dk != null && (
+                    dk.keyType == KeyType.EMOJI ||
+                    dk.keyType == KeyType.GLOBE ||
+                    (dk.keyType == KeyType.CHARACTER && dk.label == ".")
+                )
+                if (isMenuHoldKey && kotlin.math.hypot(x - downX, y - downY) <= 18f * d) {
+                    if (pressedKey !== dk) {
+                        pressedKey = dk
+                        invalidate()
+                    }
+                    return true
+                }
                 // Sliding to another key (iOS commits the key under the finger on release)
                 val key = l.findKeyAt(x, y)
                 if (key !== pressedKey) {
@@ -1160,6 +1189,13 @@ class IOSKeyboardView @JvmOverloads constructor(
                 mainHandler.removeCallbacks(longPressRunnable)
                 mainHandler.removeCallbacks(backspaceRepeatRunnable)
                 popupOverlay?.hideMagnifier()
+
+                if (longPressConsumed) {
+                    longPressConsumed = false
+                    pressedKey = null
+                    invalidate()
+                    return true
+                }
 
                 if (isTrackpadMode) {
                     isTrackpadMode = false

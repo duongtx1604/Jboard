@@ -23,6 +23,8 @@ class KeyboardPreferences(context: Context) {
             "floating",
             "incognito",
             "dictation",
+            "top_bar",
+            "undo",
             "emoji"
         )
         val DEFAULT_GLOBE_MENU_ITEMS = listOf("languages", "settings", "one_handed")

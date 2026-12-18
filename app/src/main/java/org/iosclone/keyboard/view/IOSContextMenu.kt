@@ -26,12 +26,17 @@ class IOSContextMenu(
 ) {
     data class Item(val title: String, val selected: Boolean = false, val action: () -> Unit)
     data class IconItem(val icon: String, val selected: Boolean, val description: String, val action: () -> Unit)
+    data class ChipItem(val label: String, val action: () -> Unit)
 
+    private val chipRows = mutableListOf<List<ChipItem>>()
     private val items = mutableListOf<Item>()
     private val iconItems = mutableListOf<IconItem>()
     private var popup: PopupWindow? = null
     private val d = context.resources.displayMetrics.density
 
+    fun chipRow(chips: List<Pair<String, () -> Unit>>) = apply {
+        if (chips.isNotEmpty()) chipRows += chips.map { ChipItem(it.first, it.second) }
+    }
     fun item(title: String, selected: Boolean = false, action: () -> Unit) = apply { items += Item(title, selected, action) }
     fun iconItem(icon: String, selected: Boolean, description: String, action: () -> Unit) =
         apply { iconItems += IconItem(icon, selected, description, action) }
@@ -52,6 +57,28 @@ class IOSContextMenu(
             elevation = 18f * d
             val p = (8 * d).toInt()
             setPadding(p, p, p, p)
+        }
+        if (chipRows.isNotEmpty()) {
+            for (chips in chipRows) {
+                val bar = LinearLayout(context).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (42 * d).toInt()).apply {
+                        bottomMargin = (4 * d).toInt()
+                    }
+                }
+                for (chip in chips) bar.addView(chipButton(chip))
+                root.addView(bar)
+            }
+            if (items.isNotEmpty() || iconItems.isNotEmpty()) {
+                root.addView(View(context).apply {
+                    setBackgroundColor(if (theme.isDark) 0x26FFFFFF else 0x16000000)
+                    layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, maxOf(1, (0.75f * d).toInt())).apply {
+                        val mh = (10 * d).toInt()
+                        setMargins(mh, (2 * d).toInt(), mh, (4 * d).toInt())
+                    }
+                })
+            }
         }
         for (it in items) root.addView(row(it))
         if (iconItems.isNotEmpty()) {
@@ -85,6 +112,24 @@ class IOSContextMenu(
         background = pill(item.selected)
         isClickable = true
         setOnClickListener { popup?.dismiss(); item.action() }
+    }
+
+    private fun chipButton(chip: ChipItem): View = TextView(context).apply {
+        text = chip.label
+        textSize = if (chip.label.length > 2) 13.5f else 17f
+        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        setTextColor(theme.textPrimary)
+        gravity = Gravity.CENTER
+        layoutParams = LinearLayout.LayoutParams(0, (38 * d).toInt(), 1f).apply {
+            val m = (2 * d).toInt()
+            setMargins(m, 0, m, 0)
+        }
+        background = GradientDrawable().apply {
+            setColor(if (theme.isDark) 0x1EFFFFFF else ColorMath.withAlpha(0xFF787880.toInt(), 0x1C))
+            cornerRadius = 14f * d
+        }
+        isClickable = true
+        setOnClickListener { popup?.dismiss(); chip.action() }
     }
 
     private fun iconButton(ic: IconItem): View = ImageView(context).apply {
@@ -141,6 +186,7 @@ class IOSContextMenu(
     /** The popup itself, for tests. */
     fun popupForTest(): PopupWindow? = popup
     fun titlesForTest(): List<String> = items.map { it.title }
+    fun chipsForTest(): List<String> = chipRows.flatten().map { it.label }
 
     companion object {
         private val open = java.util.Collections.newSetFromMap(java.util.WeakHashMap<IOSContextMenu, Boolean>())
