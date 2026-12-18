@@ -280,6 +280,9 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
 
     private fun applyNonVisualSettings() {
         suggestionStripView?.onSwipe = if (preferences.swipeUndoRedo) { dir -> undoRedo(redo = dir > 0) } else null
+        suggestionStripView?.showMicButton = preferences.dictationEnabled && preferences.showMicKey
+        suggestionStripView?.showClipboardButton = preferences.showClipboardButton
+        suggestionStripView?.invalidate()
         // Keep the language inside the user's keyboard list.
         val langs = preferences.enabledLanguages
         // Settings switched the keyboard language (App Language follows through to here).
@@ -1406,7 +1409,11 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         val effectiveFieldKind = if (preferences.webKeys && !emojiSearchActive && !translateActive && !wtDescribeActive) fieldKind else KeyboardLayoutFactory.FIELD_TEXT
         val emojiInRowFlag = !tools && (shortLand || emojiInRowPref || !preferences.keysBelowKeyboard)
         val globeInRowFlag = !tools && multi && !shortLand && preferences.keysBelowKeyboard && !emojiInRowPref
-        val cacheKey = buildString(96) {
+        val customRows = preferences.customLetterRows(currentLanguage)
+        val customLetters = preferences.customPage("letters_" + currentLanguage.name)
+        val customNumbers = preferences.customPage("numbers")
+        val customSymbolPage = preferences.customPage("symbols")
+        val cacheKey = buildString(128) {
             append(currentLanguage.name).append('|').append(currentMode.name).append('|')
             append(effectiveOneHanded.name).append('|').append(returnLabel).append('|')
             append(preferences.showNumberRow).append('|').append(preferences.showPeriodKey).append('|')
@@ -1416,7 +1423,11 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             append(preferences.gboardSymbols).append('|').append(effectiveFieldKind).append('|')
             append(preferences.symbolHints).append('|').append(preferences.koreanLongPressTense).append('|')
             append(preferences.keyRemap.hashCode()).append('|')
-            append(preferences.customSymbols.hashCode()).append('|').append(preferences.customHints.hashCode())
+            append(preferences.customSymbols.hashCode()).append('|').append(preferences.customHints.hashCode()).append('|')
+            append(customRows.hashCode()).append('|')
+            append(customLetters.hashCode()).append('|')
+            append(customNumbers.hashCode()).append('|')
+            append(customSymbolPage.hashCode())
         }
         val layout = (layoutCache[cacheKey] ?: KeyboardLayoutFactory.createLayout(
             language = currentLanguage,
@@ -1438,13 +1449,13 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             remap = preferences.keyRemap,
             customSymbols = preferences.customSymbols,
             gboardSymbols = preferences.gboardSymbols,
-            customRows = preferences.customLetterRows(currentLanguage),
+            customRows = customRows,
             fieldKind = effectiveFieldKind,
             symbolHints = preferences.symbolHints,
             customHints = preferences.customHints,
-            customLetters = preferences.customPage("letters_" + currentLanguage.name),
-            customNumbers = preferences.customPage("numbers"),
-            customSymbolPage = preferences.customPage("symbols"),
+            customLetters = customLetters,
+            customNumbers = customNumbers,
+            customSymbolPage = customSymbolPage,
             koreanLongPressTense = preferences.koreanLongPressTense
         ).also { layoutCache[cacheKey] = it }).apply {
             // Space Below the Keys also tightens the bar of icons under the keys (46 → 32 dp;
@@ -2668,9 +2679,13 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             ic.deleteSurroundingText(wordBuffer.length, 0)
         }
         ic.commitText(candidate + " ", 1)
-        val textBefore = ic.getTextBeforeCursor(100, 0)?.toString() ?: ""
-        val previousWords = extractPreviousWords(textBefore)
-        dictionaryEngine.onWordCommitted(candidate, previousWords = previousWords.dropLast(1))
+        if (currentLanguage == LanguageLayout.VIETNAMESE || currentLanguage == LanguageLayout.KOREAN) {
+            recordViKoCommittedWord(candidate)
+        } else {
+            val textBefore = ic.getTextBeforeCursor(100, 0)?.toString() ?: ""
+            val previousWords = extractPreviousWords(textBefore)
+            dictionaryEngine.onWordCommitted(candidate, previousWords = previousWords.dropLast(1))
+        }
         wordBuffer.clear()
         currentWordTouches.clear()
         updateNextWordPredictions()
@@ -2708,6 +2723,30 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             return
         }
         val previousWords = extractPreviousWords(textBefore)
+        if (currentLanguage == LanguageLayout.VIETNAMESE || currentLanguage == LanguageLayout.KOREAN) {
+            val prev1 = previousWords.lastOrNull() ?: ""
+            val prev2 = if (previousWords.size >= 2) previousWords[previousWords.size - 2] else ""
+            val nextWords = if (coreHandle != 0L && prev1.isNotEmpty()) {
+                JboardCore.predictNext(coreHandle, coreLangCode(), prev2, prev1, 3)
+            } else {
+                emptyList()
+            }
+            if (nextWords.isEmpty()) {
+                suggestionStripView?.clearSuggestions()
+            } else {
+                suggestionStripView?.setSuggestions(
+                    org.iosclone.keyboard.dictionary.AutocorrectResult(
+                        centerCandidate = nextWords.getOrElse(0) { "" },
+                        leftCandidate = nextWords.getOrElse(1) { "" },
+                        rightCandidate = nextWords.getOrElse(2) { "" },
+                        isExactMatch = true,
+                        rawTypedWord = "",
+                        isAutocorrectCandidate = false
+                    )
+                )
+            }
+            return
+        }
         val nextResult = dictionaryEngine.getSuggestions(
             rawInput = "",
             previousWords = previousWords,
@@ -3325,6 +3364,34 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         return true
     }
 
+    /**
+     * Records a committed VI/KO word into on-device bigram learning (`JboardCore`) and
+     * personal vocabulary (`userDictionaryDb`), respecting incognito mode.
+     */
+    private fun recordViKoCommittedWord(committedWord: String) {
+        if (isIncognito()) return
+        val trimmed = committedWord.trim()
+        if (trimmed.isEmpty()) return
+        val ic = currentInputConnection
+        val textBefore = try { ic?.getTextBeforeCursor(100, 0)?.toString() ?: "" } catch (_: Exception) { "" }
+        val words = extractPreviousWords(textBefore)
+        val committedParts = trimmed.split(WORD_SPLIT).filter { it.isNotBlank() }
+        if (committedParts.isEmpty()) return
+        val prevIdx = words.size - committedParts.size - 1
+        var prev = if (prevIdx >= 0) words[prevIdx] else ""
+        val langCode = coreLangCode()
+        val langName = currentLanguage.name
+        for (part in committedParts) {
+            if (coreHandle != 0L && prev.isNotEmpty()) {
+                JboardCore.recordCommittedWord(coreHandle, langCode, prev, part)
+            }
+            if (::userDictionaryDb.isInitialized && part.any { it.isLetter() }) {
+                userDictionaryDb.insertOrIncrementWord(part, langName)
+            }
+            prev = part
+        }
+    }
+
     /** Space: Japanese / Chinese convert to the first candidate; VI / KO check Text Replacement then commit without autocorrect. */
     private fun composeEnd(space: Boolean): Boolean {
         val ic = currentInputConnection ?: return false
@@ -3334,6 +3401,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             val currentComposing = viComposing
             val currentRaw = viRaw
             val phrase = matchTextReplacement(raw = currentRaw, composed = currentComposing, triggerIsBoundary = true)
+            val committedWord: String
             if (phrase != null) {
                 val orig = currentRaw.ifEmpty { currentComposing }
                 viComposing = ""
@@ -3344,6 +3412,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
                 ic.commitText(phrase + separator, 1)
                 ic.endBatchEdit()
                 recordTextReplacementUndo(original = orig, expanded = phrase, separator = separator)
+                committedWord = phrase
             } else {
                 val committed = (if (coreHandle != 0L) JboardCore.viCommitWord(coreHandle) else "").ifEmpty { currentComposing }
                 viComposing = ""
@@ -3357,7 +3426,9 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
                 }
                 ic.endBatchEdit()
                 flushAcceptedCoreTouches()
+                committedWord = committed
             }
+            recordViKoCommittedWord(committedWord)
             if (space) {
                 lastKeyWasSpace = true
                 spaceFollowedWord = true
@@ -3381,6 +3452,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
                 fullWord = (koCommittedPrefix.toString() + tail).ifEmpty { koWordBuffer.toString() }
             }
             val phrase = matchTextReplacement(raw = fullWord, composed = fullWord, triggerIsBoundary = true)
+            val committedWord: String
             if (phrase != null) {
                 val hadComposing = koComposing.isNotEmpty()
                 val prefixLen = koCommittedPrefix.length
@@ -3393,6 +3465,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
                 ic.commitText(phrase + separator, 1)
                 ic.endBatchEdit()
                 recordTextReplacementUndo(original = fullWord, expanded = phrase, separator = separator)
+                committedWord = phrase
             } else {
                 val hadComposing = koComposing.isNotEmpty()
                 val oldComposing = koComposing
@@ -3406,7 +3479,9 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
                 }
                 ic.endBatchEdit()
                 flushAcceptedCoreTouches()
+                committedWord = fullWord
             }
+            recordViKoCommittedWord(committedWord)
             if (space) {
                 lastKeyWasSpace = true
                 spaceFollowedWord = true
@@ -3430,6 +3505,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             viRaw = ""
             if (coreHandle != 0L) JboardCore.viReset(coreHandle)
             clearCoreTouches()
+            recordViKoCommittedWord(word)
             updateNextWordPredictions()
             refreshAutoCapitalization()
             return true
@@ -3443,6 +3519,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             ic.endBatchEdit()
             resetKoState()
             clearCoreTouches()
+            recordViKoCommittedWord(word)
             updateNextWordPredictions()
             return true
         }
