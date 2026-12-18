@@ -219,6 +219,8 @@ object KeyboardLayoutFactory {
     const val FIELD_EMAIL = 2
     /** What "." offers when held in link and email fields (like iOS's .com key). */
     val WEB_ENDINGS = listOf(".", ".com", ".org", ".net", ".edu", ".io", ".co")
+    /** Quick punctuation accents offered when holding "." on the bottom row in text fields (Gboard / Laban Key style). */
+    val PERIOD_QUICK_ACCENTS = listOf(".", ",", "?", "!", "'", "\"", "-", ":", ";", "(", ")", "/", "@", "~")
     /** Symbol hints for the three letter rows (Gboard style). */
     private val SYMBOL_HINT_ROWS = listOf("%^~|[]<>{}", "@#&*-+=()", "_$\"';:!?")
 
@@ -233,7 +235,7 @@ object KeyboardLayoutFactory {
                     if (k.keyType != KeyType.CHARACTER) k else {
                         val i = li++
                         val id = k.remappedFrom ?: k.label.lowercase()
-                        val sym = if (symbolHints && !(letterRow == 0 && numberHints)) SYMBOL_HINT_ROWS.getOrNull(letterRow)?.getOrNull(i)?.toString() else null
+                        val sym = if (symbolHints && !(letterRow == 0 && numberHints && first == 0)) SYMBOL_HINT_ROWS.getOrNull(letterRow)?.getOrNull(i)?.toString() else null
                         val hint = custom[id]?.takeIf { it.isNotBlank() } ?: sym
                         if (hint == null || hint == k.secondaryLabel) k else {
                             val base = k.accents.filter { it != k.secondaryLabel }.ifEmpty { listOf(k.label) }
@@ -291,7 +293,10 @@ object KeyboardLayoutFactory {
         // Link fields get "/" and ".", email fields "@" and "." next to the space bar (iOS).
         if (spec.web == FIELD_URL) row.add(KeyDefinition(code = '/'.code, label = "/", keyType = KeyType.CHARACTER, weight = 1.0f, accents = listOf("/", "\\", ":")))
         if (spec.web == FIELD_EMAIL) row.add(KeyDefinition(code = '@'.code, label = "@", keyType = KeyType.CHARACTER, weight = 1.0f))
-        if (spec.period || spec.web != FIELD_TEXT) row.add(KeyDefinition(code = 46, label = ".", keyType = KeyType.CHARACTER, weight = 1.0f))
+        if (spec.period || spec.web != FIELD_TEXT) {
+            val periodAccents = if (spec.web == FIELD_TEXT) PERIOD_QUICK_ACCENTS else WEB_ENDINGS
+            row.add(KeyDefinition(code = 46, label = ".", keyType = KeyType.CHARACTER, weight = 1.0f, accents = periodAccents))
+        }
         row.add(KeyDefinition(code = -4, label = "↵", keyType = KeyType.RETURN, weight = 2.45f))
         return row
     }

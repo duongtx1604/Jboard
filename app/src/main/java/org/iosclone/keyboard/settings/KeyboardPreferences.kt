@@ -100,6 +100,11 @@ class KeyboardPreferences(context: Context) {
         get() = prefs.getBoolean("double_space_period", true)
         set(value) = prefs.edit().putBoolean("double_space_period", value).apply()
 
+    /** Automatically insert a space after punctuation (,.!?;:) typed right after a letter. */
+    var autoSpaceAfterPunctuation: Boolean
+        get() = prefs.getBoolean("auto_space_after_punctuation", false)
+        set(value) = prefs.edit().putBoolean("auto_space_after_punctuation", value).apply()
+
     var spacebarTrackpadEnabled: Boolean
         get() = prefs.getBoolean("spacebar_trackpad", true)
         set(value) = prefs.edit().putBoolean("spacebar_trackpad", value).apply()

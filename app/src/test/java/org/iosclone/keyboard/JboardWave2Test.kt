@@ -1,6 +1,7 @@
 package org.iosclone.keyboard
 
 import android.content.Context
+import android.view.inputmethod.EditorInfo
 import org.iosclone.keyboard.dictionary.TextReplacementManager
 import org.iosclone.keyboard.layout.KeyType
 import org.iosclone.keyboard.layout.KeyboardLayoutFactory
@@ -35,9 +36,10 @@ class JboardWave2Test {
 
     private inline fun withHarness(
         noinline configure: KeyboardPreferences.() -> Unit = {},
+        inputType: Int = EditorInfo.TYPE_CLASS_TEXT or EditorInfo.TYPE_TEXT_FLAG_CAP_SENTENCES,
         block: (TypingHarness) -> Unit
     ) {
-        val h = TypingHarness(configure = configure)
+        val h = TypingHarness(inputType = inputType, configure = configure)
         try {
             block(h)
         } finally {
@@ -360,5 +362,189 @@ class JboardWave2Test {
             h.idle(50)
             assertEquals("ㅅㅅ", h.text)
         }
+    }
+
+    @Test
+    fun autoSpaceAfterPunctuationInsertsSpaceAfterLettersAndTriggersAutoCap() {
+        val prefs = KeyboardPreferences(appContext)
+        assertFalse(prefs.autoSpaceAfterPunctuation)
+        prefs.autoSpaceAfterPunctuation = true
+        assertTrue(appContext.getSharedPreferences("ios_keyboard_prefs", Context.MODE_PRIVATE)
+            .getBoolean("auto_space_after_punctuation", false))
+
+        withHarness(configure = {
+            enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.VIETNAMESE, LanguageLayout.KOREAN)
+            activeLanguage = LanguageLayout.QWERTY
+            autoSpaceAfterPunctuation = true
+            autoCapitalizationEnabled = true
+            autocorrectEnabled = false
+        }) { h ->
+            h.type("hello")
+            h.raw(",")
+            assertEquals("Hello, ", h.text)
+            assertEquals(KeyboardMode.LOWERCASE, h.keyboard.layout!!.mode)
+
+            h.type("world")
+            h.raw(".")
+            assertEquals("Hello, world. ", h.text)
+            assertEquals(KeyboardMode.UPPERCASE, h.keyboard.layout!!.mode)
+
+            h.type("ok")
+            h.raw("!")
+            assertEquals("Hello, world. Ok! ", h.text)
+            assertEquals(KeyboardMode.UPPERCASE, h.keyboard.layout!!.mode)
+
+            h.type("really")
+            h.raw("?")
+            assertEquals("Hello, world. Ok! Really? ", h.text)
+            assertEquals(KeyboardMode.UPPERCASE, h.keyboard.layout!!.mode)
+
+            h.type("yes")
+            h.raw(";")
+            assertEquals("Hello, world. Ok! Really? Yes; ", h.text)
+            assertEquals(KeyboardMode.LOWERCASE, h.keyboard.layout!!.mode)
+
+            h.type("note")
+            h.raw(":")
+            assertEquals("Hello, world. Ok! Really? Yes; note: ", h.text)
+            assertEquals(KeyboardMode.LOWERCASE, h.keyboard.layout!!.mode)
+        }
+
+        // Disabled (default): no auto-space after punctuation
+        withHarness(configure = {
+            enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.VIETNAMESE, LanguageLayout.KOREAN)
+            activeLanguage = LanguageLayout.QWERTY
+            autoSpaceAfterPunctuation = false
+            autocorrectEnabled = false
+        }) { h ->
+            h.raw("hello,world")
+            assertEquals("hello,world", h.text)
+        }
+    }
+
+    @Test
+    fun autoSpaceAfterPunctuationSkipsDigitsWhitespaceRepeatedPunctAndSpecialFields() {
+        withHarness(configure = {
+            enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.VIETNAMESE, LanguageLayout.KOREAN)
+            activeLanguage = LanguageLayout.QWERTY
+            autoSpaceAfterPunctuation = true
+            autocorrectEnabled = false
+        }) { h ->
+            // Digits: 3.14 must NOT get a space after '.'
+            h.raw("3.14")
+            assertEquals("3.14", h.text)
+
+            // Punctuation right after whitespace (colon does not space-hug): no auto-space
+            h.raw(" ")
+            h.raw(":")
+            assertEquals("3.14 :", h.text)
+
+            // Repeated punctuation right after punctuation: no auto-space
+            h.raw("...")
+            assertEquals("3.14 :...", h.text)
+        }
+
+        // URL field: no auto-space after '.'
+        withHarness(
+            inputType = EditorInfo.TYPE_CLASS_TEXT or EditorInfo.TYPE_TEXT_VARIATION_URI,
+            configure = {
+                activeLanguage = LanguageLayout.QWERTY
+                autoSpaceAfterPunctuation = true
+                autocorrectEnabled = false
+            }
+        ) { h ->
+            h.raw("example.com")
+            assertEquals("example.com", h.text)
+        }
+
+        // EMAIL field: no auto-space after '.'
+        withHarness(
+            inputType = EditorInfo.TYPE_CLASS_TEXT or EditorInfo.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
+            configure = {
+                activeLanguage = LanguageLayout.QWERTY
+                autoSpaceAfterPunctuation = true
+                autocorrectEnabled = false
+            }
+        ) { h ->
+            h.raw("jack.duong@example.com")
+            assertEquals("jack.duong@example.com", h.text)
+        }
+
+        // PASSWORD field: no auto-space after '.'
+        withHarness(
+            inputType = EditorInfo.TYPE_CLASS_TEXT or EditorInfo.TYPE_TEXT_VARIATION_PASSWORD,
+            configure = {
+                activeLanguage = LanguageLayout.QWERTY
+                autoSpaceAfterPunctuation = true
+                autocorrectEnabled = false
+            }
+        ) { h ->
+            h.raw("abc.def")
+            assertEquals("abc.def", h.text)
+        }
+    }
+
+    @Test
+    fun periodKeyOffersQuickPunctuationAccentsInTextFieldAndWebEndingsInUrlEmailFields() {
+        val expectedQuick = listOf(".", ",", "?", "!", "'", "\"", "-", ":", ";", "(", ")", "/", "@", "~")
+
+        val textLayout = KeyboardLayoutFactory.createLayout(
+            language = LanguageLayout.QWERTY,
+            mode = KeyboardMode.LOWERCASE,
+            showPeriodKey = true,
+            fieldKind = KeyboardLayoutFactory.FIELD_TEXT
+        )
+        val textDot = textLayout.rows.last().first { it.keyType == KeyType.CHARACTER && it.label == "." }
+        assertEquals(expectedQuick, textDot.accents)
+
+        val urlLayout = KeyboardLayoutFactory.createLayout(
+            language = LanguageLayout.QWERTY,
+            mode = KeyboardMode.LOWERCASE,
+            showPeriodKey = true,
+            fieldKind = KeyboardLayoutFactory.FIELD_URL
+        )
+        val urlDot = urlLayout.rows.last().first { it.keyType == KeyType.CHARACTER && it.label == "." }
+        assertEquals(KeyboardLayoutFactory.WEB_ENDINGS, urlDot.accents)
+
+        val emailLayout = KeyboardLayoutFactory.createLayout(
+            language = LanguageLayout.QWERTY,
+            mode = KeyboardMode.LOWERCASE,
+            showPeriodKey = true,
+            fieldKind = KeyboardLayoutFactory.FIELD_EMAIL
+        )
+        val emailDot = emailLayout.rows.last().first { it.keyType == KeyType.CHARACTER && it.label == "." }
+        assertEquals(KeyboardLayoutFactory.WEB_ENDINGS, emailDot.accents)
+    }
+
+    @Test
+    fun symbolHintsApplyOnTopLetterRowWhenNumberRowIsShownEvenWithNumberHintsEnabled() {
+        // showNumberRow = true + numberHints = true + symbolHints = true -> top letter row gets symbol hints
+        val withNumRow = KeyboardLayoutFactory.createLayout(
+            language = LanguageLayout.QWERTY,
+            mode = KeyboardMode.LOWERCASE,
+            showNumberRow = true,
+            numberHints = true,
+            symbolHints = true
+        )
+        val topLetterRow = withNumRow.rows[1]
+        val expectedTopSymbols = "%^~|[]<>{}"
+        for (i in expectedTopSymbols.indices) {
+            val key = topLetterRow[i]
+            val expectedSym = expectedTopSymbols[i].toString()
+            assertEquals("secondaryLabel for ${key.label}", expectedSym, key.secondaryLabel)
+            assertEquals("first accent for ${key.label}", expectedSym, key.accents.first())
+        }
+
+        // showNumberRow = false + numberHints = true + symbolHints = true -> top letter row keeps number hints
+        val withoutNumRow = KeyboardLayoutFactory.createLayout(
+            language = LanguageLayout.QWERTY,
+            mode = KeyboardMode.LOWERCASE,
+            showNumberRow = false,
+            numberHints = true,
+            symbolHints = true
+        )
+        val qWithoutNumRow = withoutNumRow.rows[0].first { it.label == "q" }
+        assertEquals("1", qWithoutNumRow.secondaryLabel)
+        assertEquals("1", qWithoutNumRow.accents.first())
     }
 }
