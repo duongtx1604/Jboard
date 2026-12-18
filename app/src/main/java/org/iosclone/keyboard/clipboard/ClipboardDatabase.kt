@@ -159,6 +159,17 @@ class ClipboardDatabase(context: Context) : SQLiteOpenHelper(context, DATABASE_N
         db.update(TABLE_NAME, values, "$COLUMN_ID = ?", arrayOf(id.toString()))
     }
 
+    fun updateClipText(id: Long, newText: String): Boolean {
+        val trimmed = newText.trim()
+        if (trimmed.isEmpty()) return false
+        val db = writableDatabase
+        val values = ContentValues().apply {
+            put(COLUMN_TEXT, trimmed)
+            put(COLUMN_TIMESTAMP, System.currentTimeMillis())
+        }
+        return db.update(TABLE_NAME, values, "$COLUMN_ID = ?", arrayOf(id.toString())) > 0
+    }
+
     fun deleteClip(id: Long) {
         val db = writableDatabase
         db.delete(TABLE_NAME, "$COLUMN_ID = ?", arrayOf(id.toString()))

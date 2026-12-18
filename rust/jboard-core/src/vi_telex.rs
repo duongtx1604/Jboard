@@ -577,6 +577,28 @@ mod tests {
         assert_eq!(engine.push_char('s').composed, "hóa");
     }
 
+    #[test]
+    fn test_rebuild_from_text_replace_tone_and_backspace_repair() {
+        let mut engine = ViTelexEngine::new();
+        // Direct tone replacement on already-committed word: "sữa" + 'r' -> "sửa"
+        assert_eq!(engine.rebuild_from_text("sữa").composed, "sữa");
+        assert_eq!(engine.push_char('r').composed, "sửa");
+
+        // Remove tone on already-committed word: "sữa" + 'z' -> "sưa"
+        assert_eq!(engine.rebuild_from_text("sữa").composed, "sữa");
+        assert_eq!(engine.push_char('z').composed, "sưa");
+
+        // Backspace last char of "sữa" -> "sữ" (tone stays on ư), then re-type 'a' + 'r' -> "sửa"
+        assert_eq!(engine.rebuild_from_text("sữa").composed, "sữa");
+        assert_eq!(engine.backspace().composed, "sữ");
+        assert_eq!(engine.push_char('a').composed, "sữa");
+        assert_eq!(engine.push_char('r').composed, "sửa");
+
+        // Change tone on multi-char word: "tiếng" + 'f' -> "tiềng"
+        assert_eq!(engine.rebuild_from_text("tiếng").composed, "tiếng");
+        assert_eq!(engine.push_char('f').composed, "tiềng");
+    }
+
     // --- Parallel raw_buffer, reset, and runtime config updates ---
 
     #[test]

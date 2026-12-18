@@ -36,6 +36,8 @@ class SuggestionStripView @JvmOverloads constructor(
     /** Long-press on a suggestion slot: offers to remove/hide that word from future suggestions. */
     var onCandidateLongPressed: ((String, RectF) -> Unit)? = null
     var onQuickPasteSelected: ((String) -> Unit)? = null
+    var onQuickPasteMediaSelected: ((org.iosclone.keyboard.clipboard.ClipboardEntry) -> Unit)? = null
+    var onQuickPasteDismissed: (() -> Unit)? = null
     var onWritingToolsRequested: (() -> Unit)? = null
     var onClipboardRequested: (() -> Unit)? = null
     var onMicRequested: (() -> Unit)? = null
@@ -83,6 +85,7 @@ class SuggestionStripView @JvmOverloads constructor(
     private var autocorrectSlot = -1
     private var emojiSlot = -1
     private var quickPaste: String? = null
+    private var quickPasteMedia: org.iosclone.keyboard.clipboard.ClipboardEntry? = null
     private var status: String? = null
     private var accentItems: List<String>? = null
     private var loupeBefore: String? = null
@@ -99,6 +102,7 @@ class SuggestionStripView @JvmOverloads constructor(
     private val micRect = RectF()
     private val clipRect = RectF()
     private val pasteRect = RectF()
+    private val pasteDismissRect = RectF()
     private val toolsRect = RectF()
     private val incognitoRect = RectF()
     private val toolsIcon: Drawable? by lazy { drawable("ic_more_vert") }
@@ -147,7 +151,14 @@ class SuggestionStripView @JvmOverloads constructor(
     val quickPasteText: String? get() = quickPaste
 
     fun showQuickPaste(text: String?) {
+        quickPasteMedia = null
         quickPaste = text?.takeIf { it.isNotBlank() }
+        invalidate()
+    }
+
+    fun showQuickPasteMedia(entry: org.iosclone.keyboard.clipboard.ClipboardEntry?) {
+        quickPaste = null
+        quickPasteMedia = entry
         invalidate()
     }
 
@@ -192,9 +203,17 @@ class SuggestionStripView @JvmOverloads constructor(
         val slotW = (right - left) / 3f
         for (i in 0..2) slotRects[i].set(left + slotW * i, 0f, left + slotW * (i + 1), h)
         pasteRect.setEmpty()
-        // A fresh copy is offered whenever no word is being typed (iOS): over next-word
-        // guesses too; typing a word brings its suggestions back.
-        quickPaste?.let { if (!hasSuggestions() || raw.isBlank()) pasteRect.set(left + 4f * d, h * 0.18f, right - 4f * d, h * 0.82f) }
+        pasteDismissRect.setEmpty()
+        // Samsung/iOS style: a fresh copy is offered on the suggestion strip whenever no word is actively composing;
+        // typing a word yields cleanly to word suggestions, and tapping the pill pastes/overrides immediately.
+        if ((quickPaste != null || quickPasteMedia != null) && (!hasSuggestions() || raw.isBlank())) {
+            val pillRight = right - 4f * d
+            val pillLeft = left + 4f * d
+            if (pillRight - pillLeft > 72f * d) {
+                pasteRect.set(pillLeft, h * 0.14f, pillRight, h * 0.86f)
+                pasteDismissRect.set(pillRight - 30f * d, pasteRect.top, pillRight, pasteRect.bottom)
+            }
+        }
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -258,11 +277,30 @@ class SuggestionStripView @JvmOverloads constructor(
         }
 
         if (!pasteRect.isEmpty) {
-            val qp = quickPaste ?: return
+            val media = quickPasteMedia
+            val qp = quickPaste
+            if (media == null && qp == null) return
             fillPaint.color = if (pressed == PASTE) theme.selectionFill else theme.suggestionAutocorrectBackground
             val r = pasteRect.height() / 2f
             canvas.drawRoundRect(pasteRect, r, r, fillPaint)
-            drawText(canvas, "Paste  “${qp.take(160).replace('\n', ' ')}”", pasteRect, theme.suggestionStripText, 15f)
+            // Left clipboard badge
+            clipboardIcon?.let {
+                val s = (15f * d).toInt()
+                val cx = (pasteRect.left + 16f * d).toInt()
+                val cy = pasteRect.centerY().toInt()
+                it.setBounds(cx - s / 2, cy - s / 2, cx + s / 2, cy + s / 2)
+                it.setTint(theme.accentBlue)
+                it.draw(canvas)
+            }
+            val labelArea = RectF(pasteRect.left + 26f * d, pasteRect.top, pasteDismissRect.left, pasteRect.bottom)
+            val label = if (media != null) {
+                "🖼️ ${org.iosclone.keyboard.i18n.tr("Paste")} ${org.iosclone.keyboard.i18n.tr("Image")}"
+            } else {
+                "“${qp!!.take(160).replace('\n', ' ')}”"
+            }
+            drawText(canvas, label, labelArea, theme.suggestionStripText, 14.5f)
+            // Right × dismiss icon
+            drawText(canvas, "×", pasteDismissRect, if (pressed == PASTE_DISMISS) theme.accentBlue else theme.textSecondary, 16f)
             return
         }
 
@@ -404,6 +442,7 @@ class SuggestionStripView @JvmOverloads constructor(
         if (!orbRect.isEmpty && orbRect.contains(x, y)) return ORB
         if (!clipRect.isEmpty && clipRect.contains(x, y)) return CLIP
         if (!toolsRect.isEmpty && toolsRect.contains(x, y)) return TOOLS
+        if (!pasteDismissRect.isEmpty && pasteDismissRect.contains(x, y)) return PASTE_DISMISS
         if (!pasteRect.isEmpty && pasteRect.contains(x, y)) return PASTE
         for (i in 0..2) if (slotRects[i].contains(x, y) && slots[i].isNotBlank()) return i
         return NONE
@@ -461,7 +500,17 @@ class SuggestionStripView @JvmOverloads constructor(
                         ORB -> onWritingToolsRequested?.invoke()
                         CLIP -> onClipboardRequested?.invoke()
                         TOOLS -> onToolsRequested?.invoke()
-                        PASTE -> quickPaste?.let { onQuickPasteSelected?.invoke(it) }
+                        PASTE -> {
+                            val media = quickPasteMedia
+                            if (media != null) onQuickPasteMediaSelected?.invoke(media)
+                            else quickPaste?.let { onQuickPasteSelected?.invoke(it) }
+                        }
+                        PASTE_DISMISS -> {
+                            quickPaste = null
+                            quickPasteMedia = null
+                            invalidate()
+                            onQuickPasteDismissed?.invoke()
+                        }
                         STATUS -> onStatusTapped?.invoke()
                         else -> slots[p].takeIf { it.isNotBlank() }?.let { onCandidateSelected?.invoke(it) }
                     }
@@ -487,5 +536,6 @@ class SuggestionStripView @JvmOverloads constructor(
         private const val STATUS = 13
         private const val TOOLS = 14
         private const val MIC = 15
+        private const val PASTE_DISMISS = 16
     }
 }

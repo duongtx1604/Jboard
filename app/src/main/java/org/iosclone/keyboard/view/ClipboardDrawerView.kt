@@ -71,6 +71,8 @@ class ClipboardDrawerView @JvmOverloads constructor(
 
     var onClipSelected: ((String) -> Unit)? = null
     var onMediaClipSelected: ((ClipboardEntry) -> Unit)? = null
+    var onEditClipRequested: ((ClipboardEntry) -> Unit)? = null
+    var onEditClipFinished: (() -> Unit)? = null
     var onCloseRequested: (() -> Unit)? = null
     var historyEnabled: Boolean = true
 
@@ -81,6 +83,10 @@ class ClipboardDrawerView @JvmOverloads constructor(
     private val list = LinearLayout(context)
     private val scroll = ScrollView(context)
     private val empty = LinearLayout(context)
+    private val editPanel = LinearLayout(context)
+    private var editingClip: ClipboardEntry? = null
+    private val editBuffer = StringBuilder()
+    private var editTextView: android.widget.TextView? = null
 
     init {
         orientation = VERTICAL
@@ -100,7 +106,93 @@ class ClipboardDrawerView @JvmOverloads constructor(
         empty.orientation = VERTICAL
         empty.gravity = Gravity.CENTER
         body.addView(empty, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        editPanel.orientation = VERTICAL
+        editPanel.visibility = View.GONE
+        editPanel.setPadding(ui.dp(14f), ui.dp(6f), ui.dp(14f), ui.dp(8f))
+        body.addView(editPanel, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         addView(body, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
+    }
+
+    /** Inline Samsung-style editor above the live keyboard (no AlertDialog focus fight). */
+    fun beginEdit(clip: ClipboardEntry) {
+        editingClip = clip
+        editBuffer.setLength(0)
+        editBuffer.append(clip.text)
+        scroll.visibility = View.GONE
+        empty.visibility = View.GONE
+        editPanel.visibility = View.VISIBLE
+        renderEditPanel()
+    }
+
+    fun appendEditText(text: String) {
+        if (editingClip == null) return
+        editBuffer.append(text)
+        updateEditPreview()
+    }
+
+    fun deleteEditChar() {
+        if (editingClip == null || editBuffer.isEmpty()) return
+        val last = editBuffer.length - 1
+        val removeCount = if (last >= 1 && Character.isLowSurrogate(editBuffer[last])) 2 else 1
+        editBuffer.delete(editBuffer.length - removeCount, editBuffer.length)
+        updateEditPreview()
+    }
+
+    fun saveEdit(): Boolean {
+        val clip = editingClip ?: return false
+        val updated = editBuffer.toString().trim()
+        val ok = if (updated.isNotEmpty()) helper?.updateClipText(clip.id, updated) == true else false
+        endEdit()
+        return ok
+    }
+
+    fun endEdit() {
+        editingClip = null
+        editBuffer.setLength(0)
+        editPanel.visibility = View.GONE
+        refreshClips()
+    }
+
+    private fun updateEditPreview() {
+        val tv = editTextView ?: return
+        val content = editBuffer.toString()
+        tv.text = if (content.isEmpty()) "|" else "$content|"
+    }
+
+    private fun renderEditPanel() {
+        header.removeAllViews()
+        header.addView(ui.text(tr("Edit"), 18f, bold = true), LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        header.addView(ui.circleButton("ic_xmark", tr("Cancel")) {
+            endEdit()
+            onEditClipFinished?.invoke()
+        })
+        header.addView(android.widget.TextView(context).apply {
+            text = tr("Save")
+            textSize = 15f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            setPadding(ui.dp(14f), ui.dp(6f), ui.dp(14f), ui.dp(6f))
+            background = ui.rounded(theme.accentBlue, 16f)
+            setOnClickListener {
+                saveEdit()
+                onEditClipFinished?.invoke()
+            }
+            layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, ui.dp(34f)).apply { marginStart = ui.dp(8f) }
+        })
+
+        editPanel.removeAllViews()
+        val tv = android.widget.TextView(context).apply {
+            textSize = 15f
+            setTextColor(theme.textPrimary)
+            maxLines = 2
+            ellipsize = TextUtils.TruncateAt.START
+            setPadding(ui.dp(12f), ui.dp(8f), ui.dp(12f), ui.dp(8f))
+            background = ui.rounded(ui.cardColor(), 12f, ui.hairline())
+        }
+        editTextView = tv
+        updateEditPreview()
+        editPanel.addView(tv, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
     }
 
     fun bindHelper(h: ClipboardManagerHelper) {
@@ -261,16 +353,46 @@ class ClipboardDrawerView @JvmOverloads constructor(
                 setPadding(0, ui.dp(4f), 0, 0)
             })
             addView(texts, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
-            if (clip.isPinned) addView(ImageView(context).apply {
-                setImageDrawable(ui.icon("ic_pin")); setColorFilter(theme.accentBlue)
-                layoutParams = LayoutParams(ui.dp(15f), ui.dp(15f))
+            // Quick 1-tap Samsung-style actions: Pin, Edit (for text), Delete
+            val actions = LinearLayout(context).apply {
+                orientation = HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            actions.addView(rowAction("ic_pin", if (clip.isPinned) theme.accentBlue else theme.textSecondary, tr(if (clip.isPinned) "Unpin" else "Pin")) {
+                helper?.pinClip(clip.id, !clip.isPinned)
+                refreshClips()
             })
+            if (!clip.isImage) {
+                actions.addView(rowAction("ic_text_doc", theme.textSecondary, tr("Edit")) {
+                    onEditClipRequested?.invoke(clip)
+                })
+            }
+            actions.addView(rowAction("ic_trash", theme.textSecondary, tr("Delete")) {
+                helper?.deleteClip(clip.id)
+                refreshClips()
+            })
+            addView(actions, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
             isClickable = true
             setOnClickListener {
                 if (clip.isImage) onMediaClipSelected?.invoke(clip) else onClipSelected?.invoke(clip.text)
             }
             setOnLongClickListener { showClipMenu(it, clip); true }
         }
+    }
+
+    private fun rowAction(icon: String, tint: Int, desc: String, onClick: () -> Unit): View = ImageView(context).apply {
+        setImageDrawable(ui.icon(icon))
+        setColorFilter(tint)
+        contentDescription = desc
+        val p = ui.dp(7f)
+        setPadding(p, p, p, p)
+        background = android.graphics.drawable.RippleDrawable(
+            android.content.res.ColorStateList.valueOf(ui.pressColor()), null,
+            android.graphics.drawable.ColorDrawable(Color.WHITE)
+        )
+        isClickable = true
+        setOnClickListener { onClick() }
+        layoutParams = LayoutParams(ui.dp(32f), ui.dp(32f)).apply { marginStart = ui.dp(2f) }
     }
 
     private fun ago(ts: Long): String {
@@ -283,10 +405,13 @@ class ClipboardDrawerView @JvmOverloads constructor(
         val h = helper ?: return
         val loc = IntArray(2); anchor.getLocationInWindow(loc)
         val mine = IntArray(2); getLocationInWindow(mine)
-        IOSContextMenu(context, theme)
+        val menu = IOSContextMenu(context, theme)
             .item(if (clip.isPinned) tr("Unpin") else tr("Pin")) { h.pinClip(clip.id, !clip.isPinned); refreshClips() }
-            .item("Copy") { h.copyToClipboard(clip.text) }
-            .item("Delete") { h.deleteClip(clip.id); refreshClips() }
+        if (!clip.isImage) {
+            menu.item(tr("Edit")) { onEditClipRequested?.invoke(clip) }
+        }
+        menu.item(tr("Copy")) { h.copyToClipboard(clip.text) }
+            .item(tr("Delete")) { h.deleteClip(clip.id); refreshClips() }
             .show(this, (loc[0] - mine[0]).toFloat() + ui.dp(12f), (loc[1] - mine[1]).toFloat() + anchor.height / 2f, widthDp = 190)
     }
 }
