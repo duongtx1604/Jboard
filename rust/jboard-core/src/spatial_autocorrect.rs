@@ -46,6 +46,7 @@ pub struct AutocorrectContext<'a> {
     pub text_replacement: &'a TextReplacementEngine,
     pub spatial: &'a SpatialModel,
     pub vi_telex_config: ViTelexConfig,
+    pub bilingual_en_vi: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -59,6 +60,8 @@ struct Candidate {
     word: String,
     freq: u64,
     edit_cost: f64,
+    is_split: bool,
+    from_en: bool,
 }
 
 /// Runs zero-GC spatial autocorrection on `ctx.typed_word`.
@@ -202,10 +205,22 @@ pub fn autocorrect_word(ctx: &AutocorrectContext<'_>) -> Option<String> {
         LANG_VI => {
             if let Some(ref mut eng) = vi_engine {
                 generate_vi_candidates(ctx, eng, &lower_typed, &mut candidates);
+                generate_vi_space_miss_candidates(ctx, eng, &lower_typed, &mut candidates);
+            }
+            if ctx.bilingual_en_vi
+                && lower_typed.is_ascii()
+                && !ctx.en_fst.is_empty()
+                && !ctx.personal_ngrams.is_blocked("en", typed)
+            {
+                generate_en_candidates_tagged(ctx, &lower_typed, &mut candidates, true);
+                generate_en_space_miss_candidates(ctx, &lower_typed, &mut candidates, true);
             }
         }
         LANG_KO => generate_ko_candidates(ctx, &lower_typed, &mut candidates),
-        _ => generate_en_candidates(ctx, &lower_typed, &mut candidates),
+        _ => {
+            generate_en_candidates_tagged(ctx, &lower_typed, &mut candidates, false);
+            generate_en_space_miss_candidates(ctx, &lower_typed, &mut candidates, false);
+        }
     }
 
     // Mine context-expected words from n-gram FST + personal n-grams using spatial weighted DL.
@@ -243,31 +258,63 @@ pub fn autocorrect_word(ctx: &AutocorrectContext<'_>) -> Option<String> {
         if ctx.personal_ngrams.is_blocked(lang_tag, &cand.word) {
             continue;
         }
-        if let Some(ref mut eng) = vi_engine {
-            let is_personal_habit = ctx.personal_ngrams.unigram_count(lang_tag, &cand.word) >= 2;
-            if !is_personal_habit && !is_valid_vi_syllable(eng, &cand.word) {
-                continue;
-            }
-            if let Some(noise_freq) = vi_noise_freq {
-                // lower_typed is phonotactically IMPOSSIBLE in Vietnamese (e.g. "chúgn", "đag",
-                // "khômg"), so any valid Vietnamese candidate strictly more frequent than the
-                // web-corpus typo entry is eligible.
-                if !is_personal_habit && cand.freq <= noise_freq {
+        if cand.from_en && ctx.personal_ngrams.is_blocked("en", &cand.word) {
+            continue;
+        }
+        if cand.is_split {
+            if let Some((w1, w2)) = cand.word.split_once(' ') {
+                let check_lang = if cand.from_en { "en" } else { lang_tag };
+                if ctx.personal_ngrams.is_blocked(check_lang, w1)
+                    || ctx.personal_ngrams.is_blocked(check_lang, w2)
+                {
                     continue;
+                }
+            }
+        }
+        if let Some(ref mut eng) = vi_engine {
+            if !cand.from_en && !cand.is_split {
+                let is_personal_habit = ctx.personal_ngrams.unigram_count(lang_tag, &cand.word) >= 2;
+                if !is_personal_habit && !is_valid_vi_syllable(eng, &cand.word) {
+                    continue;
+                }
+                if let Some(noise_freq) = vi_noise_freq {
+                    // lower_typed is phonotactically IMPOSSIBLE in Vietnamese (e.g. "chúgn", "đag",
+                    // "khômg"), so any valid Vietnamese candidate strictly more frequent than the
+                    // web-corpus typo entry is eligible.
+                    if !is_personal_habit && cand.freq <= noise_freq {
+                        continue;
+                    }
                 }
             }
         }
 
         let freq_term = ((cand.freq as f64) + 1.0).ln();
-        let ctx_bonus = context_score_bonus(
-            ngram_fst,
-            ctx.personal_ngrams,
-            lang_tag,
-            &prev2_norm,
-            &prev1_norm,
-            &personal_ctx,
-            &cand.word,
-        );
+        let ctx_word = if cand.is_split {
+            cand.word.split_once(' ').map(|(w1, _)| w1).unwrap_or(&cand.word)
+        } else {
+            &cand.word
+        };
+        let ctx_bonus = if cand.from_en && ctx.lang_code == LANG_VI {
+            context_score_bonus(
+                None,
+                ctx.personal_ngrams,
+                "en",
+                &prev2_norm,
+                &prev1_norm,
+                &[],
+                ctx_word,
+            )
+        } else {
+            context_score_bonus(
+                ngram_fst,
+                ctx.personal_ngrams,
+                lang_tag,
+                &prev2_norm,
+                &prev1_norm,
+                &personal_ctx,
+                ctx_word,
+            )
+        };
         let score = freq_term * 0.65 - cand.edit_cost * 4.2 + ctx_bonus;
 
         if score > best_score {
@@ -307,6 +354,17 @@ fn apply_casing(word: &str, casing: Casing) -> String {
 }
 
 fn push_candidate(candidates: &mut Vec<Candidate>, word: &str, freq: u64, edit_cost: f64) {
+    push_candidate_ext(candidates, word, freq, edit_cost, false, false);
+}
+
+fn push_candidate_ext(
+    candidates: &mut Vec<Candidate>,
+    word: &str,
+    freq: u64,
+    edit_cost: f64,
+    is_split: bool,
+    from_en: bool,
+) {
     if edit_cost > MAX_EDIT_COST || word.is_empty() {
         return;
     }
@@ -317,6 +375,8 @@ fn push_candidate(candidates: &mut Vec<Candidate>, word: &str, freq: u64, edit_c
         if freq > existing.freq {
             existing.freq = freq;
         }
+        existing.is_split |= is_split;
+        existing.from_en |= from_en;
         return;
     }
     if candidates.len() < MAX_CANDIDATES {
@@ -324,6 +384,8 @@ fn push_candidate(candidates: &mut Vec<Candidate>, word: &str, freq: u64, edit_c
             word: word.to_owned(),
             freq,
             edit_cost,
+            is_split,
+            from_en,
         });
     } else if let Some((worst_i, worst)) = candidates
         .iter()
@@ -335,6 +397,8 @@ fn push_candidate(candidates: &mut Vec<Candidate>, word: &str, freq: u64, edit_c
                 word: word.to_owned(),
                 freq,
                 edit_cost,
+                is_split,
+                from_en,
             };
         }
     }
@@ -460,10 +524,11 @@ fn generate_context_candidates(
 // English Autocorrect (LANG_EN = 0)
 // ============================================================================
 
-fn generate_en_candidates(
+fn generate_en_candidates_tagged(
     ctx: &AutocorrectContext<'_>,
     lower_typed: &str,
     candidates: &mut Vec<Candidate>,
+    from_en_in_vi: bool,
 ) {
     let mut chars = ['\0'; MAX_WORD_CHARS];
     let mut m = 0usize;
@@ -475,6 +540,7 @@ fn generate_en_candidates(
         return;
     }
 
+    let bilingual_bias = if from_en_in_vi { 0.08 } else { 0.0 };
     let mut buf = String::with_capacity(lower_typed.len() + 4);
 
     // 1. Adjacent-key 1-1 substitution.
@@ -491,8 +557,9 @@ fn generate_en_candidates(
                 buf.push(c);
             }
             if let Some(freq) = ctx.en_fst.get(&buf) {
-                let cost = spatial_key_sub_cost(ctx.spatial, LANG_EN, orig, nb, touch_pt);
-                push_candidate(candidates, &buf, freq, cost);
+                let cost = spatial_key_sub_cost(ctx.spatial, LANG_EN, orig, nb, touch_pt)
+                    + bilingual_bias;
+                push_candidate_ext(candidates, &buf, freq, cost, false, from_en_in_vi);
             }
         }
     }
@@ -512,7 +579,14 @@ fn generate_en_candidates(
             buf.push(c);
         }
         if let Some(freq) = ctx.en_fst.get(&buf) {
-            push_candidate(candidates, &buf, freq, 0.50);
+            push_candidate_ext(
+                candidates,
+                &buf,
+                freq,
+                0.50 + bilingual_bias,
+                false,
+                from_en_in_vi,
+            );
         }
     }
 
@@ -540,7 +614,14 @@ fn generate_en_candidates(
                 buf.push(c);
             }
             if let Some(freq) = ctx.en_fst.get(&buf) {
-                push_candidate(candidates, &buf, freq, del_cost);
+                push_candidate_ext(
+                    candidates,
+                    &buf,
+                    freq,
+                    del_cost + bilingual_bias,
+                    false,
+                    from_en_in_vi,
+                );
             }
         }
     }
@@ -562,10 +643,104 @@ fn generate_en_candidates(
                     let is_dup = (i > 0 && chars[i - 1] == ins_ch)
                         || (i < m && chars[i] == ins_ch);
                     let ins_cost = if is_dup { 0.52 } else { 0.78 };
-                    push_candidate(candidates, &buf, freq, ins_cost);
+                    push_candidate_ext(
+                        candidates,
+                        &buf,
+                        freq,
+                        ins_cost + bilingual_bias,
+                        false,
+                        from_en_in_vi,
+                    );
                 }
             }
         }
+    }
+}
+
+/// Space-Miss 2-word splitting for English (`iam -> I am`, `thankyou -> thank you`,
+/// `goodmorning -> good morning`, `inthe -> in the`, `onthe -> on the`).
+/// Strictly verified against `en.fst`; valid single words are already returned early before this runs.
+fn generate_en_space_miss_candidates(
+    ctx: &AutocorrectContext<'_>,
+    lower_typed: &str,
+    candidates: &mut Vec<Candidate>,
+    from_en_in_vi: bool,
+) {
+    if !lower_typed.is_ascii() || ctx.en_fst.is_empty() {
+        return;
+    }
+    let len = lower_typed.len();
+    if !(3..=24).contains(&len) {
+        return;
+    }
+
+    // Adaptive minimum unigram frequency threshold relative to top word "the" so
+    // obscure accidental splits (e.g. "me"+"sage", "he"+"lo") never beat real typos.
+    let ref_freq = ctx.en_fst.get("the").unwrap_or(0);
+    let min_word_freq = if ref_freq >= 100_000 {
+        (ref_freq / 20_000).max(50)
+    } else if ref_freq >= 1_000 {
+        (ref_freq / 200).max(5)
+    } else {
+        1
+    };
+
+    let bilingual_bias = if from_en_in_vi { 0.08 } else { 0.0 };
+    let mut split_buf = String::with_capacity(len + 2);
+
+    for k in 1..len {
+        let left = &lower_typed[..k];
+        let right = &lower_typed[k..];
+
+        // 1-char guardrails: only allow real 1-letter English words ("i", "a"), never both 1-char.
+        if left.len() == 1 && left != "i" && left != "a" {
+            continue;
+        }
+        if right.len() == 1 && right != "a" && right != "i" {
+            continue;
+        }
+        if left.len() == 1 && right.len() == 1 {
+            continue;
+        }
+
+        let (Some(f1), Some(f2)) = (ctx.en_fst.get(left), ctx.en_fst.get(right)) else {
+            continue;
+        };
+        if f1 < min_word_freq || f2 < min_word_freq {
+            continue;
+        }
+
+        let pair_freq = ((f1 as f64) * (f2 as f64)).sqrt() as u64;
+        // "i" + common verb/word (e.g. "iam" -> "I am") gets slightly lower cost so it beats
+        // lower-frequency 1-edit neighbors like "aim"/"jam", while general splits stay at 0.62
+        // so clear 1-edit single-word typos (e.g. "godo" -> "good") still win.
+        let base_cost = if left == "i" && right.len() >= 2 {
+            0.46
+        } else {
+            0.62
+        };
+
+        split_buf.clear();
+        if left == "i" {
+            split_buf.push('I');
+        } else {
+            split_buf.push_str(left);
+        }
+        split_buf.push(' ');
+        if right == "i" {
+            split_buf.push('I');
+        } else {
+            split_buf.push_str(right);
+        }
+
+        push_candidate_ext(
+            candidates,
+            &split_buf,
+            pair_freq,
+            base_cost + bilingual_bias,
+            true,
+            from_en_in_vi,
+        );
     }
 }
 
@@ -785,6 +960,107 @@ fn generate_vi_candidates(
                     fbuf.push(c);
                 }
                 collect_vi_folded_matches(ctx, lower_typed, &fbuf, 0.65, candidates);
+            }
+        }
+    }
+}
+
+/// Space-Miss 2-word splitting for Vietnamese (`toikhong -> tôi không`, `khongco -> không có`,
+/// `emdang -> em đang`, `homnay -> hôm nay`, `camon -> cảm ơn`, `duocroi -> được rồi`).
+/// Strictly verifies each syllable in `vi.fst` (with phonotactic validity) AND the bigram pair
+/// in `vi_ngrams.fst`. Valid single words are already returned early before this runs.
+fn generate_vi_space_miss_candidates(
+    ctx: &AutocorrectContext<'_>,
+    engine: &mut ViTelexEngine,
+    lower_typed: &str,
+    candidates: &mut Vec<Candidate>,
+) {
+    if ctx.vi_fst.is_empty() || ctx.vi_ngram_fst.is_empty() {
+        return;
+    }
+
+    let mut char_offsets = [0usize; MAX_WORD_CHARS + 1];
+    let mut m = 0usize;
+    for (byte_idx, _) in lower_typed.char_indices() {
+        if m >= MAX_WORD_CHARS {
+            return;
+        }
+        char_offsets[m] = byte_idx;
+        m += 1;
+    }
+    char_offsets[m] = lower_typed.len();
+
+    if !(4..=20).contains(&m) {
+        return;
+    }
+
+    let mut resolve_vi_part = |part: &str, out: &mut Vec<(String, u64, f64)>| {
+        out.clear();
+        if let Some(freq) = ctx.vi_fst.get(part) {
+            if is_valid_vi_syllable(engine, part) {
+                out.push((part.to_owned(), freq, 0.0));
+            }
+        }
+        let folded = fold_vi_ascii(part);
+        if folded.len() >= 2 && !ctx.vi_folded_fst.is_empty() {
+            for (w, _) in ctx.vi_folded_fst.lookup_mapped_exact(&folded, 32) {
+                if out.iter().any(|(ew, _, _)| ew == &w) {
+                    continue;
+                }
+                if let Some(freq) = ctx.vi_fst.get(&w) {
+                    if is_valid_vi_syllable(engine, &w) {
+                        let dia = vi_diacritic_distance(part, &w);
+                        out.push((w, freq, dia));
+                    }
+                }
+            }
+        }
+        out.sort_unstable_by(|a, b| {
+            a.2.total_cmp(&b.2).then_with(|| b.1.cmp(&a.1))
+        });
+        out.truncate(10);
+    };
+
+    let mut left_cands: Vec<(String, u64, f64)> = Vec::with_capacity(12);
+    let mut right_cands: Vec<(String, u64, f64)> = Vec::with_capacity(12);
+    let mut bi_key = String::with_capacity(lower_typed.len() + 4);
+    let mut split_buf = String::with_capacity(lower_typed.len() + 4);
+
+    for k in 2..=(m - 2) {
+        let split_byte = char_offsets[k];
+        let left = &lower_typed[..split_byte];
+        let right = &lower_typed[split_byte..];
+
+        resolve_vi_part(left, &mut left_cands);
+        if left_cands.is_empty() {
+            continue;
+        }
+        resolve_vi_part(right, &mut right_cands);
+        if right_cands.is_empty() {
+            continue;
+        }
+
+        for (w1, f1, d1) in &left_cands {
+            for (w2, f2, d2) in &right_cands {
+                bi_key.clear();
+                bi_key.push_str(w1);
+                bi_key.push('\t');
+                bi_key.push_str(w2);
+
+                if let Some(bi_weight) = ctx.vi_ngram_fst.get(&bi_key) {
+                    if bi_weight == 0 {
+                        continue;
+                    }
+                    let edit_cost = (0.48 + (d1 + d2) * 0.25).min(MAX_EDIT_COST);
+                    // Scale bigram weight so strong Vietnamese collocations (e.g. "tôi không",
+                    // "cảm ơn", "hôm nay", "được rồi") cleanly beat weaker tone combinations.
+                    let pair_freq = bi_weight.saturating_mul(256).max((*f1).min(*f2));
+                    split_buf.clear();
+                    split_buf.push_str(w1);
+                    split_buf.push(' ');
+                    split_buf.push_str(w2);
+                    push_candidate_ext(candidates, &split_buf, pair_freq, edit_cost, true, false);
+                }
             }
         }
     }

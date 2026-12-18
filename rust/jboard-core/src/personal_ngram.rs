@@ -200,6 +200,41 @@ impl PersonalNgramStore {
             .unwrap_or(false)
     }
 
+    /// Lists all blocked/hidden suggestion words for `lang` in deterministic sorted order.
+    pub fn list_blocked(&self, lang: &str) -> Vec<String> {
+        let lang_norm = lang.trim().to_lowercase();
+        if lang_norm.is_empty() {
+            return Vec::new();
+        }
+        self.blocked
+            .get(&lang_norm)
+            .map(|s| s.iter().cloned().collect())
+            .unwrap_or_default()
+    }
+
+    /// Removes `word` from the blocklist for `lang` so it can be suggested and learned again.
+    /// Returns `true` if the word was present and removed, `false` otherwise.
+    pub fn unblock_word(&mut self, lang: &str, word: &str) -> bool {
+        let lang_norm = lang.trim().to_lowercase();
+        let word_norm = word.trim().to_lowercase();
+        if lang_norm.is_empty() || word_norm.is_empty() {
+            return false;
+        }
+        let mut removed = false;
+        let mut now_empty = false;
+        if let Some(set) = self.blocked.get_mut(&lang_norm) {
+            if set.remove(&word_norm) {
+                self.blocked_count = self.blocked_count.saturating_sub(1);
+                removed = true;
+                now_empty = set.is_empty();
+            }
+        }
+        if now_empty {
+            self.blocked.remove(&lang_norm);
+        }
+        removed
+    }
+
     /// Periodic aging decay so stale habits fade smoothly while active vocabulary stays sharp
     /// and memory stays strictly bounded over 100k+ typed words.
     fn apply_aging_decay(&mut self) {
@@ -703,6 +738,60 @@ mod tests {
         assert_eq!(reader.predict_with_context("vi", "xin", "chào", 1)[0].0, "bạn");
         assert_eq!(reader.predict_with_context("vi", "", "", 1)[0].0, "xin");
         assert_eq!(reader.predict("ko", "안녕", 1)[0].0, "하세요");
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_block_list_and_unblock_word_lifecycle_and_persistence() {
+        let dir = std::env::temp_dir().join(format!(
+            "jboard_personal_block_test_{}",
+            std::process::id()
+        ));
+        let path = dir.join(PERSONAL_BIGRAMS_FILE);
+        let _ = fs::remove_dir_all(&dir);
+
+        let mut store = PersonalNgramStore::new();
+        assert!(store.list_blocked("vi").is_empty());
+        assert!(!store.unblock_word("vi", "không"));
+
+        assert!(store.record("vi", "tôi", "spam"));
+        assert!(store.block_word("vi", "  Spam "));
+        assert!(store.block_word("vi", "abc"));
+        assert!(store.block_word("en", "Teh"));
+
+        // Deterministic sorted order per language.
+        assert_eq!(store.list_blocked("VI"), vec!["abc", "spam"]);
+        assert_eq!(store.list_blocked("en"), vec!["teh"]);
+        assert!(store.list_blocked("ko").is_empty());
+        assert_eq!(store.memory_counts().4, 3);
+
+        // Blocked word cannot be recorded until unblocked.
+        assert!(!store.record("vi", "tôi", "spam"));
+
+        // Unblock works case-insensitively and updates counts.
+        assert!(store.unblock_word("vi", "SPAM"));
+        assert!(!store.unblock_word("vi", "spam"));
+        assert!(!store.is_blocked("vi", "spam"));
+        assert_eq!(store.list_blocked("vi"), vec!["abc"]);
+        assert_eq!(store.memory_counts().4, 2);
+
+        // Once unblocked, word can be learned again.
+        assert!(store.record("vi", "tôi", "spam"));
+        assert_eq!(store.unigram_count("vi", "spam"), 1);
+
+        // Persist and reload preserves remaining blocked words.
+        store.save_atomic(&path).expect("save_atomic must succeed");
+        let mut reloaded = PersonalNgramStore::new();
+        reloaded.load_from_file(&path).expect("load_from_file must succeed");
+        assert_eq!(reloaded.list_blocked("vi"), vec!["abc"]);
+        assert_eq!(reloaded.list_blocked("en"), vec!["teh"]);
+        assert_eq!(reloaded.memory_counts().4, 2);
+
+        // Unblocking last word in a language cleans up cleanly.
+        assert!(reloaded.unblock_word("en", "teh"));
+        assert!(reloaded.list_blocked("en").is_empty());
+        assert_eq!(reloaded.memory_counts().4, 1);
 
         let _ = fs::remove_dir_all(&dir);
     }

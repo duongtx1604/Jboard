@@ -10,7 +10,7 @@ use crate::text_replacement::TextReplacementEngine;
 use crate::vi_telex::ViTelexEngine;
 
 use jni::objects::{JCharArray, JClass, JFloatArray, JObject, JObjectArray, JString};
-use jni::sys::{jboolean, jchar, jint, jlong, jobjectArray, jstring, JNI_TRUE};
+use jni::sys::{jboolean, jchar, jint, jlong, jobjectArray, jstring, JNI_FALSE, JNI_TRUE};
 use jni::JNIEnv;
 use std::path::PathBuf;
 
@@ -35,6 +35,7 @@ pub struct JboardCoreState {
     pub ko_hangul: KoHangulEngine,
     pub text_replacement: TextReplacementEngine,
     pub state_dir: PathBuf,
+    pub bilingual_en_vi: bool,
 }
 
 impl JboardCoreState {
@@ -207,6 +208,26 @@ impl JboardCoreState {
                 merged.push(w);
             }
         }
+        if lang_code == LANG_VI
+            && self.bilingual_en_vi
+            && prefix.is_ascii()
+            && merged.len() < max_items
+        {
+            let en_personal = self
+                .text_replacement
+                .suggest_personal_words("en", prefix, fetch_k);
+            for w in en_personal {
+                if merged.len() >= max_items {
+                    break;
+                }
+                if !self.personal_ngrams.is_blocked("en", &w)
+                    && !self.personal_ngrams.is_blocked(lang_tag, &w)
+                    && !merged.iter().any(|e| e.eq_ignore_ascii_case(&w))
+                {
+                    merged.push(w);
+                }
+            }
+        }
 
         if merged.len() >= max_items {
             return merged;
@@ -217,44 +238,97 @@ impl JboardCoreState {
             LANG_VI => {
                 let folded = fold_vi_ascii(prefix);
                 let has_diacritics = prefix.to_lowercase() != folded;
+                let mut vi_candidates: Vec<String> = Vec::with_capacity(fetch_k);
                 if !has_diacritics && !self.vi_folded_fst.is_empty() && !folded.is_empty() {
                     // Pure ASCII VI prefix: vi_folded.fst already indexes ALL Vietnamese words
                     // (both accented and unaccented) — single FST scan cuts latency in half!
                     let folded_hits = self.vi_folded_fst.suggest_mapped_prefix(&folded, fetch_k);
                     for (w, _) in folded_hits {
-                        if merged.len() >= max_items {
-                            break;
-                        }
                         if !self.personal_ngrams.is_blocked(lang_tag, &w)
                             && !merged.iter().any(|e| e.eq_ignore_ascii_case(&w))
+                            && !vi_candidates.iter().any(|e| e.eq_ignore_ascii_case(&w))
                         {
-                            merged.push(w);
+                            vi_candidates.push(w);
                         }
                     }
                 } else {
                     let exact_hits = self.vi_fst.suggest_prefix(prefix, fetch_k);
                     for (w, _) in exact_hits {
-                        if merged.len() >= max_items {
-                            break;
-                        }
                         if !self.personal_ngrams.is_blocked(lang_tag, &w)
                             && !merged.iter().any(|e| e.eq_ignore_ascii_case(&w))
+                            && !vi_candidates.iter().any(|e| e.eq_ignore_ascii_case(&w))
                         {
+                            vi_candidates.push(w);
+                        }
+                    }
+                    if vi_candidates.len() < fetch_k
+                        && !self.vi_folded_fst.is_empty()
+                        && !folded.is_empty()
+                    {
+                        let folded_hits = self.vi_folded_fst.suggest_mapped_prefix(&folded, fetch_k);
+                        for (w, _) in folded_hits {
+                            if !self.personal_ngrams.is_blocked(lang_tag, &w)
+                                && !merged.iter().any(|e| e.eq_ignore_ascii_case(&w))
+                                && !vi_candidates.iter().any(|e| e.eq_ignore_ascii_case(&w))
+                            {
+                                vi_candidates.push(w);
+                            }
+                        }
+                    }
+                }
+
+                if self.bilingual_en_vi && !has_diacritics && prefix.is_ascii() && !self.en_fst.is_empty() {
+                    let mut en_candidates: Vec<String> = Vec::with_capacity(fetch_k);
+                    for (w, _) in self.en_fst.suggest_prefix(prefix, fetch_k) {
+                        if !self.personal_ngrams.is_blocked("en", &w)
+                            && !self.personal_ngrams.is_blocked(lang_tag, &w)
+                            && !merged.iter().any(|e| e.eq_ignore_ascii_case(&w))
+                            && !en_candidates.iter().any(|e| e.eq_ignore_ascii_case(&w))
+                        {
+                            en_candidates.push(w);
+                        }
+                    }
+
+                    // Interleave top VI + EN suggestions: keep primary VI slots first,
+                    // ensuring top EN matches always surface in the suggestion strip.
+                    let mut vi_i = 0usize;
+                    let mut en_i = 0usize;
+                    let remaining = max_items.saturating_sub(merged.len());
+                    let initial_vi = if remaining >= 3 { 2 } else { 1 };
+                    for _ in 0..initial_vi {
+                        if merged.len() >= max_items || vi_i >= vi_candidates.len() {
+                            break;
+                        }
+                        let w = vi_candidates[vi_i].clone();
+                        vi_i += 1;
+                        if !merged.iter().any(|e| e.eq_ignore_ascii_case(&w)) {
                             merged.push(w);
                         }
                     }
-                    if merged.len() < max_items && !self.vi_folded_fst.is_empty() && !folded.is_empty() {
-                        let folded_hits = self.vi_folded_fst.suggest_mapped_prefix(&folded, fetch_k);
-                        for (w, _) in folded_hits {
-                            if merged.len() >= max_items {
-                                break;
-                            }
-                            if !self.personal_ngrams.is_blocked(lang_tag, &w)
-                                && !merged.iter().any(|e| e.eq_ignore_ascii_case(&w))
-                            {
+                    while merged.len() < max_items
+                        && (vi_i < vi_candidates.len() || en_i < en_candidates.len())
+                    {
+                        if en_i < en_candidates.len() && merged.len() < max_items {
+                            let w = en_candidates[en_i].clone();
+                            en_i += 1;
+                            if !merged.iter().any(|e| e.eq_ignore_ascii_case(&w)) {
                                 merged.push(w);
                             }
                         }
+                        if vi_i < vi_candidates.len() && merged.len() < max_items {
+                            let w = vi_candidates[vi_i].clone();
+                            vi_i += 1;
+                            if !merged.iter().any(|e| e.eq_ignore_ascii_case(&w)) {
+                                merged.push(w);
+                            }
+                        }
+                    }
+                } else {
+                    for w in vi_candidates {
+                        if merged.len() >= max_items {
+                            break;
+                        }
+                        merged.push(w);
                     }
                 }
             }
@@ -461,6 +535,29 @@ impl JboardCoreState {
         }
     }
 
+    /// Lists all blocked/hidden suggestion words for `lang_code` in sorted order.
+    pub fn list_blocked_suggestions(&self, lang_code: i32) -> Vec<String> {
+        self.personal_ngrams.list_blocked(Self::lang_tag(lang_code))
+    }
+
+    /// Unblocks a previously hidden suggestion word for `lang_code` and persists atomically.
+    pub fn unblock_suggestion(&mut self, lang_code: i32, word: &str) -> bool {
+        let removed = self
+            .personal_ngrams
+            .unblock_word(Self::lang_tag(lang_code), word);
+        if removed && !self.state_dir.as_os_str().is_empty() {
+            let _ = self
+                .personal_ngrams
+                .save_atomic(&self.personal_bigrams_path());
+        }
+        removed
+    }
+
+    /// Enables or disables bilingual EN+VI mode (merges EN+VI suggestions and autocorrects EN typos in VI mode).
+    pub fn set_bilingual_en_vi(&mut self, enabled: bool) {
+        self.bilingual_en_vi = enabled;
+    }
+
     /// Runs zero-GC spatial autocorrection for `typed_word` in `(lang_code, prev2, prev1)` context,
     /// using physical key coordinates, learned EMA touch offsets, QWERTY/2-beolsik adjacency,
     /// Vietnamese Telex replay/folding, FST verification, and n-gram context re-ranking.
@@ -494,6 +591,7 @@ impl JboardCoreState {
             text_replacement: &self.text_replacement,
             spatial: &self.spatial,
             vi_telex_config: self.vi_telex.config(),
+            bilingual_en_vi: self.bilingual_en_vi,
         };
         run_spatial_autocorrect(&ctx)
     }
@@ -606,6 +704,7 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeInit(
         ko_hangul: KoHangulEngine::new(),
         text_replacement: TextReplacementEngine::new(),
         state_dir: dir_path,
+        bilingual_en_vi: false,
     });
 
     Box::into_raw(state) as jlong
@@ -1038,6 +1137,53 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeBlockSugge
     };
     let word_str = read_jstring(&mut env, &word);
     state.block_suggestion(lang_code, &word_str);
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeListBlockedSuggestions(
+    mut env: JNIEnv,
+    _class: JClass,
+    handle: jlong,
+    lang_code: jint,
+) -> jobjectArray {
+    let Some(state) = (unsafe { state_ref(handle) }) else {
+        return new_string_array(&mut env, &[]);
+    };
+    let blocked = state.list_blocked_suggestions(lang_code);
+    let refs: Vec<&str> = blocked.iter().map(String::as_str).collect();
+    new_string_array(&mut env, &refs)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeUnblockSuggestion(
+    mut env: JNIEnv,
+    _class: JClass,
+    handle: jlong,
+    lang_code: jint,
+    word: JString,
+) -> jboolean {
+    let Some(state) = (unsafe { state_mut(handle) }) else {
+        return JNI_FALSE;
+    };
+    let word_str = read_jstring(&mut env, &word);
+    if state.unblock_suggestion(lang_code, &word_str) {
+        JNI_TRUE
+    } else {
+        JNI_FALSE
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeSetBilingualEnVi(
+    _env: JNIEnv,
+    _class: JClass,
+    handle: jlong,
+    enabled: jboolean,
+) {
+    let Some(state) = (unsafe { state_mut(handle) }) else {
+        return;
+    };
+    state.set_bilingual_en_vi(enabled == JNI_TRUE);
 }
 
 #[no_mangle]

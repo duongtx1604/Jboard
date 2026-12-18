@@ -88,6 +88,7 @@ fn load_real_state() -> JboardCoreState {
         ko_hangul: KoHangulEngine::new(),
         text_replacement: TextReplacementEngine::new(),
         state_dir: PathBuf::new(),
+        bilingual_en_vi: false,
     }
 }
 
@@ -542,4 +543,195 @@ fn test_context_primed_and_personal_habit_autocorrect_hard_cases() {
     }
     println!("[HARD EN] accuracy = {en_hits}/{}", en_hard.len());
     assert!(en_hits >= 9, "Expected >= 9/10 hard EN autocorrect hits, got {en_hits}/10");
+}
+
+#[test]
+fn test_space_miss_two_word_splitting_vi_and_en_with_single_word_guardrails() {
+    let state = load_real_state();
+
+    // 1. Vietnamese Space-Miss 2-word splitting (ASCII, accented, and Title Case).
+    let vi_splits: &[(&str, &str)] = &[
+        ("toikhong", "tôi không"),
+        ("khongco", "không có"),
+        ("emdang", "em đang"),
+        ("homnay", "hôm nay"),
+        ("camon", "cảm ơn"),
+        ("duocroi", "được rồi"),
+        ("tôikhông", "tôi không"),
+        ("khôngcó", "không có"),
+        ("Toikhong", "Tôi không"),
+        ("Homnay", "Hôm nay"),
+    ];
+    for &(typed, expected) in vi_splits {
+        let got = state.autocorrect_word(LANG_VI, "", "", typed, typed, &[], &[]);
+        assert_eq!(
+            got.as_deref(),
+            Some(expected),
+            "VI space-miss split failed for '{typed}': expected Some('{expected}'), got {got:?}"
+        );
+    }
+
+    // 2. English Space-Miss 2-word splitting (including pronoun 'I' capitalization).
+    let en_splits: &[(&str, &str)] = &[
+        ("iam", "I am"),
+        ("thankyou", "thank you"),
+        ("goodmorning", "good morning"),
+        ("inthe", "in the"),
+        ("onthe", "on the"),
+        ("Thankyou", "Thank you"),
+    ];
+    for &(typed, expected) in en_splits {
+        let got = state.autocorrect_word(LANG_EN, "", "", typed, typed, &[], &[]);
+        assert_eq!(
+            got.as_deref(),
+            Some(expected),
+            "EN space-miss split failed for '{typed}': expected Some('{expected}'), got {got:?}"
+        );
+    }
+
+    // 3. Valid single words MUST NEVER be split.
+    let valid_single_words: &[(i32, &str)] = &[
+        (LANG_EN, "into"),
+        (LANG_EN, "onto"),
+        (LANG_EN, "today"),
+        (LANG_EN, "tonight"),
+        (LANG_EN, "together"),
+        (LANG_EN, "something"),
+        (LANG_EN, "everyone"),
+        (LANG_EN, "without"),
+        (LANG_EN, "another"),
+        (LANG_EN, "keyboard"),
+        (LANG_VI, "không"),
+        (LANG_VI, "người"),
+        (LANG_VI, "trong"),
+        (LANG_VI, "thành"),
+        (LANG_VI, "trường"),
+    ];
+    for &(lang, word) in valid_single_words {
+        let got = state.autocorrect_word(lang, "", "", word, word, &[], &[]);
+        assert_eq!(
+            got, None,
+            "Valid single word '{word}' (lang={lang}) must NEVER be split or altered, got {got:?}"
+        );
+    }
+}
+
+#[test]
+fn test_bilingual_en_vi_suggestions_and_autocorrect() {
+    let mut state = load_real_state();
+    assert!(!state.bilingual_en_vi);
+
+    // With bilingual OFF, EN typos in VI mode should NOT autocorrect to EN words.
+    assert_ne!(
+        state.autocorrect_word(LANG_VI, "", "em", "hrllo", "hrllo", &[], &[]).as_deref(),
+        Some("hello")
+    );
+    assert_ne!(
+        state.autocorrect_word(LANG_VI, "", "check", "srever", "srever", &[], &[]).as_deref(),
+        Some("server")
+    );
+
+    // Enable bilingual EN+VI mode.
+    state.set_bilingual_en_vi(true);
+    assert!(state.bilingual_en_vi);
+
+    // 1. Suggestions in VI mode merge top VI + EN matches.
+    let serv_sugg = state.suggest(LANG_VI, "serv", 5);
+    assert!(
+        serv_sugg.iter().any(|w| w.eq_ignore_ascii_case("server") || w.eq_ignore_ascii_case("service")),
+        "Bilingual VI+EN suggest('serv') must include EN matches ('server'/'service'), got {serv_sugg:?}"
+    );
+    let ser_sugg = state.suggest(LANG_VI, "ser", 5);
+    assert!(
+        ser_sugg.iter().any(|w| w.eq_ignore_ascii_case("series") || w.eq_ignore_ascii_case("serve")),
+        "Bilingual VI+EN suggest('ser') must merge EN matches, got {ser_sugg:?}"
+    );
+    let hel_sugg = state.suggest(LANG_VI, "hel", 5);
+    assert!(
+        hel_sugg.iter().any(|w| w.eq_ignore_ascii_case("hello")),
+        "Bilingual VI+EN suggest('hel') must include 'hello', got {hel_sugg:?}"
+    );
+    let con_sugg = state.suggest(LANG_VI, "con", 5);
+    assert!(
+        con_sugg.iter().any(|w| w == "con" || w == "còn" || w == "công"),
+        "Bilingual VI+EN suggest('con') must still keep top VI words, got {con_sugg:?}"
+    );
+    assert!(
+        con_sugg.iter().any(|w| w.len() >= 4 && w.is_ascii() && state.en_fst.get(w).is_some()),
+        "Bilingual VI+EN suggest('con') must merge EN matches, got {con_sugg:?}"
+    );
+
+    // 2. EN typos mixed into VI sentences autocorrect cleanly.
+    let bilingual_en_typos: &[(&str, &str, &str)] = &[
+        ("em", "hrllo", "hello"),
+        ("check", "srever", "server"),
+        ("trong", "wprld", "world"),
+        ("đã", "recieve", "receive"),
+        ("", "Hrllo", "Hello"),
+    ];
+    for &(prev1, typed, expected) in bilingual_en_typos {
+        let got = state.autocorrect_word(LANG_VI, "", prev1, typed, typed, &[], &[]);
+        assert_eq!(
+            got.as_deref(),
+            Some(expected),
+            "Bilingual VI+EN autocorrect failed for ({prev1}) '{typed}': expected Some('{expected}'), got {got:?}"
+        );
+    }
+
+    // 3. Vietnamese typos still autocorrect to Vietnamese cleanly in bilingual mode.
+    assert_eq!(
+        state.autocorrect_word(LANG_VI, "", "", "khômg", "khoomg", &[], &[]).as_deref(),
+        Some("không")
+    );
+    assert_eq!(
+        state.autocorrect_word(LANG_VI, "", "", "đưọc", "duwocj", &[], &[]).as_deref(),
+        Some("được")
+    );
+    assert_eq!(
+        state.autocorrect_word(LANG_VI, "", "", "toikhong", "toikhong", &[], &[]).as_deref(),
+        Some("tôi không")
+    );
+
+    // 4. Valid EN words remain untouched in bilingual VI mode.
+    assert_eq!(state.autocorrect_word(LANG_VI, "", "", "hello", "hello", &[], &[]), None);
+    assert_eq!(state.autocorrect_word(LANG_VI, "", "", "server", "server", &[], &[]), None);
+}
+
+#[test]
+fn test_state_list_blocked_and_unblock_suggestions() {
+    let mut state = load_real_state();
+
+    assert!(state.list_blocked_suggestions(LANG_VI).is_empty());
+    state.block_suggestion(LANG_VI, "không");
+    state.block_suggestion(LANG_VI, "được");
+    state.block_suggestion(LANG_EN, "hello");
+
+    assert_eq!(
+        state.list_blocked_suggestions(LANG_VI),
+        vec!["không".to_string(), "được".to_string()]
+    );
+    assert_eq!(
+        state.list_blocked_suggestions(LANG_EN),
+        vec!["hello".to_string()]
+    );
+
+    // Blocked word is hidden from suggestions and autocorrect.
+    assert!(!state.suggest(LANG_VI, "khong", 5).iter().any(|w| w == "không"));
+    assert_ne!(
+        state.autocorrect_word(LANG_VI, "", "", "khômg", "khoomg", &[], &[]).as_deref(),
+        Some("không")
+    );
+
+    // Unblock restores suggestions and autocorrect.
+    assert!(state.unblock_suggestion(LANG_VI, "không"));
+    assert!(!state.unblock_suggestion(LANG_VI, "không"));
+    assert_eq!(
+        state.list_blocked_suggestions(LANG_VI),
+        vec!["được".to_string()]
+    );
+    assert!(state.suggest(LANG_VI, "khong", 5).iter().any(|w| w == "không"));
+    assert_eq!(
+        state.autocorrect_word(LANG_VI, "", "", "khômg", "khoomg", &[], &[]).as_deref(),
+        Some("không")
+    );
 }
