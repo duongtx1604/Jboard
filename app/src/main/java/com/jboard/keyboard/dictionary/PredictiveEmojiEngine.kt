@@ -340,6 +340,19 @@ object PredictiveEmojiEngine {
         putAll(koreanEmojiMap)
     }
 
+    /** Excludes ASCII-only Vietnamese keys (e.g. tim, cam, bia, hoa) to avoid English false positives. */
+    private val englishModeEmojiMap: Map<String, List<String>> = buildMap(
+        englishEmojiMap.size + vietnameseEmojiMap.size + koreanEmojiMap.size
+    ) {
+        putAll(englishEmojiMap)
+        for ((key, value) in vietnameseEmojiMap) {
+            if (key.any { it.code >= 128 }) {
+                put(key, value)
+            }
+        }
+        putAll(koreanEmojiMap)
+    }
+
     /** Multi-character Korean stems sorted longest-first for conjugated Hangul fallback lookup. */
     private val koreanStemEntries: List<Pair<String, List<String>>> = koreanEmojiMap.entries
         .filter { it.key.length >= 2 }
@@ -354,18 +367,19 @@ object PredictiveEmojiEngine {
      * Returns matching emojis for a typed word or phrase (EN / VI / KO),
      * or null if no strong association exists.
      */
-    fun getSuggestedEmojis(word: String): List<String>? {
+    fun getSuggestedEmojis(word: String, activeLang: String? = null): List<String>? {
         val clean = normalizeQuery(word)
         if (clean.isEmpty()) return null
 
-        emojiMap[clean]?.let { return it }
+        val lookupMap = if (isEnglishLang(activeLang)) englishModeEmojiMap else emojiMap
+        lookupMap[clean]?.let { return it }
 
         if (clean.indexOf(' ') >= 0) {
-            emojiMap[clean.replace(" ", "")]?.let { return it }
+            lookupMap[clean.replace(" ", "")]?.let { return it }
         }
 
         // Korean Hangul conjugation/particle prefix match (e.g. "사랑해요" -> "사랑", "맛있어요" -> "맛있")
-        if (clean.length >= 3 && isHangul(clean[0])) {
+        if (clean.length >= 3 && clean.indexOf(' ') < 0 && isHangul(clean[0])) {
             for ((stem, emojis) in koreanStemEntries) {
                 if (clean.startsWith(stem)) {
                     return emojis
@@ -380,17 +394,38 @@ object PredictiveEmojiEngine {
      * Checks a 2-word phrase (`"$prevWord $currentWord"`) first (e.g. Vietnamese `"cà phê"`,
      * `"chúc mừng"`, `"sinh nhật"`), falling back to [currentWord].
      */
-    fun getSuggestedEmojisForPhrase(prevWord: String?, currentWord: String): List<String>? {
+    fun getSuggestedEmojisForPhrase(prevWord: String?, currentWord: String, activeLang: String? = null): List<String>? {
         if (!prevWord.isNullOrBlank()) {
-            getSuggestedEmojis("$prevWord $currentWord")?.let { return it }
+            getSuggestedEmojis("$prevWord $currentWord", activeLang)?.let { return it }
         }
-        return getSuggestedEmojis(currentWord)
+        return getSuggestedEmojis(currentWord, activeLang)
+    }
+
+    private fun isEnglishLang(lang: String?): Boolean {
+        if (lang == null || lang.length < 2) return false
+        val c0 = lang[0]
+        val c1 = lang[1]
+        if ((c0 != 'e' && c0 != 'E') || (c1 != 'n' && c1 != 'N')) return false
+        return lang.length == 2 || lang[2] == '_' || lang[2] == '-'
     }
 
     private fun normalizeQuery(input: String): String {
-        val sb = StringBuilder(input.length)
+        var hasCombiningMark = false
+        for (i in 0 until input.length) {
+            if (Character.getType(input[i]) == Character.NON_SPACING_MARK.toInt()) {
+                hasCombiningMark = true
+                break
+            }
+        }
+        val source = if (hasCombiningMark) {
+            java.text.Normalizer.normalize(input, java.text.Normalizer.Form.NFC)
+        } else {
+            input
+        }
+        val sb = StringBuilder(source.length)
         var prevSpace = true
-        for (ch in input) {
+        for (i in 0 until source.length) {
+            val ch = source[i]
             when {
                 ch.isLetterOrDigit() -> {
                     sb.append(ch.lowercaseChar())

@@ -1,7 +1,6 @@
 package com.jboard.keyboard.dictionary
 
 import android.content.Context
-import android.os.Environment
 import android.util.Log
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -12,24 +11,51 @@ import java.io.File
 
 /**
  * Manages backup and automatic restoration of learned user dictionaries, bigram habits,
- * and autocorrect rules. Stores backups in public Documents/iOSKeyboard directory
- * to ensure data is never lost even if the user uninstalls and later reinstalls the app.
+ * and autocorrect rules. Stores backups only in app-private storage
+ * (`filesDir/jboard_backup/autocorrect_backup.json`).
  */
 object UserDictionaryBackupHelper {
 
     private const val TAG = "UserDictBackup"
-    private const val BACKUP_DIR_NAME = "iOSKeyboard"
+    private const val BACKUP_DIR_NAME = "jboard_backup"
+    private const val LEGACY_BACKUP_DIR_NAME = "iOSKeyboard"
     private const val BACKUP_FILE_NAME = "autocorrect_backup.json"
+    const val MAX_BACKUP_BYTES = 16L * 1024L * 1024L
 
     fun getBackupFile(context: Context): File {
-        val docsDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS)
-        val appDir = File(docsDir, BACKUP_DIR_NAME).apply { mkdirs() }
-        return File(appDir, BACKUP_FILE_NAME)
+        val appContext = context.applicationContext ?: context
+        return File(File(appContext.filesDir, BACKUP_DIR_NAME), BACKUP_FILE_NAME)
     }
 
-    private fun getInternalBackupFile(context: Context): File {
-        val appDir = File(context.filesDir, BACKUP_DIR_NAME).apply { mkdirs() }
-        return File(appDir, BACKUP_FILE_NAME)
+    private fun getLegacyInternalBackupFile(context: Context): File {
+        val appContext = context.applicationContext ?: context
+        return File(File(appContext.filesDir, LEGACY_BACKUP_DIR_NAME), BACKUP_FILE_NAME)
+    }
+
+    /** Removes the internal backup file and any legacy `filesDir/iOSKeyboard/autocorrect_backup.json`. */
+    fun deleteBackup(context: Context): Boolean {
+        var deleted = false
+        for (file in listOf(getBackupFile(context), getLegacyInternalBackupFile(context))) {
+            try {
+                if (file.exists() && file.delete()) {
+                    deleted = true
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "Failed to delete backup file ${file.absolutePath}: ${e.message}")
+            }
+        }
+        return deleted
+    }
+
+    private fun readBackupTextCapped(file: File): String? {
+        if (!file.exists() || !file.isFile) return null
+        val length = file.length()
+        if (length <= 0L) return null
+        if (length > MAX_BACKUP_BYTES) {
+            Log.w(TAG, "Backup file exceeds $MAX_BACKUP_BYTES bytes ($length bytes); skipping")
+            return null
+        }
+        return file.readText()
     }
 
     fun backup(context: Context, userDb: UserDictionaryDb): Int {
@@ -40,7 +66,7 @@ object UserDictionaryBackupHelper {
 
             // 1. Export Words
             val wordsArray = JSONArray()
-            val languages = listOf("QWERTY", "SPANISH", "AZERTY", "QWERTZ")
+            val languages = listOf("QWERTY", "VIETNAMESE", "KOREAN", "SPANISH", "AZERTY", "QWERTZ")
             var totalItems = 0
 
             for (lang in languages) {
@@ -84,20 +110,10 @@ object UserDictionaryBackupHelper {
 
             val jsonContent = root.toString(2)
 
-            // Save to Public Documents directory (survives app uninstall)
-            try {
-                val publicFile = getBackupFile(context)
-                publicFile.writeText(jsonContent)
-                Log.d(TAG, "Backed up $totalItems items to public storage: ${publicFile.absolutePath}")
-            } catch (e: Exception) {
-                Log.w(TAG, "Public storage backup failed: ${e.message}")
-            }
-
-            // Also save to internal files as fallback
-            try {
-                val internalFile = getInternalBackupFile(context)
-                internalFile.writeText(jsonContent)
-            } catch (_: Exception) {}
+            val internalFile = getBackupFile(context)
+            internalFile.parentFile?.mkdirs()
+            internalFile.writeText(jsonContent)
+            Log.d(TAG, "Backed up $totalItems items to private storage: ${internalFile.absolutePath}")
 
             return totalItems
         } catch (e: Exception) {
@@ -108,15 +124,8 @@ object UserDictionaryBackupHelper {
 
     fun restoreIfAvailable(context: Context, userDb: UserDictionaryDb): Int {
         try {
-            val publicFile = getBackupFile(context)
-            val internalFile = getInternalBackupFile(context)
-            val targetFile = when {
-                publicFile.exists() && publicFile.length() > 0 -> publicFile
-                internalFile.exists() && internalFile.length() > 0 -> internalFile
-                else -> return 0
-            }
-
-            return restoreJson(targetFile.readText(), userDb)
+            val content = readBackupTextCapped(getBackupFile(context)) ?: return 0
+            return restoreJson(content, userDb)
         } catch (e: Exception) {
             Log.e(TAG, "Restore failed", e)
             return 0
@@ -126,14 +135,18 @@ object UserDictionaryBackupHelper {
     /** Learned words / habits as JSON text (same format as the backup file). */
     fun exportJson(context: Context, userDb: UserDictionaryDb): String? {
         backup(context, userDb)
-        val f = getInternalBackupFile(context)
-        return if (f.exists()) f.readText() else null
+        return try {
+            readBackupTextCapped(getBackupFile(context))
+        } catch (e: Exception) {
+            Log.e(TAG, "Export failed", e)
+            null
+        }
     }
 
     /** Restores learned data from backup JSON text; returns the number of items. */
     fun restoreJson(jsonContent: String, userDb: UserDictionaryDb): Int {
         try {
-            if (jsonContent.isBlank()) return 0
+            if (jsonContent.isBlank() || jsonContent.length.toLong() > MAX_BACKUP_BYTES) return 0
             val root = JSONObject(jsonContent)
 
             var restoredCount = 0
@@ -141,29 +154,33 @@ object UserDictionaryBackupHelper {
             // Restore user words
             val wordsArray = root.optJSONArray("user_words")
             if (wordsArray != null) {
+                val words = mutableListOf<Triple<String, String, Int>>()
                 for (i in 0 until wordsArray.length()) {
                     val obj = wordsArray.optJSONObject(i) ?: continue
                     val word = obj.optString("word", "")
                     val lang = obj.optString("lang", "QWERTY")
+                    val freq = obj.optInt("freq", 100)
                     if (word.isNotEmpty()) {
-                        userDb.insertOrIncrementWord(word, lang)
-                        restoredCount++
+                        words.add(Triple(word, lang, freq))
                     }
                 }
+                restoredCount += userDb.restoreWords(words)
             }
 
             // Restore bigrams
             val bigramsArray = root.optJSONArray("user_bigrams")
             if (bigramsArray != null) {
+                val bigrams = mutableListOf<Triple<String, String, Int>>()
                 for (i in 0 until bigramsArray.length()) {
                     val obj = bigramsArray.optJSONObject(i) ?: continue
                     val prev = obj.optString("prev", "")
                     val next = obj.optString("next", "")
+                    val freq = obj.optInt("freq", 1)
                     if (prev.isNotEmpty() && next.isNotEmpty()) {
-                        userDb.learnBigram(prev, next)
-                        restoredCount++
+                        bigrams.add(Triple(prev, next, freq))
                     }
                 }
+                restoredCount += userDb.restoreBigrams(bigrams)
             }
 
             // Restore ignored words
