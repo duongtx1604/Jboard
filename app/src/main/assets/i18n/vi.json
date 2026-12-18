@@ -792,5 +792,14 @@
 "Language Scope": "Phạm vi ngôn ngữ",
 "All Languages": "Tất cả ngôn ngữ",
 "Vietnamese": "Tiếng Việt",
-"Korean": "Tiếng Hàn"
+"Korean": "Tiếng Hàn",
+"Long-Press for Symbols": "Nhấn giữ để gõ ký hiệu",
+"Hold letter keys for symbols, with small hints on the keys": "Nhấn giữ phím chữ để nhập ký hiệu, kèm gợi ý nhỏ trên phím",
+"Auto-Space After Punctuation": "Tự động cách sau dấu câu",
+"Automatically insert a space after punctuation like , . ! ? ; :": "Tự động thêm dấu cách sau các dấu câu như , . ! ? ; :",
+"Korean (2-Beolsik)": "Tiếng Hàn (2-Beolsik)",
+"Long-Press for Tense Consonants": "Nhấn giữ để gõ phụ âm căng",
+"Hold ㅂ ㅈ ㄷ ㄱ ㅅ ㅐ ㅔ to type ㅃ ㅉ ㄸ ㄲ ㅆ ㅒ ㅖ": "Nhấn giữ ㅂ ㅈ ㄷ ㄱ ㅅ ㅐ ㅔ để nhập ㅃ ㅉ ㄸ ㄲ ㅆ ㅒ ㅖ",
+"Double-Tap for Tense Consonants": "Nhấn đúp để gõ phụ âm căng",
+"Tap ㅂ ㅈ ㄷ ㄱ ㅅ twice quickly to type ㅃ ㅉ ㄸ ㄲ ㅆ": "Nhấn nhanh 2 lần vào ㅂ ㅈ ㄷ ㄱ ㅅ để nhập ㅃ ㅉ ㄸ ㄲ ㅆ"
 }

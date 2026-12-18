@@ -747,3 +747,12 @@ Numbers & Symbols on Letters
 One tap: hold q–p for 1–0 and the other letters for symbols like @ # & ( ) ! ?, with popups after 200 ms
 Numbers and symbols are now on the letter keys
 Popup Delay
+Long-Press for Symbols
+Hold letter keys for symbols, with small hints on the keys
+Auto-Space After Punctuation
+Automatically insert a space after punctuation like , . ! ? ; :
+Korean (2-Beolsik)
+Long-Press for Tense Consonants
+Hold ㅂ ㅈ ㄷ ㄱ ㅅ ㅐ ㅔ to type ㅃ ㅉ ㄸ ㄲ ㅆ ㅒ ㅖ
+Double-Tap for Tense Consonants
+Tap ㅂ ㅈ ㄷ ㄱ ㅅ twice quickly to type ㅃ ㅉ ㄸ ㄲ ㅆ
