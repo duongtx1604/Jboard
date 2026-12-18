@@ -44,6 +44,7 @@ fn load_real_state(state_dir: PathBuf) -> JboardCoreState {
         text_replacement: TextReplacementEngine::new(),
         personal_ngrams: PersonalNgramStore::new(),
         state_dir,
+        bilingual_en_vi: false,
     }
 }
 

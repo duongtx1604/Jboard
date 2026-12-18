@@ -48,6 +48,7 @@ fn load_real_state(state_dir: PathBuf) -> JboardCoreState {
         ko_hangul: KoHangulEngine::new(),
         text_replacement: TextReplacementEngine::new(),
         state_dir,
+        bilingual_en_vi: false,
     }
 }
 
