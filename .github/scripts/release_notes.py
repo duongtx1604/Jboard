@@ -16,6 +16,6 @@ else:
     mine = [s.strip() for s in sections if re.match(rf"## What's new in {re.escape(version)}\s*$", s.splitlines()[0] if s else "")]
     body = (mine[0] if mine else f"## What's new in {version}") + "\n"
     if prev_tag:
-        body += f"\n**Full Changelog**: https://github.com/{os.environ.get('GITHUB_REPOSITORY', 'qxmcu/ios-keyboard-android')}/compare/{prev_tag}...v{version}\n"
+        body += f"\n**Full Changelog**: https://github.com/{os.environ.get('GITHUB_REPOSITORY', 'duongtx1604/Jboard')}/compare/{prev_tag}...jboard-v{version}\n"
 open(out, "w", encoding="utf-8").write(body)
 print(body)
