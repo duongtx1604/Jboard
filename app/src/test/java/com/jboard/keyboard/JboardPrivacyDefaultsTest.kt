@@ -56,17 +56,19 @@ class JboardPrivacyDefaultsTest {
         BannerAutoplay.enabled = false
     }
 
+    private fun resolveAppFile(relativePath: String): File = listOf(
+        File(relativePath),
+        File("app/$relativePath")
+    ).firstOrNull { it.exists() }
+        ?: error("Could not locate $relativePath from ${File(".").absolutePath}")
+
+    private fun parseXml(relativePath: String) = DocumentBuilderFactory.newInstance().apply {
+        isNamespaceAware = true
+    }.newDocumentBuilder().parse(resolveAppFile(relativePath))
+
     @Test
     fun manifestDeclaresOnlyOfflinePermittedPermissions() {
-        val manifestFile = listOf(
-            File("src/main/AndroidManifest.xml"),
-            File("app/src/main/AndroidManifest.xml")
-        ).firstOrNull { it.exists() }
-            ?: error("Could not locate AndroidManifest.xml from ${File(".").absolutePath}")
-
-        val doc = DocumentBuilderFactory.newInstance().apply {
-            isNamespaceAware = true
-        }.newDocumentBuilder().parse(manifestFile)
+        val doc = parseXml("src/main/AndroidManifest.xml")
 
         val nodes = doc.getElementsByTagName("uses-permission")
         val permissions = mutableSetOf<String>()
@@ -105,6 +107,103 @@ class JboardPrivacyDefaultsTest {
             setOf("android.permission.VIBRATE", "android.permission.RECORD_AUDIO"),
             permissions
         )
+    }
+
+    @Test
+    fun manifestDisablesBackupAndOmitsUpdaterComponents() {
+        val doc = parseXml("src/main/AndroidManifest.xml")
+        val application = doc.getElementsByTagName("application").item(0)
+        val allowBackup = application.attributes.getNamedItemNS("http://schemas.android.com/apk/res/android", "allowBackup")
+            ?: application.attributes.getNamedItem("android:allowBackup")
+        assertEquals("false", allowBackup?.nodeValue)
+
+        val componentNames = mutableListOf<String>()
+        for (tag in listOf("activity", "service", "receiver", "provider")) {
+            val nodes = doc.getElementsByTagName(tag)
+            for (i in 0 until nodes.length) {
+                val attrs = nodes.item(i).attributes
+                val nameAttr = attrs.getNamedItemNS("http://schemas.android.com/apk/res/android", "name")
+                    ?: attrs.getNamedItem("android:name")
+                if (nameAttr != null) componentNames += nameAttr.nodeValue
+            }
+        }
+        assertFalse(
+            "UpdateJobService must not be declared in AndroidManifest.xml",
+            componentNames.any { it.endsWith("UpdateJobService") }
+        )
+        assertFalse(
+            "UpdateInstallReceiver must not be declared in AndroidManifest.xml",
+            componentNames.any { it.endsWith("UpdateInstallReceiver") }
+        )
+    }
+
+    @Test
+    fun debugManifestUsesJboardTestScheme() {
+        val doc = parseXml("src/debug/AndroidManifest.xml")
+        val dataNodes = doc.getElementsByTagName("data")
+        val schemes = mutableSetOf<String>()
+        for (i in 0 until dataNodes.length) {
+            val attrs = dataNodes.item(i).attributes
+            val schemeAttr = attrs.getNamedItemNS("http://schemas.android.com/apk/res/android", "scheme")
+                ?: attrs.getNamedItem("android:scheme")
+            if (schemeAttr != null) schemes += schemeAttr.nodeValue
+        }
+        assertTrue("Debug manifest should use jboardtest scheme", "jboardtest" in schemes)
+        assertFalse("Legacy ioskbtest scheme must be removed", "ioskbtest" in schemes)
+    }
+
+    @Test
+    fun filePathsHasUniqueNamesAndNoOverlyBroadOrUpdaterRoots() {
+        val doc = parseXml("src/main/res/xml/file_paths.xml")
+        val children = doc.documentElement.childNodes
+        val entries = mutableListOf<Triple<String, String, String>>()
+        for (i in 0 until children.length) {
+            val node = children.item(i)
+            if (node.nodeType != org.w3c.dom.Node.ELEMENT_NODE) continue
+            val name = node.attributes.getNamedItem("name")?.nodeValue.orEmpty()
+            val path = node.attributes.getNamedItem("path")?.nodeValue.orEmpty()
+            assertTrue("file_paths.xml entry <${node.nodeName}> must have a non-blank name", name.isNotBlank())
+            entries += Triple(node.nodeName, name, path)
+        }
+
+        val names = entries.map { it.second }
+        assertEquals("file_paths.xml root names must be unique: $names", names.size, names.toSet().size)
+        assertFalse("all_external must be removed from file_paths.xml", "all_external" in names)
+        assertFalse("updates must be removed from file_paths.xml", "updates" in names)
+        assertFalse("Unqualified fonts entry must be deduplicated", "fonts" in names)
+        assertTrue("cache_fonts entry must exist", Triple("cache-path", "cache_fonts", "fonts/") in entries)
+        assertTrue("external_fonts entry must exist", Triple("external-files-path", "external_fonts", "fonts/") in entries)
+        assertTrue("internal_fonts fallback entry must exist", Triple("files-path", "internal_fonts", "fonts/") in entries)
+    }
+
+    @Test
+    fun methodAndSpellCheckerIncludeVietnameseAndKoreanSubtypes() {
+        val methodDoc = parseXml("src/main/res/xml/method.xml")
+        val methodSubtypes = methodDoc.getElementsByTagName("subtype")
+        val methodLocales = mutableSetOf<String>()
+        for (i in 0 until methodSubtypes.length) {
+            val attrs = methodSubtypes.item(i).attributes
+            val locale = attrs.getNamedItemNS("http://schemas.android.com/apk/res/android", "imeSubtypeLocale")
+                ?: attrs.getNamedItem("android:imeSubtypeLocale")
+            if (locale != null) methodLocales += locale.nodeValue
+        }
+        assertTrue("method.xml must include vi_VN subtype", "vi_VN" in methodLocales)
+        assertTrue("method.xml must include ko_KR subtype", "ko_KR" in methodLocales)
+
+        val spellDoc = parseXml("src/main/res/xml/spellchecker.xml")
+        val spellSubtypes = spellDoc.getElementsByTagName("subtype")
+        val spellLocales = mutableSetOf<String>()
+        for (i in 0 until spellSubtypes.length) {
+            val attrs = spellSubtypes.item(i).attributes
+            val locale = attrs.getNamedItemNS("http://schemas.android.com/apk/res/android", "subtypeLocale")
+                ?: attrs.getNamedItem("android:subtypeLocale")
+            if (locale != null) spellLocales += locale.nodeValue
+        }
+        assertTrue("spellchecker.xml must include vi_VN subtype", "vi_VN" in spellLocales)
+        assertTrue("spellchecker.xml must include ko_KR subtype", "ko_KR" in spellLocales)
+
+        assertTrue(context.getString(R.string.subtype_vi_vn).isNotBlank())
+        assertTrue(context.getString(R.string.subtype_ko_kr).isNotBlank())
     }
 
     @Test

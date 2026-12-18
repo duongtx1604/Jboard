@@ -1,12 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
     <cache-path name="emoji_stickers" path="emoji_stickers/" />
-    <cache-path name="fonts" path="fonts/" />
-    <cache-path name="updates" path="updates/" />
+    <cache-path name="cache_fonts" path="fonts/" />
     <cache-path name="share" path="share/" />
     <files-path name="clipboard_media" path="clipboard_media/" />
-    <external-files-path name="fonts" path="fonts/" />
+    <files-path name="internal_fonts" path="fonts/" />
+    <external-files-path name="external_fonts" path="fonts/" />
     <external-files-path name="export" path="exports/" />
-    <external-files-path name="updates" path="updates/" />
-    <external-files-path name="all_external" path="." />
 </paths>

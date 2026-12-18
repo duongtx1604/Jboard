@@ -27,7 +27,7 @@
     </queries>
 
     <application
-        android:allowBackup="true"
+        android:allowBackup="false"
         android:largeHeap="true"
         android:hasFragileUserData="true"
         android:icon="@mipmap/ic_launcher"
@@ -99,16 +99,6 @@
         <activity
             android:name=".dictation.DictationPermissionActivity"
             android:theme="@android:style/Theme.Translucent.NoTitleBar"
-            android:exported="false" />
-
-        <!-- In-app updater: install results + periodic background check -->
-        <receiver
-            android:name=".settings.UpdateInstallReceiver"
-            android:exported="false" />
-
-        <service
-            android:name=".settings.UpdateJobService"
-            android:permission="android.permission.BIND_JOB_SERVICE"
             android:exported="false" />
 
         <!-- FileProvider for Jboard Emoji Sticker & Font Export -->
