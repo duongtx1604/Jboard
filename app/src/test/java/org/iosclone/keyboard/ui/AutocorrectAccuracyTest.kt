@@ -1,5 +1,8 @@
 package org.iosclone.keyboard.ui
 
+import org.iosclone.keyboard.layout.LanguageLayout
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -38,5 +41,20 @@ class AutocorrectAccuracyTest {
         val e = AutocorrectReport.engine()
         for ((typed, want) in listOf("ofthe" to "of the", "inthe" to "in the", "iam" to "I am", "thankyou" to "thank you", "seeyou" to "see you"))
             e.getSuggestions(typed).let { assertTrue("$typed → ${it.centerCandidate}", it.isAutocorrectCandidate && it.centerCandidate == want) }
+    }
+
+    @Test fun dictionaryCapsPreserveRareRealWordsAndTrieCoverage() {
+        val e = AutocorrectReport.engine()
+        val words = e.lexiconWordsForTest()
+        assertTrue("English lexicon cap should exceed 60k (got ${words.size})", words.size > 60_000)
+        assertTrue("Real word 'amassing' must be known in lexicon", e.isKnownWord("amassing"))
+        val res = e.getSuggestions("amassing")
+        assertFalse(
+            "Real word 'amassing' must not be autocorrected to '${res.centerCandidate}'",
+            res.isAutocorrectCandidate && !res.centerCandidate.equals("amassing", true)
+        )
+        val trie = e.getTrie(LanguageLayout.QWERTY)
+        assertNotNull("QWERTY trie should be loaded", trie)
+        assertTrue("Trie must include words up to top 30k (rank 29_999 = '${words[29_999]}')", trie!!.contains(words[29_999]))
     }
 }
