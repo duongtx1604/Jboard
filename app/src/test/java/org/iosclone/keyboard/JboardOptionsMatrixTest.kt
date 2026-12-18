@@ -654,6 +654,31 @@ class JboardOptionsMatrixTest {
         }
     }
 
+    @Test
+    fun viKoSpatialAutocorrectEnabled_defaultTrueAndRoundTripToggle() {
+        val rawPrefs = appContext.getSharedPreferences("ios_keyboard_prefs", Context.MODE_PRIVATE)
+        val prefs = KeyboardPreferences(appContext)
+
+        assertTrue("viKoSpatialAutocorrectEnabled defaults to true", prefs.viKoSpatialAutocorrectEnabled)
+        assertFalse("pref key not yet written before toggle", rawPrefs.contains("vi_ko_spatial_autocorrect"))
+
+        prefs.viKoSpatialAutocorrectEnabled = false
+        assertFalse("viKoSpatialAutocorrectEnabled reads back false", prefs.viKoSpatialAutocorrectEnabled)
+        assertFalse("raw pref key stores false", rawPrefs.getBoolean("vi_ko_spatial_autocorrect", true))
+        assertFalse(
+            "fresh KeyboardPreferences instance reads false",
+            KeyboardPreferences(appContext).viKoSpatialAutocorrectEnabled
+        )
+
+        prefs.viKoSpatialAutocorrectEnabled = true
+        assertTrue("viKoSpatialAutocorrectEnabled reads back true", prefs.viKoSpatialAutocorrectEnabled)
+        assertTrue("raw pref key stores true", rawPrefs.getBoolean("vi_ko_spatial_autocorrect", false))
+        assertTrue(
+            "fresh KeyboardPreferences instance reads true",
+            KeyboardPreferences(appContext).viKoSpatialAutocorrectEnabled
+        )
+    }
+
     // =========================================================================
     // Reflection helpers for JVM fallback verification
     // =========================================================================
