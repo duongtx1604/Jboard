@@ -26,6 +26,7 @@ class JboardCoreContractTest {
             "nativeInit",
             "nativeInitExtraFsts",
             "nativeDestroy",
+            "nativeReloadPersonalNgrams",
             "nativeUpdateKeyGrid",
             "nativeResolveTouch",
             "nativeRecordAcceptedTouches",
@@ -61,8 +62,23 @@ class JboardCoreContractTest {
             .map { it.name }
             .toSet()
 
-        assertEquals(31, expectedNativeMethods.size)
+        assertEquals(32, expectedNativeMethods.size)
         assertEquals(expectedNativeMethods, actualNativeMethods)
+
+        val reloadPersonalMethod = JboardCore::class.java.declaredMethods.first { it.name == "nativeReloadPersonalNgrams" }
+        assertEquals(
+            listOf(Long::class.javaPrimitiveType),
+            reloadPersonalMethod.parameterTypes.toList()
+        )
+        assertEquals(Boolean::class.javaPrimitiveType, reloadPersonalMethod.returnType)
+
+        val jniBridge = File(resolveAppDir().parentFile, "rust/jboard-core/src/jni_bridge.rs").readText()
+        val exportedNativeMethods = Regex("""fn\s+Java_com_jboard_keyboard_core_JboardCore_(\w+)\s*\(""")
+            .findAll(jniBridge)
+            .map { it.groupValues[1] }
+            .toSet()
+        assertEquals(32, exportedNativeMethods.size)
+        assertEquals(expectedNativeMethods, exportedNativeMethods)
 
         val matchMethod = JboardCore::class.java.declaredMethods.first { it.name == "nativeMatchShortcut" }
         assertEquals(
@@ -247,6 +263,18 @@ class JboardCoreContractTest {
         // Destroyed or zero handle must safely no-op without throwing.
         assertEquals('\u0000', JboardCore.resolveTouch(0L, JboardCore.LANG_EN, "", 100f, 50f, true))
         assertEquals('\u0000', JboardCore.resolveTouch(handle, JboardCore.LANG_EN, "", 100f, 50f, true))
+    }
+
+    @Test
+    fun testReloadPersonalNgramsFallback() {
+        val handle = JboardCore.init()
+        try {
+            assertTrue("reloadPersonalNgrams must return true for live handle in JVM fallback", JboardCore.reloadPersonalNgrams(handle))
+            assertFalse("reloadPersonalNgrams must return false for zero handle", JboardCore.reloadPersonalNgrams(0L))
+        } finally {
+            JboardCore.destroy(handle)
+        }
+        assertFalse("reloadPersonalNgrams must return false for destroyed handle", JboardCore.reloadPersonalNgrams(handle))
     }
 
     @Test
