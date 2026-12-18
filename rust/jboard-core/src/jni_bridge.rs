@@ -2,7 +2,8 @@
 //! matching the `JboardCore.kt` specification.
 
 use crate::ko_hangul::KoHangulEngine;
-use crate::lexicon_fst::LexiconFst;
+use crate::lexicon_fst::{decompose_ko_jamo, fold_vi_ascii, LexiconFst};
+use crate::personal_ngram::{PersonalNgramStore, PERSONAL_BIGRAMS_FILE};
 use crate::spatial_model::SpatialModel;
 use crate::text_replacement::TextReplacementEngine;
 use crate::vi_telex::ViTelexEngine;
@@ -12,8 +13,9 @@ use jni::sys::{jboolean, jchar, jint, jlong, jobjectArray, jstring, JNI_TRUE};
 use jni::JNIEnv;
 use std::path::PathBuf;
 
-const LANG_VI: i32 = 1;
-const LANG_KO: i32 = 2;
+pub const LANG_EN: i32 = 0;
+pub const LANG_VI: i32 = 1;
+pub const LANG_KO: i32 = 2;
 
 const OFFSETS_FILE_NAME: &str = "touch_offsets.json";
 
@@ -22,6 +24,11 @@ pub struct JboardCoreState {
     pub en_fst: LexiconFst,
     pub vi_fst: LexiconFst,
     pub ko_fst: LexiconFst,
+    pub vi_folded_fst: LexiconFst,
+    pub ko_jamo_fst: LexiconFst,
+    pub vi_ngram_fst: LexiconFst,
+    pub ko_ngram_fst: LexiconFst,
+    pub personal_ngrams: PersonalNgramStore,
     pub spatial: SpatialModel,
     pub vi_telex: ViTelexEngine,
     pub ko_hangul: KoHangulEngine,
@@ -38,6 +45,14 @@ impl JboardCoreState {
         }
     }
 
+    fn ngram_for_lang(&self, lang_code: i32) -> Option<&LexiconFst> {
+        match lang_code {
+            LANG_VI => Some(&self.vi_ngram_fst),
+            LANG_KO => Some(&self.ko_ngram_fst),
+            _ => None,
+        }
+    }
+
     fn lang_tag(lang_code: i32) -> &'static str {
         match lang_code {
             LANG_VI => "vi",
@@ -48,6 +63,203 @@ impl JboardCoreState {
 
     fn offsets_path(&self) -> PathBuf {
         self.state_dir.join(OFFSETS_FILE_NAME)
+    }
+
+    fn personal_bigrams_path(&self) -> PathBuf {
+        self.state_dir.join(PERSONAL_BIGRAMS_FILE)
+    }
+
+    /// Prefix suggestions merging personal dictionary + language FSTs:
+    /// - `LANG_VI`: personal + exact `vi.fst` + tone-insensitive `vi_folded.fst`
+    /// - `LANG_KO`: personal + Jamo-NFD `ko_jamo.fst` + `ko.fst`
+    /// - `LANG_EN`: personal + `en.fst`
+    pub fn suggest(&self, lang_code: i32, prefix: &str, max_items: usize) -> Vec<String> {
+        if prefix.is_empty() || max_items == 0 {
+            return Vec::new();
+        }
+
+        let mut merged: Vec<String> = Vec::with_capacity(max_items);
+
+        // 1. Personal dictionary words take priority for exact/prefix matches.
+        let personal = self.text_replacement.suggest_personal_words(
+            Self::lang_tag(lang_code),
+            prefix,
+            max_items,
+        );
+        for w in personal {
+            if merged.len() >= max_items {
+                break;
+            }
+            if !merged.iter().any(|e| e.eq_ignore_ascii_case(&w)) {
+                merged.push(w);
+            }
+        }
+
+        if merged.len() >= max_items {
+            return merged;
+        }
+
+        // 2. Fill remaining slots from language-specific zero-copy FSTs.
+        match lang_code {
+            LANG_VI => {
+                let exact_hits = self.vi_fst.suggest_prefix(prefix, max_items);
+                let folded = fold_vi_ascii(prefix);
+                let folded_hits = if !self.vi_folded_fst.is_empty() && !folded.is_empty() {
+                    self.vi_folded_fst.suggest_mapped_prefix(&folded, max_items)
+                } else {
+                    Vec::new()
+                };
+
+                let has_diacritics = prefix.to_lowercase() != folded;
+                if has_diacritics || folded_hits.is_empty() {
+                    for (w, _) in exact_hits {
+                        if merged.len() >= max_items {
+                            break;
+                        }
+                        if !merged.iter().any(|e| e.eq_ignore_ascii_case(&w)) {
+                            merged.push(w);
+                        }
+                    }
+                    for (w, _) in folded_hits {
+                        if merged.len() >= max_items {
+                            break;
+                        }
+                        if !merged.iter().any(|e| e.eq_ignore_ascii_case(&w)) {
+                            merged.push(w);
+                        }
+                    }
+                } else {
+                    // Pure ASCII VI prefix (e.g. "di", "khong", "tieng"): merge exact & folded
+                    // candidates by frequency so high-frequency diacritic words like "đi",
+                    // "không", "tiếng" surface cleanly at the top.
+                    let mut combined: Vec<(String, u64)> =
+                        Vec::with_capacity(exact_hits.len() + folded_hits.len());
+                    for (w, freq) in exact_hits.into_iter().chain(folded_hits.into_iter()) {
+                        if let Some(existing) =
+                            combined.iter_mut().find(|(ew, _)| ew.eq_ignore_ascii_case(&w))
+                        {
+                            if freq > existing.1 {
+                                existing.1 = freq;
+                            }
+                        } else {
+                            combined.push((w, freq));
+                        }
+                    }
+                    combined.sort_unstable_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+                    for (w, _) in combined {
+                        if merged.len() >= max_items {
+                            break;
+                        }
+                        if !merged.iter().any(|e| e.eq_ignore_ascii_case(&w)) {
+                            merged.push(w);
+                        }
+                    }
+                }
+            }
+            LANG_KO => {
+                // Jamo-NFD prefix lookup first so mid-composition syllables (e.g. "하" -> "한국")
+                // match full Korean words immediately.
+                if !self.ko_jamo_fst.is_empty() {
+                    let jamo_prefix = decompose_ko_jamo(prefix);
+                    if !jamo_prefix.is_empty() {
+                        let jamo_hits = self
+                            .ko_jamo_fst
+                            .suggest_mapped_prefix(&jamo_prefix, max_items);
+                        for (w, _) in jamo_hits {
+                            if merged.len() >= max_items {
+                                break;
+                            }
+                            if !merged.iter().any(|e| e.eq_ignore_ascii_case(&w)) {
+                                merged.push(w);
+                            }
+                        }
+                    }
+                }
+                if merged.len() < max_items {
+                    let exact_hits = self.ko_fst.suggest_prefix(prefix, max_items);
+                    for (w, _) in exact_hits {
+                        if merged.len() >= max_items {
+                            break;
+                        }
+                        if !merged.iter().any(|e| e.eq_ignore_ascii_case(&w)) {
+                            merged.push(w);
+                        }
+                    }
+                }
+            }
+            _ => {
+                let fst_hits = self.en_fst.suggest_prefix(prefix, max_items);
+                for (w, _) in fst_hits {
+                    if merged.len() >= max_items {
+                        break;
+                    }
+                    if !merged.iter().any(|e| e.eq_ignore_ascii_case(&w)) {
+                        merged.push(w);
+                    }
+                }
+            }
+        }
+
+        merged
+    }
+
+    /// Predicts up to `max_items` next words given `(prev2, prev1)`, prioritizing on-device
+    /// learned personal bigrams and backing off to static language n-gram FSTs (trigram -> bigram).
+    pub fn predict_next(
+        &self,
+        lang_code: i32,
+        prev2: &str,
+        prev1: &str,
+        max_items: usize,
+    ) -> Vec<String> {
+        if prev1.trim().is_empty() || max_items == 0 {
+            return Vec::new();
+        }
+
+        let mut merged: Vec<String> = Vec::with_capacity(max_items);
+
+        // 1. Personal on-device learned bigrams take priority.
+        let personal_hits =
+            self.personal_ngrams
+                .predict(Self::lang_tag(lang_code), prev1, max_items);
+        for (w, _) in personal_hits {
+            if merged.len() >= max_items {
+                break;
+            }
+            if !merged.iter().any(|e| e.eq_ignore_ascii_case(&w)) {
+                merged.push(w);
+            }
+        }
+
+        // 2. Fill remaining slots from static n-gram FST (trigram first, then bigram).
+        if merged.len() < max_items {
+            if let Some(ngram_fst) = self.ngram_for_lang(lang_code) {
+                let fst_hits = ngram_fst.predict_ngram(prev2, prev1, max_items);
+                for (w, _) in fst_hits {
+                    if merged.len() >= max_items {
+                        break;
+                    }
+                    if !merged.iter().any(|e| e.eq_ignore_ascii_case(&w)) {
+                        merged.push(w);
+                    }
+                }
+            }
+        }
+
+        merged
+    }
+
+    /// Records a committed `(prev_word, word)` transition into on-device personal bigrams
+    /// and atomically persists `personal_bigrams.json` when `state_dir` is configured.
+    pub fn record_committed_word(&mut self, lang_code: i32, prev_word: &str, word: &str) {
+        let recorded = self
+            .personal_ngrams
+            .record(Self::lang_tag(lang_code), prev_word, word);
+        if recorded && !self.state_dir.as_os_str().is_empty() {
+            let _ = self
+                .personal_ngrams
+                .save_atomic(&self.personal_bigrams_path());
+        }
     }
 }
 
@@ -138,14 +350,21 @@ pub extern "system" fn Java_org_iosclone_keyboard_core_JboardCore_nativeInit(
     let dir_path = PathBuf::from(dir_str);
 
     let mut spatial = SpatialModel::new();
+    let mut personal_ngrams = PersonalNgramStore::new();
     if !dir_path.as_os_str().is_empty() {
         let _ = spatial.load_offsets_from_file(&dir_path.join(OFFSETS_FILE_NAME));
+        let _ = personal_ngrams.load_from_file(&dir_path.join(PERSONAL_BIGRAMS_FILE));
     }
 
     let state = Box::new(JboardCoreState {
         en_fst: load_fst_from_fd(en_fd, en_off, en_len),
         vi_fst: load_fst_from_fd(vi_fd, vi_off, vi_len),
         ko_fst: load_fst_from_fd(ko_fd, ko_off, ko_len),
+        vi_folded_fst: LexiconFst::empty(),
+        ko_jamo_fst: LexiconFst::empty(),
+        vi_ngram_fst: LexiconFst::empty(),
+        ko_ngram_fst: LexiconFst::empty(),
+        personal_ngrams,
         spatial,
         vi_telex: ViTelexEngine::new(),
         ko_hangul: KoHangulEngine::new(),
@@ -154,6 +373,34 @@ pub extern "system" fn Java_org_iosclone_keyboard_core_JboardCore_nativeInit(
     });
 
     Box::into_raw(state) as jlong
+}
+
+#[no_mangle]
+#[allow(clippy::too_many_arguments)]
+pub extern "system" fn Java_org_iosclone_keyboard_core_JboardCore_nativeInitExtraFsts(
+    _env: JNIEnv,
+    _class: JClass,
+    handle: jlong,
+    vi_folded_fd: jint,
+    vi_folded_off: jlong,
+    vi_folded_len: jlong,
+    ko_jamo_fd: jint,
+    ko_jamo_off: jlong,
+    ko_jamo_len: jlong,
+    vi_ngram_fd: jint,
+    vi_ngram_off: jlong,
+    vi_ngram_len: jlong,
+    ko_ngram_fd: jint,
+    ko_ngram_off: jlong,
+    ko_ngram_len: jlong,
+) {
+    let Some(state) = (unsafe { state_mut(handle) }) else {
+        return;
+    };
+    state.vi_folded_fst = load_fst_from_fd(vi_folded_fd, vi_folded_off, vi_folded_len);
+    state.ko_jamo_fst = load_fst_from_fd(ko_jamo_fd, ko_jamo_off, ko_jamo_len);
+    state.vi_ngram_fst = load_fst_from_fd(vi_ngram_fd, vi_ngram_off, vi_ngram_len);
+    state.ko_ngram_fst = load_fst_from_fd(ko_ngram_fd, ko_ngram_off, ko_ngram_len);
 }
 
 #[no_mangle]
@@ -495,41 +742,47 @@ pub extern "system" fn Java_org_iosclone_keyboard_core_JboardCore_nativeSuggest(
     };
     let prefix_str = read_jstring(&mut env, &prefix);
     let max_items = limit.max(0) as usize;
-    if prefix_str.is_empty() || max_items == 0 {
-        return new_string_array(&mut env, &[]);
-    }
-
-    let mut merged: Vec<String> = Vec::with_capacity(max_items);
-
-    // 1. Personal dictionary words take priority for exact/prefix matches.
-    let personal = state.text_replacement.suggest_personal_words(
-        JboardCoreState::lang_tag(lang_code),
-        &prefix_str,
-        max_items,
-    );
-    for w in personal {
-        if !merged.iter().any(|e| e.eq_ignore_ascii_case(&w)) {
-            merged.push(w);
-        }
-    }
-
-    // 2. Fill remaining slots from the mmap FST lexicon.
-    if merged.len() < max_items {
-        let fst_hits = state
-            .lexicon_for_lang(lang_code)
-            .suggest_prefix(&prefix_str, max_items);
-        for (w, _) in fst_hits {
-            if merged.len() >= max_items {
-                break;
-            }
-            if !merged.iter().any(|e| e.eq_ignore_ascii_case(&w)) {
-                merged.push(w);
-            }
-        }
-    }
-
+    let merged = state.suggest(lang_code, &prefix_str, max_items);
     let refs: Vec<&str> = merged.iter().map(String::as_str).collect();
     new_string_array(&mut env, &refs)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_org_iosclone_keyboard_core_JboardCore_nativePredictNext(
+    mut env: JNIEnv,
+    _class: JClass,
+    handle: jlong,
+    lang_code: jint,
+    prev2: JString,
+    prev1: JString,
+    limit: jint,
+) -> jobjectArray {
+    let Some(state) = (unsafe { state_ref(handle) }) else {
+        return new_string_array(&mut env, &[]);
+    };
+    let prev2_str = read_jstring(&mut env, &prev2);
+    let prev1_str = read_jstring(&mut env, &prev1);
+    let max_items = limit.max(0) as usize;
+    let predicted = state.predict_next(lang_code, &prev2_str, &prev1_str, max_items);
+    let refs: Vec<&str> = predicted.iter().map(String::as_str).collect();
+    new_string_array(&mut env, &refs)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_org_iosclone_keyboard_core_JboardCore_nativeRecordCommittedWord(
+    mut env: JNIEnv,
+    _class: JClass,
+    handle: jlong,
+    lang_code: jint,
+    prev_word: JString,
+    word: JString,
+) {
+    let Some(state) = (unsafe { state_mut(handle) }) else {
+        return;
+    };
+    let prev_str = read_jstring(&mut env, &prev_word);
+    let word_str = read_jstring(&mut env, &word);
+    state.record_committed_word(lang_code, &prev_str, &word_str);
 }
 
 #[no_mangle]

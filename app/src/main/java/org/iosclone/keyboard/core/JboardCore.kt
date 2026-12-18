@@ -24,6 +24,10 @@ object JboardCore {
     const val ASSET_EN_FST: String = "fst/en.fst"
     const val ASSET_VI_FST: String = "fst/vi.fst"
     const val ASSET_KO_FST: String = "fst/ko.fst"
+    const val ASSET_VI_FOLDED_FST: String = "fst/vi_folded.fst"
+    const val ASSET_KO_JAMO_FST: String = "fst/ko_jamo.fst"
+    const val ASSET_VI_NGRAMS_FST: String = "fst/vi_ngrams.fst"
+    const val ASSET_KO_NGRAMS_FST: String = "fst/ko_ngrams.fst"
 
     data class ViResult(val composed: String, val raw: String)
     data class KoPushResult(val committedDelta: String, val composing: String, val fullWord: String)
@@ -62,6 +66,15 @@ object JboardCore {
         koFd: Int, koOff: Long, koLen: Long,
         stateDir: String
     ): Long
+
+    @JvmStatic
+    external fun nativeInitExtraFsts(
+        handle: Long,
+        viFoldedFd: Int, viFoldedOff: Long, viFoldedLen: Long,
+        koJamoFd: Int, koJamoOff: Long, koJamoLen: Long,
+        viNgramFd: Int, viNgramOff: Long, viNgramLen: Long,
+        koNgramFd: Int, koNgramOff: Long, koNgramLen: Long
+    )
 
     @JvmStatic
     external fun nativeDestroy(handle: Long)
@@ -143,6 +156,23 @@ object JboardCore {
     ): Array<String>
 
     @JvmStatic
+    external fun nativePredictNext(
+        handle: Long,
+        langCode: Int,
+        prev2: String,
+        prev1: String,
+        limit: Int
+    ): Array<String>
+
+    @JvmStatic
+    external fun nativeRecordCommittedWord(
+        handle: Long,
+        langCode: Int,
+        prevWord: String,
+        word: String
+    )
+
+    @JvmStatic
     external fun nativeSyncShortcuts(handle: Long, json: String)
 
     @JvmStatic
@@ -172,19 +202,47 @@ object JboardCore {
         return id
     }
 
+    fun initExtraFsts(
+        handle: Long,
+        viFoldedFd: Int = -1, viFoldedOff: Long = 0L, viFoldedLen: Long = 0L,
+        koJamoFd: Int = -1, koJamoOff: Long = 0L, koJamoLen: Long = 0L,
+        viNgramFd: Int = -1, viNgramOff: Long = 0L, viNgramLen: Long = 0L,
+        koNgramFd: Int = -1, koNgramOff: Long = 0L, koNgramLen: Long = 0L
+    ) {
+        if (handle == 0L) return
+        if (isNativeLoaded) {
+            nativeInitExtraFsts(
+                handle,
+                viFoldedFd, viFoldedOff, viFoldedLen,
+                koJamoFd, koJamoOff, koJamoLen,
+                viNgramFd, viNgramOff, viNgramLen,
+                koNgramFd, koNgramOff, koNgramLen
+            )
+        }
+    }
+
     /**
-     * Opens uncompressed `fst/{en,vi,ko}.fst` assets via `AssetFileDescriptor` and passes
-     * their `(fd, offset, length)` slices to Rust `mmap`, closing descriptors afterward.
+     * Opens uncompressed `fst/{en,vi,ko,vi_folded,ko_jamo,vi_ngrams,ko_ngrams}.fst` assets
+     * via `AssetFileDescriptor` and passes their `(fd, offset, length)` slices to Rust `mmap`,
+     * closing descriptors afterward.
      */
     fun initFromAssets(context: Context): Long {
         val stateDir = File(context.filesDir, "jboard_core").apply { mkdirs() }.absolutePath
         var enAfd: AssetFileDescriptor? = null
         var viAfd: AssetFileDescriptor? = null
         var koAfd: AssetFileDescriptor? = null
+        var viFoldedAfd: AssetFileDescriptor? = null
+        var koJamoAfd: AssetFileDescriptor? = null
+        var viNgramAfd: AssetFileDescriptor? = null
+        var koNgramAfd: AssetFileDescriptor? = null
         try {
             enAfd = runCatching { context.assets.openFd(ASSET_EN_FST) }.getOrNull()
             viAfd = runCatching { context.assets.openFd(ASSET_VI_FST) }.getOrNull()
             koAfd = runCatching { context.assets.openFd(ASSET_KO_FST) }.getOrNull()
+            viFoldedAfd = runCatching { context.assets.openFd(ASSET_VI_FOLDED_FST) }.getOrNull()
+            koJamoAfd = runCatching { context.assets.openFd(ASSET_KO_JAMO_FST) }.getOrNull()
+            viNgramAfd = runCatching { context.assets.openFd(ASSET_VI_NGRAMS_FST) }.getOrNull()
+            koNgramAfd = runCatching { context.assets.openFd(ASSET_KO_NGRAMS_FST) }.getOrNull()
 
             val enFd = enAfd?.parcelFileDescriptor?.fd ?: -1
             val enOff = enAfd?.startOffset ?: 0L
@@ -198,11 +256,33 @@ object JboardCore {
             val koOff = koAfd?.startOffset ?: 0L
             val koLen = koAfd?.length ?: 0L
 
-            return init(enFd, enOff, enLen, viFd, viOff, viLen, koFd, koOff, koLen, stateDir)
+            val handle = init(enFd, enOff, enLen, viFd, viOff, viLen, koFd, koOff, koLen, stateDir)
+            if (handle != 0L) {
+                initExtraFsts(
+                    handle = handle,
+                    viFoldedFd = viFoldedAfd?.parcelFileDescriptor?.fd ?: -1,
+                    viFoldedOff = viFoldedAfd?.startOffset ?: 0L,
+                    viFoldedLen = viFoldedAfd?.length ?: 0L,
+                    koJamoFd = koJamoAfd?.parcelFileDescriptor?.fd ?: -1,
+                    koJamoOff = koJamoAfd?.startOffset ?: 0L,
+                    koJamoLen = koJamoAfd?.length ?: 0L,
+                    viNgramFd = viNgramAfd?.parcelFileDescriptor?.fd ?: -1,
+                    viNgramOff = viNgramAfd?.startOffset ?: 0L,
+                    viNgramLen = viNgramAfd?.length ?: 0L,
+                    koNgramFd = koNgramAfd?.parcelFileDescriptor?.fd ?: -1,
+                    koNgramOff = koNgramAfd?.startOffset ?: 0L,
+                    koNgramLen = koNgramAfd?.length ?: 0L
+                )
+            }
+            return handle
         } finally {
             runCatching { enAfd?.close() }
             runCatching { viAfd?.close() }
             runCatching { koAfd?.close() }
+            runCatching { viFoldedAfd?.close() }
+            runCatching { koJamoAfd?.close() }
+            runCatching { viNgramAfd?.close() }
+            runCatching { koNgramAfd?.close() }
         }
     }
 
@@ -384,6 +464,34 @@ object JboardCore {
         return fallbackStates[handle]?.suggest(langCode, prefix, limit) ?: emptyList()
     }
 
+    fun predictNext(
+        handle: Long,
+        langCode: Int,
+        prev2: String,
+        prev1: String,
+        limit: Int
+    ): List<String> {
+        if (handle == 0L || prev1.isBlank() || limit <= 0) return emptyList()
+        if (isNativeLoaded) {
+            return nativePredictNext(handle, langCode, prev2, prev1, limit).toList()
+        }
+        return fallbackStates[handle]?.predictNext(langCode, prev2, prev1, limit) ?: emptyList()
+    }
+
+    fun recordCommittedWord(
+        handle: Long,
+        langCode: Int,
+        prevWord: String,
+        word: String
+    ) {
+        if (handle == 0L || prevWord.isBlank() || word.isBlank()) return
+        if (isNativeLoaded) {
+            nativeRecordCommittedWord(handle, langCode, prevWord, word)
+        } else {
+            fallbackStates[handle]?.recordCommittedWord(langCode, prevWord, word)
+        }
+    }
+
     fun syncShortcuts(handle: Long, json: String) {
         if (handle == 0L) return
         if (isNativeLoaded) {
@@ -450,6 +558,7 @@ object JboardCore {
         private var globalInstantExpand: Boolean = false
         private val shortcuts = HashMap<String, FallbackShortcut>()
         private val personalWords = ArrayList<FallbackPersonalWord>()
+        private val personalBigrams = HashMap<Int, HashMap<String, HashMap<String, Int>>>()
 
         @Synchronized
         fun updateKeyGrid(langCode: Int, chars: CharArray, cx: FloatArray, cy: FloatArray) {
@@ -661,6 +770,27 @@ object JboardCore {
                 .distinct()
                 .take(limit)
                 .toList()
+        }
+
+        @Synchronized
+        fun recordCommittedWord(langCode: Int, prevWord: String, word: String) {
+            val prevNorm = prevWord.trim().lowercase(Locale.ROOT)
+            val wordNorm = word.trim().lowercase(Locale.ROOT)
+            if (prevNorm.isEmpty() || wordNorm.isEmpty()) return
+            val byPrev = personalBigrams.getOrPut(langCode) { HashMap() }
+            val byNext = byPrev.getOrPut(prevNorm) { HashMap() }
+            byNext[wordNorm] = (byNext[wordNorm] ?: 0) + 1
+        }
+
+        @Synchronized
+        fun predictNext(langCode: Int, @Suppress("UNUSED_PARAMETER") prev2: String, prev1: String, limit: Int): List<String> {
+            val prevNorm = prev1.trim().lowercase(Locale.ROOT)
+            if (prevNorm.isEmpty() || limit <= 0) return emptyList()
+            val byNext = personalBigrams[langCode]?.get(prevNorm) ?: return emptyList()
+            return byNext.entries
+                .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
+                .take(limit)
+                .map { it.key }
         }
     }
 }
