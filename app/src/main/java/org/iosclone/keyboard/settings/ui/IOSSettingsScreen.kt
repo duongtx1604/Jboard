@@ -102,6 +102,7 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
     var hapticCustomMs by remember { mutableIntStateOf(prefs.hapticCustomMs) }
 
     var autocorrect by remember { mutableStateOf(prefs.autocorrectEnabled) }
+    var viKoSpatialAutocorrect by remember { mutableStateOf(prefs.viKoSpatialAutocorrectEnabled) }
     var autoCapitalization by remember { mutableStateOf(prefs.autoCapitalizationEnabled) }
     var predictiveText by remember { mutableStateOf(prefs.predictiveTextEnabled) }
     var gestureTyping by remember { mutableStateOf(prefs.gestureTypingEnabled) }
@@ -814,6 +815,15 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
                     onCheckedChange = {
                         autocorrect = it
                         prefs.autocorrectEnabled = it
+                    }
+                )
+                IOSSettingsToggleRow(
+                    title = "Smart Fix for Vietnamese & Korean",
+                    subtitle = "Fix adjacent-key typos in Vietnamese and Korean only when confident",
+                    checked = viKoSpatialAutocorrect,
+                    onCheckedChange = {
+                        viKoSpatialAutocorrect = it
+                        prefs.viKoSpatialAutocorrectEnabled = it
                     }
                 )
                 IOSSettingsToggleRow(
