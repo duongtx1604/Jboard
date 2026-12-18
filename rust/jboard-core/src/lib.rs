@@ -1,3 +1,4 @@
+pub mod glide_decoder;
 pub mod jni_bridge;
 pub mod ko_hangul;
 pub mod lexicon_fst;
@@ -7,6 +8,7 @@ pub mod spatial_model;
 pub mod text_replacement;
 pub mod vi_telex;
 
+pub use glide_decoder::{decode_glide, GlideContext};
 pub use ko_hangul::{KoBackspaceResult, KoFlushResult, KoHangulEngine, KoPushResult};
 pub use lexicon_fst::{
     decompose_ko_jamo, fold_vi_ascii, weighted_damerau_levenshtein, LexiconError, LexiconFst,
@@ -17,4 +19,4 @@ pub use spatial_model::{KeyGeometry, SpatialModel, TouchOffset};
 pub use text_replacement::{
     PersonalWordEntry, ShortcutEntry, TextReplacementEngine, TextReplacementPayload,
 };
-pub use vi_telex::{ViTelexConfig, ViTelexEngine, ViTelexResult};
+pub use vi_telex::{ViInputMethod, ViTelexConfig, ViTelexEngine, ViTelexResult};
