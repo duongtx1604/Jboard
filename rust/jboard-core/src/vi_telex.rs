@@ -197,19 +197,52 @@ impl ViTelexEngine {
 
     /// Finalizes the current word on a word boundary (Space / Enter / punctuation)
     /// and resets the engine for the next word.
-    ///
-    /// When `en_passthrough` is enabled and the composed buffer contains Vietnamese
-    /// diacritics that only formed a valid prefix (not a complete Vietnamese syllable,
-    /// e.g. `"yes"` composing as `"ýe"` while awaiting a possible `'e'` for `"yến"`),
-    /// this restores and returns the raw ASCII keystrokes (`"yes"`).
     pub fn commit_word(&mut self) -> String {
-        let result = if self.config.en_passthrough
+        self.commit_word_with_en_fst(None)
+    }
+
+    /// Finalizes the current word using an optional English FST lexicon to distinguish
+    /// mangled English double-consonant words (`pass` -> `pas`, `error` -> `eror`, `coffee` -> `cofee`)
+    /// from intentional Vietnamese Telex escapes (`tesst` -> `test`, `firsst` -> `first`, `userss` -> `users`).
+    pub fn commit_word_with_en_fst(&mut self, en_fst: Option<&crate::lexicon_fst::LexiconFst>) -> String {
+        let should_restore_raw = if self.config.en_passthrough
             && !self.raw_buffer.is_empty()
             && self.composed_text != self.raw_buffer
-            && (starts_with_foreign_onset(&self.raw_buffer)
-                || (!self.composed_text.is_ascii() && !self.engine.is_valid_word())
-                || is_mangled_english_double_consonant(&self.raw_buffer, &self.composed_text))
         {
+            if starts_with_foreign_onset(&self.raw_buffer)
+                || (!self.composed_text.is_ascii() && !self.engine.is_valid_word())
+            {
+                true
+            } else if self.raw_buffer.len() >= 4
+                && self.raw_buffer.is_ascii()
+                && self.composed_text.is_ascii()
+                && self.composed_text.len() < self.raw_buffer.len()
+            {
+                match en_fst {
+                    Some(fst) if !fst.is_empty() => {
+                        let raw_lower = self.raw_buffer.to_ascii_lowercase();
+                        let comp_lower = self.composed_text.to_ascii_lowercase();
+                        match fst.get(&raw_lower) {
+                            Some(raw_freq) => {
+                                let comp_freq = fst.get(&comp_lower).unwrap_or(0);
+                                raw_freq > comp_freq
+                            }
+                            None => false,
+                        }
+                    }
+                    _ => {
+                        is_mangled_english_double_consonant(&self.raw_buffer, &self.composed_text)
+                            && !is_telex_escaped_double_s_before_consonant(&self.raw_buffer)
+                    }
+                }
+            } else {
+                false
+            }
+        } else {
+            false
+        };
+
+        let result = if should_restore_raw {
             self.raw_buffer.clone()
         } else {
             self.composed_text.clone()
@@ -391,6 +424,30 @@ fn is_mangled_english_double_consonant(raw: &str, composed: &str) -> bool {
         let b = pair[1].to_ascii_lowercase();
         if a == b && matches!(a, b's' | b'f' | b'r' | b'x' | b'j') {
             return true;
+        }
+    }
+    false
+}
+
+/// Fallback heuristic (when `en.fst` is unavailable): `ss` followed by a consonant
+/// (`tesst` -> `test`, `firsst` -> `first`, `lasst` -> `last`) or trailing `rss`/`lss`/`nss`
+/// (`userss` -> `users`) is an intentional Telex tone escape, NOT an English double-s word.
+#[inline]
+fn is_telex_escaped_double_s_before_consonant(raw: &str) -> bool {
+    let b = raw.as_bytes();
+    for i in 0..b.len().saturating_sub(1) {
+        if b[i].eq_ignore_ascii_case(&b's') && b[i + 1].eq_ignore_ascii_case(&b's') {
+            if i + 2 < b.len() {
+                let next = b[i + 2].to_ascii_lowercase();
+                if !matches!(next, b'a' | b'e' | b'i' | b'o' | b'u' | b'y') {
+                    return true;
+                }
+            } else if i > 0 {
+                let prev = b[i - 1].to_ascii_lowercase();
+                if !matches!(prev, b'a' | b'e' | b'i' | b'o' | b'u' | b'y') {
+                    return true;
+                }
+            }
         }
     }
     false

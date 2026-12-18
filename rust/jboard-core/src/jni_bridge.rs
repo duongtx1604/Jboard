@@ -880,7 +880,7 @@ pub extern "system" fn Java_org_iosclone_keyboard_core_JboardCore_nativeViCommit
             .map(|s| s.into_raw())
             .unwrap_or(std::ptr::null_mut());
     };
-    let committed = state.vi_telex.commit_word();
+    let committed = state.vi_telex.commit_word_with_en_fst(Some(&state.en_fst));
     env.new_string(committed)
         .map(|s| s.into_raw())
         .unwrap_or(std::ptr::null_mut())
