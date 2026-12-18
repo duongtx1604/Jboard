@@ -144,6 +144,9 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         appearanceCache = null
         if (rootLayout?.isAttachedToWindow == true) {
             applyNonVisualSettings()
+            if (!supportsAutoCapitalization(currentLanguage) && currentMode == KeyboardMode.UPPERCASE) {
+                currentMode = KeyboardMode.LOWERCASE
+            }
             currentTheme = themeResolver.resolveTheme(preferences.themeMode)
             configureWindowTranslucency(window?.window)
             expandSoftInputWindow(rootFrame)
@@ -989,6 +992,9 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         }
 
         applyNonVisualSettings()
+        if (!supportsAutoCapitalization(currentLanguage) && currentMode == KeyboardMode.UPPERCASE) {
+            currentMode = KeyboardMode.LOWERCASE
+        }
 
         currentTheme = themeResolver.resolveTheme(preferences.themeMode)
         configureWindowTranslucency(window?.window)
@@ -1757,7 +1763,11 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
                     ic.commitText(". ", 1)
                     lastSpacePressTime = 0
                     spaceFollowedWord = false
-                    currentMode = KeyboardMode.UPPERCASE
+                    if (preferences.autoCapitalizationEnabled && supportsAutoCapitalization(currentLanguage)) {
+                        currentMode = KeyboardMode.UPPERCASE
+                    } else if (currentMode == KeyboardMode.UPPERCASE) {
+                        currentMode = KeyboardMode.LOWERCASE
+                    }
                     updateKeyboardLayout()
                     updateNextWordPredictions()
                     return
@@ -1863,7 +1873,8 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
                 ic.endBatchEdit()
                 punctSpaceRemoved = text[0]
                 wordBuffer.clear(); currentWordTouches.clear()
-                if (text[0] in ".!?" && currentMode != KeyboardMode.NUMERIC && currentMode != KeyboardMode.SYMBOL) {
+                if (text[0] in ".!?" && currentMode != KeyboardMode.NUMERIC && currentMode != KeyboardMode.SYMBOL &&
+                    preferences.autoCapitalizationEnabled && supportsAutoCapitalization(currentLanguage)) {
                     currentMode = KeyboardMode.UPPERCASE; updateKeyboardLayout()
                 } else refreshAutoCapitalization()
                 updateNextWordPredictions()
@@ -1873,13 +1884,17 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         // Punctuation ends the word: expand Text Replacement first, then autocorrect ("helo," → "hello,").
         if (text.length == 1 && text[0] in ".,!?;:") {
             if (tryExpandEnglishShortcut(ic, text)) {
-                if (text[0] in ".!?" && currentMode != KeyboardMode.NUMERIC && currentMode != KeyboardMode.SYMBOL) {
+                if (text[0] in ".!?" && currentMode != KeyboardMode.NUMERIC && currentMode != KeyboardMode.SYMBOL &&
+                    preferences.autoCapitalizationEnabled && supportsAutoCapitalization(currentLanguage)) {
                     currentMode = KeyboardMode.UPPERCASE; updateKeyboardLayout()
                 }
                 return
             }
             if (autocorrectPendingWord(text)) {
-                if (text[0] in ".!?" && currentMode != KeyboardMode.NUMERIC && currentMode != KeyboardMode.SYMBOL) { currentMode = KeyboardMode.UPPERCASE; updateKeyboardLayout() }
+                if (text[0] in ".!?" && currentMode != KeyboardMode.NUMERIC && currentMode != KeyboardMode.SYMBOL &&
+                    preferences.autoCapitalizationEnabled && supportsAutoCapitalization(currentLanguage)) {
+                    currentMode = KeyboardMode.UPPERCASE; updateKeyboardLayout()
+                }
                 return
             }
         }
@@ -2056,12 +2071,15 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
      * shift key up when the next word should be capitalized (Gboard/iOS behaviour).
      * Manual CAPS_LOCK and symbol/number layouts are never touched.
      */
+    private fun supportsAutoCapitalization(language: LanguageLayout = currentLanguage): Boolean =
+        language !in CASELESS_OR_SHIFT_LAYER_LANGUAGES
+
     private fun refreshAutoCapitalization() {
         if (currentMode == KeyboardMode.CAPS_LOCK ||
             currentMode == KeyboardMode.NUMERIC ||
             currentMode == KeyboardMode.SYMBOL
         ) return
-        val wanted = preferences.autoCapitalizationEnabled && autoCapEligibleField
+        val wanted = preferences.autoCapitalizationEnabled && autoCapEligibleField && supportsAutoCapitalization(currentLanguage)
         val shouldCap = wanted && isAtSentenceStart(
             try {
                 currentInputConnection?.getTextBeforeCursor(48, 0)?.toString()
@@ -2110,6 +2128,9 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         preferences.activeLanguage = currentLanguage
         dictionaryEngine.setLanguage(currentLanguage)
         updateSecondaryLanguages()
+        if (!supportsAutoCapitalization(currentLanguage) && currentMode == KeyboardMode.UPPERCASE) {
+            currentMode = KeyboardMode.LOWERCASE
+        }
         updateKeyboardLayout()
     }
 
@@ -2712,6 +2733,14 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         @Volatile var running: java.lang.ref.WeakReference<IOSInputMethodService>? = null
             private set
 
+        private val CASELESS_OR_SHIFT_LAYER_LANGUAGES = setOf(
+            LanguageLayout.KOREAN,
+            LanguageLayout.HINDI,
+            LanguageLayout.THAI,
+            LanguageLayout.ARABIC,
+            LanguageLayout.CHINESE_PINYIN,
+            LanguageLayout.JAPANESE
+        )
         private val JA_PARTICLES = setOf("は", "を", "が", "に", "で", "と", "も", "の", "へ", "や", "か", "ね", "よ", "から", "まで", "より", "けど", "です", "ます")
         private val PLACE_PREFIXES = setOf("new", "san", "los", "las", "el", "hong", "saint", "st", "north", "south", "east", "west",
             "united", "sri", "costa", "puerto", "rio", "buenos", "abu", "kuala", "cape", "great", "santa", "le", "la", "de")
@@ -2774,6 +2803,9 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         else -> org.iosclone.keyboard.dictionary.TextReplacementManager.LANG_ALL
     }
 
+    private fun currentShortcutLocale(): java.util.Locale =
+        java.util.Locale.forLanguageTag(currentLanguage.localeCode.replace('_', '-'))
+
     private fun matchTextReplacement(raw: String, composed: String, triggerIsBoundary: Boolean): String? {
         if (raw.isEmpty() && composed.isEmpty()) return null
         val suppressed = suppressedShortcutOnce
@@ -2781,20 +2813,27 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             return null
         }
         val lang = activeShortcutLang()
-        if (JboardCore.isNativeLoaded && coreHandle != 0L) {
-            return JboardCore.matchShortcut(
+        val phrase = if (JboardCore.isNativeLoaded && coreHandle != 0L) {
+            JboardCore.matchShortcut(
                 handle = coreHandle,
                 raw = raw,
                 composed = composed,
                 triggerIsBoundary = triggerIsBoundary,
                 activeLang = lang
             )
-        }
-        return dictionaryEngine.textReplacementManager.findReplacement(
-            rawInput = raw,
-            composedInput = composed,
-            triggerIsBoundary = triggerIsBoundary,
-            activeLang = lang
+        } else {
+            dictionaryEngine.textReplacementManager.findReplacement(
+                rawInput = raw,
+                composedInput = composed,
+                triggerIsBoundary = triggerIsBoundary,
+                activeLang = lang
+            )
+        } ?: return null
+        return org.iosclone.keyboard.dictionary.TextReplacementManager.applyShortcutCase(
+            phrase = phrase,
+            raw = raw,
+            composed = composed,
+            locale = currentShortcutLocale()
         )
     }
 
@@ -3052,7 +3091,8 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
                         if (coreHandle != 0L) JboardCore.viReset(coreHandle)
                         clearCoreTouches()
                         updateNextWordPredictions()
-                        if (c in ".!?" && currentMode != KeyboardMode.NUMERIC && currentMode != KeyboardMode.SYMBOL) {
+                        if (c in ".!?" && currentMode != KeyboardMode.NUMERIC && currentMode != KeyboardMode.SYMBOL &&
+                            preferences.autoCapitalizationEnabled && supportsAutoCapitalization(currentLanguage)) {
                             currentMode = KeyboardMode.UPPERCASE; updateKeyboardLayout()
                         } else refreshAutoCapitalization()
                         return true
