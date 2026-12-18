@@ -8,32 +8,25 @@ fn default_lang() -> String {
     "all".to_string()
 }
 
-fn normalize_lang(lang: &str) -> String {
+fn normalize_lang_key(lang: &str) -> String {
     let trimmed = lang.trim();
     if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("all") {
-        return "all".to_string();
+        return String::new();
     }
-    match trimmed.to_ascii_lowercase().as_str() {
-        "vi" | "vi_vn" | "vi-vn" => "vi".to_string(),
-        "en" | "en_us" | "en-us" => "en".to_string(),
-        "ko" | "ko_kr" | "ko-kr" => "ko".to_string(),
-        other => other.to_string(),
-    }
+    trimmed
+        .split(['-', '_'])
+        .next()
+        .unwrap_or(trimmed)
+        .to_ascii_lowercase()
 }
 
-#[inline]
-fn lang_matches(entry_lang: &str, active_lang: &str) -> bool {
-    let e = entry_lang.trim();
-    if e.is_empty() || e.eq_ignore_ascii_case("all") {
-        return true;
+fn normalize_lang(lang: &str) -> String {
+    let key = normalize_lang_key(lang);
+    if key.is_empty() {
+        "all".to_string()
+    } else {
+        key
     }
-    let a = active_lang.trim();
-    if a.is_empty() || a.eq_ignore_ascii_case("all") {
-        return true;
-    }
-    let e_base = e.split(['-', '_']).next().unwrap_or(e);
-    let a_base = a.split(['-', '_']).next().unwrap_or(a);
-    e_base.eq_ignore_ascii_case(a_base)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -80,8 +73,8 @@ const fn default_version() -> u32 {
 #[derive(Debug, Default)]
 pub struct TextReplacementEngine {
     global_instant_expand: bool,
-    /// Lowercased shortcut key -> `ShortcutEntry`
-    shortcuts: HashMap<String, ShortcutEntry>,
+    /// `(norm_lang, norm_key)` -> `ShortcutEntry`, where global entries use `norm_lang = ""`.
+    shortcuts: HashMap<(String, String), ShortcutEntry>,
     /// Personal dictionary entries for suggestion strip augmentation
     personal_words: Vec<PersonalWordEntry>,
 }
@@ -105,8 +98,9 @@ impl TextReplacementEngine {
         for mut entry in payload.shortcuts {
             let norm_key = entry.key.trim().to_lowercase();
             if !norm_key.is_empty() && !entry.phrase.is_empty() {
+                let norm_lang = normalize_lang_key(&entry.lang);
                 entry.lang = normalize_lang(&entry.lang);
-                self.shortcuts.insert(norm_key, entry);
+                self.shortcuts.insert((norm_lang, norm_key), entry);
             }
         }
         self.personal_words = payload.personal_words;
@@ -115,7 +109,7 @@ impl TextReplacementEngine {
     /// Exports the current shortcuts and personal words back to JSON.
     pub fn export_json(&self) -> Result<String, serde_json::Error> {
         let mut shortcuts: Vec<ShortcutEntry> = self.shortcuts.values().cloned().collect();
-        shortcuts.sort_by(|a, b| a.key.cmp(&b.key));
+        shortcuts.sort_by(|a, b| a.key.cmp(&b.key).then_with(|| a.lang.cmp(&b.lang)));
         let payload = TextReplacementPayload {
             version: 1,
             global_instant_expand: self.global_instant_expand,
@@ -152,10 +146,7 @@ impl TextReplacementEngine {
         trigger_is_boundary: bool,
         active_lang: &str,
     ) -> Option<&str> {
-        let entry = self.lookup_entry(raw, composed)?;
-        if !lang_matches(&entry.lang, active_lang) {
-            return None;
-        }
+        let entry = self.lookup_entry(raw, composed, active_lang)?;
         if trigger_is_boundary || self.global_instant_expand || entry.instant {
             Some(entry.phrase.as_str())
         } else {
@@ -165,7 +156,24 @@ impl TextReplacementEngine {
 
     /// Previews a matching shortcut phrase for the suggestion strip regardless of trigger mode.
     pub fn preview_shortcut(&self, raw: &str, composed: &str) -> Option<&str> {
-        self.lookup_entry(raw, composed).map(|e| e.phrase.as_str())
+        self.lookup_entry(raw, composed, "all")
+            .map(|e| e.phrase.as_str())
+    }
+
+    /// Exact (case-insensitive) membership test for `word` in the personal dictionary for `lang`.
+    pub fn contains_personal_word(&self, lang: &str, word: &str) -> bool {
+        if self.personal_words.is_empty() {
+            return false;
+        }
+        let target = word.trim();
+        if target.is_empty() {
+            return false;
+        }
+        let target_lower = target.to_lowercase();
+        self.personal_words.iter().any(|pw| {
+            (pw.lang.is_empty() || pw.lang.eq_ignore_ascii_case(lang))
+                && pw.word.trim().to_lowercase() == target_lower
+        })
     }
 
     /// Returns matching personal dictionary words for `(lang, prefix)` sorted by descending freq.
@@ -200,31 +208,71 @@ impl TextReplacementEngine {
         self.global_instant_expand
     }
 
-    fn lookup_entry(&self, raw: &str, composed: &str) -> Option<&ShortcutEntry> {
-        if !raw.is_empty() {
-            let raw_lower = raw.to_lowercase();
-            if let Some(entry) = self.shortcuts.get(&raw_lower) {
+    fn get_shortcut_for_lang(&self, norm_key: &str, active_lang_key: &str) -> Option<&ShortcutEntry> {
+        if norm_key.is_empty() {
+            return None;
+        }
+        if !active_lang_key.is_empty() {
+            if let Some(entry) = self
+                .shortcuts
+                .get(&(active_lang_key.to_owned(), norm_key.to_owned()))
+            {
                 return Some(entry);
             }
+            return self
+                .shortcuts
+                .get(&(String::new(), norm_key.to_owned()));
         }
-        if !composed.is_empty() {
-            let composed_lower = composed.to_lowercase();
-            if let Some(entry) = self.shortcuts.get(&composed_lower) {
+        // Wildcard lookup ("all" / ""): prefer global entry first, else deterministic language-scoped entry.
+        if let Some(entry) = self.shortcuts.get(&(String::new(), norm_key.to_owned())) {
+            return Some(entry);
+        }
+        self.shortcuts
+            .iter()
+            .filter(|((_, k), _)| k == norm_key)
+            .min_by(|((la, _), _), ((lb, _), _)| la.cmp(lb))
+            .map(|(_, entry)| entry)
+    }
+
+    fn lookup_entry(&self, raw: &str, composed: &str, active_lang: &str) -> Option<&ShortcutEntry> {
+        let raw_trimmed = raw.trim();
+        let composed_trimmed = composed.trim();
+        let active_lang_key = normalize_lang_key(active_lang);
+
+        let raw_lower = if !raw_trimmed.is_empty() {
+            let rl = raw_trimmed.to_lowercase();
+            if let Some(entry) = self.get_shortcut_for_lang(&rl, &active_lang_key) {
                 return Some(entry);
             }
-        }
+            Some(rl)
+        } else {
+            None
+        };
+        let composed_lower = if !composed_trimmed.is_empty() {
+            let cl = composed_trimmed.to_lowercase();
+            if let Some(entry) = self.get_shortcut_for_lang(&cl, &active_lang_key) {
+                return Some(entry);
+            }
+            Some(cl)
+        } else {
+            None
+        };
         // Vietnamese Telex fallback: when bamboo-core reverts an invalid syllable like "đc" -> "ddc",
-        // normalize Telex "dd" -> "đ" so shortcuts like "đc" -> "được" still expand reliably.
-        if raw.contains("dd") || raw.contains("DD") || raw.contains("Dd") {
-            let telex_d = raw.to_lowercase().replace("dd", "đ");
-            if let Some(entry) = self.shortcuts.get(&telex_d) {
-                return Some(entry);
+        // normalize Telex "dd" -> "đ" (covering dd/DD/Dd/dD) so shortcuts expand reliably.
+        if let Some(rl) = raw_lower {
+            if rl.contains("dd") {
+                let telex_d = rl.replace("dd", "đ");
+                if let Some(entry) = self.get_shortcut_for_lang(&telex_d, &active_lang_key) {
+                    return Some(entry);
+                }
             }
         }
-        if composed.contains("dd") || composed.contains("DD") || composed.contains("Dd") {
-            let telex_d = composed.to_lowercase().replace("dd", "đ");
-            if let Some(entry) = self.shortcuts.get(&telex_d) {
-                return Some(entry);
+        if let Some(cl) = composed_lower {
+            if cl.contains("dd") {
+                let telex_d = cl.replace("dd", "đ");
+                if let Some(entry) = self.get_shortcut_for_lang(&telex_d, &active_lang_key) {
+                    return Some(entry);
+                }
             }
         }
         None
@@ -457,5 +505,61 @@ mod tests {
             reloaded.match_shortcut_for_lang("ko", "ko", true, "en"),
             None
         );
+    }
+
+    #[test]
+    fn test_same_shortcut_across_languages_trim_and_mixed_dd() {
+        let mut engine = TextReplacementEngine::new();
+        let json = r#"{
+            "version": 1,
+            "globalInstantExpand": false,
+            "shortcuts": [
+                { "key": "dc", "phrase": "Washington DC", "lang": "en" },
+                { "key": "dc", "phrase": "được", "lang": "vi" },
+                { "key": "dc", "phrase": "global-dc", "lang": "all" },
+                { "key": "đc", "phrase": "được rồi", "lang": "vi" }
+            ],
+            "personalWords": [
+                { "word": "a1", "lang": "en", "freq": 100 },
+                { "word": "a2", "lang": "en", "freq": 99 },
+                { "word": "a3", "lang": "en", "freq": 98 },
+                { "word": "a4", "lang": "en", "freq": 97 },
+                { "word": "a5", "lang": "en", "freq": 96 },
+                { "word": "a6", "lang": "en", "freq": 95 },
+                { "word": "a7", "lang": "en", "freq": 94 },
+                { "word": "a", "lang": "en", "freq": 1 }
+            ]
+        }"#;
+        engine.sync_from_json(json).unwrap();
+        assert_eq!(engine.shortcut_count(), 4);
+
+        // Exact active language takes priority over global; missing lang falls back to global.
+        assert_eq!(
+            engine.match_shortcut_for_lang(" dc ", " dc ", true, "en"),
+            Some("Washington DC")
+        );
+        assert_eq!(
+            engine.match_shortcut_for_lang("dc", "dc", true, "vi-VN"),
+            Some("được")
+        );
+        assert_eq!(
+            engine.match_shortcut_for_lang("dc", "dc", true, "ko"),
+            Some("global-dc")
+        );
+        assert_eq!(
+            engine.match_shortcut_for_lang("dc", "dc", true, "all"),
+            Some("global-dc")
+        );
+
+        // Mixed-case "dD" Telex fallback works with trimming.
+        assert_eq!(
+            engine.match_shortcut_for_lang(" dDc ", " dDc ", true, "vi"),
+            Some("được rồi")
+        );
+
+        // Exact personal word lookup finds low-freq word even when >6 higher-freq prefix matches exist.
+        assert!(engine.contains_personal_word("en", "a"));
+        assert!(engine.contains_personal_word("en", "A"));
+        assert!(!engine.contains_personal_word("en", "a9"));
     }
 }
