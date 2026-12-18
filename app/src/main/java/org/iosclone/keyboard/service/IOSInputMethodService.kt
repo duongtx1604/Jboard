@@ -278,10 +278,22 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         clearCoreTouches()
     }
 
+    private var accentBarActive = false
+
+    private fun updateTopBarVisibility() {
+        val mainShowing = keyboardView?.visibility == View.VISIBLE
+        suggestionStripView?.visibility =
+            if (!translateActive && mainShowing && (preferences.showTopBar || accentBarActive)) View.VISIBLE else View.GONE
+    }
+
+    fun topBarVisibilityForTest(): Int = suggestionStripView?.visibility ?: View.GONE
+
     private fun applyNonVisualSettings() {
         suggestionStripView?.onSwipe = if (preferences.swipeUndoRedo) { dir -> undoRedo(redo = dir > 0) } else null
         suggestionStripView?.showMicButton = preferences.dictationEnabled && preferences.showMicKey
         suggestionStripView?.showClipboardButton = preferences.showClipboardButton
+        suggestionStripView?.showToolsButton = preferences.toolsButtonInBar
+        updateTopBarVisibility()
         suggestionStripView?.invalidate()
         // Keep the language inside the user's keyboard list.
         val langs = preferences.enabledLanguages
@@ -738,6 +750,9 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             onToolsRequested = { showToolsBar(null) }
             showOrb = false
             showMicButton = preferences.dictationEnabled && preferences.showMicKey
+            showClipboardButton = preferences.showClipboardButton
+            showToolsButton = preferences.toolsButtonInBar
+            visibility = if (preferences.showTopBar) View.VISIBLE else View.GONE
             onStatusTapped = {
                 // tr("Download the offline voice model…") and similar hints open Settings.
                 if (!voiceDictationEngine.isDictationActive) openSettings()
@@ -1696,7 +1711,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         emojiPickerView?.visibility = View.GONE
         clipboardDrawerView?.visibility = View.GONE
         writingToolsView?.visibility = View.GONE
-        suggestionStripView?.visibility = if (translateActive) View.GONE else View.VISIBLE
+        updateTopBarVisibility()
         translatePanel?.visibility = if (translateActive) View.VISIBLE else View.GONE
     }
 
@@ -2191,6 +2206,8 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     override fun onEmojiPickerRequested() = showEmojiPicker()
 
     override fun onAccentBar(items: List<String>?, selectedIndex: Int) {
+        accentBarActive = !items.isNullOrEmpty()
+        updateTopBarVisibility()
         suggestionStripView?.showAccentBar(items, selectedIndex)
     }
 
@@ -3854,7 +3871,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         translateActive = false
         translateJob?.cancel()
         translatePanel?.visibility = View.GONE
-        suggestionStripView?.visibility = View.VISIBLE
+        updateTopBarVisibility()
         updateKeyboardLayout()
         updateNextWordPredictions()
     }

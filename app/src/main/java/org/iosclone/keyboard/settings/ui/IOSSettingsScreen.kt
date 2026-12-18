@@ -146,6 +146,8 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
     var gboardSymbols by remember { mutableStateOf(prefs.gboardSymbols) }
     var showCommaKey by remember { mutableStateOf(prefs.showCommaKey) }
     var showMicKey by remember { mutableStateOf(prefs.showMicKey) }
+    var showTopBar by remember { mutableStateOf(prefs.showTopBar) }
+    var toolsButtonInBar by remember { mutableStateOf(prefs.toolsButtonInBar) }
     var multilingual by remember { mutableStateOf(prefs.multilingualTyping) }
     var keysBelow by remember { mutableStateOf(prefs.keysBelowKeyboard) }
     var toolsKey by remember { mutableStateOf(prefs.toolsKey) }
@@ -1090,37 +1092,6 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
                     onCheckedChange = { gboardSymbols = it; prefs.gboardSymbols = it }
                 )
                 IOSSettingsToggleRow(
-                    title = "Keys Below the Keyboard",
-                    subtitle = "Globe, emoji and mic under the keys like iOS. Off: they move into the bottom row and the space below goes away",
-                    checked = keysBelow,
-                    onCheckedChange = { keysBelow = it; prefs.keysBelowKeyboard = it }
-                )
-                IOSSettingsToggleRow(
-                    title = "Tools Key (⋮)",
-                    subtitle = if (!keysBelow) "One ⋮ key instead of the globe, emoji and mic in the bottom row. Tap it for a small bar with every tool"
-                        else "Turn off Keys Below the Keyboard to use it: one ⋮ key then holds the globe, emoji, mic and more",
-                    enabled = !keysBelow,
-                    checked = toolsKey,
-                    onCheckedChange = { toolsKey = it; prefs.toolsKey = it }
-                )
-                IOSSettingsActionRow(
-                    title = "Quick Menu (Hold Emoji / Globe)",
-                    subtitle = "Choose and reorder items shown when holding Emoji or Globe",
-                    trailingText = "${globeMenuItems.size}",
-                    onClick = {
-                        dialogs.overlay {
-                            GlobeMenuEditorSheet(
-                                current = globeMenuItems,
-                                onDone = { picked ->
-                                    prefs.globeMenuItems = picked
-                                    globeMenuItems = prefs.globeMenuItems
-                                    dialogs.close()
-                                }
-                            )
-                        }
-                    }
-                )
-                IOSSettingsToggleRow(
                     title = "Long-Press for Numbers",
                     subtitle = "Hold q–p for 1–0, with small hints on the keys",
                     checked = longPressNumbers,
@@ -1130,7 +1101,70 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
                     title = "Long-Press for Symbols",
                     subtitle = "Hold letter keys for symbols, with small hints on the keys",
                     checked = symbolHints,
-                    onCheckedChange = { symbolHints = it; prefs.symbolHints = it }
+                    onCheckedChange = { symbolHints = it; prefs.symbolHints = it },
+                    showDivider = false
+                )
+            }
+            IOSSectionHeader(title = "Top Bar")
+            IOSGroupedCard {
+                IOSSettingsToggleRow(
+                    title = "Show Top Bar",
+                    subtitle = "Show the bar above the keys for suggestions, mic, and clipboard. Off: hides the entire top bar cleanly",
+                    checked = showTopBar,
+                    onCheckedChange = {
+                        showTopBar = it
+                        prefs.showTopBar = it
+                    }
+                )
+                IOSSettingsToggleRow(
+                    title = "Predictive Text",
+                    subtitle = "Show word suggestions while typing",
+                    enabled = showTopBar,
+                    checked = predictiveText,
+                    onCheckedChange = {
+                        predictiveText = it
+                        prefs.predictiveTextEnabled = it
+                    }
+                )
+                IOSSettingsToggleRow(
+                    title = "Microphone Button",
+                    subtitle = "Show the dictation button on the left of the top bar",
+                    enabled = showTopBar,
+                    checked = showMicKey,
+                    onCheckedChange = {
+                        showMicKey = it
+                        prefs.showMicKey = it
+                    }
+                )
+                IOSSettingsToggleRow(
+                    title = "Clipboard Button",
+                    subtitle = "Show the clipboard button on the right of the top bar",
+                    enabled = showTopBar,
+                    checked = showClipboardButton,
+                    onCheckedChange = {
+                        showClipboardButton = it
+                        prefs.showClipboardButton = it
+                    }
+                )
+                IOSSettingsToggleRow(
+                    title = "Tools Button (⋮) in Top Bar",
+                    subtitle = "Show a ⋮ button on the top bar for quick tools",
+                    enabled = showTopBar,
+                    checked = toolsButtonInBar,
+                    onCheckedChange = {
+                        toolsButtonInBar = it
+                        prefs.toolsButtonInBar = it
+                    },
+                    showDivider = false
+                )
+            }
+            IOSSectionHeader(title = "Bottom Bar")
+            IOSGroupedCard {
+                IOSSettingsToggleRow(
+                    title = "Keys Below the Keyboard",
+                    subtitle = "Globe, emoji and mic under the keys like iOS. Off: hides the bottom bar on both keyboard and emoji",
+                    checked = keysBelow,
+                    onCheckedChange = { keysBelow = it; prefs.keysBelowKeyboard = it }
                 )
                 IOSSettingsToggleRow(
                     title = "Emoji Key in Keyboard",
@@ -1145,14 +1179,30 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
                     }
                 )
                 IOSSettingsToggleRow(
-                    title = "Microphone Key",
-                    subtitle = "Show the dictation key below the keys",
-                    checked = showMicKey,
-                    onCheckedChange = {
-                        showMicKey = it
-                        prefs.showMicKey = it
-                    },
-                    showDivider = false
+                    title = "Tools Key (⋮)",
+                    subtitle = if (!keysBelow) "One ⋮ key instead of the globe, emoji and mic in the bottom row. Tap it for a small bar with every tool"
+                        else "Turn off Keys Below the Keyboard to use it: one ⋮ key then holds the globe, emoji, mic and more",
+                    enabled = !keysBelow,
+                    checked = toolsKey,
+                    onCheckedChange = { toolsKey = it; prefs.toolsKey = it }
+                )
+                IOSSettingsActionRow(
+                    title = "Quick Menu (Hold Emoji / Globe)",
+                    subtitle = "Choose and reorder items shown when holding Emoji or Globe",
+                    trailingText = "${globeMenuItems.size}",
+                    showDivider = false,
+                    onClick = {
+                        dialogs.overlay {
+                            GlobeMenuEditorSheet(
+                                current = globeMenuItems,
+                                onDone = { picked ->
+                                    prefs.globeMenuItems = picked
+                                    globeMenuItems = prefs.globeMenuItems
+                                    dialogs.close()
+                                }
+                            )
+                        }
+                    }
                 )
             }
             VietnameseTelexSection(prefs)
