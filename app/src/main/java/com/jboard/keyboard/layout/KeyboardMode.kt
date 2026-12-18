@@ -5,5 +5,6 @@ enum class KeyboardMode {
     UPPERCASE,
     CAPS_LOCK,
     NUMERIC,
-    SYMBOL
+    SYMBOL,
+    NUMPAD
 }
