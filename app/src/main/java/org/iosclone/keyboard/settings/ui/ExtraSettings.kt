@@ -511,6 +511,8 @@ object GlobeMenuCatalog {
         Item("floating", "Floating Keyboard", "ic_float"),
         Item("incognito", "Incognito Mode", "ic_t_incognito"),
         Item("dictation", "Dictation", "ic_dictation"),
+        Item("top_bar", "Top Bar", "ic_more_vert"),
+        Item("undo", "Undo", "ic_undo"),
         Item("emoji", "Emoji", "ic_emoji")
     )
 

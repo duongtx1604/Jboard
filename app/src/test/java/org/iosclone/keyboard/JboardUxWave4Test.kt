@@ -230,7 +230,7 @@ class JboardUxWave4Test {
     @Test
     fun globeMenuDefaultsToCompactLanguageFirstOrderWithoutUpstreamFeedback() {
         assertEquals(
-            listOf("languages", "settings", "one_handed", "clipboard", "floating", "incognito", "dictation", "emoji"),
+            listOf("languages", "settings", "one_handed", "clipboard", "floating", "incognito", "dictation", "top_bar", "undo", "emoji"),
             KeyboardPreferences.ALL_GLOBE_MENU_ITEMS
         )
         assertEquals(
@@ -614,6 +614,128 @@ class JboardUxWave4Test {
             assertTrue("keys.txt must include '$k'", k in keys)
             assertTrue("vi.json must include '$k'", viJson.has(k))
             assertTrue("vi.json translation for '$k' must be non-empty", viJson.optString(k, "").isNotBlank())
+        }
+    }
+
+    @Test
+    fun emojiAndPeriodLongPressWithThumbJitterNeverTriggersAccidentalTap() {
+        val prefs = KeyboardPreferences(appContext).apply {
+            keysBelowKeyboard = false
+            showPeriodKey = true
+            longPressDelayMs = 250
+        }
+        val recorder = object : KeyboardActionListener {
+            var emojiTaps = 0
+            var globeLongPresses = 0
+            var periodLongPresses = 0
+            val texts = mutableListOf<String>()
+            override fun onKey(key: KeyDefinition) {}
+            override fun onText(text: String, touchX: Float, touchY: Float) { texts += text }
+            override fun onDelete() {}
+            override fun onShiftToggle() {}
+            override fun onModeChange(mode: KeyboardMode) {}
+            override fun onLanguageSwitch() {}
+            override fun onLanguageSelected(language: LanguageLayout) {}
+            override fun onOneHandedModeChange(oneHandedMode: OneHandedMode) {}
+            override fun onEmojiPickerRequested() { emojiTaps++ }
+            override fun onCursorMoved(deltaSteps: Int) {}
+            override fun onGlideTypingCompleted(candidates: List<String>) {}
+            override fun getDictionaryTrie(): org.iosclone.keyboard.dictionary.Trie? = null
+            override fun onGlobeLongPress(anchor: android.graphics.RectF) { globeLongPresses++ }
+            override fun onPeriodLongPress(anchor: android.graphics.RectF) { periodLongPresses++ }
+        }
+
+        val view = IOSKeyboardView(appContext)
+        view.preferences = prefs
+        view.actionListener = recorder
+        val layout = KeyboardLayoutFactory.createLayout(
+            language = LanguageLayout.QWERTY,
+            mode = KeyboardMode.LOWERCASE,
+            emojiInRow = true,
+            showPeriodKey = true
+        )
+        view.layout = layout
+        view.measure(
+            View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(720, View.MeasureSpec.AT_MOST)
+        )
+        view.layout(0, 0, view.measuredWidth, view.measuredHeight)
+
+        val emojiKey = layout.rows.flatten().first { it.keyType == KeyType.EMOJI }
+        val periodKey = layout.rows.flatten().first { it.keyType == KeyType.CHARACTER && it.label == "." }
+
+        // 1. Hold Emoji with slight thumb jitter (before AND after long-press fires) -> must NEVER open Emoji page!
+        val t0 = SystemClock.uptimeMillis()
+        val eDown = MotionEvent.obtain(t0, t0, MotionEvent.ACTION_DOWN, emojiKey.bounds.centerX(), emojiKey.bounds.centerY(), 0)
+        view.onTouchEvent(eDown); eDown.recycle()
+        // Slight thumb wobble while holding
+        val eJitter1 = MotionEvent.obtain(t0, t0 + 80L, MotionEvent.ACTION_MOVE, emojiKey.bounds.centerX() + 6f, emojiKey.bounds.centerY() - 5f, 0)
+        view.onTouchEvent(eJitter1); eJitter1.recycle()
+        org.robolectric.Shadows.shadowOf(Looper.getMainLooper()).idleFor(320, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertEquals("Holding Emoji must fire onGlobeLongPress", 1, recorder.globeLongPresses)
+        // Slight thumb wobble AFTER popup opened, then finger lifts
+        val eJitter2 = MotionEvent.obtain(t0, t0 + 360L, MotionEvent.ACTION_MOVE, emojiKey.bounds.centerX() + 2f, emojiKey.bounds.centerY(), 0)
+        view.onTouchEvent(eJitter2); eJitter2.recycle()
+        val eUp = MotionEvent.obtain(t0, t0 + 400L, MotionEvent.ACTION_UP, emojiKey.bounds.centerX() + 2f, emojiKey.bounds.centerY(), 0)
+        view.onTouchEvent(eUp); eUp.recycle()
+        assertEquals("Releasing after Emoji long-press must NEVER trigger Emoji page tap", 0, recorder.emojiTaps)
+
+        // 2. Quick tap on Emoji -> opens Emoji page cleanly
+        val t1 = t0 + 500L
+        val eTapDown = MotionEvent.obtain(t1, t1, MotionEvent.ACTION_DOWN, emojiKey.bounds.centerX(), emojiKey.bounds.centerY(), 0)
+        val eTapUp = MotionEvent.obtain(t1, t1 + 50L, MotionEvent.ACTION_UP, emojiKey.bounds.centerX(), emojiKey.bounds.centerY(), 0)
+        view.onTouchEvent(eTapDown); view.onTouchEvent(eTapUp)
+        eTapDown.recycle(); eTapUp.recycle()
+        assertEquals("Quick tap on Emoji must open Emoji page", 1, recorder.emojiTaps)
+
+        // 3. Hold Period (.) with thumb jitter -> fires onPeriodLongPress and NEVER types '.'
+        val t2 = t1 + 200L
+        val pDown = MotionEvent.obtain(t2, t2, MotionEvent.ACTION_DOWN, periodKey.bounds.centerX(), periodKey.bounds.centerY(), 0)
+        view.onTouchEvent(pDown); pDown.recycle()
+        val pJitter = MotionEvent.obtain(t2, t2 + 70L, MotionEvent.ACTION_MOVE, periodKey.bounds.centerX() - 5f, periodKey.bounds.centerY() + 4f, 0)
+        view.onTouchEvent(pJitter); pJitter.recycle()
+        org.robolectric.Shadows.shadowOf(Looper.getMainLooper()).idleFor(320, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertEquals("Holding '.' must fire onPeriodLongPress", 1, recorder.periodLongPresses)
+        val pUp = MotionEvent.obtain(t2, t2 + 380L, MotionEvent.ACTION_UP, periodKey.bounds.centerX() - 2f, periodKey.bounds.centerY(), 0)
+        view.onTouchEvent(pUp); pUp.recycle()
+        assertTrue("Releasing after '.' long-press must NEVER emit '.'", recorder.texts.isEmpty())
+
+        // 4. Quick tap on Period (.) -> types '.' cleanly
+        val t3 = t2 + 500L
+        val pTapDown = MotionEvent.obtain(t3, t3, MotionEvent.ACTION_DOWN, periodKey.bounds.centerX(), periodKey.bounds.centerY(), 0)
+        val pTapUp = MotionEvent.obtain(t3, t3 + 50L, MotionEvent.ACTION_UP, periodKey.bounds.centerX(), periodKey.bounds.centerY(), 0)
+        view.onTouchEvent(pTapDown); view.onTouchEvent(pTapUp)
+        pTapDown.recycle(); pTapUp.recycle()
+        assertEquals(listOf("."), recorder.texts)
+    }
+
+    @Test
+    fun periodContextMenuProvidesQuickPunctuationChipsAndPowerActions() {
+        val h = TypingHarness(configure = {
+            showTopBar = false
+            keysBelowKeyboard = false
+            dictationEnabled = true
+        })
+        try {
+            val menu = h.service.buildPeriodContextMenuForTest()
+            val chips = menu.chipsForTest()
+            assertTrue("Period popup must include quick punctuation chips", listOf(",", "?", "!", ":", ";", "-", "(", ")", "@", "…").all { it in chips })
+            val titles = menu.titlesForTest()
+            assertTrue("Period popup must offer Clipboard", "Clipboard" in titles)
+            assertTrue("Period popup must offer Dictation", "Dictation" in titles)
+            assertTrue("Period popup must offer Undo", "Undo" in titles)
+            assertTrue("Period popup must offer Show Top Bar when hidden", "Show Top Bar" in titles)
+            assertTrue("Period popup must offer Incognito Mode", "Incognito Mode" in titles)
+
+            // Clicking "Show Top Bar" toggles showTopBar ON immediately
+            val content = menu.buildContent()
+            val showTopBarRow = findTextView(content, "Show Top Bar")
+            assertNotNull(showTopBarRow)
+            showTopBarRow!!.performClick()
+            assertTrue("Clicking Show Top Bar must enable showTopBar", h.prefs.showTopBar)
+            assertEquals("Top bar must become VISIBLE immediately", View.VISIBLE, h.service.topBarVisibilityForTest())
+        } finally {
+            h.service.onDestroy()
         }
     }
 }

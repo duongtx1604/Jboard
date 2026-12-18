@@ -779,3 +779,4 @@ Show the clipboard button on the right of the top bar
 Tools Button (⋮) in Top Bar
 Show a ⋮ button on the top bar for quick tools
 Globe, emoji and mic under the keys like iOS. Off: hides the bottom bar on both keyboard and emoji
+Hide Top Bar

@@ -31,6 +31,9 @@ interface KeyboardActionListener {
     /** Globe or emoji key held: show the keyboard menu anchored at [anchor] (view coordinates). */
     fun onGlobeLongPress(anchor: RectF) {}
 
+    /** Period (.) key held: show the floating quick punctuation & actions menu anchored at [anchor]. */
+    fun onPeriodLongPress(anchor: RectF) {}
+
     /** "⋯" tapped on a wide screen: show Split / Full. */
     fun onLayoutMenuRequested(anchor: RectF) {}
 
