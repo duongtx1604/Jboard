@@ -156,8 +156,8 @@ object KeyboardLayoutFactory {
                     koreanLongPressTense = koreanLongPressTense
                 )
         }
-        // Link / email fields: "." holds the web endings (.com, .org…), on every page.
-        if (fieldKind != FIELD_TEXT) rows = rows.map { row -> row.map { k ->
+        // Link / email fields: "." holds the web endings (.com, .org…), on every page except Numpad.
+        if (fieldKind != FIELD_TEXT && mode != KeyboardMode.NUMPAD) rows = rows.map { row -> row.map { k ->
             if (k.keyType == KeyType.CHARACTER && k.label == ".") k.copy(accents = WEB_ENDINGS) else k } }
         // Gboard style: the letters page opens "?123".
         if (gboardSymbols) rows = rows.map { row -> row.map { if (it.keyType == KeyType.SWITCH_NUMERIC && it.label == "123") it.copy(label = "?123") else it } }
@@ -186,7 +186,7 @@ object KeyboardLayoutFactory {
         return KeyboardLayout(rows, mode, language).apply {
             this.oneHandedMode = oneHandedMode
             this.returnKeyLabel = returnKeyLabel
-            this.split = split
+            this.split = split && mode != KeyboardMode.NUMPAD
         }
     }
 
@@ -506,8 +506,8 @@ object KeyboardLayoutFactory {
      *   ABC + 0 . | ↵
      */
     private fun createNumpadRows(): List<List<KeyDefinition>> {
-        fun numKey(ch: Char, accents: List<String> = emptyList()) =
-            KeyDefinition(code = ch.code, label = ch.toString(), keyType = KeyType.CHARACTER, weight = 1.0f, accents = accents)
+        fun numKey(ch: Char, accents: List<String> = emptyList(), weight: Float = 1.0f) =
+            KeyDefinition(code = ch.code, label = ch.toString(), keyType = KeyType.CHARACTER, weight = weight, accents = accents)
 
         val row1 = listOf(
             numKey('1'), numKey('2'), numKey('3'),
@@ -522,10 +522,10 @@ object KeyboardLayoutFactory {
             KeyDefinition(code = -2, label = "123", keyType = KeyType.SWITCH_NUMERIC, weight = 1.2f)
         )
         val row4 = listOf(
-            KeyDefinition(code = -1, label = "ABC", keyType = KeyType.SWITCH_ALPHA, weight = 1.2f),
-            numKey('+', listOf("+", "-", "*", "/", "=")),
-            numKey('0', listOf("0", "°", "#")),
-            numKey('.', listOf(".", ",", ":")),
+            KeyDefinition(code = -1, label = "ABC", keyType = KeyType.SWITCH_ALPHA, weight = 0.8f),
+            numKey('+', listOf("+", "-", "*", "/", "="), weight = 0.6f),
+            numKey('0', listOf("0", "°", "#"), weight = 1.0f),
+            numKey('.', listOf(".", ",", ":"), weight = 0.6f),
             KeyDefinition(code = -4, label = "↵", keyType = KeyType.RETURN, weight = 1.2f)
         )
         return listOf(row1, row2, row3, row4)
