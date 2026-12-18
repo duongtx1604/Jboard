@@ -1884,15 +1884,17 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             }
         }
         // Punctuation ends the word: expand Text Replacement first, then autocorrect ("helo," → "hello,").
+        val autoSpacePunct = shouldAutoSpaceAfterPunctuation(ic, text)
+        val punctSeparator = if (autoSpacePunct) "$text " else text
         if (text.length == 1 && text[0] in ".,!?;:") {
-            if (tryExpandEnglishShortcut(ic, text)) {
+            if (tryExpandEnglishShortcut(ic, punctSeparator)) {
                 if (text[0] in ".!?" && currentMode != KeyboardMode.NUMERIC && currentMode != KeyboardMode.SYMBOL &&
                     preferences.autoCapitalizationEnabled && supportsAutoCapitalization(currentLanguage)) {
                     currentMode = KeyboardMode.UPPERCASE; updateKeyboardLayout()
                 }
                 return
             }
-            if (autocorrectPendingWord(text)) {
+            if (autocorrectPendingWord(punctSeparator)) {
                 if (text[0] in ".!?" && currentMode != KeyboardMode.NUMERIC && currentMode != KeyboardMode.SYMBOL &&
                     preferences.autoCapitalizationEnabled && supportsAutoCapitalization(currentLanguage)) {
                     currentMode = KeyboardMode.UPPERCASE; updateKeyboardLayout()
@@ -1900,7 +1902,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
                 return
             }
         }
-        ic.commitText(text, 1)
+        ic.commitText(if (autoSpacePunct) "$text " else text, 1)
         if (text.length == 1 && text[0] in ".,!?") applyContextFix()
 
         if (text.length == 1 && (text[0].isLetter() || text[0] == '\'')) {
@@ -1937,6 +1939,19 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
 
     /** The punctuation that just took the place of a space ("word ." → "word."), for backspace. */
     private var punctSpaceRemoved: Char? = null
+
+    private fun shouldAutoSpaceAfterPunctuation(
+        ic: android.view.inputmethod.InputConnection,
+        text: String
+    ): Boolean {
+        if (!preferences.autoSpaceAfterPunctuation || !autoCapEligibleField || fieldKind != KeyboardLayoutFactory.FIELD_TEXT) {
+            return false
+        }
+        if (text.length != 1 || text[0] !in ",.!?;:") return false
+        val before = try { ic.getTextBeforeCursor(2, 0)?.toString().orEmpty() } catch (_: Exception) { "" }
+        if (before.isEmpty()) return false
+        return before.last().isLetter()
+    }
 
     override fun onDelete() {
         cursorWordFix = null
@@ -3095,10 +3110,11 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
                     val phrase = if (c in ".,!?;:") matchTextReplacement(raw = viRaw, composed = viComposing, triggerIsBoundary = true) else null
                     if (phrase != null) {
                         val orig = viRaw.ifEmpty { viComposing }
+                        val sep = if (shouldAutoSpaceAfterPunctuation(ic, text)) "$text " else text
                         ic.beginBatchEdit()
-                        ic.commitText(phrase + text, 1)
+                        ic.commitText(phrase + sep, 1)
                         ic.endBatchEdit()
-                        recordTextReplacementUndo(original = orig, expanded = phrase, separator = text)
+                        recordTextReplacementUndo(original = orig, expanded = phrase, separator = sep)
                         viComposing = ""
                         viRaw = ""
                         if (coreHandle != 0L) JboardCore.viReset(coreHandle)
@@ -3156,13 +3172,14 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
                     }
                     val phrase = if (c in ".,!?;:") matchTextReplacement(raw = fullWord, composed = fullWord, triggerIsBoundary = true) else null
                     if (phrase != null) {
+                        val sep = if (shouldAutoSpaceAfterPunctuation(ic, text)) "$text " else text
                         ic.beginBatchEdit()
                         if (koComposing.isNotEmpty()) ic.setComposingText("", 1)
                         ic.finishComposingText()
                         if (koCommittedPrefix.isNotEmpty()) ic.deleteSurroundingText(koCommittedPrefix.length, 0)
-                        ic.commitText(phrase + text, 1)
+                        ic.commitText(phrase + sep, 1)
                         ic.endBatchEdit()
-                        recordTextReplacementUndo(original = fullWord, expanded = phrase, separator = text)
+                        recordTextReplacementUndo(original = fullWord, expanded = phrase, separator = sep)
                         resetKoState()
                         clearCoreTouches()
                         updateNextWordPredictions()
