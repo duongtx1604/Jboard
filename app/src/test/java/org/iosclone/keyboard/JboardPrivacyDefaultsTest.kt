@@ -1,14 +1,31 @@
 package org.iosclone.keyboard
 
 import android.content.Context
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
+import org.iosclone.keyboard.dictation.VoiceDictationEngine
 import org.iosclone.keyboard.settings.KeyboardPreferences
+import org.iosclone.keyboard.settings.ui.BannerAutoplay
+import org.iosclone.keyboard.settings.ui.IOSSettingsScreen
+import org.iosclone.keyboard.settings.ui.IOSSettingsTheme
+import org.iosclone.keyboard.settings.ui.SettingsTab
 import org.iosclone.keyboard.theme.ThemeColors
 import org.iosclone.keyboard.theme.ThemeMode
 import org.iosclone.keyboard.view.ToolsBar
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -21,12 +38,22 @@ import javax.xml.parsers.DocumentBuilderFactory
 @Config(sdk = [34])
 class JboardPrivacyDefaultsTest {
 
+    @get:Rule
+    val compose = createComposeRule()
+
     private lateinit var context: Context
 
     @Before
     fun setUp() {
         context = RuntimeEnvironment.getApplication()
         context.getSharedPreferences("ios_keyboard_prefs", Context.MODE_PRIVATE).edit().clear().commit()
+        org.iosclone.keyboard.i18n.I18n.load(context, "en")
+        BannerAutoplay.enabled = false
+    }
+
+    @After
+    fun tearDown() {
+        BannerAutoplay.enabled = false
     }
 
     @Test
@@ -138,5 +165,44 @@ class JboardPrivacyDefaultsTest {
 
         val content = bar.buildContent(1080)
         assertEquals(3, content.childCount)
+    }
+
+    @Test
+    fun dictationSettingsDisplaysSystemSpeechRecognitionWithoutVoskOptions() {
+        val prefs = KeyboardPreferences(context)
+        prefs.dictationEngine = VoiceDictationEngine.Engine.OFFLINE
+
+        compose.setContent {
+            IOSSettingsTheme {
+                IOSSettingsScreen(prefs)
+            }
+        }
+        compose.waitForIdle()
+
+        // Legacy OFFLINE (Vosk) selection is migrated away on open.
+        assertEquals(VoiceDictationEngine.Engine.AUTO, prefs.dictationEngine)
+
+        // Open Typing tab where the Dictation section lives.
+        compose.onNodeWithTag("tab_${SettingsTab.TYPING.name}")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+
+        compose.onNodeWithText("System Speech Recognition")
+            .performScrollTo()
+            .assertIsDisplayed()
+
+        // Dead Vosk options and rows must be completely absent.
+        assertTrue(compose.onAllNodesWithText("Vosk", substring = true, ignoreCase = true).fetchSemanticsNodes().isEmpty())
+        assertTrue(compose.onAllNodesWithText("High-Accuracy Model", substring = true).fetchSemanticsNodes().isEmpty())
+        assertTrue(compose.onAllNodesWithText("Offline Voice Model", substring = true).fetchSemanticsNodes().isEmpty())
+
+        // Opening the Dictation Engine sheet shows System Speech Recognition and no Vosk option.
+        compose.onNode(hasText("Engine").and(hasClickAction()))
+            .performScrollTo()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+
+        compose.onNodeWithText("Dictation Engine").assertIsDisplayed()
+        assertTrue(compose.onAllNodesWithText("Vosk", substring = true, ignoreCase = true).fetchSemanticsNodes().isEmpty())
     }
 }
