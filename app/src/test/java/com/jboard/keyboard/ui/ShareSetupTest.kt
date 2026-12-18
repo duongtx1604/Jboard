@@ -122,6 +122,11 @@ class ShareSetupTest {
         assertNull(ShareSetup.findCode("no link here"))
     }
 
+    @Test fun schemeAndOversizedCode_rejected() {
+        assertEquals("jboard", ShareSetup.SCHEME)
+        assertNull(ShareSetup.parse("A".repeat(1_500_001)))
+    }
+
     @Test fun settings_importCard_useThenUndo() {
         val link = mySetup()
         sp.edit().clear().commit()

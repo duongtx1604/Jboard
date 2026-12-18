@@ -22,12 +22,14 @@ import java.util.zip.Inflater
  * every value, so a link from anyone can't change anything else.
  */
 object ShareSetup {
-    const val SCHEME = "ioskeyboard"
+    const val SCHEME = "jboard"
     private const val PREFIX = "jboard://setup?d="
     private const val VERSION = 1
+    private const val MAX_CODE_LENGTH = 1_500_000
     private const val MAX_JSON = 2_000_000
     private const val MAX_IMAGES = 80
     private const val MAX_IMAGE_BYTES = 96 * 1024
+    private const val MAX_IMAGE_DIMENSION = 1024
 
     /** Settings a link may carry, with their type. Prefixes cover per-language layouts. */
     private val KEYS: Map<String, Char> = mapOf(
@@ -110,10 +112,15 @@ object ShareSetup {
         bmp?.let {
             val s = minOf(1f, 128f / maxOf(it.width, it.height))
             val small = if (s < 1f) Bitmap.createScaledBitmap(it, (it.width * s).toInt().coerceAtLeast(1), (it.height * s).toInt().coerceAtLeast(1), true) else it
-            ByteArrayOutputStream().use { o ->
-                @Suppress("DEPRECATION")
-                small.compress(if (android.os.Build.VERSION.SDK_INT >= 30) Bitmap.CompressFormat.WEBP_LOSSY else Bitmap.CompressFormat.WEBP, 82, o)
-                o.toByteArray()
+            try {
+                ByteArrayOutputStream().use { o ->
+                    @Suppress("DEPRECATION")
+                    small.compress(if (android.os.Build.VERSION.SDK_INT >= 30) Bitmap.CompressFormat.WEBP_LOSSY else Bitmap.CompressFormat.WEBP, 82, o)
+                    o.toByteArray()
+                }
+            } finally {
+                if (small !== it) small.recycle()
+                it.recycle()
             }
         }
     } catch (_: Exception) { null }
@@ -128,6 +135,7 @@ object ShareSetup {
     }
 
     private fun decode(code: String): String? {
+        if (code.length > MAX_CODE_LENGTH) return null
         return try {
             val bytes = Base64.decode(code, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
             val inf = Inflater(true).apply { setInput(bytes) }
@@ -184,8 +192,17 @@ object ShareSetup {
         val imgs = setup.optJSONObject("img")
         val pictures = HashMap<String, String>()
         if (imgs != null) for ((n, id) in imgs.keys().asSequence().take(MAX_IMAGES).withIndex()) {
-            val bytes = try { Base64.decode(imgs.getString(id), Base64.NO_WRAP) } catch (_: Exception) { continue }
-            if (bytes.size > MAX_IMAGE_BYTES || BitmapFactory.decodeByteArray(bytes, 0, bytes.size) == null) continue
+            val encoded = imgs.optString(id, "")
+            if (encoded.isEmpty() || encoded.length > MAX_CODE_LENGTH) continue
+            val bytes = try { Base64.decode(encoded, Base64.NO_WRAP) } catch (_: Exception) { continue }
+            if (bytes.size > MAX_IMAGE_BYTES) continue
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0 ||
+                bounds.outWidth > MAX_IMAGE_DIMENSION || bounds.outHeight > MAX_IMAGE_DIMENSION
+            ) continue
+            val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: continue
+            decoded.recycle()
             val safe = id.map { if (it.isLetterOrDigit()) it else '_' }.joinToString("").take(24)
             dir.listFiles()?.filter { it.name.startsWith("${safe}_") }?.forEach { it.delete() }
             val f = File(dir, "${safe}_shared_${System.currentTimeMillis()}_$n.webp")

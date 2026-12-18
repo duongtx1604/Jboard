@@ -4,6 +4,7 @@ import android.content.Context
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import com.jboard.keyboard.layout.LanguageLayout
 import kotlin.math.ln
@@ -157,7 +158,7 @@ class DictionaryEngine(private val context: Context) {
     }
 
     private fun foldAccents(w: String): String =
-        java.text.Normalizer.normalize(w, java.text.Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "").replace('ı', 'i').replace('ł', 'l')
+        java.text.Normalizer.normalize(w, java.text.Normalizer.Form.NFD).replace(COMBINING_MARKS_REGEX, "").replace('ı', 'i').replace('ł', 'l')
 
     /** English names, places and brands as they're written ("york" → "York", "iphone" → "iPhone"). */
     private val properNouns = java.util.concurrent.ConcurrentHashMap<String, String>(16_000)
@@ -681,6 +682,7 @@ class DictionaryEngine(private val context: Context) {
      */
     fun forgetEverythingLearned() {
         userDb.clearAll()
+        UserDictionaryBackupHelper.deleteBackup(context)
         personalFixes.clear(); fixPrefs.edit().clear().apply()
         undoManager.clearAllIgnored()
         synchronized(personal) { personal.clear(); personalTotal.clear() }
@@ -692,6 +694,28 @@ class DictionaryEngine(private val context: Context) {
         }
         setLanguage(lang)
     }
+
+    /** Reloads learned bigrams, fixes, ignored words, and user words from disk after a restore. */
+    fun reloadPersonal() {
+        undoManager.reload()
+        synchronized(personal) { personal.clear(); personalTotal.clear() }
+        loadPersonal()
+        personalFixes.clear()
+        try {
+            val o = org.json.JSONObject(fixPrefs.getString("fixes", "{}") ?: "{}")
+            for (k in o.keys()) personalFixes[k] = o.getString(k)
+        } catch (_: Exception) {}
+        val lang = currentLanguage
+        synchronized(lock) {
+            learned.clear(); pending.clear()
+            data = null; dataLanguage = null
+            loading.remove(lang)
+        }
+        setLanguage(lang)
+    }
+
+    /** Cancels background dictionary jobs. */
+    fun close() { scope.cancel() }
 
     /** Tests: forget the user's phrases (memory only). */
     fun resetPersonalForTest() = synchronized(personal) { personal.clear(); personalTotal.clear() }
@@ -837,6 +861,7 @@ class DictionaryEngine(private val context: Context) {
     }
 
     companion object {
+        private val COMBINING_MARKS_REGEX = Regex("\\p{Mn}+")
         /** Word list file for a language (null = none). */
         fun wordListFor(language: LanguageLayout): String? = when (language) {
             LanguageLayout.QWERTY -> "en_words.txt"
