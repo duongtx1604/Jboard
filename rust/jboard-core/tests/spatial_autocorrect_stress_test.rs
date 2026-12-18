@@ -460,3 +460,86 @@ fn test_spatial_model_touch_coords_and_ema_offset_steer_ambiguous_typo() {
     }
     assert!(state.spatial.get_offset(LANG_EN, 'c').dx > 10.0);
 }
+
+#[test]
+fn test_context_primed_and_personal_habit_autocorrect_hard_cases() {
+    let mut state = load_real_state();
+
+    // 1. Vietnamese context-primed realistic typos (20 hard cases)
+    let vi_ctx_cases: &[(&str, &str, &str, &str, &str)] = &[
+        ("", "tiếng", "viêt", "vieet", "việt"),
+        ("", "đang", "viêt", "vieet", "viết"),
+        ("", "hôm", "nau", "nau", "nay"),
+        ("", "không", "đươcj", "dduowcj", "được"),
+        ("", "không", "biét", "biets", "biết"),
+        ("", "rất", "nhièu", "nhieuf", "nhiều"),
+        ("", "một", "chut", "chut", "chút"),
+        ("", "một", "ngưòi", "nguowif", "người"),
+        ("", "em", "đag", "ddag", "đang"),
+        ("", "tôi", "khôgn", "khoogn", "không"),
+        ("", "uống", "nuowcs", "nuowcs", "nước"),
+        ("", "làm", "viêcj", "vieecj", "việc"),
+        ("", "nói", "chuyệb", "chuyeebj", "chuyện"),
+        ("", "thời", "giab", "giab", "gian"),
+        ("", "điện", "thoạu", "thoauj", "thoại"),
+        ("", "máy", "tínhh", "tinhsh", "tính"),
+        ("", "bàn", "phímm", "phimsm", "phím"),
+        ("", "chúc", "mừmg", "muwmgf", "mừng"),
+        ("", "xin", "chàl", "chaol", "chào"),
+        ("", "cố", "gắmg", "gawmgs", "gắng"),
+    ];
+    let mut vi_hits = 0usize;
+    let mut vi_misses = Vec::new();
+    for &(p2, p1, typed, raw, expected) in vi_ctx_cases {
+        let got = state.autocorrect_word(LANG_VI, p2, p1, typed, raw, &[], &[]);
+        if got.as_deref() == Some(expected) {
+            vi_hits += 1;
+        } else {
+            vi_misses.push(format!("VI ({p1}) '{typed}' -> expected '{expected}', got {got:?}"));
+        }
+    }
+    println!(
+        "[HARD VI CTX] accuracy = {vi_hits}/{} ({:.1}%)",
+        vi_ctx_cases.len(),
+        100.0 * vi_hits as f64 / vi_ctx_cases.len() as f64
+    );
+    if !vi_misses.is_empty() {
+        println!("[HARD VI CTX misses]:\n{}", vi_misses.join("\n"));
+    }
+    assert!(vi_hits >= 18, "Expected >= 18/20 VI context autocorrect hits, got {vi_hits}/20");
+
+    // 2. Personal habit autocorrection: user repeatedly types custom project words -> typos auto-fix to custom words!
+    for _ in 0..4 {
+        state.record_committed_context(LANG_VI, "em", "deploy", "kapydo");
+        state.record_committed_context(LANG_EN, "check", "server", "homelab");
+    }
+    let custom_vi = state.autocorrect_word(LANG_VI, "em", "deploy", "kapydp", "kapydp", &[], &[]);
+    assert_eq!(custom_vi.as_deref(), Some("kapydo"), "Personal habit context must autocorrect 'kapydp' -> 'kapydo'");
+    let custom_en = state.autocorrect_word(LANG_EN, "check", "server", "homelav", "homelav", &[], &[]);
+    assert_eq!(custom_en.as_deref(), Some("homelab"), "Personal habit context must autocorrect 'homelav' -> 'homelab'");
+
+    // 3. Hard English common typos (transpositions, missing/extra letters, adjacent slips)
+    let en_hard: &[(&str, &str, &str, &str)] = &[
+        ("", "thank", "yuo", "you"),
+        ("", "how", "aer", "are"),
+        ("", "good", "mornign", "morning"),
+        ("", "please", "chekc", "check"),
+        ("", "", "wroking", "working"),
+        ("", "", "mesage", "message"),
+        ("", "", "recieve", "receive"),
+        ("", "", "becuase", "because"),
+        ("", "", "diffrent", "different"),
+        ("", "", "tomorow", "tomorrow"),
+    ];
+    let mut en_hits = 0usize;
+    for &(p2, p1, typed, expected) in en_hard {
+        let got = state.autocorrect_word(LANG_EN, p2, p1, typed, typed, &[], &[]);
+        if got.as_deref() == Some(expected) {
+            en_hits += 1;
+        } else {
+            println!("[HARD EN miss] ({p1}) '{typed}' -> expected '{expected}', got {got:?}");
+        }
+    }
+    println!("[HARD EN] accuracy = {en_hits}/{}", en_hard.len());
+    assert!(en_hits >= 9, "Expected >= 9/10 hard EN autocorrect hits, got {en_hits}/10");
+}
