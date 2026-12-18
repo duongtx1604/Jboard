@@ -1359,6 +1359,10 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         else -> lang.localeCode.substringBefore('_').uppercase()
     }
 
+    private val layoutCache = object : LinkedHashMap<String, org.iosclone.keyboard.layout.KeyboardLayout>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, org.iosclone.keyboard.layout.KeyboardLayout>?): Boolean = size > 12
+    }
+
     private fun updateKeyboardLayout() {
         val langs = preferences.enabledLanguages
         val multi = langs.size > 1
@@ -1368,39 +1372,55 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         val emojiInRowPref = preferences.emojiKeyInRow
         val tools = toolsKeyOn(shortLand)
         org.iosclone.keyboard.view.Motion.apply(preferences.animationSpeed, preferences.keyFont)
-        val layout = KeyboardLayoutFactory.createLayout(
+        val returnLabel = when {
+            emojiSearchActive -> "search"
+            translateActive -> "insert"
+            wtDescribeActive -> "go"
+            else -> returnActionLabel
+        }
+        val effectiveOneHanded = if (wide || isFloating()) OneHandedMode.NORMAL else oneHandedMode
+        val effectiveFieldKind = if (preferences.webKeys && !emojiSearchActive && !translateActive && !wtDescribeActive) fieldKind else KeyboardLayoutFactory.FIELD_TEXT
+        val emojiInRowFlag = !tools && (shortLand || emojiInRowPref || !preferences.keysBelowKeyboard)
+        val globeInRowFlag = !tools && multi && !shortLand && preferences.keysBelowKeyboard && !emojiInRowPref
+        val cacheKey = buildString(96) {
+            append(currentLanguage.name).append('|').append(currentMode.name).append('|')
+            append(effectiveOneHanded.name).append('|').append(returnLabel).append('|')
+            append(preferences.showNumberRow).append('|').append(preferences.showPeriodKey).append('|')
+            append(preferences.showCommaKey).append('|').append(emojiInRowFlag).append('|')
+            append(tools).append('|').append(globeInRowFlag).append('|')
+            append(preferences.longPressNumbers).append('|').append(split).append('|')
+            append(preferences.gboardSymbols).append('|').append(effectiveFieldKind).append('|')
+            append(preferences.symbolHints).append('|').append(preferences.keyRemap.hashCode()).append('|')
+            append(preferences.customSymbols.hashCode()).append('|').append(preferences.customHints.hashCode())
+        }
+        val layout = (layoutCache[cacheKey] ?: KeyboardLayoutFactory.createLayout(
             language = currentLanguage,
             mode = currentMode,
-            oneHandedMode = if (wide || isFloating()) OneHandedMode.NORMAL else oneHandedMode,
-            returnKeyLabel = when {
-                emojiSearchActive -> "search"
-                translateActive -> "insert"
-                wtDescribeActive -> "go"
-                else -> returnActionLabel
-            },
+            oneHandedMode = effectiveOneHanded,
+            returnKeyLabel = returnLabel,
             showNumberRow = preferences.showNumberRow,
             showPeriodKey = preferences.showPeriodKey,
             showCommaKey = preferences.showCommaKey,
             // Mic lives in the top suggestion strip (left, matching clipboard on the right)
             // so the space bar stays wide even when keysBelowKeyboard is turned off.
-            emojiInRow = !tools && (shortLand || emojiInRowPref || !preferences.keysBelowKeyboard),
+            emojiInRow = emojiInRowFlag,
             dictationInRow = tools,
             // When keysBelowKeyboard is off, hide Globe from the bottom row to keep Space wide
             // (hold Emoji for the language menu or swipe left/right on Space to switch languages).
-            globeInRow = !tools && multi && !shortLand && preferences.keysBelowKeyboard && !emojiInRowPref,
+            globeInRow = globeInRowFlag,
             numberHints = preferences.longPressNumbers,
             split = split,
             remap = preferences.keyRemap,
             customSymbols = preferences.customSymbols,
             gboardSymbols = preferences.gboardSymbols,
             customRows = preferences.customLetterRows(currentLanguage),
-            fieldKind = if (preferences.webKeys && !emojiSearchActive && !translateActive && !wtDescribeActive) fieldKind else KeyboardLayoutFactory.FIELD_TEXT,
+            fieldKind = effectiveFieldKind,
             symbolHints = preferences.symbolHints,
             customHints = preferences.customHints,
             customLetters = preferences.customPage("letters_" + currentLanguage.name),
             customNumbers = preferences.customPage("numbers"),
             customSymbolPage = preferences.customPage("symbols")
-        ).apply {
+        ).also { layoutCache[cacheKey] = it }).apply {
             // Space Below the Keys also tightens the bar of icons under the keys (46 → 32 dp;
             // the icons shrink with it).
             barHeightDp = if (shortLand) 0f else 32f + 14f * preferences.spaceBelowPercent / 100f

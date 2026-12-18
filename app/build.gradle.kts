@@ -38,8 +38,8 @@ android {
         applicationId = "com.jboard.keyboard"
         minSdk = 26
         targetSdk = 35
-        versionCode = 26
-        versionName = "1.6.3"
+        versionCode = 27
+        versionName = "1.2.0-jboard"
 
         ndk {
             abiFilters += "arm64-v8a"
@@ -175,13 +175,8 @@ dependencies {
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
 
-    // Offline dictation: Vosk (Apache 2.0, https://alphacephei.com/vosk)
-    implementation("com.alphacephei:vosk-android:0.3.75@aar")
-    implementation("net.java.dev.jna:jna:5.18.1@aar")
-
+    // Jboard uses Android System SpeechRecognizer (no 10MB libvosk.so) and is 100% offline (no 16.4MB ML Kit libtranslate_jni.so).
     // Coroutines
-    // On-device translation (Google ML Kit, free; language packs download once, then offline).
-    implementation("com.google.mlkit:translate:17.0.3")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.8.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
 
@@ -194,9 +189,7 @@ dependencies {
     testImplementation("org.robolectric:robolectric:4.14.1")
     testImplementation(composeBom)
     testImplementation("androidx.compose.ui:ui-test-junit4")
-    // Desktop Vosk + JNA (with Linux natives) to test recognition on real audio in unit tests
-    testImplementation("com.alphacephei:vosk:0.3.45")
-    testImplementation("net.java.dev.jna:jna:5.18.1")
+    // Vosk/JNA desktop test deps removed along with Vosk native library.
     // Android 14 runtime the tests run on (@Config(sdk = [34])).
     robolectricSdk34("org.robolectric:android-all-instrumented:14-robolectric-10818077-i7")
     // Android 15 runtime: Robolectric loads the app manifest against targetSdk 35.
