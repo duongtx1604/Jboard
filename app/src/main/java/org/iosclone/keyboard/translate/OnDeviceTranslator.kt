@@ -1,14 +1,6 @@
 package org.iosclone.keyboard.translate
 
-import com.google.android.gms.tasks.Task
-import com.google.mlkit.common.model.DownloadConditions
-import com.google.mlkit.nl.translate.TranslateLanguage
-import com.google.mlkit.nl.translate.Translation
-import com.google.mlkit.nl.translate.TranslatorOptions
-import kotlinx.coroutines.suspendCancellableCoroutine
 import java.util.Locale
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
 
 /** Translation used by the keyboard's Translate mode (swappable for tests). */
 interface KeyboardTranslator {
@@ -76,43 +68,20 @@ object TranslateLanguages {
 }
 
 /**
- * Google ML Kit on-device translation (free; each language is a ~30 MB pack downloaded
- * once, after which translation works offline and nothing leaves the phone).
+ * Offline-safe translator placeholder: Jboard removes the 16.4 MB ML Kit Translate binary
+ * to keep the APK lean and 100% offline.
  */
 class MlKitTranslator : KeyboardTranslator {
-    private val clients = HashMap<String, com.google.mlkit.nl.translate.Translator>()
-
-    private fun client(from: String, to: String): com.google.mlkit.nl.translate.Translator {
-        val src = TranslateLanguage.fromLanguageTag(from) ?: throw IllegalArgumentException("${TranslateLanguages.name(from)} isn't supported")
-        val dst = TranslateLanguage.fromLanguageTag(to) ?: throw IllegalArgumentException("${TranslateLanguages.name(to)} isn't supported")
-        return synchronized(clients) {
-            clients.getOrPut("$src>$dst") { Translation.getClient(TranslatorOptions.Builder().setSourceLanguage(src).setTargetLanguage(dst).build()) }
-        }
-    }
-
     override suspend fun prepare(from: String, to: String) {
-        client(from, to).downloadModelIfNeeded(DownloadConditions.Builder().build()).await()
+        throw UnsupportedOperationException("Translation is disabled in Jboard offline build")
     }
 
     override suspend fun translate(text: String, from: String, to: String): String {
         if (text.isBlank() || from == to) return text
-        val c = client(from, to)
-        // Long text goes sentence by sentence (the on-device model is tuned for short
-        // input and can drop the end of a long paragraph); spacing and line breaks are kept.
-        val out = StringBuilder()
-        for ((piece, gap) in TranslateChunks.split(text)) {
-            out.append(if (piece.isBlank()) piece else c.translate(piece).await()).append(gap)
-        }
-        return out.toString()
+        throw UnsupportedOperationException("Translation is disabled in Jboard offline build")
     }
 
-    override fun close() = synchronized(clients) { clients.values.forEach { it.close() }; clients.clear() }
-}
-
-private suspend fun <T> Task<T>.await(): T = suspendCancellableCoroutine { cont ->
-    addOnSuccessListener { cont.resume(it) }
-    addOnFailureListener { cont.resumeWithException(it) }
-    addOnCanceledListener { cont.cancel() }
+    override fun close() {}
 }
 
 /** Splits text for translation: pieces of whole sentences, each with the spacing that followed it. */

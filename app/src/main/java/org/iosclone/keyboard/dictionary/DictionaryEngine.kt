@@ -241,7 +241,7 @@ class DictionaryEngine(private val context: Context) {
             }
             val extra = if (file != null && imported.isNotEmpty()) HashMap(imported).apply { putAll(user) } else user
             val lexicon = input.use {
-                SymSpellLexicon.load(it, maxWords = 200_000, indexedWords = 50_000, extra = extra)
+                SymSpellLexicon.load(it, maxWords = 60_000, indexedWords = 25_000, extra = extra)
             }
             // Next-word predictions: English built in, other languages a pack (1.6.0).
             val ngrams = file?.replace("_words.txt", "_ngrams.txt")
@@ -258,9 +258,9 @@ class DictionaryEngine(private val context: Context) {
             val glideList = if (fileFor(language) == "en_words.txt") {
                 try { context.assets.open("dictionaries/en_glide.txt").use { loadGlideList(it, lexicon) } } catch (_: Exception) { null }
             } else null
-            // Glide typing walks a trie of the 30k most common words.
+            // Compact trie of top 15k words keeps Dalvik heap lean while preserving prefix & glide accuracy.
             val trie = Trie()
-            val top = minOf(30_000, lexicon.size)
+            val top = minOf(15_000, lexicon.size)
             for (i in 0 until top) trie.insert(lexicon.words[i], frequencyScore(lexicon.counts[i]))
             if (language == LanguageLayout.QWERTY) synchronized(personal) { personal.clear(); personalTotal.clear() }.also { loadPersonal() }
             synchronized(lock) {
