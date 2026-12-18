@@ -714,8 +714,13 @@ class DictionaryEngine(private val context: Context) {
         setLanguage(lang)
     }
 
-    /** Cancels background dictionary jobs. */
-    fun close() { scope.cancel() }
+    /** Cancels background dictionary jobs and detaches from the shared slot if owned. */
+    fun close() {
+        scope.cancel()
+        synchronized(Companion) {
+            if (sharedInstance === this) sharedInstance = null
+        }
+    }
 
     /** Tests: forget the user's phrases (memory only). */
     fun resetPersonalForTest() = synchronized(personal) { personal.clear(); personalTotal.clear() }

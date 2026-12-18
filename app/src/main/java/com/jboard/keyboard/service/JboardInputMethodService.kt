@@ -5,6 +5,7 @@ import com.jboard.keyboard.i18n.tr
 
 import android.content.Context
 import android.content.Intent
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import android.content.SharedPreferences
 import android.content.res.Configuration
@@ -76,9 +77,14 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
     private lateinit var userDictionaryDb: UserDictionaryDb
     private lateinit var clipboardHelper: ClipboardManagerHelper
     private lateinit var voiceDictationEngine: VoiceDictationEngine
+    @Volatile
     private var coreHandle: Long = 0L
     private val liveDictation = com.jboard.keyboard.dictation.LiveDictationWriter { currentInputConnection }
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val checkClipRunnables = listOf(
+        Runnable { if (::clipboardHelper.isInitialized) clipboardHelper.checkCurrentClip() },
+        Runnable { if (::clipboardHelper.isInitialized) clipboardHelper.checkCurrentClip() }
+    )
 
     // Views
     private var rootFrame: FrameLayout? = null
@@ -133,6 +139,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
     /** Uptime when reopenVietnameseWord() last re-attached a committed word (guards stale onUpdateSelection). */
     private var lastViReopenAt: Long = 0L
     private var telexDisabledField: Boolean = false
+    private var isPasswordField: Boolean = false
     /** Uptime when Backspace last undid an autocorrection (guards stale onUpdateSelection). */
     private var lastAutocorrectUndoAt: Long = 0L
     /**
@@ -166,6 +173,27 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
         }
         if (key == "vi_input_method" || key == "bilingual_en_vi_enabled" || key == "vi_modern_ios_tone") {
             applyCoreConfig()
+        }
+        if (key == "ko_layout_style") {
+            val flushCheonjiin = {
+                if (isComposing() || !cheonjiin.isEmpty) {
+                    resetComposition(commit = true)
+                } else {
+                    cheonjiin.reset()
+                }
+            }
+            if (Looper.myLooper() == Looper.getMainLooper()) flushCheonjiin() else mainHandler.post(flushCheonjiin)
+        }
+        if (key == "personal_ngrams_reload_at" || key == com.jboard.keyboard.settings.FullBackupManager.KEY_FULL_BACKUP_RESTORED_AT) {
+            val handle = coreHandle
+            if (handle != 0L) {
+                JboardCore.reloadPersonalNgrams(handle)
+            }
+            if (::dictionaryEngine.isInitialized) {
+                dictionaryEngine.undoManager.reload()
+                dictionaryEngine.reloadPersonal()
+            }
+            syncCoreShortcuts()
         }
         mainHandler.removeCallbacks(refreshFromPrefs)
         mainHandler.postDelayed(refreshFromPrefs, 120)
@@ -330,11 +358,28 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
     private fun isViKoSpatialAutocorrectAllowed(): Boolean =
         isAutocorrectAllowedForCurrentField() && preferences.viKoSpatialAutocorrectEnabled
 
+    private fun isPasswordInputType(inputType: Int): Boolean {
+        val inputClass = inputType and EditorInfo.TYPE_MASK_CLASS
+        val inputVariation = inputType and EditorInfo.TYPE_MASK_VARIATION
+        return when (inputClass) {
+            EditorInfo.TYPE_CLASS_TEXT ->
+                inputVariation == EditorInfo.TYPE_TEXT_VARIATION_PASSWORD ||
+                    inputVariation == EditorInfo.TYPE_TEXT_VARIATION_WEB_PASSWORD ||
+                    inputVariation == EditorInfo.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+            EditorInfo.TYPE_CLASS_NUMBER ->
+                inputVariation == EditorInfo.TYPE_NUMBER_VARIATION_PASSWORD
+            else -> false
+        }
+    }
+
     internal fun isManualEditNoAutocorrectForTest(): Boolean = manualEditNoAutocorrect
     internal fun undoManagerForTest() = dictionaryEngine.undoManager
+    internal fun isPasswordFieldForTest(): Boolean = isPasswordField
+    internal fun clipboardHistoryEnabledForTest(): Boolean = clipboardHelper.historyEnabled()
+    internal fun wordBufferForTest(): String = wordBuffer.toString()
 
     private fun flushAcceptedCoreTouches() {
-        if (coreHandle != 0L && preferences.adaptiveTouchOffset && coreTouchChars.isNotEmpty()) {
+        if (!isIncognito() && !isPasswordField && coreHandle != 0L && preferences.adaptiveTouchOffset && coreTouchChars.isNotEmpty()) {
             val n = coreTouchChars.size
             val chars = CharArray(n) { coreTouchChars[it] }
             val xs = FloatArray(n) { coreTouchX[it] }
@@ -447,8 +492,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
         dictionaryEngine.setLanguage(currentLanguage)
         getSharedPreferences("jboard_prefs", MODE_PRIVATE).registerOnSharedPreferenceChangeListener(prefListener)
 
-        com.jboard.keyboard.settings.UpdateJobService.sync(this)
-        clipboardHelper.historyEnabled = { preferences.clipboardHistoryEnabled }
+        clipboardHelper.historyEnabled = { preferences.clipboardHistoryEnabled && !isIncognito() && !isPasswordField }
         clipboardHelper.startListening()
         clipboardHelper.onNewClipAvailable = { clip ->
             mainHandler.post {
@@ -773,7 +817,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
         com.jboard.keyboard.i18n.I18n.init(this)
         builtLanguage = com.jboard.keyboard.i18n.I18n.current
         // Panels are built lazily inside the old view tree: start them afresh.
-        emojiPickerView = null; clipboardDrawerView = null; writingToolsView = null; translatePanel = null
+        emojiPickerView = null; clipboardDrawerView = null; writingToolsView = null; translatePanel = null; textEditPanelView = null
         configureWindowTranslucency(window?.window)
         currentTheme = themeResolver.resolveTheme(preferences.themeMode)
         val density = resources.displayMetrics.density
@@ -1051,6 +1095,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
         manualEditNoAutocorrect = false
         lastAutocorrectUndoAt = 0L
         autocorrectEligibleField = isAutocorrectEligibleInputType(attribute?.inputType ?: 0)
+        isPasswordField = isPasswordInputType(attribute?.inputType ?: 0)
         super.onStartInput(attribute, restarting)
         wordBuffer.clear()
         currentWordTouches.clear()
@@ -1071,11 +1116,13 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
         com.jboard.keyboard.i18n.I18n.init(this)
         if (com.jboard.keyboard.i18n.I18n.current != builtLanguage && rootLayout != null) setInputView(onCreateInputView())
         super.onStartInputView(info, restarting)
+        isPasswordField = isPasswordInputType(info?.inputType ?: 0)
         updateTopBarVisibility()
+        checkClipRunnables.forEach { mainHandler.removeCallbacks(it) }
         clipboardHelper.checkCurrentClip()
         // Android 13+: clipboard access requires IME window focus, which can arrive ~150ms after onStartInputView.
-        mainHandler.postDelayed({ clipboardHelper.checkCurrentClip() }, 220L)
-        mainHandler.postDelayed({ clipboardHelper.checkCurrentClip() }, 700L)
+        mainHandler.postDelayed(checkClipRunnables[0], 220L)
+        mainHandler.postDelayed(checkClipRunnables[1], 700L)
         appearanceCache = null
         rootFrame?.post { updateBottomGap() }
 
@@ -1948,8 +1995,14 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
                     sendKey(KeyEvent.KEYCODE_DPAD_RIGHT)
                 }
             }
-            com.jboard.keyboard.view.TextEditPanelView.Direction.UP -> sendKey(KeyEvent.KEYCODE_DPAD_UP)
-            com.jboard.keyboard.view.TextEditPanelView.Direction.DOWN -> sendKey(KeyEvent.KEYCODE_DPAD_DOWN)
+            com.jboard.keyboard.view.TextEditPanelView.Direction.UP -> {
+                if (selecting) textEditSelectionAnchor = -1
+                sendKey(KeyEvent.KEYCODE_DPAD_UP)
+            }
+            com.jboard.keyboard.view.TextEditPanelView.Direction.DOWN -> {
+                if (selecting) textEditSelectionAnchor = -1
+                sendKey(KeyEvent.KEYCODE_DPAD_DOWN)
+            }
         }
         audioHapticFeedback.performHapticFeedback(SoundType.STANDARD, preferences.hapticsEnabled, preferences.hapticsIntensity)
     }
@@ -1959,37 +2012,48 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
         if (isComposing()) resetComposition(commit = true)
         wordBuffer.clear()
         currentWordTouches.clear()
-        val sel = selectionNow()
-        if (sel != null) {
-            val (a, b, len) = sel
-            val selStart = minOf(a, b)
-            val selEnd = maxOf(a, b)
-            val anchor = if (selecting) {
-                if (textEditSelectionAnchor < 0) textEditSelectionAnchor = selStart
-                textEditSelectionAnchor
-            } else -1
-            val target = if (start) {
-                val before = ic.getTextBeforeCursor(512, 0)?.toString().orEmpty()
-                val lastNl = before.lastIndexOf('\n')
-                val dist = if (lastNl >= 0) before.length - lastNl - 1 else before.length
-                (selStart - dist).coerceAtLeast(0)
-            } else {
-                val after = ic.getTextAfterCursor(512, 0)?.toString().orEmpty()
-                val nextNl = after.indexOf('\n')
-                val dist = if (nextNl >= 0) nextNl else after.length
-                (selEnd + dist).coerceAtMost(len)
-            }
-            if (selecting && anchor >= 0) {
-                ic.setSelection(minOf(anchor, target), maxOf(anchor, target))
-            } else {
-                ic.setSelection(target, target)
-            }
-        } else {
+        fun sendEdgeKey() {
             val shiftMeta = if (selecting) KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON else 0
             val code = if (start) KeyEvent.KEYCODE_MOVE_HOME else KeyEvent.KEYCODE_MOVE_END
             val now = android.os.SystemClock.uptimeMillis()
             ic.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, code, 0, shiftMeta))
             ic.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, code, 0, shiftMeta))
+            if (selecting) textEditSelectionAnchor = -1
+        }
+        val sel = selectionNow()
+        if (sel != null) {
+            val (a, b, len) = sel
+            val selStart = minOf(a, b)
+            val selEnd = maxOf(a, b)
+            val target = if (start) {
+                val before = ic.getTextBeforeCursor(512, 0)?.toString().orEmpty()
+                val lastNl = before.lastIndexOf('\n')
+                if (lastNl < 0 && before.length == 512) {
+                    sendEdgeKey()
+                    audioHapticFeedback.performHapticFeedback(SoundType.STANDARD, preferences.hapticsEnabled, preferences.hapticsIntensity)
+                    return
+                }
+                val dist = if (lastNl >= 0) before.length - lastNl - 1 else before.length
+                (selStart - dist).coerceAtLeast(0)
+            } else {
+                val after = ic.getTextAfterCursor(512, 0)?.toString().orEmpty()
+                val nextNl = after.indexOf('\n')
+                if (nextNl < 0 && after.length == 512) {
+                    sendEdgeKey()
+                    audioHapticFeedback.performHapticFeedback(SoundType.STANDARD, preferences.hapticsEnabled, preferences.hapticsIntensity)
+                    return
+                }
+                val dist = if (nextNl >= 0) nextNl else after.length
+                (selEnd + dist).coerceAtMost(len)
+            }
+            if (selecting) {
+                if (textEditSelectionAnchor < 0) textEditSelectionAnchor = selStart
+                ic.setSelection(minOf(textEditSelectionAnchor, target), maxOf(textEditSelectionAnchor, target))
+            } else {
+                ic.setSelection(target, target)
+            }
+        } else {
+            sendEdgeKey()
         }
         audioHapticFeedback.performHapticFeedback(SoundType.STANDARD, preferences.hapticsEnabled, preferences.hapticsIntensity)
     }
@@ -2196,7 +2260,9 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
                 if (wordBuffer.isNotEmpty()) {
                     val typed = wordBuffer.toString()
                     dictionaryEngine.undoManager.consumeSuppressedOnce(typed)
-                    dictionaryEngine.onWordCommitted(typed, previousWords = previousWords)
+                    if (!isIncognito() && !isPasswordField) {
+                        dictionaryEngine.onWordCommitted(typed, previousWords = previousWords)
+                    }
                     learnFromEdit(typed)
                     flushAcceptedCoreTouches()
                 } else {
@@ -2322,7 +2388,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
                 currentWordTouches.add(com.jboard.keyboard.dictionary.TouchPoint(text[0], touchX, touchY))
                 recordCoreTouch(text[0], touchX, touchY)
             }
-            wordBuffer.append(text)
+            if (!isIncognito() && !isPasswordField) wordBuffer.append(text)
             if (tryInstantExpandEnglish(ic)) {
                 if (currentMode == KeyboardMode.UPPERCASE) {
                     currentMode = KeyboardMode.LOWERCASE
@@ -2469,7 +2535,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
                     ic.endBatchEdit()
                     dictionaryEngine.learnWordNow(undoRecord.originalTyped)
                     wordBuffer.clear()
-                    wordBuffer.append(undoRecord.originalTyped)
+                    if (!isIncognito() && !isPasswordField) wordBuffer.append(undoRecord.originalTyped)
                     updateSuggestions()
                 }
             }
@@ -2518,7 +2584,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
                 clearCoreTouches()
                 manualEditNoAutocorrect = true
                 if (editingFrom == null) editingFrom = word
-                wordBuffer.append(word)
+                if (!isIncognito() && !isPasswordField) wordBuffer.append(word)
                 updateSuggestions()
             } else {
                 updateNextWordPredictions()
@@ -2967,7 +3033,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
             currentWordTouches.clear()
             clearCoreTouches()
             manualEditNoAutocorrect = true
-            wordBuffer.clear(); wordBuffer.append(word)
+            wordBuffer.clear(); if (!isIncognito() && !isPasswordField) wordBuffer.append(word)
             updateSuggestions()
         } else updateNextWordPredictions()
     }
@@ -3118,7 +3184,9 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
             recordViKoCommittedWord(top)
         } else {
             val textBefore = ic.getTextBeforeCursor(100, 0)?.toString() ?: ""
-            dictionaryEngine.onWordCommitted(top, previousWords = extractPreviousWords(textBefore).dropLast(1))
+            if (!isIncognito() && !isPasswordField) {
+                dictionaryEngine.onWordCommitted(top, previousWords = extractPreviousWords(textBefore).dropLast(1))
+            }
         }
         wordBuffer.clear()
         currentWordTouches.clear()
@@ -3138,7 +3206,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
     override fun getGlideDecoder() = dictionaryEngine.glideDecoder()
 
     override fun decodeNativeGlide(xs: FloatArray, ys: FloatArray, maxItems: Int): List<String> {
-        if (coreHandle == 0L) return emptyList()
+        if (coreHandle == 0L || isCheonjiinActive()) return emptyList()
         if (currentLanguage != LanguageLayout.VIETNAMESE && currentLanguage != LanguageLayout.KOREAN) {
             return emptyList()
         }
@@ -3286,7 +3354,9 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
         ic.endBatchEdit()
         applyContextFix()
         dictionaryEngine.undoManager.recordReplacement(typed, replacement, separator)
-        dictionaryEngine.onWordCommitted(replacement, previousWords = previousWords)
+        if (!isIncognito() && !isPasswordField) {
+            dictionaryEngine.onWordCommitted(replacement, previousWords = previousWords)
+        }
         learnFromEdit(replacement)
         manualEditNoAutocorrect = false
         wordBuffer.clear()
@@ -3310,7 +3380,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
             ic.deleteSurroundingText(before, after)
             ic.commitText(candidate, 1)
             ic.endBatchEdit()
-            dictionaryEngine.onWordCommitted(candidate)
+            if (!isIncognito() && !isPasswordField) dictionaryEngine.onWordCommitted(candidate)
             updateNextWordPredictions()
             return
         }
@@ -3341,7 +3411,9 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
         } else {
             val textBefore = ic.getTextBeforeCursor(100, 0)?.toString() ?: ""
             val previousWords = extractPreviousWords(textBefore)
-            dictionaryEngine.onWordCommitted(candidate, previousWords = previousWords.dropLast(1))
+            if (!isIncognito() && !isPasswordField) {
+                dictionaryEngine.onWordCommitted(candidate, previousWords = previousWords.dropLast(1))
+            }
         }
         wordBuffer.clear()
         currentWordTouches.clear()
@@ -3432,9 +3504,14 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
                     } else {
                         rawNextWords
                     }
+                    val activeLang = when (lang) {
+                        LanguageLayout.VIETNAMESE -> "vi"
+                        LanguageLayout.KOREAN -> "ko"
+                        else -> "en"
+                    }
                     val emoji = if (prev1.isNotEmpty()) {
                         com.jboard.keyboard.dictionary.PredictiveEmojiEngine
-                            .getSuggestedEmojisForPhrase(prev2.takeIf { it.isNotEmpty() }, prev1)
+                            .getSuggestedEmojisForPhrase(prev2.takeIf { it.isNotEmpty() }, prev1, activeLang)
                             ?.firstOrNull()
                     } else null
                     if (nextWords.isEmpty() && emoji == null) {
@@ -3710,6 +3787,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
     }
 
     private fun tryInstantExpandEnglish(ic: android.view.inputmethod.InputConnection): Boolean {
+        if (isIncognito() || isPasswordField) return false
         val token = lastTokenBeforeCursor(ic)
         val word = wordBuffer.toString()
         val candidates = listOf(token, word).filter { it.isNotEmpty() }.distinct()
@@ -3818,6 +3896,11 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
             (raw.isNotEmpty() && (dictionaryEngine.undoManager.isIgnored(raw) || dictionaryEngine.undoManager.isSuppressedOnce(raw)))
         val (tx, ty) = snapshotCoreTouchCoords()
         val hasUserDb = ::userDictionaryDb.isInitialized
+        val activeLang = when (currentLanguage) {
+            LanguageLayout.VIETNAMESE -> "vi"
+            LanguageLayout.KOREAN -> "ko"
+            else -> "en"
+        }
         val gen = suggestionGeneration.incrementAndGet()
 
         val compute: () -> com.jboard.keyboard.dictionary.AutocorrectResult = {
@@ -3860,7 +3943,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
                 }
             }
             val emoji = com.jboard.keyboard.dictionary.PredictiveEmojiEngine
-                .getSuggestedEmojisForPhrase(prev1.takeIf { it.isNotEmpty() }, composing)
+                .getSuggestedEmojisForPhrase(prev1.takeIf { it.isNotEmpty() }, composing, activeLang)
                 ?.firstOrNull()
             if (candidates.isEmpty()) {
                 com.jboard.keyboard.dictionary.AutocorrectResult(
@@ -3924,6 +4007,11 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
         val suppressedOrIgnored = dictionaryEngine.undoManager.isIgnored(word) ||
             dictionaryEngine.undoManager.isSuppressedOnce(word)
         val (tx, ty) = snapshotCoreTouchCoords()
+        val activeLang = when (currentLanguage) {
+            LanguageLayout.VIETNAMESE -> "vi"
+            LanguageLayout.KOREAN -> "ko"
+            else -> "en"
+        }
         val gen = suggestionGeneration.incrementAndGet()
 
         val compute: () -> com.jboard.keyboard.dictionary.AutocorrectResult? = {
@@ -3956,7 +4044,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
                 }
             }
             val emoji = com.jboard.keyboard.dictionary.PredictiveEmojiEngine
-                .getSuggestedEmojisForPhrase(prev1.takeIf { it.isNotEmpty() }, word)
+                .getSuggestedEmojisForPhrase(prev1.takeIf { it.isNotEmpty() }, word, activeLang)
                 ?.firstOrNull()
             if (candidates.isEmpty() && emoji == null) {
                 null
@@ -4124,7 +4212,8 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
                 if (viComposing.isNotEmpty()) resetComposition(commit = true)
                 return false
             }
-            val isVniToneDigit = preferences.viInputMethod == KeyboardPreferences.VI_INPUT_VNI &&
+            val isVniToneDigit = currentMode != KeyboardMode.NUMPAD &&
+                preferences.viInputMethod == KeyboardPreferences.VI_INPUT_VNI &&
                 viComposing.isNotEmpty() &&
                 c in '0'..'9'
             if (!c.isLetter() && !isVniToneDigit) {
@@ -4430,7 +4519,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
      * personal vocabulary (`userDictionaryDb`), respecting incognito mode.
      */
     private fun recordViKoCommittedWord(committedWord: String) {
-        if (isIncognito()) return
+        if (isIncognito() || isPasswordField) return
         val trimmed = committedWord.trim()
         if (trimmed.isEmpty()) return
         val ic = currentInputConnection
@@ -4517,11 +4606,15 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
             return space
         }
         if (currentLanguage == LanguageLayout.KOREAN) {
-            if (koComposing.isEmpty() && koWordBuffer.isEmpty() && hangul.isEmpty) return false
+            if (space && isCheonjiinActive() && cheonjiin.isCyclingConsonant) {
+                cheonjiin.breakConsonantCycle()
+                return true
+            }
+            if (koComposing.isEmpty() && koWordBuffer.isEmpty() && hangul.isEmpty && cheonjiin.isEmpty) return false
             val separator = if (space) " " else ""
             val tail: String
             val fullWord: String
-            if (isCheonjiinActive()) {
+            if (!cheonjiin.isEmpty) {
                 tail = cheonjiin.flush()
                 fullWord = (koCommittedPrefix.toString() + tail).ifEmpty { koWordBuffer.toString() }
             } else if (JboardCore.isNativeLoaded && coreHandle != 0L) {
@@ -4570,7 +4663,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
                     committedWord = spatialFix
                 } else {
                     ic.beginBatchEdit()
-                    if (hadComposing && tail == oldComposing) {
+                    if (hadComposing && (tail == oldComposing || tail.isEmpty())) {
                         ic.finishComposingText()
                         if (separator.isNotEmpty()) ic.commitText(separator, 1)
                     } else {
@@ -4652,9 +4745,9 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
         } else if (coreHandle != 0L) {
             JboardCore.viReset(coreHandle)
         }
-        if (currentLanguage == LanguageLayout.KOREAN || koComposing.isNotEmpty() || koWordBuffer.isNotEmpty() || !hangul.isEmpty) {
+        if (currentLanguage == LanguageLayout.KOREAN || koComposing.isNotEmpty() || koWordBuffer.isNotEmpty() || !hangul.isEmpty || !cheonjiin.isEmpty) {
             val oldComposing = koComposing
-            val t = if (isCheonjiinActive()) {
+            val t = if (!cheonjiin.isEmpty) {
                 cheonjiin.flush()
             } else if (JboardCore.isNativeLoaded && coreHandle != 0L) {
                 JboardCore.koFlush(coreHandle).flushedTail
@@ -4663,7 +4756,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
             }
             resetKoState()
             if (commit) {
-                if (oldComposing.isNotEmpty() && t == oldComposing) ic?.finishComposingText()
+                if (oldComposing.isNotEmpty() && (t == oldComposing || t.isEmpty())) ic?.finishComposingText()
                 else if (t.isNotEmpty()) ic?.commitText(t, 1)
             } else {
                 ic?.setComposingText("", 1)
@@ -4865,7 +4958,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
     private var fieldIncognitoOff = false
     fun isIncognito() = preferences.incognitoMode || (preferences.autoIncognito && fieldNoLearning && !fieldIncognitoOff)
     private fun applyIncognito() {
-        dictionaryEngine.incognito = isIncognito()
+        dictionaryEngine.incognito = isIncognito() || isPasswordField
         suggestionStripView?.incognito = isIncognito()
     }
 
@@ -4951,7 +5044,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
             } catch (e: kotlinx.coroutines.CancellationException) { throw e
             } catch (e: Exception) {
                 hint.cancel()
-                translatePanel?.showError(if (e is IllegalArgumentException) e.message ?: tr("Not supported") else tr("Couldn't download $name. Connect to the internet once, then try again."))
+                translatePanel?.showError(if (e is IllegalArgumentException) e.message ?: tr("Not supported") else tr("Offline build: online downloads are disabled"))
             }
         }
     }
@@ -4973,10 +5066,21 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
     }
 
     /** Text on the clipboard (for Translate's Paste), or null. */
-    private fun clipboardText(): String? = try {
-        (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).primaryClip
-            ?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString()
-    } catch (_: Exception) { null }
+    private fun clipboardText(): String? {
+        if (isIncognito() || isPasswordField) return null
+        return try {
+            val cm = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            val clip = cm.primaryClip ?: return null
+            val desc = cm.primaryClipDescription ?: clip.description
+            val extras = desc?.extras
+            if (extras != null) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                    extras.getBoolean(android.content.ClipDescription.EXTRA_IS_SENSITIVE, false)) return null
+                if (extras.getBoolean(ClipboardManagerHelper.EXTRA_IS_SENSITIVE_COMPAT, false)) return null
+            }
+            clip.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString()
+        } catch (_: Exception) { null }
+    }
 
     private fun insertTranslation() {
         val panel = translatePanel ?: return
@@ -5082,6 +5186,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
 
     override fun onFinishInputView(finishingInput: Boolean) {
         super.onFinishInputView(finishingInput)
+        checkClipRunnables.forEach { mainHandler.removeCallbacks(it) }
         com.jboard.keyboard.view.JboardContextMenu.dismissAll()
         com.jboard.keyboard.view.ToolsBar.dismissAll()
         // Battery: never keep the mic / dictation restart loop alive once hidden.
@@ -5120,7 +5225,15 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
         if (running?.get() === this) running = null
         suggestionGeneration.incrementAndGet()
         suggestionExecutor.shutdownNow()
-        try { suggestionExecutor.awaitTermination(200, java.util.concurrent.TimeUnit.MILLISECONDS) } catch (_: InterruptedException) {}
+        try {
+            if (!suggestionExecutor.awaitTermination(200, java.util.concurrent.TimeUnit.MILLISECONDS)) {
+                Log.w(tag, "suggestionExecutor did not terminate within 200ms")
+            }
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+        }
+        translateScope.cancel()
+        if (::dictionaryEngine.isInitialized) dictionaryEngine.close()
         translator.close()
         if (coreHandle != 0L) {
             JboardCore.destroy(coreHandle)

@@ -80,6 +80,9 @@ object JboardCore {
     external fun nativeDestroy(handle: Long)
 
     @JvmStatic
+    external fun nativeReloadPersonalNgrams(handle: Long): Boolean
+
+    @JvmStatic
     external fun nativeUpdateKeyGrid(
         handle: Long,
         langCode: Int,
@@ -365,6 +368,14 @@ object JboardCore {
         } else {
             fallbackStates.remove(handle)
         }
+    }
+
+    fun reloadPersonalNgrams(handle: Long): Boolean {
+        if (handle == 0L) return false
+        if (isNativeLoaded) {
+            return nativeReloadPersonalNgrams(handle)
+        }
+        return fallbackStates.containsKey(handle)
     }
 
     fun updateKeyGrid(

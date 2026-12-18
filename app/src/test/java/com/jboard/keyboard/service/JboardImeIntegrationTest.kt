@@ -998,7 +998,9 @@ class JboardImeIntegrationTest {
             }
             assertEquals("한글", h.text)
             h.space()
-            assertEquals("한글 ", h.text)
+            assertEquals("한글", h.text) // 1st Space breaks consonant cycle on ㄹ
+            h.space()
+            assertEquals("한글 ", h.text) // 2nd Space emits literal space
 
             // Jamo-level Backspace: ㅎ + ㅣ + ㆍ = "하" -> BS -> "히" -> BS -> "ㅎ"
             for (keyLabel in listOf("ㅅㅎ", "ㅅㅎ", "ㅣ", "ㆍ")) {
@@ -1104,6 +1106,196 @@ class JboardImeIntegrationTest {
             assertTrue("Expected ❤️ in KO suggestions for '사랑', got: ${h.suggestions}", "❤️" in h.suggestions)
             h.space()
             assertTrue("Expected ❤️ in KO next-word suggestions after '사랑 ', got: ${h.suggestions}", "❤️" in h.suggestions)
+        }
+    }
+
+    @Test
+    fun onCreateInputViewResetsTextEditPanelView() {
+        withHarness(configure = {
+            enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.VIETNAMESE, LanguageLayout.KOREAN)
+            activeLanguage = LanguageLayout.QWERTY
+            globeMenuItems = listOf("languages", "text_edit", "settings")
+        }) { h ->
+            assertNull("textEditPanelView should start null", h.service.textEditPanelForTest())
+            val globeContent = h.service.buildGlobeContextMenuForTest().buildContent()
+            findTextViewByText(globeContent, "Text Editing")!!.performClick()
+            h.idle(20)
+            assertNotNull("textEditPanelView should be initialized after opening", h.service.textEditPanelForTest())
+
+            h.service.onCreateInputView()
+            assertNull("onCreateInputView() must reset textEditPanelView to null", h.service.textEditPanelForTest())
+        }
+    }
+
+    @Test
+    fun passwordFieldBlocksClipboardHistoryAndLearning() {
+        val passwordTypes = listOf(
+            EditorInfo.TYPE_CLASS_TEXT or EditorInfo.TYPE_TEXT_VARIATION_PASSWORD,
+            EditorInfo.TYPE_CLASS_TEXT or EditorInfo.TYPE_TEXT_VARIATION_WEB_PASSWORD,
+            EditorInfo.TYPE_CLASS_TEXT or EditorInfo.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,
+            EditorInfo.TYPE_CLASS_NUMBER or EditorInfo.TYPE_NUMBER_VARIATION_PASSWORD
+        )
+        val userDb = UserDictionaryDb.getInstance(appContext)
+        val clipDb = com.jboard.keyboard.clipboard.ClipboardDatabase(appContext)
+        val cm = appContext.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+
+        for ((idx, pwType) in passwordTypes.withIndex()) {
+            clipDb.clearAll()
+            withHarness(inputType = pwType, configure = {
+                enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.VIETNAMESE, LanguageLayout.KOREAN)
+                activeLanguage = LanguageLayout.VIETNAMESE
+                clipboardHistoryEnabled = true
+                incognitoMode = false
+                autoCapitalizationEnabled = false
+            }) { h ->
+                h.forceCase = true
+                assertTrue("Expected isPasswordField=true for inputType=$pwType", h.service.isPasswordFieldForTest())
+                assertTrue(
+                    "DictionaryEngine.incognito must be true in password field",
+                    com.jboard.keyboard.dictionary.DictionaryEngine.shared(appContext).incognito
+                )
+                assertFalse("Clipboard history must be disabled in password field", h.service.clipboardHistoryEnabledForTest())
+
+                val secretClip = "pwSecretClip_$idx"
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("pw", secretClip))
+                h.idle(50)
+                assertTrue(
+                    "Clipboard clip must not be persisted in password field",
+                    clipDb.getAllClips().none { it.text == secretClip }
+                )
+
+                val secretWord = "pwtokenvi$idx"
+                h.raw(secretWord)
+                assertEquals("wordBuffer must stay empty in password field", "", h.service.wordBufferForTest())
+                h.space()
+                val viWords = userDb.getAllWordsForLanguage(LanguageLayout.VIETNAMESE.name).map { it.first }
+                assertFalse("Password token must not be learned into VI dictionary", secretWord in viWords)
+            }
+        }
+
+        // Also exercise Korean in a password field to directly cover recordViKoCommittedWord gating
+        withHarness(
+            inputType = EditorInfo.TYPE_CLASS_TEXT or EditorInfo.TYPE_TEXT_VARIATION_PASSWORD,
+            configure = {
+                enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.VIETNAMESE, LanguageLayout.KOREAN)
+                activeLanguage = LanguageLayout.KOREAN
+                koLayoutStyle = KeyboardPreferences.KO_LAYOUT_2BEOLSIK
+                incognitoMode = false
+            }
+        ) { h ->
+            h.raw("ㅂㅣㅁㅣㄹ")
+            h.space()
+            val koWords = userDb.getAllWordsForLanguage(LanguageLayout.KOREAN.name).map { it.first }
+            assertFalse("Korean password token must not be learned into KO dictionary", "비밀" in koWords)
+        }
+    }
+
+    @Test
+    fun decodeNativeGlideReturnsEmptyInCheonjiinMode() {
+        withHarness(configure = {
+            enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.VIETNAMESE, LanguageLayout.KOREAN)
+            activeLanguage = LanguageLayout.KOREAN
+            koLayoutStyle = KeyboardPreferences.KO_LAYOUT_CHEONJIIN
+        }) { h ->
+            val handle = h.service.coreHandleForTest()
+            JboardCore.updateKeyGrid(
+                handle,
+                JboardCore.LANG_KO,
+                chars = charArrayOf('ㅅ', 'ㅏ', 'ㄹ', 'ㅇ'),
+                cx = floatArrayOf(100f, 200f, 300f, 400f),
+                cy = floatArrayOf(50f, 50f, 50f, 50f),
+                kw = 90f,
+                kh = 90f
+            )
+            // Trace valid path ㅅ -> ㅏ -> ㄹ -> ㅏ -> ㅇ and verify core itself decodes "사랑"
+            val xs = floatArrayOf(100f, 200f, 300f, 200f, 400f)
+            val ys = floatArrayOf(50f, 50f, 50f, 50f, 50f)
+            assertEquals(listOf("사랑"), JboardCore.decodeGlide(handle, JboardCore.LANG_KO, xs, ys, 3))
+
+            val candidates = h.service.decodeNativeGlide(xs, ys, 3)
+            assertTrue("decodeNativeGlide must return empty in Cheonjiin mode, got: $candidates", candidates.isEmpty())
+        }
+    }
+
+    @Test
+    fun switchingKoreanLayoutFlushesActiveComposingSpan() {
+        withHarness(configure = {
+            enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.VIETNAMESE, LanguageLayout.KOREAN)
+            activeLanguage = LanguageLayout.KOREAN
+            koLayoutStyle = KeyboardPreferences.KO_LAYOUT_2BEOLSIK
+        }) { h ->
+            // Compose "하" in 2-beolsik, then switch ko_layout_style to Cheonjiin
+            h.raw("ㅎㅏ")
+            assertEquals("하", h.text)
+            h.prefs.koLayoutStyle = KeyboardPreferences.KO_LAYOUT_CHEONJIIN
+            h.idle(200)
+
+            // Next Cheonjiin input must append after "하" without overwriting the 2-beolsik syllable
+            h.service.onText("ㄱㅋ", -1f, -1f)
+            h.idle(5)
+            assertEquals("하ㄱ", h.text)
+
+            // Switch back from Cheonjiin to 2-beolsik while composing "ㄱ"
+            h.prefs.koLayoutStyle = KeyboardPreferences.KO_LAYOUT_2BEOLSIK
+            h.idle(200)
+
+            // Next 2-beolsik input must append after "하ㄱ" without overwriting "ㄱ"
+            h.raw("ㄴ")
+            assertEquals("하ㄱㄴ", h.text)
+        }
+    }
+
+    @Test
+    fun cheonjiinFirstSpaceBreaksConsonantCycleWithoutEmittingSpace() {
+        withHarness(configure = {
+            enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.VIETNAMESE, LanguageLayout.KOREAN)
+            activeLanguage = LanguageLayout.KOREAN
+            koLayoutStyle = KeyboardPreferences.KO_LAYOUT_CHEONJIIN
+            autoCapitalizationEnabled = false
+        }) { h ->
+            // Tap ㄱㅋ once -> "ㄱ" (consonant cycle is active)
+            h.service.onText("ㄱㅋ", -1f, -1f)
+            h.idle(5)
+            assertEquals("ㄱ", h.text)
+
+            // 1st Space breaks consonant cycle without emitting a literal space
+            h.space()
+            assertEquals("ㄱ", h.text)
+
+            // Tapping ㄱㅋ again starts a new consonant "ㄱ" instead of cycling to "ㅋ"
+            h.service.onText("ㄱㅋ", -1f, -1f)
+            h.idle(5)
+            assertEquals("ㄱㄱ", h.text)
+
+            // 1st Space breaks cycle on 2nd ㄱ; 2nd Space emits literal space
+            h.space()
+            assertEquals("ㄱㄱ", h.text)
+            h.space()
+            assertEquals("ㄱㄱ ", h.text)
+        }
+    }
+
+    @Test
+    fun fullBackupRestoredAtTriggersReloadWithoutCrash() {
+        withHarness(configure = {
+            enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.VIETNAMESE, LanguageLayout.KOREAN)
+            activeLanguage = LanguageLayout.QWERTY
+        }) { h ->
+            val trm = TextReplacementManager(appContext)
+            trm.addOrUpdateShortcut("bkp", "backup restored", instant = false, lang = "en")
+
+            val prefs = appContext.getSharedPreferences("jboard_prefs", Context.MODE_PRIVATE)
+            prefs.edit().putLong("full_backup_restored_at", System.currentTimeMillis()).commit()
+            prefs.edit().putLong("personal_ngrams_reload_at", System.currentTimeMillis() + 1L).commit()
+            h.idle(200)
+
+            val handle = h.service.coreHandleForTest()
+            assertTrue("coreHandle should remain valid after reload", handle != 0L)
+            assertEquals(
+                "Shortcut added before full_backup_restored_at should be synced to core",
+                "backup restored",
+                JboardCore.matchShortcut(handle, "bkp", "bkp", true, "en")
+            )
         }
     }
 }
