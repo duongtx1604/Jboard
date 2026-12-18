@@ -253,7 +253,7 @@ class JboardKeyboardView @JvmOverloads constructor(
 
     private fun sizeKey(): String {
         val c = resources.configuration
-        return "${layout?.rows?.size}|${layout?.barHeightDp}|${layout?.keysBottomPaddingDp}|${heightFactor()}|${preferences.originalKeySize}|" +
+        return "${fixedRowCount()}|${layout?.barHeightDp}|${layout?.keysBottomPaddingDp}|${heightFactor()}|${preferences.originalKeySize}|" +
             "${preferences.bottomSpacingDp}|$bottomInset|${c.screenWidthDp}x${c.screenHeightDp}|${c.orientation}"
     }
 
@@ -545,16 +545,23 @@ class JboardKeyboardView @JvmOverloads constructor(
 
     private fun effectiveBottomInset(): Float = bottomInset + preferences.bottomSpacingDp * density
 
-    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val width = MeasureSpec.getSize(widthMeasureSpec)
+    /** Canonical row count locked by settings so switching layouts (ABC / 123 / Numpad / Cheonjiin) never changes keyboard height. */
+    private fun fixedRowCount(): Int = if (preferences.showNumberRow) 5 else 4
+
+    /** Exact keyboard height in pixels derived strictly from current height settings. */
+    fun computeFixedKeyboardHeightPx(): Int {
         val l = layout
-        val rows = l?.rows?.size ?: (if (preferences.showNumberRow) 5 else 4)
+        val rows = fixedRowCount()
         val rowH = targetRowHeightDp() * density
         val gap = rowGapDp() * density
         val keysHeight = rows * rowH + (rows - 1) * gap + 8f * density + (l?.keysBottomPaddingDp ?: 6f) * density
         val bar = (l?.barHeightDp ?: 46f) * density
-        val h = keysHeight * heightFactor() + bar + effectiveBottomInset()
-        setMeasuredDimension(width, h.roundToInt())
+        return (keysHeight * heightFactor() + bar + effectiveBottomInset()).roundToInt()
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val width = MeasureSpec.getSize(widthMeasureSpec)
+        setMeasuredDimension(width, computeFixedKeyboardHeightPx())
         measuredSizeKey = sizeKey()
     }
 

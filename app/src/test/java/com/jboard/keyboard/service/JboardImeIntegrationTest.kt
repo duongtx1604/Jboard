@@ -1298,4 +1298,87 @@ class JboardImeIntegrationTest {
             )
         }
     }
+
+    @Test
+    fun allLayoutsAndEmojiPanelStayLockedToKeyboardHeightSetting() {
+        val density = appContext.resources.displayMetrics.density
+
+        // 1. Top bar ON + number row ON: Alpha (5 rows), Numpad (4 rows), Emoji, TextEdit all match exact setting height.
+        withHarness(configure = {
+            showTopBar = true
+            showNumberRow = true
+            keyboardHeightFactor = 1.0f
+            topSpacingDp = 8
+        }) { h ->
+            val kv = h.service.keyboardViewForTest()!!
+            val alphaKeysH = kv.computeFixedKeyboardHeightPx()
+            val expectedTotalWithBar = (46 * density).toInt() + alphaKeysH
+
+            // Switch to 4-row NUMPAD (long-press 123): keyboard height stays locked to the 5-row setting!
+            val key123 = h.keyboard.layout!!.rows.flatten().first { it.keyType == KeyType.SWITCH_NUMERIC }
+            val downTime = SystemClock.uptimeMillis()
+            val down = MotionEvent.obtain(downTime, downTime, MotionEvent.ACTION_DOWN, key123.bounds.centerX(), key123.bounds.centerY(), 0)
+            h.keyboard.onTouchEvent(down)
+            down.recycle()
+            h.idle(h.prefs.longPressDelayMs.toLong() + 60L)
+            val up = MotionEvent.obtain(downTime, SystemClock.uptimeMillis(), MotionEvent.ACTION_UP, key123.bounds.centerX(), key123.bounds.centerY(), 0)
+            h.keyboard.onTouchEvent(up)
+            up.recycle()
+            h.idle(20)
+            assertEquals(KeyboardMode.NUMPAD, h.service.currentModeForTest())
+            assertEquals(4, h.keyboard.layout!!.rows.size)
+            assertEquals(
+                "4-row NUMPAD height must match 5-row alpha height when showNumberRow is enabled",
+                alphaKeysH,
+                kv.computeFixedKeyboardHeightPx()
+            )
+
+            // Open Emoji panel: height must equal typing total height and contentContainer top padding must be 0.
+            val emoji = h.service.openEmojiPickerForTest()
+            assertEquals(
+                "Emoji panel height must match typing total height (top bar ON)",
+                expectedTotalWithBar,
+                emoji.layoutParams.height
+            )
+            assertEquals(0, h.service.contentContainerTopPaddingForTest())
+
+            // Open TextEdit panel: height must also match exactly.
+            h.service.showTextEditPanel()
+            val textEdit = h.service.textEditPanelForTest()!!
+            assertEquals(expectedTotalWithBar, textEdit.layoutParams.height)
+        }
+
+        // 2. Top bar OFF: Emoji panel must NOT add phantom 46dp strip height and must match topSpacingDp + keys height.
+        withHarness(configure = {
+            showTopBar = false
+            showNumberRow = false
+            keyboardHeightFactor = 0.85f
+            topSpacingDp = 10
+        }) { h ->
+            val kv = h.service.keyboardViewForTest()!!
+            val shortKeysH = kv.computeFixedKeyboardHeightPx()
+            val expectedShortTotal = (10 * density).toInt() + shortKeysH
+
+            assertEquals((10 * density).toInt(), h.service.contentContainerTopPaddingForTest())
+            val emoji = h.service.openEmojiPickerForTest()
+            assertEquals(
+                "Emoji panel must match typing total height when Top Bar is OFF (no phantom 46dp)",
+                expectedShortTotal,
+                emoji.layoutParams.height
+            )
+            assertEquals(0, h.service.contentContainerTopPaddingForTest())
+
+            // Return to main keyboard -> topSpacingDp padding restored.
+            h.service.openMainKeyboardForTest()
+            assertEquals((10 * density).toInt(), h.service.contentContainerTopPaddingForTest())
+
+            // Increase Keyboard Height setting -> both typing height and Emoji panel height scale identically!
+            val prefs = KeyboardPreferences(appContext)
+            prefs.keyboardHeightFactor = 1.20f
+            val tallKeysH = kv.computeFixedKeyboardHeightPx()
+            assertTrue("Increasing keyboardHeightFactor must increase height", tallKeysH > shortKeysH)
+            val emojiTall = h.service.openEmojiPickerForTest()
+            assertEquals((10 * density).toInt() + tallKeysH, emojiTall.layoutParams.height)
+        }
+    }
 }
