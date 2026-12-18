@@ -143,6 +143,7 @@ object KeyboardLayoutFactory {
                 gboardSymbols -> createGboardSymbolRows(bottom)
                 else -> createSymbolRows(bottom)
             }
+            KeyboardMode.NUMPAD -> createNumpadRows()
             KeyboardMode.LOWERCASE, KeyboardMode.UPPERCASE, KeyboardMode.CAPS_LOCK ->
                 if (myLetters != null) customAlphaRows(language, myLetters, upper, showNumberRow, bottom)
                 else createAlphaRows(
@@ -179,7 +180,7 @@ object KeyboardLayoutFactory {
         }
 
         // Symbol hints (held for that symbol) and your own hint per key, letters pages only.
-        if (mode != KeyboardMode.NUMERIC && mode != KeyboardMode.SYMBOL && (symbolHints || customHints.isNotEmpty()))
+        if (mode != KeyboardMode.NUMERIC && mode != KeyboardMode.SYMBOL && mode != KeyboardMode.NUMPAD && (symbolHints || customHints.isNotEmpty()))
             rows = applyHints(rows, numberHints, symbolHints && myLetters == null && letterRows(language, false).size == 3, customHints)
 
         return KeyboardLayout(rows, mode, language).apply {
@@ -495,5 +496,82 @@ object KeyboardLayoutFactory {
             charRow("%©®™✓[]", accents = false) + KeyDefinition(code = -5, label = "⌫", keyType = KeyType.DELETE, weight = 1.4f)
         val row4 = bottomRow(KeyDefinition(code = -1, label = "ABC", keyType = KeyType.SWITCH_ALPHA, weight = 1.35f), bottom.copy(comma = true, period = true, web = FIELD_TEXT))
         return listOf(charRow("~`|•√π÷×§Δ", accents = false), charRow("€¥\$¢^°={}\\", accents = false), row3, row4)
+    }
+
+    /**
+     * 3x4 calculator-style Numpad layout:
+     *   1 2 3 | ⌫
+     *   4 5 6 | space
+     *   7 8 9 | 123
+     *   ABC + 0 . | ↵
+     */
+    private fun createNumpadRows(): List<List<KeyDefinition>> {
+        fun numKey(ch: Char, accents: List<String> = emptyList()) =
+            KeyDefinition(code = ch.code, label = ch.toString(), keyType = KeyType.CHARACTER, weight = 1.0f, accents = accents)
+
+        val row1 = listOf(
+            numKey('1'), numKey('2'), numKey('3'),
+            KeyDefinition(code = -5, label = "⌫", keyType = KeyType.DELETE, weight = 1.2f)
+        )
+        val row2 = listOf(
+            numKey('4'), numKey('5'), numKey('6'),
+            KeyDefinition(code = 32, label = "space", keyType = KeyType.SPACE, weight = 1.2f)
+        )
+        val row3 = listOf(
+            numKey('7'), numKey('8'), numKey('9'),
+            KeyDefinition(code = -2, label = "123", keyType = KeyType.SWITCH_NUMERIC, weight = 1.2f)
+        )
+        val row4 = listOf(
+            KeyDefinition(code = -1, label = "ABC", keyType = KeyType.SWITCH_ALPHA, weight = 1.2f),
+            numKey('+', listOf("+", "-", "*", "/", "=")),
+            numKey('0', listOf("0", "°", "#")),
+            numKey('.', listOf(".", ",", ":")),
+            KeyDefinition(code = -4, label = "↵", keyType = KeyType.RETURN, weight = 1.2f)
+        )
+        return listOf(row1, row2, row3, row4)
+    }
+
+    /**
+     * Authentic 3x4 Korean Cheonjiin (천지인) 1-handed layout:
+     *   ㅣ  ㆍ  ㅡ  | ⌫
+     *   ㄱㅋ ㄴㄹ ㄷㅌ | space
+     *   ㅂㅍ ㅅㅎ ㅈㅊ | 123
+     *   .,?! ㅇㅁ ABC | ↵
+     */
+    fun createCheonjiinLayout(
+        oneHandedMode: OneHandedMode = OneHandedMode.NORMAL,
+        returnKeyLabel: String = "return"
+    ): KeyboardLayout {
+        fun cKey(codeChar: Char, label: String, accents: List<String> = emptyList()) =
+            KeyDefinition(code = codeChar.code, label = label, keyType = KeyType.CHARACTER, weight = 1.0f, accents = accents)
+
+        val row1 = listOf(
+            cKey('ㅣ', "ㅣ"),
+            cKey('ㆍ', "ㆍ"),
+            cKey('ㅡ', "ㅡ"),
+            KeyDefinition(code = -5, label = "⌫", keyType = KeyType.DELETE, weight = 1.2f)
+        )
+        val row2 = listOf(
+            cKey('ㄱ', "ㄱㅋ"),
+            cKey('ㄴ', "ㄴㄹ"),
+            cKey('ㄷ', "ㄷㅌ"),
+            KeyDefinition(code = 32, label = "space", keyType = KeyType.SPACE, weight = 1.2f)
+        )
+        val row3 = listOf(
+            cKey('ㅂ', "ㅂㅍ"),
+            cKey('ㅅ', "ㅅㅎ"),
+            cKey('ㅈ', "ㅈㅊ"),
+            KeyDefinition(code = -2, label = "123", keyType = KeyType.SWITCH_NUMERIC, weight = 1.2f)
+        )
+        val row4 = listOf(
+            cKey('.', ".,?!", listOf(".", ",", "?", "!")),
+            cKey('ㅇ', "ㅇㅁ"),
+            KeyDefinition(code = -1, label = "ABC", keyType = KeyType.SWITCH_ALPHA, weight = 1.0f),
+            KeyDefinition(code = -4, label = "↵", keyType = KeyType.RETURN, weight = 1.2f)
+        )
+        return KeyboardLayout(listOf(row1, row2, row3, row4), KeyboardMode.LOWERCASE, LanguageLayout.KOREAN).apply {
+            this.oneHandedMode = oneHandedMode
+            this.returnKeyLabel = returnKeyLabel
+        }
     }
 }
