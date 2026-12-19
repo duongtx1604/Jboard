@@ -11,6 +11,7 @@ import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.PopupWindow
+import android.widget.ScrollView
 import android.widget.TextView
 import com.jboard.keyboard.theme.ColorMath
 import com.jboard.keyboard.theme.ThemeColors
@@ -42,7 +43,9 @@ class JboardContextMenu(
     )
     private val hitTargets = mutableListOf<HitTarget>()
     private var hoveredTarget: HitTarget? = null
+    private var scrollContainer: ScrollView? = null
     private val screenLoc = IntArray(2)
+    private val scrollLoc = IntArray(2)
 
     fun chipRow(chips: List<Pair<String, () -> Unit>>) = apply {
         if (chips.isNotEmpty()) chipRows += chips.map { ChipItem(it.first, it.second) }
@@ -58,6 +61,7 @@ class JboardContextMenu(
     fun buildContent(): LinearLayout {
         hitTargets.clear()
         hoveredTarget = null
+        scrollContainer = null
         val panelColor = if (theme.isDark) 0xFC2C2C2E.toInt() else 0xFCFFFFFF.toInt()
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
@@ -134,13 +138,32 @@ class JboardContextMenu(
     }
 
     private fun findHitTarget(screenX: Float, screenY: Float): HitTarget? {
+        var clipLeft = Float.NEGATIVE_INFINITY
+        var clipTop = Float.NEGATIVE_INFINITY
+        var clipRight = Float.POSITIVE_INFINITY
+        var clipBottom = Float.POSITIVE_INFINITY
+        val sc = scrollContainer
+        if (sc != null) {
+            if (sc.width <= 0 || sc.height <= 0) return null
+            sc.getLocationOnScreen(scrollLoc)
+            clipLeft = scrollLoc[0].toFloat()
+            clipTop = scrollLoc[1].toFloat()
+            clipRight = clipLeft + sc.width
+            clipBottom = clipTop + sc.height
+            if (screenX < clipLeft || screenX > clipRight || screenY < clipTop || screenY > clipBottom) {
+                return null
+            }
+        }
         for (target in hitTargets) {
             val v = target.view
             if (v.width <= 0 || v.height <= 0) continue
             v.getLocationOnScreen(screenLoc)
-            val left = screenLoc[0].toFloat()
-            val top = screenLoc[1].toFloat()
-            if (screenX >= left && screenX <= left + v.width && screenY >= top && screenY <= top + v.height) {
+            val left = maxOf(screenLoc[0].toFloat(), clipLeft)
+            val top = maxOf(screenLoc[1].toFloat(), clipTop)
+            val right = minOf(screenLoc[0].toFloat() + v.width, clipRight)
+            val bottom = minOf(screenLoc[1].toFloat() + v.height, clipBottom)
+            if (left >= right || top >= bottom) continue
+            if (screenX >= left && screenX <= right && screenY >= top && screenY <= bottom) {
                 return target
             }
         }
@@ -250,13 +273,16 @@ class JboardContextMenu(
         val popupContent: View
         val h: Int
         if (rawH > maxPopupH) {
-            popupContent = android.widget.ScrollView(context).apply {
+            val sv = ScrollView(context).apply {
                 isVerticalScrollBarEnabled = false
                 overScrollMode = View.OVER_SCROLL_NEVER
                 addView(content, ViewGroup.LayoutParams(w, ViewGroup.LayoutParams.WRAP_CONTENT))
             }
+            scrollContainer = sv
+            popupContent = sv
             h = maxPopupH
         } else {
+            scrollContainer = null
             popupContent = content
             h = rawH
         }
