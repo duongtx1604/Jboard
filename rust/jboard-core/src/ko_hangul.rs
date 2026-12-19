@@ -169,6 +169,21 @@ const fn split_jongseong(jong: u8) -> Option<(u8, u8)> {
     }
 }
 
+/// Combines a standalone plain choseong with a consecutive identical consonant into
+/// its tense counterpart when `double_tap_tense` is enabled (`ㄱㄱ->ㄲ`, `ㄷㄷ->ㄸ`,
+/// `ㅂㅂ->ㅃ`, `ㅅㅅ->ㅆ`, `ㅈㅈ->ㅉ`).
+#[inline]
+const fn double_tense_choseong(cho: u8, incoming: char) -> Option<u8> {
+    match (cho, incoming) {
+        (0, 'ㄱ') => Some(1),   // ㄱ + ㄱ -> ㄲ
+        (3, 'ㄷ') => Some(4),   // ㄷ + ㄷ -> ㄸ
+        (7, 'ㅂ') => Some(8),   // ㅂ + ㅂ -> ㅃ
+        (9, 'ㅅ') => Some(10),  // ㅅ + ㅅ -> ㅆ
+        (12, 'ㅈ') => Some(13), // ㅈ + ㅈ -> ㅉ
+        _ => None,
+    }
+}
+
 /// Converts a single jongseong index to its corresponding choseong index for Dokkaebibul.
 #[inline]
 const fn jongseong_to_choseong(jong: u8) -> Option<u8> {
@@ -231,6 +246,10 @@ pub struct KoHangulEngine {
     cho: Option<u8>,
     jung: Option<u8>,
     jong: Option<u8>,
+    /// When `true`, consecutive identical plain initial consonants (`ㄱㄱ`, `ㄷㄷ`, `ㅂㅂ`,
+    /// `ㅅㅅ`, `ㅈㅈ`) compose into their tense counterparts (`ㄲ`, `ㄸ`, `ㅃ`, `ㅆ`, `ㅉ`).
+    /// Defaults to `false` (standard 2-Beolsik Shift-based tense consonants).
+    pub double_tap_tense: bool,
     committed_word_prefix: String,
     committed_delta_buf: String,
     composing_buf: String,
@@ -250,11 +269,30 @@ impl KoHangulEngine {
             cho: None,
             jung: None,
             jong: None,
+            double_tap_tense: false,
             committed_word_prefix: String::with_capacity(64),
             committed_delta_buf: String::with_capacity(8),
             composing_buf: String::with_capacity(8),
             full_word_buf: String::with_capacity(64),
         }
+    }
+
+    /// Builder-style setter for `double_tap_tense`.
+    pub fn with_double_tap_tense(mut self, enabled: bool) -> Self {
+        self.double_tap_tense = enabled;
+        self
+    }
+
+    /// Enables or disables double-tap tense consonant composition (`ㄱㄱ->ㄲ`, etc.).
+    #[inline]
+    pub fn set_double_tap_tense(&mut self, enabled: bool) {
+        self.double_tap_tense = enabled;
+    }
+
+    /// Returns whether double-tap tense consonant composition is enabled.
+    #[inline]
+    pub const fn double_tap_tense(&self) -> bool {
+        self.double_tap_tense
     }
 
     /// Processes a single character in-place without heap allocation on the hot path.
@@ -404,6 +442,14 @@ impl KoHangulEngine {
             (Some(_), Some(_), Some(j_cur)) => {
                 if let Some(j_double) = combine_jongseong(j_cur, ch) {
                     self.jong = Some(j_double);
+                } else {
+                    self.commit_current_syllable();
+                    self.cho = Some(c_idx);
+                }
+            }
+            (Some(c_cur), None, None) if self.double_tap_tense => {
+                if let Some(tense_idx) = double_tense_choseong(c_cur, ch) {
+                    self.cho = Some(tense_idx);
                 } else {
                     self.commit_current_syllable();
                     self.cho = Some(c_idx);
@@ -835,5 +881,94 @@ mod tests {
         assert_eq!(engine.committed_word_prefix(), "가");
         assert_eq!(engine.composing(), "ㅏ");
         assert_eq!(engine.full_word(), "가ㅏ");
+    }
+
+    // --- Optional double-tap tense consonants (`double_tap_tense`) ---
+
+    #[test]
+    fn test_double_tap_tense_defaults_to_false() {
+        let engine = KoHangulEngine::new();
+        assert!(!engine.double_tap_tense);
+        assert!(!engine.double_tap_tense());
+    }
+
+    #[test]
+    fn test_double_tap_tense_all_five_consonants_and_syllables() {
+        let cases = [
+            ("ㄱㄱ", "ㄲ"),
+            ("ㄷㄷ", "ㄸ"),
+            ("ㅂㅂ", "ㅃ"),
+            ("ㅅㅅ", "ㅆ"),
+            ("ㅈㅈ", "ㅉ"),
+            ("ㄱㄱㅏ", "까"),
+            ("ㄷㄷㅏ", "따"),
+            ("ㅂㅂㅏ", "빠"),
+            ("ㅅㅅㅏ", "싸"),
+            ("ㅈㅈㅏ", "짜"),
+        ];
+        for (input, expected) in cases {
+            let mut engine = KoHangulEngine::new().with_double_tap_tense(true);
+            assert_eq!(
+                engine.push_str(input),
+                expected,
+                "double_tap_tense failed for `{input}`"
+            );
+        }
+    }
+
+    #[test]
+    fn test_double_tap_tense_non_tense_consonants_never_merge() {
+        for (input, expected) in [("ㄴㄴ", "ㄴㄴ"), ("ㅁㅁ", "ㅁㅁ"), ("ㄹㄹ", "ㄹㄹ"), ("ㅇㅇ", "ㅇㅇ"), ("ㅎㅎ", "ㅎㅎ")] {
+            let mut engine = KoHangulEngine::new().with_double_tap_tense(true);
+            assert_eq!(engine.push_str(input), expected);
+        }
+    }
+
+    #[test]
+    fn test_double_tap_tense_triple_tap_commits_tense_and_starts_plain() {
+        let mut engine = KoHangulEngine::new().with_double_tap_tense(true);
+        let r1 = engine.push_char('ㄱ');
+        assert_eq!(r1.composing, "ㄱ");
+        let r2 = engine.push_char('ㄱ');
+        assert_eq!(r2.committed_delta, "");
+        assert_eq!(r2.composing, "ㄲ");
+        let r3 = engine.push_char('ㄱ');
+        assert_eq!(r3.committed_delta, "ㄲ");
+        assert_eq!(r3.composing, "ㄱ");
+        assert_eq!(r3.full_word, "ㄲㄱ");
+    }
+
+    #[test]
+    fn test_double_tap_tense_after_batchim_and_preserves_batchim_words() {
+        // After a syllable with a batchim that does not combine with ㄱ, ㄱㄱ composes into ㄲ.
+        let mut e1 = KoHangulEngine::new().with_double_tap_tense(true);
+        assert_eq!(e1.push_str("ㅇㅏㄴㄱㄱㅏ"), "안까");
+
+        // Common words with batchim + identical next onset (학교, 국가) must NOT be corrupted.
+        let mut e2 = KoHangulEngine::new().with_double_tap_tense(true);
+        assert_eq!(e2.push_str("ㅎㅏㄱㄱㅛ"), "학교");
+
+        let mut e3 = KoHangulEngine::new().with_double_tap_tense(true);
+        assert_eq!(e3.push_str("ㄱㅜㄱㄱㅏ"), "국가");
+    }
+
+    #[test]
+    fn test_double_tap_tense_preserves_dokkaebibul_and_backspace() {
+        let mut engine = KoHangulEngine::new().with_double_tap_tense(true);
+        assert_eq!(engine.push_str("ㅅㅣㄹㅏ"), "시라");
+
+        engine.reset();
+        // reset() must preserve the user's double_tap_tense preference.
+        assert!(engine.double_tap_tense());
+        assert_eq!(engine.push_str("ㄷㅏㄹㄱㅏ"), "달가");
+
+        engine.reset();
+        assert_eq!(engine.push_str("ㄱㄱㅏ"), "까");
+        assert_eq!(engine.backspace().composing, "ㄲ");
+        assert_eq!(engine.backspace().composing, "");
+
+        // Dynamic toggle back to false restores standard 2-Beolsik behavior.
+        engine.set_double_tap_tense(false);
+        assert_eq!(engine.push_str("ㄱㄱ"), "ㄱㄱ");
     }
 }
