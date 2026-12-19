@@ -38,8 +38,8 @@ android {
         applicationId = "com.jboard.keyboard"
         minSdk = 26
         targetSdk = 35
-        versionCode = 38
-        versionName = "2.2.0"
+        versionCode = 39
+        versionName = "2.2.1"
 
         ndk {
             abiFilters += "arm64-v8a"
