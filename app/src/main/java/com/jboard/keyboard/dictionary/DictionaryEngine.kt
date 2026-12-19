@@ -79,6 +79,8 @@ class DictionaryEngine(private val context: Context) {
     private val loading = mutableSetOf<LanguageLayout>()
     /** Words learned this session (word → count) on top of the lexicon. */
     private val learned = HashMap<String, Long>()
+    /** Imported user word lists (word → count) retained in lightweight memory for native EN mode. */
+    private val importedWords = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
     /**
      * New words typed fewer than [LEARN_AFTER] times (word → times). Like iOS, a word is
@@ -131,6 +133,7 @@ class DictionaryEngine(private val context: Context) {
             dataLanguage = null
             learned.clear()
             pending.clear()
+            importedWords.clear()
         }
         scope.launch { load(language) }
     }
@@ -255,12 +258,39 @@ class DictionaryEngine(private val context: Context) {
                         for (l in lines) { val t = l.indexOf('\t'); if (t > 0) properNouns[l.substring(0, t)] = l.substring(t + 1) }
                     }
                 } catch (_: Exception) {}
+                val loadedUserWords = HashMap<String, Long>()
+                val loadedPending = HashMap<String, Int>()
+                try {
+                    for ((w, f) in userDb.getAllWordsForLanguage("QWERTY")) {
+                        val wl = w.lowercase()
+                        if (f >= LEARN_AFTER_TYPO || undoManager.isIgnored(w)) {
+                            loadedUserWords[wl] = USER_WORD_COUNT * f.coerceAtLeast(1)
+                        } else {
+                            loadedPending[wl] = f.coerceAtLeast(1)
+                        }
+                    }
+                } catch (_: Exception) {}
+                val imported = if (ImportedDictionaries.canImport(language)) {
+                    ImportedDictionaries.words(context, language)
+                } else emptyMap()
+                synchronized(personal) { personal.clear(); personalTotal.clear() }.also { loadPersonal() }
                 activeNativeHandle()
                 synchronized(lock) {
                     loading.remove(language)
                     if (language == currentLanguage) {
                         data = null
                         dataLanguage = language
+                        importedWords.clear()
+                        importedWords.putAll(imported)
+                        for ((w, c) in loadedUserWords) {
+                            learned[w] = maxOf(learned[w] ?: 0L, c)
+                        }
+                        for ((w, f) in loadedPending) {
+                            pending[w] = maxOf(pending[w] ?: 0, f)
+                        }
+                        for ((w, f) in pending.toList()) {
+                            if (f >= LEARN_AFTER && !looksLikeTypo(w)) learnLocked(w)
+                        }
                     }
                 }
                 if (language == currentLanguage) try { onLanguageLoaded?.invoke(language) } catch (_: Exception) {}
@@ -340,12 +370,16 @@ class DictionaryEngine(private val context: Context) {
         val d = data
         if (d == null) {
             if (isNativeEnglishActive()) {
-                if (properNouns.containsKey(w) || synchronized(lock) { learned.containsKey(w) } || knownInOtherLanguage(w)) {
+                if (properNouns.containsKey(w) ||
+                    importedWords.containsKey(w) ||
+                    synchronized(lock) { learned.containsKey(w) } ||
+                    knownInOtherLanguage(w)
+                ) {
                     return true
                 }
                 val handle = activeNativeHandle()
                 if (handle == 0L) return true
-                return JboardCore.suggest(handle, JboardCore.LANG_EN, w, 12).any { it.equals(w, ignoreCase = true) }
+                return JboardCore.isKnownWord(handle, JboardCore.LANG_EN, w)
             }
             return true // unknown until loaded: never flag anything
         }
@@ -443,6 +477,7 @@ class DictionaryEngine(private val context: Context) {
         if (english && autocorrectEnabled && !ignored) {
             val fix = when {
                 lower == "i" -> "I"
+                lower == "ill" -> null // Handled contextually by ContextFixes ("I feel ill" stays "ill")
                 else -> CONTRACTIONS[lower] ?: TypoCorrectionCorpus.findCorrection(lower)?.takeIf { !it.equals(lower, true) }
             }
             if (fix != null && fix != rawInput) {
@@ -695,19 +730,41 @@ class DictionaryEngine(private val context: Context) {
         val ty = touchPoints?.takeIf { it.size == rawInput.length }?.let { pts -> FloatArray(pts.size) { pts[it].y } }
 
         val rawCompletions = JboardCore.suggestInContext(handle, JboardCore.LANG_EN, prev2, prev1, rawInput, 4)
-        val known = rawCompletions.any { it.equals(lower, ignoreCase = true) } ||
+        val mergedCompletions = ArrayList<String>(4)
+        for (w in rawCompletions) {
+            if (mergedCompletions.size >= 4) break
+            if (mergedCompletions.none { it.equals(w, ignoreCase = true) }) mergedCompletions.add(w)
+        }
+        if (mergedCompletions.size < 4) {
+            val extraMatches = ArrayList<Pair<String, Long>>()
+            synchronized(lock) {
+                for ((w, c) in learned) {
+                    if (w.length > lower.length && w.startsWith(lower)) extraMatches.add(w to c)
+                }
+            }
+            for ((w, c) in importedWords) {
+                if (w.length > lower.length && w.startsWith(lower)) extraMatches.add(w to c)
+            }
+            extraMatches.sortByDescending { it.second }
+            for ((w, _) in extraMatches) {
+                if (mergedCompletions.size >= 4) break
+                if (mergedCompletions.none { it.equals(w, ignoreCase = true) }) mergedCompletions.add(w)
+            }
+        }
+        val known = JboardCore.isKnownWord(handle, JboardCore.LANG_EN, lower) ||
+            importedWords.containsKey(lower) ||
             synchronized(lock) { learned.containsKey(lower) } ||
             knownInOtherLanguage(lower)
         val emojiFor: (String) -> String? = { PredictiveEmojiEngine.getSuggestedEmojis(it)?.firstOrNull() }
 
-        val nativeFix = if (autocorrectEnabled && !ignored && rawInput.length >= 2 &&
+        val nativeFix = if (autocorrectEnabled && !known && !ignored && rawInput.length >= 2 &&
             !(rawInput.length > 1 && rawInput.all { it.isUpperCase() })
         ) {
             JboardCore.autocorrectWord(handle, JboardCore.LANG_EN, prev2, prev1, rawInput, rawInput, tx, ty)
                 ?.takeIf { it.isNotBlank() && it != rawInput }
         } else null
 
-        val completionWords = rawCompletions.map { w ->
+        val completionWords = mergedCompletions.map { w ->
             val wl = w.lowercase()
             properNouns[wl]?.takeIf { !knownInOtherLanguage(wl) } ?: applyCasing(w, rawInput)
         }
@@ -754,8 +811,19 @@ class DictionaryEngine(private val context: Context) {
             val raw = if (handle != 0L) {
                 JboardCore.predictNext(handle, JboardCore.LANG_EN, prev2, prev1, 3)
             } else emptyList()
+            val merged = ArrayList<String>(3)
+            for (w in raw) {
+                if (merged.size >= 3) break
+                if (merged.none { it.equals(w, ignoreCase = true) }) merged.add(w)
+            }
+            if (merged.size < 3) {
+                for (w in personalNext(previousWords, 3)) {
+                    if (merged.size >= 3) break
+                    if (w !in CONTRACTIONS && merged.none { it.equals(w, ignoreCase = true) }) merged.add(w)
+                }
+            }
             val startOfSentence = previousWords.isEmpty()
-            val list = (raw.ifEmpty { if (prev == null) listOf("i", "the", "i'm") else emptyList() }).take(3).map { w ->
+            val list = (merged.ifEmpty { if (prev == null) listOf("i", "the", "i'm") else emptyList() }).take(3).map { w ->
                 val wl = w.lowercase()
                 when {
                     wl == "i" || wl.startsWith("i'") -> w.replaceFirstChar { it.uppercaseChar() }
@@ -867,7 +935,7 @@ class DictionaryEngine(private val context: Context) {
         synchronized(personal) { personal.clear(); personalTotal.clear() }
         val lang = currentLanguage
         synchronized(lock) {
-            learned.clear(); pending.clear()
+            learned.clear(); pending.clear(); importedWords.clear()
             data = null; dataLanguage = null
             loading.remove(lang)
         }
@@ -886,7 +954,7 @@ class DictionaryEngine(private val context: Context) {
         } catch (_: Exception) {}
         val lang = currentLanguage
         synchronized(lock) {
-            learned.clear(); pending.clear()
+            learned.clear(); pending.clear(); importedWords.clear()
             data = null; dataLanguage = null
             loading.remove(lang)
         }
@@ -1135,7 +1203,7 @@ class DictionaryEngine(private val context: Context) {
 
         private val CONTRACTIONS = mapOf(
             "dont" to "don't", "cant" to "can't", "wont" to "won't", "im" to "I'm", "ive" to "I've",
-            "ill" to "I'll", "youre" to "you're", "theyre" to "they're", "isnt" to "isn't", "arent" to "aren't",
+            "youre" to "you're", "theyre" to "they're", "isnt" to "isn't", "arent" to "aren't",
             "didnt" to "didn't", "doesnt" to "doesn't", "wasnt" to "wasn't", "werent" to "weren't",
             "couldnt" to "couldn't", "shouldnt" to "shouldn't", "wouldnt" to "wouldn't", "havent" to "haven't",
             "hasnt" to "hasn't", "hadnt" to "hadn't", "thats" to "that's", "whats" to "what's",

@@ -257,12 +257,30 @@ object JboardCore {
     external fun nativeSyncShortcuts(handle: Long, json: String)
 
     @JvmStatic
+    external fun nativeIsKnownWord(
+        handle: Long,
+        langCode: Int,
+        word: String
+    ): Boolean
+
+    @JvmStatic
     external fun nativeMatchShortcut(
         handle: Long,
         raw: String,
         composed: String,
         triggerIsBoundary: Boolean,
         activeLang: String
+    ): String?
+
+    @JvmStatic
+    external fun nativeMatchShortcutBilateral(
+        handle: Long,
+        langCode: Int,
+        raw: String,
+        composed: String,
+        beforeCursor: String,
+        afterCursor: String,
+        triggerIsBoundary: Boolean
     ): String?
 
     @JvmStatic
@@ -822,6 +840,14 @@ object JboardCore {
         }
     }
 
+    fun isKnownWord(handle: Long, langCode: Int, word: String): Boolean {
+        if (handle == 0L || word.isBlank()) return false
+        if (isNativeLoaded) {
+            return nativeIsKnownWord(handle, langCode, word)
+        }
+        return fallbackStates[handle]?.isKnownWord(langCode, word) ?: false
+    }
+
     fun matchShortcut(
         handle: Long,
         raw: String,
@@ -834,6 +860,37 @@ object JboardCore {
             return nativeMatchShortcut(handle, raw, composed, triggerIsBoundary, activeLang)
         }
         return fallbackStates[handle]?.matchShortcut(raw, composed, triggerIsBoundary, activeLang)
+    }
+
+    fun matchShortcutBilateral(
+        handle: Long,
+        langCode: Int,
+        raw: String,
+        composed: String,
+        beforeCursor: String,
+        afterCursor: String,
+        triggerIsBoundary: Boolean
+    ): String? {
+        if (handle == 0L) return null
+        if (isNativeLoaded) {
+            return nativeMatchShortcutBilateral(
+                handle,
+                langCode,
+                raw,
+                composed,
+                beforeCursor,
+                afterCursor,
+                triggerIsBoundary
+            )
+        }
+        return fallbackStates[handle]?.matchShortcutBilateral(
+            langCode,
+            raw,
+            composed,
+            beforeCursor,
+            afterCursor,
+            triggerIsBoundary
+        )
     }
 
     fun autocorrectWord(
@@ -1182,6 +1239,43 @@ object JboardCore {
         }
 
         @Synchronized
+        fun isKnownWord(langCode: Int, word: String): Boolean {
+            val trimmed = word.trim()
+            if (trimmed.isEmpty()) return false
+            val langTag = when (langCode) {
+                LANG_VI -> "vi"
+                LANG_KO -> "ko"
+                else -> "en"
+            }
+            val lower = trimmed.lowercase(if (langCode == LANG_VI) Locale("vi", "VN") else Locale.ROOT)
+            val builtIn = when (langCode) {
+                LANG_VI -> FALLBACK_VI_KNOWN_WORDS
+                LANG_KO -> FALLBACK_KO_KNOWN_WORDS
+                else -> FALLBACK_EN_KNOWN_WORDS
+            }
+            if (lower in builtIn) return true
+            if (personalWords.any { pw ->
+                    (pw.lang.isEmpty() || pw.lang.equals(langTag, ignoreCase = true)) &&
+                        pw.word.trim().equals(trimmed, ignoreCase = true)
+                }
+            ) {
+                return true
+            }
+            if (langCode == LANG_VI && bilingualEnVi) {
+                val enLower = trimmed.lowercase(Locale.ROOT)
+                if (enLower in FALLBACK_EN_KNOWN_WORDS) return true
+                if (personalWords.any { pw ->
+                        (pw.lang.isEmpty() || pw.lang.equals("en", ignoreCase = true)) &&
+                            pw.word.trim().equals(trimmed, ignoreCase = true)
+                    }
+                ) {
+                    return true
+                }
+            }
+            return false
+        }
+
+        @Synchronized
         fun matchShortcut(
             raw: String,
             composed: String,
@@ -1202,6 +1296,58 @@ object JboardCore {
             } else {
                 null
             }
+        }
+
+        @Synchronized
+        fun matchShortcutBilateral(
+            langCode: Int,
+            raw: String,
+            composed: String,
+            beforeCursor: String,
+            afterCursor: String,
+            triggerIsBoundary: Boolean
+        ): String? {
+            val textBeforeToken = when {
+                composed.isNotEmpty() && beforeCursor.endsWith(composed) ->
+                    beforeCursor.substring(0, beforeCursor.length - composed.length)
+                raw.isNotEmpty() && beforeCursor.endsWith(raw) ->
+                    beforeCursor.substring(0, beforeCursor.length - raw.length)
+                else -> beforeCursor
+            }
+            if (!isValidShortcutLeftBoundary(textBeforeToken) || !isValidShortcutRightBoundary(afterCursor)) {
+                return null
+            }
+            val activeLang = when (langCode) {
+                LANG_VI -> "vi"
+                LANG_KO -> "ko"
+                else -> "en"
+            }
+            return matchShortcut(raw, composed, triggerIsBoundary, activeLang)
+        }
+
+        private fun isValidShortcutLeftBoundary(textBeforeToken: String): Boolean {
+            if (textBeforeToken.isEmpty()) return true
+            val prev = textBeforeToken.last()
+            if (prev.isWhitespace() || prev == '\u00A0' || prev == '\u200B') return true
+            if (prev in LEFT_OPENING_DELIMITERS) return true
+            if (prev == '"' || prev == '\'') {
+                if (textBeforeToken.length == 1) return true
+                val beforeQuote = textBeforeToken[textBeforeToken.length - 2]
+                return beforeQuote.isWhitespace() ||
+                    beforeQuote == '\u00A0' ||
+                    beforeQuote == '\u200B' ||
+                    beforeQuote in LEFT_OPENING_DELIMITERS
+            }
+            return false
+        }
+
+        private fun isValidShortcutRightBoundary(textAfterToken: String): Boolean {
+            if (textAfterToken.isEmpty()) return true
+            val next = textAfterToken.first()
+            if (next.isWhitespace() || next == '\u00A0' || next == '\u200B') return true
+            if (next.isLetterOrDigit()) return false
+            if (next in RIGHT_JOINERS || next in '\u0300'..'\u036F') return false
+            return true
         }
 
         @Synchronized
@@ -1458,6 +1604,29 @@ object JboardCore {
             return ni == needle.length
         }
     }
+
+    private val LEFT_OPENING_DELIMITERS = setOf(
+        '(', '[', '{', '“', '‘', '«', '「', '『', '（', '【', '《'
+    )
+
+    private val RIGHT_JOINERS = setOf('_', '-', '/', '.', '@', '\'')
+
+    private val FALLBACK_EN_KNOWN_WORDS = setOf(
+        "a", "am", "an", "and", "are", "as", "at", "be", "because", "by", "do", "don't",
+        "feel", "for", "go", "good", "he", "hello", "hi", "i", "if", "ill", "in", "iphone",
+        "is", "it", "its", "lol", "london", "mail", "me", "morning", "my", "no", "not",
+        "of", "ok", "okay", "on", "or", "receive", "see", "so", "thanks", "that", "the",
+        "their", "this", "time", "to", "up", "us", "was", "we", "well", "were", "with",
+        "world", "you"
+    )
+
+    private val FALLBACK_VI_KNOWN_WORDS = setOf(
+        "xin", "chào", "không", "việt", "nam", "người", "được", "của", "tôi", "mình", "bạn", "rồi"
+    )
+
+    private val FALLBACK_KO_KNOWN_WORDS = setOf(
+        "안녕", "사랑", "한글", "감사합니다", "학교", "한국", "오늘", "지금", "사랑해", "시간", "사람"
+    )
 
     private val FALLBACK_EN_GLIDE = listOf(
         "hello" to "hello",
