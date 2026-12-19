@@ -138,6 +138,18 @@ class JboardPrivacyDefaultsTest {
     }
 
     @Test
+    fun manifestDoesNotEnableLargeHeap() {
+        val doc = parseXml("src/main/AndroidManifest.xml")
+        val application = doc.getElementsByTagName("application").item(0)
+        val largeHeap = application.attributes.getNamedItemNS("http://schemas.android.com/apk/res/android", "largeHeap")
+            ?: application.attributes.getNamedItem("android:largeHeap")
+        assertTrue(
+            "AndroidManifest.xml must not enable android:largeHeap (must be absent or false), found: ${largeHeap?.nodeValue}",
+            largeHeap == null || largeHeap.nodeValue.equals("false", ignoreCase = true)
+        )
+    }
+
+    @Test
     fun debugManifestUsesJboardTestScheme() {
         val doc = parseXml("src/debug/AndroidManifest.xml")
         val dataNodes = doc.getElementsByTagName("data")

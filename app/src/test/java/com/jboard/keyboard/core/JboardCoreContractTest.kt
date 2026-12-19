@@ -25,6 +25,7 @@ class JboardCoreContractTest {
         val expectedNativeMethods = setOf(
             "nativeInit",
             "nativeInitExtraFsts",
+            "nativeInitExtraFstsV2",
             "nativeDestroy",
             "nativeReloadPersonalNgrams",
             "nativeUpdateKeyGrid",
@@ -38,6 +39,8 @@ class JboardCoreContractTest {
             "nativeViRebuild",
             "nativeViCommitWord",
             "nativeViReset",
+            "nativeKoConfig",
+            "nativeSuggestHanja",
             "nativeKoPush",
             "nativeKoBackspace",
             "nativeKoFlush",
@@ -52,9 +55,12 @@ class JboardCoreContractTest {
             "nativeUnblockSuggestion",
             "nativeSetBilingualEnVi",
             "nativeSyncShortcuts",
+            "nativeIsKnownWord",
             "nativeMatchShortcut",
+            "nativeMatchShortcutBilateral",
             "nativeAutocorrectWord",
-            "nativeDecodeGlide"
+            "nativeDecodeGlide",
+            "nativeDecodeGlideInContext"
         )
 
         val actualNativeMethods = JboardCore::class.java.declaredMethods
@@ -62,7 +68,7 @@ class JboardCoreContractTest {
             .map { it.name }
             .toSet()
 
-        assertEquals(32, expectedNativeMethods.size)
+        assertEquals(38, expectedNativeMethods.size)
         assertEquals(expectedNativeMethods, actualNativeMethods)
 
         val reloadPersonalMethod = JboardCore::class.java.declaredMethods.first { it.name == "nativeReloadPersonalNgrams" }
@@ -77,7 +83,7 @@ class JboardCoreContractTest {
             .findAll(jniBridge)
             .map { it.groupValues[1] }
             .toSet()
-        assertEquals(32, exportedNativeMethods.size)
+        assertEquals(38, exportedNativeMethods.size)
         assertEquals(expectedNativeMethods, exportedNativeMethods)
 
         val matchMethod = JboardCore::class.java.declaredMethods.first { it.name == "nativeMatchShortcut" }
@@ -183,6 +189,81 @@ class JboardCoreContractTest {
             decodeGlideMethod.parameterTypes.toList()
         )
         assertEquals(Array<String>::class.java, decodeGlideMethod.returnType)
+
+        val initExtraV2Method = JboardCore::class.java.declaredMethods.first { it.name == "nativeInitExtraFstsV2" }
+        assertEquals(
+            listOf(
+                Long::class.javaPrimitiveType,
+                Int::class.javaPrimitiveType, Long::class.javaPrimitiveType, Long::class.javaPrimitiveType,
+                Int::class.javaPrimitiveType, Long::class.javaPrimitiveType, Long::class.javaPrimitiveType,
+                Int::class.javaPrimitiveType, Long::class.javaPrimitiveType, Long::class.javaPrimitiveType,
+                Int::class.javaPrimitiveType, Long::class.javaPrimitiveType, Long::class.javaPrimitiveType
+            ),
+            initExtraV2Method.parameterTypes.toList()
+        )
+        assertEquals(Void.TYPE, initExtraV2Method.returnType)
+
+        val koConfigMethod = JboardCore::class.java.declaredMethods.first { it.name == "nativeKoConfig" }
+        assertEquals(
+            listOf(
+                Long::class.javaPrimitiveType,
+                Boolean::class.javaPrimitiveType,
+                Boolean::class.javaPrimitiveType
+            ),
+            koConfigMethod.parameterTypes.toList()
+        )
+        assertEquals(Void.TYPE, koConfigMethod.returnType)
+
+        val suggestHanjaMethod = JboardCore::class.java.declaredMethods.first { it.name == "nativeSuggestHanja" }
+        assertEquals(
+            listOf(
+                Long::class.javaPrimitiveType,
+                String::class.java,
+                Int::class.javaPrimitiveType
+            ),
+            suggestHanjaMethod.parameterTypes.toList()
+        )
+        assertEquals(Array<String>::class.java, suggestHanjaMethod.returnType)
+
+        val isKnownWordMethod = JboardCore::class.java.declaredMethods.first { it.name == "nativeIsKnownWord" }
+        assertEquals(
+            listOf(
+                Long::class.javaPrimitiveType,
+                Int::class.javaPrimitiveType,
+                String::class.java
+            ),
+            isKnownWordMethod.parameterTypes.toList()
+        )
+        assertEquals(Boolean::class.javaPrimitiveType, isKnownWordMethod.returnType)
+
+        val matchBilateralMethod = JboardCore::class.java.declaredMethods.first { it.name == "nativeMatchShortcutBilateral" }
+        assertEquals(
+            listOf(
+                Long::class.javaPrimitiveType,
+                Int::class.javaPrimitiveType,
+                String::class.java,
+                String::class.java,
+                String::class.java,
+                String::class.java,
+                Boolean::class.javaPrimitiveType
+            ),
+            matchBilateralMethod.parameterTypes.toList()
+        )
+        assertEquals(String::class.java, matchBilateralMethod.returnType)
+
+        val decodeGlideInContextMethod = JboardCore::class.java.declaredMethods.first { it.name == "nativeDecodeGlideInContext" }
+        assertEquals(
+            listOf(
+                Long::class.javaPrimitiveType,
+                Int::class.javaPrimitiveType,
+                String::class.java,
+                FloatArray::class.java,
+                FloatArray::class.java,
+                Int::class.javaPrimitiveType
+            ),
+            decodeGlideInContextMethod.parameterTypes.toList()
+        )
+        assertEquals(Array<String>::class.java, decodeGlideInContextMethod.returnType)
     }
 
     @Test
@@ -190,13 +271,18 @@ class JboardCoreContractTest {
         val fstDir = File(resolveAppDir(), "src/main/assets/fst")
         val requiredAssets = listOf(
             "en.fst",
+            "en_misspellings.fst",
+            "en_ngrams.fst",
             "vi.fst",
             "vi_folded.fst",
+            "vi_ngrams.fst",
             "ko.fst",
             "ko_jamo.fst",
-            "vi_ngrams.fst",
-            "ko_ngrams.fst"
+            "ko_ngrams.fst",
+            "ko_spacing.fst",
+            "ko_hanja.fst"
         )
+        assertEquals(11, requiredAssets.size)
 
         var totalBytes = 0L
         for (name in requiredAssets) {
@@ -205,9 +291,9 @@ class JboardCoreContractTest {
             totalBytes += file.length()
         }
 
-        val maxBudgetBytes = 6_500L * 1024L
+        val maxBudgetBytes = 9_500L * 1024L
         assertTrue(
-            "Total FST assets ($totalBytes bytes) must be < 6.5MB ($maxBudgetBytes bytes)",
+            "Total FST assets ($totalBytes bytes) must be < 9.5MB ($maxBudgetBytes bytes)",
             totalBytes < maxBudgetBytes
         )
     }
@@ -577,5 +663,65 @@ class JboardCoreContractTest {
         } finally {
             JboardCore.destroy(handle)
         }
+    }
+
+    @Test
+    fun testIsKnownWordFallbackContract() {
+        val handle = JboardCore.init()
+        try {
+            // Built-in EN / VI / KO known words (case-insensitive & whitespace-trimmed)
+            assertTrue(JboardCore.isKnownWord(handle, JboardCore.LANG_EN, "hello"))
+            assertTrue(JboardCore.isKnownWord(handle, JboardCore.LANG_EN, "  World  "))
+            assertFalse(JboardCore.isKnownWord(handle, JboardCore.LANG_EN, "wrold"))
+
+            assertTrue(JboardCore.isKnownWord(handle, JboardCore.LANG_VI, "không"))
+            assertTrue(JboardCore.isKnownWord(handle, JboardCore.LANG_VI, "Không"))
+            assertFalse(JboardCore.isKnownWord(handle, JboardCore.LANG_VI, "khômg"))
+
+            assertTrue(JboardCore.isKnownWord(handle, JboardCore.LANG_KO, "안녕"))
+            assertTrue(JboardCore.isKnownWord(handle, JboardCore.LANG_KO, "한국"))
+            assertFalse(JboardCore.isKnownWord(handle, JboardCore.LANG_KO, "안넝"))
+
+            // Language isolation before bilingual mode
+            assertFalse(JboardCore.isKnownWord(handle, JboardCore.LANG_VI, "hello"))
+            assertFalse(JboardCore.isKnownWord(handle, JboardCore.LANG_EN, "không"))
+
+            // Personal dictionary words (language-scoped and global)
+            JboardCore.syncShortcuts(
+                handle,
+                """
+                {
+                  "version": 1,
+                  "globalInstantExpand": false,
+                  "shortcuts": [],
+                  "personalWords": [
+                    {"word": "Jboard", "lang": "en", "freq": 500},
+                    {"word": "Sài Gòn", "lang": "vi", "freq": 400},
+                    {"word": "Kapydo", "lang": "", "freq": 300}
+                  ]
+                }
+                """.trimIndent()
+            )
+            assertTrue(JboardCore.isKnownWord(handle, JboardCore.LANG_EN, "jboard"))
+            assertFalse(JboardCore.isKnownWord(handle, JboardCore.LANG_VI, "jboard"))
+            assertTrue(JboardCore.isKnownWord(handle, JboardCore.LANG_VI, "Sài Gòn"))
+            assertTrue(JboardCore.isKnownWord(handle, JboardCore.LANG_KO, "Kapydo"))
+
+            // Bilingual EN+VI mode allows EN built-in and EN personal words in VI
+            JboardCore.setBilingualEnVi(handle, true)
+            assertTrue(JboardCore.isKnownWord(handle, JboardCore.LANG_VI, "hello"))
+            assertTrue(JboardCore.isKnownWord(handle, JboardCore.LANG_VI, "Jboard"))
+            JboardCore.setBilingualEnVi(handle, false)
+            assertFalse(JboardCore.isKnownWord(handle, JboardCore.LANG_VI, "hello"))
+            assertFalse(JboardCore.isKnownWord(handle, JboardCore.LANG_VI, "Jboard"))
+
+            // Blank word and invalid handles safely return false
+            assertFalse(JboardCore.isKnownWord(handle, JboardCore.LANG_EN, ""))
+            assertFalse(JboardCore.isKnownWord(handle, JboardCore.LANG_EN, "   "))
+            assertFalse(JboardCore.isKnownWord(0L, JboardCore.LANG_EN, "hello"))
+        } finally {
+            JboardCore.destroy(handle)
+        }
+        assertFalse(JboardCore.isKnownWord(handle, JboardCore.LANG_EN, "hello"))
     }
 }

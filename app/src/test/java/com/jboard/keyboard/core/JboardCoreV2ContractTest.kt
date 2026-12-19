@@ -48,7 +48,7 @@ class JboardCoreV2ContractTest {
             .map { it.groupValues[1] }
             .toSet()
 
-        assertEquals(36, actualNativeMethods.size)
+        assertEquals(38, actualNativeMethods.size)
         assertEquals(exportedNativeMethods, actualNativeMethods)
 
         val initV2 = JboardCore::class.java.declaredMethods.first { it.name == "nativeInitExtraFstsV2" }
@@ -99,6 +99,32 @@ class JboardCoreV2ContractTest {
             glideCtx.parameterTypes.toList()
         )
         assertEquals(Array<String>::class.java, glideCtx.returnType)
+
+        val isKnownWord = JboardCore::class.java.declaredMethods.first { it.name == "nativeIsKnownWord" }
+        assertEquals(
+            listOf(
+                Long::class.javaPrimitiveType,
+                Int::class.javaPrimitiveType,
+                String::class.java
+            ),
+            isKnownWord.parameterTypes.toList()
+        )
+        assertEquals(Boolean::class.javaPrimitiveType, isKnownWord.returnType)
+
+        val matchBilateral = JboardCore::class.java.declaredMethods.first { it.name == "nativeMatchShortcutBilateral" }
+        assertEquals(
+            listOf(
+                Long::class.javaPrimitiveType,
+                Int::class.javaPrimitiveType,
+                String::class.java,
+                String::class.java,
+                String::class.java,
+                String::class.java,
+                Boolean::class.javaPrimitiveType
+            ),
+            matchBilateral.parameterTypes.toList()
+        )
+        assertEquals(String::class.java, matchBilateral.returnType)
     }
 
     @Test
