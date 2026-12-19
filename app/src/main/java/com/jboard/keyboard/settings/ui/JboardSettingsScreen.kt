@@ -200,6 +200,7 @@ private fun JboardSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdate
     var swipeDelete by remember { mutableStateOf(prefs.swipeToDeleteWords) }
     var spaceSwipeAction by remember { mutableStateOf(prefs.spaceSwipeAction) }
     var globeMenuItems by remember { mutableStateOf(prefs.globeMenuItems) }
+    var periodMenuItems by remember { mutableStateOf(prefs.periodMenuItems) }
     var swipeUndo by remember { mutableStateOf(prefs.swipeUndoRedo) }
     var dragSel by remember { mutableStateOf(prefs.dragSelectedText) }
     var longPressNumbers by remember { mutableStateOf(prefs.longPressNumbers) }
@@ -1213,7 +1214,6 @@ private fun JboardSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdate
                     title = "Quick Menu (Hold Emoji / Globe)",
                     subtitle = "Choose and reorder items shown when holding Emoji or Globe",
                     trailingText = "${globeMenuItems.size}",
-                    showDivider = false,
                     onClick = {
                         dialogs.overlay {
                             GlobeMenuEditorSheet(
@@ -1221,6 +1221,24 @@ private fun JboardSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdate
                                 onDone = { picked ->
                                     prefs.globeMenuItems = picked
                                     globeMenuItems = prefs.globeMenuItems
+                                    dialogs.close()
+                                }
+                            )
+                        }
+                    }
+                )
+                JboardSettingsActionRow(
+                    title = "Quick Menu (Hold Period .)",
+                    subtitle = "Choose and reorder items shown when holding Period (.)",
+                    trailingText = "${periodMenuItems.size}",
+                    showDivider = false,
+                    onClick = {
+                        dialogs.overlay {
+                            PeriodMenuEditorSheet(
+                                current = periodMenuItems,
+                                onDone = { picked ->
+                                    prefs.periodMenuItems = picked
+                                    periodMenuItems = prefs.periodMenuItems
                                     dialogs.close()
                                 }
                             )

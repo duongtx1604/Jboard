@@ -29,6 +29,30 @@ class KeyboardPreferences(context: Context) {
             "text_edit"
         )
         val DEFAULT_GLOBE_MENU_ITEMS = listOf("languages", "settings", "one_handed")
+        val ALL_PERIOD_MENU_ITEMS = listOf(
+            "punctuation",
+            "clipboard",
+            "text_edit",
+            "numpad",
+            "dictation",
+            "undo",
+            "top_bar",
+            "incognito",
+            "settings",
+            "floating",
+            "one_handed",
+            "languages"
+        )
+        val DEFAULT_PERIOD_MENU_ITEMS = listOf(
+            "punctuation",
+            "clipboard",
+            "text_edit",
+            "numpad",
+            "dictation",
+            "undo",
+            "top_bar",
+            "incognito"
+        )
         const val SPACE_SWIPE_LANGUAGE = "language"
         const val SPACE_SWIPE_CURSOR = "cursor"
         const val SPACE_SWIPE_OFF = "off"
@@ -622,6 +646,25 @@ class KeyboardPreferences(context: Context) {
                 .distinct()
                 .ifEmpty { listOf("languages") }
             prefs.edit().putString("globe_menu_items", cleaned.joinToString(",")).apply()
+        }
+
+    /** Ordered items shown in the Period (.) long-press menu (IDs from [ALL_PERIOD_MENU_ITEMS]). */
+    var periodMenuItems: List<String>
+        get() {
+            val raw = prefs.getString("period_menu_items", null) ?: return DEFAULT_PERIOD_MENU_ITEMS
+            return raw.split(',')
+                .map { it.trim() }
+                .filter { it in ALL_PERIOD_MENU_ITEMS }
+                .distinct()
+                .ifEmpty { listOf("punctuation") }
+        }
+        set(value) {
+            val cleaned = value
+                .map { it.trim() }
+                .filter { it in ALL_PERIOD_MENU_ITEMS }
+                .distinct()
+                .ifEmpty { listOf("punctuation") }
+            prefs.edit().putString("period_menu_items", cleaned.joinToString(",")).apply()
         }
 
     /** A ⋮ button in the prediction bar that opens the tools bar. */

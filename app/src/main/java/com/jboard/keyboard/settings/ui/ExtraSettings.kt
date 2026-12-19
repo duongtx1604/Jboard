@@ -879,6 +879,133 @@ object GlobeMenuCatalog {
     fun byId(id: String): Item? = ALL.firstOrNull { it.id == id }
 }
 
+/** Metadata for customizable items in the Hold Period (.) Quick Menu. */
+object PeriodMenuCatalog {
+    data class Item(val id: String, val label: String, val icon: String)
+
+    val ALL: List<Item> = listOf(
+        Item("punctuation", "Quick Punctuation", "ic_more"),
+        Item("clipboard", "Clipboard", "ic_clipboard"),
+        Item("text_edit", "Text Editing", "ic_t_left"),
+        Item("numpad", "Numpad", "ic_number"),
+        Item("dictation", "Dictation", "ic_dictation"),
+        Item("undo", "Undo", "ic_undo"),
+        Item("top_bar", "Top Bar", "ic_more_vert"),
+        Item("incognito", "Incognito Mode", "ic_t_incognito"),
+        Item("settings", "Keyboard Settings…", "ic_settings"),
+        Item("floating", "Floating Keyboard", "ic_float"),
+        Item("one_handed", "One-Handed Mode", "ic_onehand_left"),
+        Item("languages", "Languages", "ic_globe")
+    )
+
+    fun byId(id: String): Item? = ALL.firstOrNull { it.id == id }
+}
+
+/** Editor sheet for the Hold Period (.) Quick Menu: toggle items, reorder with ↑ ↓, or reset. */
+@Composable
+fun PeriodMenuEditorSheet(current: List<String>, onDone: (List<String>) -> Unit) = CompactDialogText {
+    val dark = isSystemInDarkTheme()
+    val activeBg = if (dark) Color(0xFF0A84FF) else Color(0xFF007AFF)
+    var picked by remember {
+        mutableStateOf(
+            current.filter { PeriodMenuCatalog.byId(it) != null }
+                .distinct()
+                .ifEmpty { KeyboardPreferences.DEFAULT_PERIOD_MENU_ITEMS }
+        )
+    }
+    val text = if (dark) IOSDarkText else IOSLightText
+    val sub = if (dark) IOSDarkTextSecondary else IOSLightTextSecondary
+    val context = LocalContext.current
+    Box(
+        Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)).tapOutsideToClose { onDone(picked) },
+        contentAlignment = Alignment.BottomCenter
+    ) {
+        Column(
+            Modifier.systemBarsPadding().padding(8.dp).widthIn(max = 460.dp).fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp)).background(if (dark) IOSDarkCardBackground else IOSLightCardBackground)
+                .keepTapsInside().testTag("period_menu_sheet")
+        ) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(tr("Quick Menu (Hold Period .)"), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = text, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(end = 8.dp))
+                Text(
+                    tr("Reset"),
+                    fontSize = 15.sp,
+                    color = activeBg,
+                    modifier = Modifier.clickable { picked = KeyboardPreferences.DEFAULT_PERIOD_MENU_ITEMS }.padding(end = 16.dp)
+                )
+                Text(
+                    tr("Done"),
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = activeBg,
+                    modifier = Modifier.clickable { onDone(picked) }
+                )
+            }
+            Text(
+                tr("Tap to add or remove. ↑ ↓ change the order. At least one item stays active."),
+                fontSize = 12.sp,
+                color = sub,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+            )
+            Column(Modifier.heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.6f).dp).verticalScroll(rememberScrollState())) {
+                val ordered = picked.mapNotNull { PeriodMenuCatalog.byId(it) } +
+                    KeyboardPreferences.ALL_PERIOD_MENU_ITEMS
+                        .filter { it !in picked }
+                        .mapNotNull { PeriodMenuCatalog.byId(it) }
+                for (item in ordered) {
+                    val on = item.id in picked
+                    val idx = picked.indexOf(item.id)
+                    Row(
+                        Modifier.fillMaxWidth()
+                            .clickable {
+                                picked = if (on) {
+                                    if (picked.size > 1) picked - item.id else picked
+                                } else {
+                                    picked + item.id
+                                }
+                            }
+                            .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        val res = context.resources.getIdentifier(item.icon, "drawable", context.packageName)
+                        if (res != 0) androidx.compose.material3.Icon(
+                            androidx.compose.ui.res.painterResource(res),
+                            null,
+                            tint = if (on) text else sub,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Text(tr(item.label), fontSize = 16.sp, color = if (on) text else sub, modifier = Modifier.padding(start = 12.dp).weight(1f))
+                        if (on) {
+                            Text(
+                                "↑",
+                                fontSize = 19.sp,
+                                color = if (idx > 0) activeBg else sub.copy(alpha = 0.3f),
+                                modifier = Modifier.clickable(enabled = idx > 0) {
+                                    val m = picked.toMutableList()
+                                    val t = m[idx - 1]; m[idx - 1] = m[idx]; m[idx] = t
+                                    picked = m
+                                }.padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                            Text(
+                                "↓",
+                                fontSize = 19.sp,
+                                color = if (idx < picked.lastIndex) activeBg else sub.copy(alpha = 0.3f),
+                                modifier = Modifier.clickable(enabled = idx < picked.lastIndex) {
+                                    val m = picked.toMutableList()
+                                    val t = m[idx + 1]; m[idx + 1] = m[idx]; m[idx] = t
+                                    picked = m
+                                }.padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                            Text("✓", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = activeBg, modifier = Modifier.padding(horizontal = 8.dp))
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+    }
+}
+
 /** Editor sheet for the Hold Emoji / Globe Quick Menu: toggle items, reorder with ↑ ↓, or reset. */
 @Composable
 fun GlobeMenuEditorSheet(current: List<String>, onDone: (List<String>) -> Unit) = CompactDialogText {

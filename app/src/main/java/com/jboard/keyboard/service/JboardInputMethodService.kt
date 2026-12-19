@@ -2954,30 +2954,56 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
     private fun buildPeriodContextMenu(): JboardContextMenu {
         val menu = JboardContextMenu(this, currentTheme)
         val isWebField = preferences.webKeys && fieldKind != KeyboardLayoutFactory.FIELD_TEXT
-        if (isWebField) {
-            menu.chipRow(listOf(".com", ".vn", ".org", ".net", ".io").map { ext ->
-                ext to { onText(ext) }
-            })
-        } else {
-            menu.chipRow(listOf(",", "?", "!", ":", ";").map { ch ->
-                ch to { onText(ch) }
-            })
-            menu.chipRow(listOf("-", "(", ")", "@", "…").map { ch ->
-                ch to { onText(ch) }
-            })
+        for (itemId in preferences.periodMenuItems) {
+            when (itemId) {
+                "punctuation" -> {
+                    if (isWebField) {
+                        menu.chipRow(listOf(".com", ".vn", ".org", ".net", ".io").map { ext ->
+                            ext to { onText(ext) }
+                        })
+                    } else {
+                        menu.chipRow(listOf(",", "?", "!", ":", ";").map { ch ->
+                            ch to { onText(ch) }
+                        })
+                        menu.chipRow(listOf("-", "(", ")", "@", "…").map { ch ->
+                            ch to { onText(ch) }
+                        })
+                    }
+                }
+                "clipboard" -> menu.item("Clipboard") { showClipboardDrawer() }
+                "text_edit" -> menu.item(tr("Text Editing")) { showTextEditPanel() }
+                "numpad" -> menu.item(tr("Numpad"), selected = currentMode == KeyboardMode.NUMPAD) { toggleNumpad() }
+                "dictation" -> {
+                    if (preferences.dictationEnabled) {
+                        menu.item("Dictation") { startDictation() }
+                    }
+                }
+                "undo" -> menu.item("Undo") { undoRedo(redo = false) }
+                "top_bar" -> menu.item(if (preferences.showTopBar) "Hide Top Bar" else "Show Top Bar") {
+                    preferences.showTopBar = !preferences.showTopBar
+                    updateTopBarVisibility()
+                }
+                "incognito" -> menu.item("Incognito Mode", selected = isIncognito()) { toggleIncognito() }
+                "settings" -> menu.item(tr("Keyboard Settings…")) { openSettings() }
+                "floating" -> menu.item(if (preferences.floatingKeyboard) tr("Dock Keyboard") else tr("Floating Keyboard")) { toggleFloating() }
+                "one_handed" -> {
+                    menu.iconItem("ic_kb_left", oneHandedMode == OneHandedMode.LEFT_DOCKED, tr("Left-handed keyboard")) {
+                        onOneHandedModeChange(OneHandedMode.LEFT_DOCKED)
+                    }
+                    menu.iconItem("ic_kb_full", oneHandedMode == OneHandedMode.NORMAL, tr("Full keyboard")) {
+                        onOneHandedModeChange(OneHandedMode.NORMAL)
+                    }
+                    menu.iconItem("ic_kb_right", oneHandedMode == OneHandedMode.RIGHT_DOCKED, tr("Right-handed keyboard")) {
+                        onOneHandedModeChange(OneHandedMode.RIGHT_DOCKED)
+                    }
+                }
+                "languages" -> {
+                    for (lang in preferences.enabledLanguages) {
+                        menu.item(lang.localName, selected = lang == currentLanguage) { onLanguageSelected(lang) }
+                    }
+                }
+            }
         }
-        menu.item("Clipboard") { showClipboardDrawer() }
-        menu.item(tr("Text Editing")) { showTextEditPanel() }
-        menu.item(tr("Numpad"), selected = currentMode == KeyboardMode.NUMPAD) { toggleNumpad() }
-        if (preferences.dictationEnabled) {
-            menu.item("Dictation") { startDictation() }
-        }
-        menu.item("Undo") { undoRedo(redo = false) }
-        menu.item(if (preferences.showTopBar) "Hide Top Bar" else "Show Top Bar") {
-            preferences.showTopBar = !preferences.showTopBar
-            updateTopBarVisibility()
-        }
-        menu.item("Incognito Mode", selected = isIncognito()) { toggleIncognito() }
         return menu
     }
 
