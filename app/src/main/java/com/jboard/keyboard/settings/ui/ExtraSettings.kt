@@ -34,12 +34,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -49,6 +52,7 @@ import com.jboard.keyboard.dictionary.ImportedDictionaries
 import com.jboard.keyboard.i18n.tr
 import com.jboard.keyboard.layout.CustomLayouts
 import com.jboard.keyboard.layout.LanguageLayout
+import com.jboard.keyboard.layout.OneHandedMode
 import com.jboard.keyboard.settings.KeyboardPreferences
 import com.jboard.keyboard.theme.AppearanceConfig
 import com.jboard.keyboard.theme.ColorMath
@@ -196,6 +200,244 @@ fun LookExtrasSection(prefs: KeyboardPreferences, config: AppearanceConfig, dial
     }
 }
 
+/** Exclusive 1-of-4 keyboard geometry mode in Size & Position Studio. */
+internal enum class SizeStudioMode(val label: String) {
+    NORMAL("Normal"),
+    ONE_HANDED("One-Handed"),
+    SPLIT("Split"),
+    FLOATING("Floating")
+}
+
+internal const val SPLIT_NARROW_CHEONJIIN_NOTE =
+    "Activates on tablets, foldables, and wide screens (600dp+). Narrow portrait phones and Korean Cheonjiin stay full-width automatically."
+
+/** Resolves the active 1-of-4 mode following live IME precedence (Floating > Split > One-Handed > Normal). */
+internal fun resolveSizeStudioMode(prefs: KeyboardPreferences): SizeStudioMode = when {
+    prefs.floatingKeyboard -> SizeStudioMode.FLOATING
+    prefs.splitKeyboard -> SizeStudioMode.SPLIT
+    prefs.oneHandedMode != OneHandedMode.NORMAL -> SizeStudioMode.ONE_HANDED
+    else -> SizeStudioMode.NORMAL
+}
+
+/**
+ * Sets [mode] ON and cleanly clears all mutually-exclusive modes so no conflicting flags remain.
+ */
+internal fun applySizeStudioMode(
+    prefs: KeyboardPreferences,
+    mode: SizeStudioMode,
+    preferredOneHandedSide: OneHandedMode = OneHandedMode.RIGHT_DOCKED
+) {
+    when (mode) {
+        SizeStudioMode.NORMAL -> {
+            prefs.floatingKeyboard = false
+            prefs.splitKeyboard = false
+            prefs.oneHandedMode = OneHandedMode.NORMAL
+        }
+        SizeStudioMode.ONE_HANDED -> {
+            val side = if (preferredOneHandedSide != OneHandedMode.NORMAL) {
+                preferredOneHandedSide
+            } else {
+                OneHandedMode.RIGHT_DOCKED
+            }
+            prefs.floatingKeyboard = false
+            prefs.splitKeyboard = false
+            prefs.oneHandedMode = side
+        }
+        SizeStudioMode.SPLIT -> {
+            prefs.floatingKeyboard = false
+            prefs.splitKeyboard = true
+            prefs.oneHandedMode = OneHandedMode.NORMAL
+        }
+        SizeStudioMode.FLOATING -> {
+            prefs.floatingKeyboard = true
+            prefs.splitKeyboard = false
+            prefs.oneHandedMode = OneHandedMode.NORMAL
+        }
+    }
+}
+
+internal fun isTopPaddingEnabled(showTopBar: Boolean): Boolean = !showTopBar
+
+internal fun topPaddingInterlockSubtitle(showTopBar: Boolean): String =
+    if (showTopBar) {
+        "Disabled while Top Bar is shown. Turn off Show Top Bar in Top Bar Studio to adjust hidden-bar top padding."
+    } else {
+        "Extra padding above the top key row while Top Bar is hidden (0–32dp)"
+    }
+
+internal fun shouldShowCornerClipWarning(
+    showTopBar: Boolean,
+    topCornerRadiusDp: Int,
+    topSpacingDp: Int
+): Boolean = !showTopBar && topCornerRadiusDp >= 20 && topSpacingDp < 8
+
+internal fun isDockedWidthPositionEnabled(mode: SizeStudioMode): Boolean =
+    mode == SizeStudioMode.NORMAL
+
+internal fun dockedWidthPositionInterlockSubtitle(mode: SizeStudioMode): String? = when (mode) {
+    SizeStudioMode.NORMAL -> null
+    SizeStudioMode.ONE_HANDED -> "Controlled by One-Handed Mode below — switch to Normal to adjust docked width & position"
+    SizeStudioMode.SPLIT -> "Controlled by Split Keyboard below — switch to Normal to adjust docked width & position"
+    SizeStudioMode.FLOATING -> "Controlled by Floating Keyboard below — switch to Normal to adjust docked width & position"
+}
+
+/** Resets every Portrait, Landscape, Corner Radius, Top Padding, and Mode preference cleanly. */
+internal fun resetSizePositionPrefs(prefs: KeyboardPreferences) {
+    prefs.keyboardHeightFactor = 1.0f
+    prefs.originalKeySize = false
+    prefs.resetKeyboardWidth()
+    prefs.keyboardHorizontalBias = 0
+    prefs.sidePaddingDp = 0
+    prefs.bottomSpacingDp = 0
+    prefs.spaceBelowPercent = 100
+    prefs.topCornerRadiusDp = 26
+    prefs.topSpacingDp = 14
+    prefs.landscapeHeightFactor = 0f
+    prefs.landscapeWidthPercent = 0
+    prefs.landscapeHorizontalBias = -101
+    prefs.landscapeSidePaddingDp = -1
+    prefs.landscapeBottomSpacingDp = -1
+    prefs.landscapeTopSpacingDp = -1
+    prefs.oneHandedMode = OneHandedMode.NORMAL
+    prefs.oneHandedWidthPercent = 84
+    prefs.splitKeyboard = false
+    prefs.splitInLandscape = true
+    prefs.splitGapPercent = 24
+    prefs.floatingKeyboard = false
+    prefs.floatingWidthPercent = 92
+    prefs.floatingX = 0.5f
+    prefs.floatingBottomDp = 96
+    prefs.landscapeFloatingWidthPercent = 60
+    prefs.landscapeFloatingX = 0.5f
+    prefs.landscapeFloatingBottomDp = 18
+    prefs.floatingAlphaPercent = 100
+}
+
+/**
+ * Slider row for Studio sheets supporting optional [subtitle] and disabled interlock dimming.
+ */
+@Composable
+internal fun StudioSliderRow(
+    title: String,
+    value: Float,
+    valueRange: ClosedFloatingPointRange<Float>,
+    onValueChange: (Float) -> Unit,
+    valueDisplay: String,
+    subtitle: String? = null,
+    enabled: Boolean = true,
+    showDivider: Boolean = true,
+    modifier: Modifier = Modifier
+) {
+    val dark = isSystemInDarkTheme()
+    val primaryText = (if (dark) IOSDarkText else IOSLightText).let {
+        if (enabled) it else it.copy(alpha = 0.38f)
+    }
+    val secondaryText = if (dark) IOSDarkTextSecondary else IOSLightTextSecondary
+    val separatorColor = if (dark) IOSDarkSeparator else IOSLightSeparator
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .semantics { if (!enabled) disabled() }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = title,
+                    fontSize = 16.sp,
+                    color = primaryText,
+                    maxLines = 2,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).padding(end = 10.dp)
+                )
+                Text(
+                    text = valueDisplay,
+                    fontSize = 14.sp,
+                    color = if (enabled) secondaryText else secondaryText.copy(alpha = 0.45f),
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = 140.dp)
+                )
+            }
+            if (subtitle != null) {
+                Text(
+                    text = subtitle,
+                    fontSize = 12.5.sp,
+                    color = secondaryText,
+                    maxLines = 3,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 2.dp, bottom = 2.dp)
+                )
+            }
+            if (enabled) {
+                IOSSlider(
+                    value = value,
+                    valueRange = valueRange,
+                    onValueChange = onValueChange,
+                    dark = dark,
+                    modifier = Modifier.padding(top = 4.dp)
+                )
+            } else {
+                // Non-interactive dimmed visual track matching IOSSlider geometry
+                val span = (valueRange.endInclusive - valueRange.start).takeIf { it > 0f } ?: 1f
+                val fraction = ((value - valueRange.start) / span).coerceIn(0f, 1f)
+                val fill = if (dark) Color(0xFFD1D1D6) else Color(0xFF3A3A3C)
+                val groove = if (dark) Color(0x52787880) else Color(0x29787880)
+                val thumb = 26.dp
+                Box(
+                    modifier = Modifier
+                        .padding(top = 4.dp)
+                        .fillMaxWidth()
+                        .height(34.dp)
+                        .alpha(0.38f),
+                    contentAlignment = Alignment.CenterStart
+                ) {
+                    androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(thumb)) {
+                        val thumbPx = thumb.toPx()
+                        val h = 4.dp.toPx()
+                        val cy = size.height / 2f
+                        val start = thumbPx / 2f
+                        val end = size.width - thumbPx / 2f
+                        val x = start + (end - start) * fraction
+                        drawRoundRect(
+                            groove,
+                            topLeft = androidx.compose.ui.geometry.Offset(start, cy - h / 2),
+                            size = androidx.compose.ui.geometry.Size(end - start, h),
+                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(h / 2)
+                        )
+                        drawRoundRect(
+                            fill,
+                            topLeft = androidx.compose.ui.geometry.Offset(start, cy - h / 2),
+                            size = androidx.compose.ui.geometry.Size(x - start, h),
+                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(h / 2)
+                        )
+                        drawCircle(
+                            Color.White,
+                            radius = thumbPx / 2f - 0.5.dp.toPx(),
+                            center = androidx.compose.ui.geometry.Offset(x, cy)
+                        )
+                    }
+                }
+            }
+        }
+        if (showDivider) {
+            androidx.compose.material3.HorizontalDivider(
+                modifier = Modifier.padding(start = 16.dp),
+                thickness = 0.5.dp,
+                color = separatorColor.copy(alpha = 0.55f)
+            )
+        }
+    }
+}
+
 /** Dedicated full-screen Size & Position Studio with a pinned live real keyboard preview. */
 @Composable
 fun SizePositionStudioSheet(
@@ -206,10 +448,14 @@ fun SizePositionStudioSheet(
     val dark = isSystemInDarkTheme()
     val bg = if (dark) Color(0xFF000000) else Color(0xFFF2F2F7)
     val text = if (dark) IOSDarkText else IOSLightText
+    val sub = if (dark) IOSDarkTextSecondary else IOSLightTextSecondary
+    val accent = glassAccent(dark)
+    val activeChipText = if (dark) Color(0xFF1C1C1E) else Color.White
+    val idleChipBg = if (dark) Color(0xFF2C2C2E) else Color(0xFFE5E5EA)
 
     var editLandscape by remember { mutableStateOf(false) }
 
-    // Portrait sizing
+    // Portrait sizing & panel geometry
     var keyHeight by remember { mutableFloatStateOf(prefs.keyboardHeightFactor) }
     var originalKeySize by remember { mutableStateOf(prefs.originalKeySize) }
     var widthPercent by remember { mutableIntStateOf(prefs.keyboardWidthPercent) }
@@ -218,6 +464,7 @@ fun SizePositionStudioSheet(
     var side by remember { mutableIntStateOf(prefs.sidePaddingDp) }
     var bottomSpacing by remember { mutableIntStateOf(prefs.bottomSpacingDp) }
     var spaceBelow by remember { mutableIntStateOf(prefs.spaceBelowPercent) }
+    var topCornerRadius by remember { mutableIntStateOf(prefs.topCornerRadiusDp) }
     var topPad by remember { mutableIntStateOf(prefs.topSpacingDp) }
 
     // Landscape sizing
@@ -228,7 +475,13 @@ fun SizePositionStudioSheet(
     var landBottom by remember { mutableIntStateOf(prefs.landscapeBottomSpacingDp) }
     var landTop by remember { mutableIntStateOf(prefs.landscapeTopSpacingDp) }
 
-    // Ergonomic modes
+    // Exclusive 1-of-4 mode state
+    var activeMode by remember { mutableStateOf(resolveSizeStudioMode(prefs)) }
+    var lastOneHandedSide by remember {
+        mutableStateOf(
+            if (prefs.oneHandedMode != OneHandedMode.NORMAL) prefs.oneHandedMode else OneHandedMode.RIGHT_DOCKED
+        )
+    }
     var oneHanded by remember { mutableStateOf(prefs.oneHandedMode) }
     var oneHandedWidth by remember { mutableIntStateOf(prefs.oneHandedWidthPercent) }
     var splitKeyboard by remember { mutableStateOf(prefs.splitKeyboard) }
@@ -238,6 +491,23 @@ fun SizePositionStudioSheet(
     var floatingWidth by remember { mutableIntStateOf(prefs.floatingWidthPercent) }
     var landFloatingWidth by remember { mutableIntStateOf(prefs.landscapeFloatingWidthPercent) }
     var floatingAlpha by remember { mutableIntStateOf(prefs.floatingAlphaPercent) }
+
+    // Observe PreviewTick so external showTopBar changes refresh interlock state too.
+    PreviewTick.value.hashCode()
+    val showTopBar = prefs.showTopBar
+    val dockedWidthPosEnabled = isDockedWidthPositionEnabled(activeMode)
+    val dockedInterlockNote = dockedWidthPositionInterlockSubtitle(activeMode)
+    val topPaddingEnabled = isTopPaddingEnabled(showTopBar)
+    val showCornerClipWarning = shouldShowCornerClipWarning(showTopBar, topCornerRadius, topPad)
+
+    fun selectMode(mode: SizeStudioMode) {
+        applySizeStudioMode(prefs, mode, lastOneHandedSide)
+        activeMode = mode
+        oneHanded = prefs.oneHandedMode
+        splitKeyboard = prefs.splitKeyboard
+        floating = prefs.floatingKeyboard
+        PreviewTick.bump()
+    }
 
     Column(
         modifier = Modifier
@@ -257,38 +527,39 @@ fun SizePositionStudioSheet(
             Text(
                 text = "Reset",
                 fontSize = 15.sp,
-                color = if (dark) IOSDarkTextSecondary else IOSLightTextSecondary,
-                modifier = Modifier.clickable {
-                    prefs.keyboardHeightFactor = 1.0f; keyHeight = 1.0f
-                    prefs.originalKeySize = false; originalKeySize = false
-                    prefs.resetKeyboardWidth(); widthPercent = 100; widthManual = false
-                    prefs.keyboardHorizontalBias = 0; horizontalBias = 0
-                    prefs.sidePaddingDp = 0; side = 0
-                    prefs.bottomSpacingDp = 0; bottomSpacing = 0
-                    prefs.spaceBelowPercent = 100; spaceBelow = 100
-                    prefs.topSpacingDp = 6; topPad = 6
-                    prefs.landscapeHeightFactor = 0f; landHeight = 0f
-                    prefs.landscapeWidthPercent = 0; landWidth = 0
-                    prefs.landscapeHorizontalBias = -101; landBias = -101
-                    prefs.landscapeSidePaddingDp = -1; landSide = -1
-                    prefs.landscapeBottomSpacingDp = -1; landBottom = -1
-                    prefs.landscapeTopSpacingDp = -1; landTop = -1
-                    prefs.oneHandedMode = com.jboard.keyboard.layout.OneHandedMode.NORMAL
-                    oneHanded = com.jboard.keyboard.layout.OneHandedMode.NORMAL
-                    prefs.oneHandedWidthPercent = 84; oneHandedWidth = 84
-                    prefs.splitKeyboard = false; splitKeyboard = false
-                    prefs.splitInLandscape = true; splitInLand = true
-                    prefs.splitGapPercent = 24; splitGap = 24
-                    prefs.floatingKeyboard = false; floating = false
-                    prefs.floatingWidthPercent = 78; floatingWidth = 78
-                    prefs.floatingX = 0.5f
-                    prefs.floatingBottomDp = 96
-                    prefs.landscapeFloatingWidthPercent = 60; landFloatingWidth = 60
-                    prefs.landscapeFloatingX = 0.5f
-                    prefs.landscapeFloatingBottomDp = 18
-                    prefs.floatingAlphaPercent = 100; floatingAlpha = 100
-                    PreviewTick.bump()
-                }
+                color = sub,
+                modifier = Modifier
+                    .testTag("size_studio_reset")
+                    .clickable {
+                        resetSizePositionPrefs(prefs)
+                        keyHeight = 1.0f
+                        originalKeySize = false
+                        widthPercent = 100
+                        widthManual = false
+                        horizontalBias = 0
+                        side = 0
+                        bottomSpacing = 0
+                        spaceBelow = 100
+                        topCornerRadius = 26
+                        topPad = 14
+                        landHeight = 0f
+                        landWidth = 0
+                        landBias = -101
+                        landSide = -1
+                        landBottom = -1
+                        landTop = -1
+                        activeMode = SizeStudioMode.NORMAL
+                        oneHanded = OneHandedMode.NORMAL
+                        oneHandedWidth = 84
+                        splitKeyboard = false
+                        splitInLand = true
+                        splitGap = 24
+                        floating = false
+                        floatingWidth = 92
+                        landFloatingWidth = 60
+                        floatingAlpha = 100
+                        PreviewTick.bump()
+                    }
             )
             Text(
                 text = "Size & Position",
@@ -304,20 +575,19 @@ fun SizePositionStudioSheet(
                 text = "Done",
                 fontSize = 16.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = glassAccent(dark),
+                color = accent,
                 modifier = Modifier.clickable { onDone() }
             )
         }
 
         val shortLandscape = LocalConfiguration.current.screenHeightDp < 500
-        val accent = glassAccent(dark)
         val previewContent: @Composable () -> Unit = {
             KeyboardPreview(
                 prefs = prefs,
                 config = appearance,
                 sizeKey = listOf(
                     keyHeight, widthPercent, widthManual, horizontalBias, bottomSpacing, spaceBelow,
-                    oneHanded, oneHandedWidth, originalKeySize, side, topPad,
+                    topCornerRadius, topPad, activeMode, oneHanded, oneHandedWidth, originalKeySize, side,
                     splitKeyboard, splitInLand, splitGap, floating, floatingWidth, landFloatingWidth, floatingAlpha,
                     landHeight, landWidth, landBias, landSide, landBottom, landTop, editLandscape
                 ),
@@ -354,10 +624,7 @@ fun SizePositionStudioSheet(
                             modifier = Modifier
                                 .weight(1f)
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(
-                                    if (active) accent
-                                    else if (dark) Color(0xFF2C2C2E) else Color(0xFFE5E5EA)
-                                )
+                                .background(if (active) accent else idleChipBg)
                                 .clickable { editLandscape = isLand }
                                 .padding(vertical = 8.dp),
                             contentAlignment = Alignment.Center
@@ -367,7 +634,7 @@ fun SizePositionStudioSheet(
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
-                                color = if (active) Color.White else text
+                                color = if (active) activeChipText else text
                             )
                         }
                     }
@@ -380,21 +647,25 @@ fun SizePositionStudioSheet(
                         onValueChange = { keyHeight = it / 100f; prefs.keyboardHeightFactor = keyHeight; PreviewTick.bump() },
                         valueDisplay = "${(keyHeight * 100).toInt()}%"
                     )
-                    JboardSettingsSliderRow(
+                    StudioSliderRow(
                         title = "Keyboard Width",
+                        subtitle = dockedInterlockNote,
                         value = widthPercent.toFloat(),
                         valueRange = 50f..100f,
+                        enabled = dockedWidthPosEnabled,
                         onValueChange = {
                             widthPercent = it.toInt(); prefs.keyboardWidthPercent = widthPercent
                             widthManual = true; PreviewTick.bump()
                         },
                         valueDisplay = when {
+                            !dockedWidthPosEnabled -> activeMode.label
                             widthPercent >= 100 && !widthManual -> "Auto"
                             widthPercent >= 100 -> "Full Width"
                             else -> "$widthPercent%"
-                        }
+                        },
+                        modifier = Modifier.testTag("slider_keyboard_width")
                     )
-                    if (widthManual) {
+                    if (widthManual && dockedWidthPosEnabled) {
                         JboardSettingsActionRow(
                             title = "Automatic Width",
                             subtitle = "Let the keyboard pick a comfortable width on wide screens (foldables, tablets, landscape)",
@@ -407,17 +678,21 @@ fun SizePositionStudioSheet(
                             }
                         )
                     }
-                    if (widthPercent < 100) {
-                        JboardSettingsSliderRow(
+                    if (widthPercent < 100 || !dockedWidthPosEnabled) {
+                        StudioSliderRow(
                             title = "Horizontal Position",
+                            subtitle = dockedInterlockNote,
                             value = horizontalBias.toFloat(),
                             valueRange = -100f..100f,
+                            enabled = dockedWidthPosEnabled,
                             onValueChange = { horizontalBias = it.toInt(); prefs.keyboardHorizontalBias = horizontalBias; PreviewTick.bump() },
                             valueDisplay = when {
+                                !dockedWidthPosEnabled -> activeMode.label
                                 horizontalBias < -10 -> "Left"
                                 horizontalBias > 10 -> "Right"
                                 else -> "Center"
-                            }
+                            },
+                            modifier = Modifier.testTag("slider_horizontal_position")
                         )
                     }
                     JboardSettingsToggleRow(
@@ -446,14 +721,69 @@ fun SizePositionStudioSheet(
                         onValueChange = { spaceBelow = it.toInt(); prefs.spaceBelowPercent = spaceBelow; PreviewTick.bump() },
                         valueDisplay = if (spaceBelow >= 100) "Normal" else if (spaceBelow <= 0) "None" else "$spaceBelow%"
                     )
-                    JboardSettingsSliderRow(
-                        title = "Top Padding (Hidden Bar)",
-                        value = topPad.toFloat(),
-                        valueRange = 0f..24f,
-                        onValueChange = { topPad = it.toInt(); prefs.topSpacingDp = topPad; PreviewTick.bump() },
-                        valueDisplay = "${topPad}dp",
-                        showDivider = false
+                    StudioSliderRow(
+                        title = "Top Corner Radius",
+                        subtitle = "Rounds the top corners of the keyboard panel (all 4 corners in Floating mode)",
+                        value = topCornerRadius.toFloat(),
+                        valueRange = 0f..32f,
+                        onValueChange = {
+                            topCornerRadius = it.toInt()
+                            prefs.topCornerRadiusDp = topCornerRadius
+                            PreviewTick.bump()
+                        },
+                        valueDisplay = "${topCornerRadius}dp",
+                        modifier = Modifier.testTag("slider_top_corner_radius")
                     )
+                    StudioSliderRow(
+                        title = "Top Padding (Hidden Bar)",
+                        subtitle = topPaddingInterlockSubtitle(showTopBar),
+                        value = topPad.toFloat(),
+                        valueRange = 0f..32f,
+                        enabled = topPaddingEnabled,
+                        onValueChange = {
+                            topPad = it.toInt()
+                            prefs.topSpacingDp = topPad
+                            PreviewTick.bump()
+                        },
+                        valueDisplay = if (showTopBar) "Top Bar On" else "${topPad}dp",
+                        showDivider = showCornerClipWarning,
+                        modifier = Modifier.testTag("slider_top_padding")
+                    )
+                    if (showCornerClipWarning) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 10.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(
+                                    if (dark) Color(0x2EFF9F0A) else Color(0x1FFF9500)
+                                )
+                                .border(
+                                    0.7.dp,
+                                    if (dark) Color(0x66FF9F0A) else Color(0x55FF9500),
+                                    RoundedCornerShape(12.dp)
+                                )
+                                .padding(12.dp)
+                                .testTag("corner_clip_warning")
+                        ) {
+                            Text(
+                                text = "Large corner radius (${topCornerRadius}dp) with low top padding (${topPad}dp) can clip outer top-row keys while Top Bar is hidden.",
+                                fontSize = 13.sp,
+                                color = text
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            GlassCapsuleButton(
+                                text = "Set Top Padding to 14dp",
+                                prominent = true,
+                                modifier = Modifier.testTag("fix_top_padding_14dp"),
+                                onClick = {
+                                    topPad = 14
+                                    prefs.topSpacingDp = 14
+                                    PreviewTick.bump()
+                                }
+                            )
+                        }
+                    }
                 } else {
                     JboardSettingsSliderRow(
                         title = "Landscape Height",
@@ -462,19 +792,28 @@ fun SizePositionStudioSheet(
                         onValueChange = { v -> landHeight = if (v < 50f) 0f else v / 100f; prefs.landscapeHeightFactor = landHeight; PreviewTick.bump() },
                         valueDisplay = if (landHeight <= 0f) "Auto" else "${(landHeight * 100).toInt()}%"
                     )
-                    JboardSettingsSliderRow(
+                    StudioSliderRow(
                         title = "Landscape Width",
+                        subtitle = dockedInterlockNote,
                         value = if (landWidth <= 0) 45f else landWidth.toFloat(),
                         valueRange = 45f..100f,
+                        enabled = dockedWidthPosEnabled,
                         onValueChange = { v -> landWidth = if (v < 50f) 0 else v.toInt(); prefs.landscapeWidthPercent = landWidth; PreviewTick.bump() },
-                        valueDisplay = if (landWidth <= 0) "Auto" else "$landWidth%"
+                        valueDisplay = when {
+                            !dockedWidthPosEnabled -> activeMode.label
+                            landWidth <= 0 -> "Auto"
+                            else -> "$landWidth%"
+                        }
                     )
-                    JboardSettingsSliderRow(
+                    StudioSliderRow(
                         title = "Landscape Position",
+                        subtitle = dockedInterlockNote,
                         value = if (landBias < -100) -110f else landBias.toFloat(),
                         valueRange = -110f..100f,
+                        enabled = dockedWidthPosEnabled,
                         onValueChange = { v -> landBias = if (v < -100f) -101 else v.toInt(); prefs.landscapeHorizontalBias = landBias; PreviewTick.bump() },
                         valueDisplay = when {
+                            !dockedWidthPosEnabled -> activeMode.label
                             landBias < -100 -> "Auto"
                             landBias < -10 -> "Left"
                             landBias > 10 -> "Right"
@@ -495,114 +834,199 @@ fun SizePositionStudioSheet(
                         onValueChange = { v -> landBottom = if (v < 0f) -1 else v.toInt(); prefs.landscapeBottomSpacingDp = landBottom; PreviewTick.bump() },
                         valueDisplay = if (landBottom < 0) "Auto" else "${landBottom}dp"
                     )
-                    JboardSettingsSliderRow(
+                    StudioSliderRow(
                         title = "Landscape Top Padding",
+                        subtitle = topPaddingInterlockSubtitle(showTopBar),
                         value = if (landTop < 0) -2f else landTop.toFloat(),
                         valueRange = -2f..24f,
+                        enabled = topPaddingEnabled,
                         onValueChange = { v -> landTop = if (v < 0f) -1 else v.toInt(); prefs.landscapeTopSpacingDp = landTop; PreviewTick.bump() },
-                        valueDisplay = if (landTop < 0) "Auto" else "${landTop}dp",
+                        valueDisplay = if (showTopBar) "Top Bar On" else if (landTop < 0) "Auto" else "${landTop}dp",
                         showDivider = false
                     )
                 }
             }
 
-            JboardSectionHeader(title = "Keyboard Modes")
+            JboardSectionHeader(title = "Keyboard Mode")
             JboardGroupedCard {
-                // Inline 3-way One-Handed selector (Off / Left / Right)
+                // Exclusive 1-of-4 Mode Selector: Normal | One-Handed | Split | Floating
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                        .testTag("mode_selector_row"),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Text(
-                        text = "One-Handed Keyboard",
-                        fontSize = 15.5.sp,
-                        color = text,
-                        maxLines = 1,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f).padding(end = 8.dp)
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        val opts = listOf(
-                            "Off" to com.jboard.keyboard.layout.OneHandedMode.NORMAL,
-                            "Left" to com.jboard.keyboard.layout.OneHandedMode.LEFT_DOCKED,
-                            "Right" to com.jboard.keyboard.layout.OneHandedMode.RIGHT_DOCKED
-                        )
-                        for ((lbl, mode) in opts) {
-                            val on = oneHanded == mode
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(if (on) accent else if (dark) Color(0xFF2C2C2E) else Color(0xFFE5E5EA))
-                                    .clickable { oneHanded = mode; prefs.oneHandedMode = mode; PreviewTick.bump() }
-                                    .padding(horizontal = 10.dp, vertical = 6.dp)
-                            ) {
-                                Text(lbl, fontSize = 12.5.sp, fontWeight = FontWeight.Medium, color = if (on) Color.White else text, maxLines = 1)
-                            }
+                    for (mode in SizeStudioMode.entries) {
+                        val selected = activeMode == mode
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (selected) accent else idleChipBg)
+                                .clickable { selectMode(mode) }
+                                .padding(horizontal = 4.dp, vertical = 9.dp)
+                                .testTag("mode_pill_${mode.name.lowercase()}"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = mode.label,
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (selected) activeChipText else text,
+                                maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                            )
                         }
                     }
                 }
-                androidx.compose.material3.HorizontalDivider(modifier = Modifier.padding(start = 16.dp), thickness = 0.5.dp, color = (if (dark) IOSDarkSeparator else IOSLightSeparator).copy(alpha = 0.55f))
-                if (oneHanded != com.jboard.keyboard.layout.OneHandedMode.NORMAL) {
-                    JboardSettingsSliderRow(
-                        title = "One-Handed Width",
-                        value = oneHandedWidth.toFloat(),
-                        valueRange = 70f..92f,
-                        onValueChange = { oneHandedWidth = it.toInt(); prefs.oneHandedWidthPercent = oneHandedWidth; PreviewTick.bump() },
-                        valueDisplay = "$oneHandedWidth%"
-                    )
-                }
-                JboardSettingsToggleRow(
-                    title = "Split Keyboard",
-                    subtitle = "Splits keys toward both thumbs on tablets, foldables, and wide landscape screens.",
-                    checked = splitKeyboard,
-                    onCheckedChange = { splitKeyboard = it; prefs.splitKeyboard = it; PreviewTick.bump() }
+                androidx.compose.material3.HorizontalDivider(
+                    modifier = Modifier.padding(start = 16.dp),
+                    thickness = 0.5.dp,
+                    color = (if (dark) IOSDarkSeparator else IOSLightSeparator).copy(alpha = 0.55f)
                 )
-                if (splitKeyboard) {
-                    JboardSettingsToggleRow(
-                        title = "Split in Phone Landscape",
-                        checked = splitInLand,
-                        onCheckedChange = { splitInLand = it; prefs.splitInLandscape = it; PreviewTick.bump() }
-                    )
-                    JboardSettingsSliderRow(
-                        title = "Split Center Gap",
-                        value = splitGap.toFloat(),
-                        valueRange = 10f..40f,
-                        onValueChange = { splitGap = it.toInt(); prefs.splitGapPercent = splitGap; PreviewTick.bump() },
-                        valueDisplay = "$splitGap%"
-                    )
-                }
-                JboardSettingsToggleRow(
-                    title = "Floating Keyboard",
-                    subtitle = "Draggable keyboard on phones, landscape, and tablets. Tap ⤓ on the handle to dock back.",
-                    checked = floating,
-                    onCheckedChange = { floating = it; prefs.floatingKeyboard = it; PreviewTick.bump() },
-                    showDivider = floating
-                )
-                if (floating) {
-                    JboardSettingsSliderRow(
-                        title = "Floating Width",
-                        value = floatingWidth.toFloat(),
-                        valueRange = 55f..100f,
-                        onValueChange = { floatingWidth = it.toInt(); prefs.floatingWidthPercent = floatingWidth; PreviewTick.bump() },
-                        valueDisplay = "$floatingWidth%"
-                    )
-                    JboardSettingsSliderRow(
-                        title = "Landscape Floating Width",
-                        value = landFloatingWidth.toFloat(),
-                        valueRange = 45f..95f,
-                        onValueChange = { landFloatingWidth = it.toInt(); prefs.landscapeFloatingWidthPercent = landFloatingWidth; PreviewTick.bump() },
-                        valueDisplay = "$landFloatingWidth%"
-                    )
-                    JboardSettingsSliderRow(
-                        title = "Floating Opacity",
-                        value = floatingAlpha.toFloat(),
-                        valueRange = 55f..100f,
-                        onValueChange = { floatingAlpha = it.toInt(); prefs.floatingAlphaPercent = floatingAlpha; PreviewTick.bump() },
-                        valueDisplay = "$floatingAlpha%",
-                        showDivider = false
-                    )
+
+                when (activeMode) {
+                    SizeStudioMode.NORMAL -> {
+                        Text(
+                            text = "Standard docked keyboard. Use Keyboard Width and Horizontal Position above to customize sizing.",
+                            fontSize = 13.sp,
+                            color = sub,
+                            modifier = Modifier
+                                .padding(horizontal = 16.dp, vertical = 12.dp)
+                                .testTag("mode_note_normal")
+                        )
+                    }
+                    SizeStudioMode.ONE_HANDED -> {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "One-Handed Side",
+                                fontSize = 15.5.sp,
+                                color = text,
+                                modifier = Modifier.weight(1f).padding(end = 8.dp)
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                val sides = listOf(
+                                    "Left" to OneHandedMode.LEFT_DOCKED,
+                                    "Right" to OneHandedMode.RIGHT_DOCKED
+                                )
+                                for ((lbl, sideMode) in sides) {
+                                    val on = oneHanded == sideMode
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(if (on) accent else idleChipBg)
+                                            .clickable {
+                                                lastOneHandedSide = sideMode
+                                                oneHanded = sideMode
+                                                prefs.oneHandedMode = sideMode
+                                                PreviewTick.bump()
+                                            }
+                                            .padding(horizontal = 14.dp, vertical = 7.dp)
+                                            .testTag("one_handed_side_${lbl.lowercase()}")
+                                    ) {
+                                        Text(
+                                            text = lbl,
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = if (on) activeChipText else text,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        androidx.compose.material3.HorizontalDivider(
+                            modifier = Modifier.padding(start = 16.dp),
+                            thickness = 0.5.dp,
+                            color = (if (dark) IOSDarkSeparator else IOSLightSeparator).copy(alpha = 0.55f)
+                        )
+                        JboardSettingsSliderRow(
+                            title = "One-Handed Width",
+                            value = oneHandedWidth.toFloat(),
+                            valueRange = 70f..92f,
+                            onValueChange = {
+                                oneHandedWidth = it.toInt()
+                                prefs.oneHandedWidthPercent = oneHandedWidth
+                                PreviewTick.bump()
+                            },
+                            valueDisplay = "$oneHandedWidth%",
+                            showDivider = false
+                        )
+                    }
+                    SizeStudioMode.SPLIT -> {
+                        JboardSettingsToggleRow(
+                            title = "Split in Phone Landscape",
+                            subtitle = "Split keys toward both thumbs when holding your phone sideways",
+                            checked = splitInLand,
+                            onCheckedChange = {
+                                splitInLand = it
+                                prefs.splitInLandscape = it
+                                PreviewTick.bump()
+                            }
+                        )
+                        JboardSettingsSliderRow(
+                            title = "Split Center Gap",
+                            value = splitGap.toFloat(),
+                            valueRange = 10f..40f,
+                            onValueChange = {
+                                splitGap = it.toInt()
+                                prefs.splitGapPercent = splitGap
+                                PreviewTick.bump()
+                            },
+                            valueDisplay = "$splitGap%",
+                            showDivider = false
+                        )
+                        Text(
+                            text = SPLIT_NARROW_CHEONJIIN_NOTE,
+                            fontSize = 12.5.sp,
+                            color = sub,
+                            modifier = Modifier
+                                .padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
+                                .testTag("split_mode_note")
+                        )
+                    }
+                    SizeStudioMode.FLOATING -> {
+                        JboardSettingsSliderRow(
+                            title = "Floating Width",
+                            value = floatingWidth.toFloat(),
+                            valueRange = 55f..100f,
+                            onValueChange = {
+                                floatingWidth = it.toInt()
+                                prefs.floatingWidthPercent = floatingWidth
+                                PreviewTick.bump()
+                            },
+                            valueDisplay = "$floatingWidth%"
+                        )
+                        JboardSettingsSliderRow(
+                            title = "Landscape Floating Width",
+                            value = landFloatingWidth.toFloat(),
+                            valueRange = 45f..95f,
+                            onValueChange = {
+                                landFloatingWidth = it.toInt()
+                                prefs.landscapeFloatingWidthPercent = landFloatingWidth
+                                PreviewTick.bump()
+                            },
+                            valueDisplay = "$landFloatingWidth%"
+                        )
+                        JboardSettingsSliderRow(
+                            title = "Floating Opacity",
+                            value = floatingAlpha.toFloat(),
+                            valueRange = 55f..100f,
+                            onValueChange = {
+                                floatingAlpha = it.toInt()
+                                prefs.floatingAlphaPercent = floatingAlpha
+                                PreviewTick.bump()
+                            },
+                            valueDisplay = "$floatingAlpha%",
+                            showDivider = false
+                        )
+                    }
                 }
             }
         }
@@ -1196,7 +1620,7 @@ fun KeysPopupsSection(
     }
 }
 
-private fun customPages(prefs: KeyboardPreferences): List<String> =
+internal fun customPages(prefs: KeyboardPreferences): List<String> =
     (listOf("numbers", "symbols") + LanguageLayout.entries.map { "letters_" + it.name }).filter { prefs.customPage(it) != null }
 
 /** The three pages of the current keyboard, each editable, importable, exportable and resettable. */
