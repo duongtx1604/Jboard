@@ -25,8 +25,14 @@ class KeyboardLayout(
     var oneHandedMode: OneHandedMode = OneHandedMode.NORMAL
     var returnKeyLabel: String = "return"
 
-    /** Two halves pushed to the screen edges (wide screens only). */
+    /** Two halves pushed to the screen edges (wide screens & landscape). */
     var split: Boolean = false
+
+    /** Center thumb gap fraction when split is active (0.10..0.40). */
+    var splitGapFraction: Float = 0.24f
+
+    /** One-handed docked keyboard width fraction (0.70..0.92). */
+    var oneHandedWidthFraction: Float = 0.84f
 
     /** Vertical gap between key rows, in dp (set by the view per device class). */
     var rowGapDp: Float = 11f
@@ -69,8 +75,9 @@ class KeyboardLayout(
     /** Show the "⋯" (Split / Full) button in the bar. */
     var barShowsLayoutMenu: Boolean = false
 
-    // Chevron strip shown next to a one-handed keyboard; tapping it re-centres.
+    // Side strip beside a one-handed keyboard: top expands to full, bottom swaps Left <-> Right.
     val oneHandedSideButtonBounds: RectF = RectF()
+    val oneHandedSwapButtonBounds: RectF = RectF()
 
     // Bar buttons
     val globeButtonBounds: RectF = RectF()
@@ -138,21 +145,26 @@ class KeyboardLayout(
         val available = keysBottom - topPadding - rowGap * (numRows - 1)
         rowHeight = (available / numRows).coerceAtLeast(24f * density)
 
-        // One-handed docking (phones only; split overrides it)
+        // One-handed docking (split overrides it)
         var effLeft = areaLeft
         var effWidth = areaWidth
+        oneHandedSideButtonBounds.setEmpty()
+        oneHandedSwapButtonBounds.setEmpty()
         if (!split) {
-            val dockWidth = areaWidth * 0.84f
+            val dockWidth = areaWidth * oneHandedWidthFraction.coerceIn(0.70f, 0.92f)
+            val stripMidY = (topPadding + keysBottom) / 2f
             when (oneHandedMode) {
                 OneHandedMode.NORMAL -> Unit
                 OneHandedMode.LEFT_DOCKED -> {
                     effWidth = dockWidth
-                    oneHandedSideButtonBounds.set(areaLeft + dockWidth, topPadding, areaLeft + areaWidth, keysBottom)
+                    oneHandedSideButtonBounds.set(areaLeft + dockWidth, topPadding, areaLeft + areaWidth, stripMidY)
+                    oneHandedSwapButtonBounds.set(areaLeft + dockWidth, stripMidY, areaLeft + areaWidth, keysBottom)
                 }
                 OneHandedMode.RIGHT_DOCKED -> {
                     effLeft = areaLeft + areaWidth - dockWidth
                     effWidth = dockWidth
-                    oneHandedSideButtonBounds.set(areaLeft, topPadding, effLeft, keysBottom)
+                    oneHandedSideButtonBounds.set(areaLeft, topPadding, effLeft, stripMidY)
+                    oneHandedSwapButtonBounds.set(areaLeft, stripMidY, effLeft, keysBottom)
                 }
             }
         }
@@ -166,7 +178,9 @@ class KeyboardLayout(
             val x0 = effLeft + sideMargin
             measureWeightedGrid(x0, y, rowWidth, gap, rowGap)
         } else if (split) {
-            val halfWidth = minOf(viewWidth * 0.36f, 340f * density)
+            val usable = (viewWidth - sideMargin * 2).coerceAtLeast(120f * density)
+            val gapW = usable * splitGapFraction.coerceIn(0.10f, 0.42f)
+            val halfWidth = ((usable - gapW) / 2f).coerceAtMost(360f * density)
             val leftX = sideMargin
             val rightX = viewWidth - sideMargin - halfWidth
             for ((i, row) in rows.withIndex()) {

@@ -254,7 +254,7 @@ class JboardKeyboardView @JvmOverloads constructor(
     private fun sizeKey(): String {
         val c = resources.configuration
         return "${fixedRowCount()}|${layout?.barHeightDp}|${layout?.keysBottomPaddingDp}|${heightFactor()}|${preferences.originalKeySize}|" +
-            "${preferences.bottomSpacingDp}|$bottomInset|${c.screenWidthDp}x${c.screenHeightDp}|${c.orientation}"
+            "${effectiveBottomSpacingDp()}|$bottomInset|${c.screenWidthDp}x${c.screenHeightDp}|${c.orientation}"
     }
 
     /** Call after size settings change so the next frame uses them. */
@@ -543,7 +543,12 @@ class JboardKeyboardView @JvmOverloads constructor(
         }
     }
 
-    private fun effectiveBottomInset(): Float = bottomInset + preferences.bottomSpacingDp * density
+    private fun effectiveBottomSpacingDp(): Int {
+        val land = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        return if (land && preferences.landscapeBottomSpacingDp >= 0) preferences.landscapeBottomSpacingDp else preferences.bottomSpacingDp
+    }
+
+    private fun effectiveBottomInset(): Float = bottomInset + effectiveBottomSpacingDp() * density
 
     /** Canonical row count locked by settings so switching layouts (ABC / 123 / Numpad / Cheonjiin) never changes keyboard height. */
     private fun fixedRowCount(): Int = if (preferences.showNumberRow) 5 else 4
@@ -604,15 +609,24 @@ class JboardKeyboardView @JvmOverloads constructor(
             }
             drawBar(c, l, d, allowPressed = false)
             if (l.oneHandedMode != OneHandedMode.NORMAL && !l.oneHandedSideButtonBounds.isEmpty) {
-                val b = l.oneHandedSideButtonBounds
-                c.save()
-                if (l.oneHandedMode == OneHandedMode.RIGHT_DOCKED) c.rotate(180f, b.centerX(), b.centerY())
-                drawIcon(c, "ic_chevron_right", b.centerX(), b.centerY(), 24f * d, currentTheme.textSecondary)
-                c.restore()
+                drawOneHandedControls(c, l, d)
             }
             gridCacheDirty = false
         }
         return bmp
+    }
+
+    private fun drawOneHandedControls(canvas: Canvas, l: KeyboardLayout, d: Float) {
+        val b = l.oneHandedSideButtonBounds
+        canvas.save()
+        if (l.oneHandedMode == OneHandedMode.RIGHT_DOCKED) canvas.rotate(180f, b.centerX(), b.centerY())
+        drawIcon(canvas, "ic_chevron_right", b.centerX(), b.centerY(), 22f * d, currentTheme.textSecondary)
+        canvas.restore()
+
+        val swap = l.oneHandedSwapButtonBounds
+        if (!swap.isEmpty) {
+            drawLabel(canvas, "⇄", swap, currentTheme.textSecondary, 18f * d)
+        }
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -719,11 +733,7 @@ class JboardKeyboardView @JvmOverloads constructor(
         drawBar(canvas, l, d)
 
         if (l.oneHandedMode != OneHandedMode.NORMAL && !l.oneHandedSideButtonBounds.isEmpty) {
-            val b = l.oneHandedSideButtonBounds
-            canvas.save()
-            if (l.oneHandedMode == OneHandedMode.RIGHT_DOCKED) canvas.rotate(180f, b.centerX(), b.centerY())
-            drawIcon(canvas, "ic_chevron_right", b.centerX(), b.centerY(), 24f * d, currentTheme.textSecondary)
-            canvas.restore()
+            drawOneHandedControls(canvas, l, d)
         }
 
         if (isGliding && preferences.gestureTypingEnabled) {
@@ -1184,11 +1194,19 @@ class JboardKeyboardView @JvmOverloads constructor(
                 mainHandler.removeCallbacks(backspaceRepeatRunnable)
                 mainHandler.removeCallbacks(longPressRunnable)
 
-                // Tapping the empty side of a one-handed keyboard re-centres it (iOS).
-                if (!previewMode && l.oneHandedMode != OneHandedMode.NORMAL && l.oneHandedSideButtonBounds.contains(x, y)) {
-                    playFeedback(SoundType.STANDARD)
-                    actionListener?.onOneHandedModeChange(OneHandedMode.NORMAL)
-                    return true
+                // One-handed side strip: top expands to full, bottom swaps Left <-> Right (Samsung/Gboard style).
+                if (!previewMode && l.oneHandedMode != OneHandedMode.NORMAL) {
+                    if (l.oneHandedSideButtonBounds.contains(x, y)) {
+                        playFeedback(SoundType.STANDARD)
+                        actionListener?.onOneHandedModeChange(OneHandedMode.NORMAL)
+                        return true
+                    }
+                    if (l.oneHandedSwapButtonBounds.contains(x, y)) {
+                        playFeedback(SoundType.STANDARD)
+                        val flipped = if (l.oneHandedMode == OneHandedMode.LEFT_DOCKED) OneHandedMode.RIGHT_DOCKED else OneHandedMode.LEFT_DOCKED
+                        actionListener?.onOneHandedModeChange(flipped)
+                        return true
+                    }
                 }
                 pressKey(resolveKeyAt(l, x, y))
                 downKey = pressedKey
