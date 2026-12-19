@@ -72,6 +72,12 @@ class JboardImeIntegrationTest {
         idle(20)
     }
 
+    private fun TypingHarness.enter() {
+        val ret = keyboard.layout!!.rows.flatten().first { it.keyType == KeyType.RETURN }
+        service.onKey(ret)
+        idle(20)
+    }
+
     private fun TypingHarness.backspace() {
         service.onDelete()
         idle(20)
@@ -1406,6 +1412,659 @@ class JboardImeIntegrationTest {
             h.raw("h")
             h.space()
             assertEquals("giờ h ", h.text)
+        }
+    }
+
+    @Test
+    fun multiWordShortcutsEnViKoUndoAndNoReExpand() {
+        val trm = TextReplacementManager(appContext)
+        val longKey = "super long multi word trigger phrase that definitely exceeds sixty four characters total"
+        assertTrue(longKey.length > 64)
+        trm.addOrUpdateShortcut("my addr", "123 Main Street", instant = false, lang = "en")
+        trm.addOrUpdateShortcut(longKey, "LONG_EXPANDED", instant = false, lang = "en")
+        trm.addOrUpdateShortcut("cam on", "Cảm ơn bạn rất nhiều", instant = false, lang = "vi")
+        trm.addOrUpdateShortcut("안녕 하세요", "안녕하세요 반갑습니다", instant = false, lang = "ko")
+
+        // 1. English multi-word + Undo + no re-expand + >64-char multi-word key
+        withHarness(configure = {
+            enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.VIETNAMESE, LanguageLayout.KOREAN)
+            activeLanguage = LanguageLayout.QWERTY
+            autoCapitalizationEnabled = false
+            autocorrectEnabled = false
+        }) { h ->
+            h.forceCase = true
+            h.service.syncCoreShortcutsForTest()
+
+            h.raw("my")
+            h.space()
+            h.raw("addr")
+            h.space()
+            assertEquals("123 Main Street ", h.text)
+
+            // Undo restores "my addr" and suppresses immediate re-expansion on Space
+            h.backspace()
+            assertEquals("my addr", h.text)
+            h.space()
+            assertEquals("my addr ", h.text)
+
+            // Next fresh typing expands normally again
+            h.raw("my")
+            h.space()
+            h.raw("addr")
+            h.space()
+            assertEquals("my addr 123 Main Street ", h.text)
+
+            // >64-char multi-word key still expands (not truncated at 64)
+            h.field.setText(longKey)
+            h.field.setSelection(longKey.length)
+            h.space()
+            assertEquals("LONG_EXPANDED ", h.text)
+        }
+
+        // 2. Vietnamese multi-word (Space + Punctuation) + Undo + no re-expand
+        withHarness(configure = {
+            enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.VIETNAMESE, LanguageLayout.KOREAN)
+            activeLanguage = LanguageLayout.VIETNAMESE
+            autoCapitalizationEnabled = false
+            autoSpaceAfterPunctuation = false
+        }) { h ->
+            h.forceCase = true
+            h.service.syncCoreShortcutsForTest()
+
+            h.raw("cam")
+            h.space()
+            h.raw("on")
+            h.space()
+            assertEquals("Cảm ơn bạn rất nhiều ", h.text)
+
+            h.backspace()
+            assertEquals("cam on", h.text)
+            h.space()
+            assertEquals("cam on ", h.text)
+
+            // Punctuation trigger in Vietnamese
+            h.raw("cam")
+            h.space()
+            h.raw("on")
+            h.raw(",")
+            assertEquals("cam on Cảm ơn bạn rất nhiều,", h.text)
+        }
+
+        // 3. Korean multi-word (Space + Punctuation) + Undo + no re-expand
+        withHarness(configure = {
+            enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.VIETNAMESE, LanguageLayout.KOREAN)
+            activeLanguage = LanguageLayout.KOREAN
+            koLayoutStyle = KeyboardPreferences.KO_LAYOUT_2BEOLSIK
+            autoSpaceAfterPunctuation = false
+        }) { h ->
+            h.service.syncCoreShortcutsForTest()
+
+            h.raw("ㅇㅏㄴㄴㅕㅇ")
+            h.space()
+            h.raw("ㅎㅏㅅㅔㅇㅛ")
+            h.space()
+            assertEquals("안녕하세요 반갑습니다 ", h.text)
+
+            h.backspace()
+            assertEquals("안녕 하세요", h.text)
+            h.space()
+            assertEquals("안녕 하세요 ", h.text)
+
+            // Punctuation trigger in Korean
+            h.raw("ㅇㅏㄴㄴㅕㅇ")
+            h.space()
+            h.raw("ㅎㅏㅅㅔㅇㅛ")
+            h.raw(",")
+            assertEquals("안녕 하세요 안녕하세요 반갑습니다,", h.text)
+        }
+    }
+
+    @Test
+    fun cursorMarkerPlacementUndoSeparatorReturnStripPreviewAndNullExtractedText() {
+        val trm = TextReplacementManager(appContext)
+        trm.addOrUpdateShortcut("bq", "「\$|\$」", instant = false, lang = "all")
+        trm.addOrUpdateShortcut(";tag", "<\$|\$>", instant = true, lang = "en")
+        trm.addOrUpdateShortcut("괄", "「\$|\$」", instant = true, lang = "ko")
+
+        withHarness(
+            inputType = EditorInfo.TYPE_CLASS_TEXT or EditorInfo.TYPE_TEXT_FLAG_MULTI_LINE,
+            configure = {
+                enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.VIETNAMESE, LanguageLayout.KOREAN)
+                activeLanguage = LanguageLayout.QWERTY
+                predictiveTextEnabled = true
+                autoCapitalizationEnabled = false
+                autoSpaceAfterPunctuation = false
+            }
+        ) { h ->
+            h.forceCase = true
+            h.service.syncCoreShortcutsForTest()
+
+            // Suggestion strip preview strips $|$
+            h.raw("bq")
+            assertTrue(
+                "Suggestion strip must strip \$|\$ marker, got: ${h.suggestions}",
+                h.suggestions.none { it.contains("\$|\$") }
+            )
+
+            // Space trigger places cursor inside 「|」
+            h.space()
+            assertEquals("「」", h.text)
+            assertEquals(1, h.field.selectionStart)
+            assertEquals(1, h.field.selectionEnd)
+
+            // Backspace Undo deletes BOTH 「 and 」 with zero orphan trailing char
+            h.backspace()
+            assertEquals("bq", h.text)
+            assertEquals(2, h.field.selectionStart)
+
+            // Space keeps literal "bq "
+            h.space()
+            assertEquals("bq ", h.text)
+
+            // Non-space punctuation separator preserved after afterMarker: 「|」,
+            h.raw("bq")
+            h.raw(",")
+            assertEquals("bq 「」,", h.text)
+            assertEquals("bq 「".length, h.field.selectionStart)
+
+            // Undo removes 「 and 」, cleanly
+            h.backspace()
+            assertEquals("bq bq", h.text)
+            h.space()
+            assertEquals("bq bq ", h.text)
+
+            // Return suppresses extra KEYCODE_ENTER when $|$ expands (multi-line field must NOT become "「\n」")
+            h.field.setText("")
+            h.field.setSelection(0)
+            h.raw("bq")
+            h.enter()
+            assertEquals("「」", h.text)
+            assertEquals(1, h.field.selectionStart)
+
+            // Instant expand with $|$ in EN
+            h.field.setText("")
+            h.field.setSelection(0)
+            h.raw(";tag")
+            assertEquals("<>", h.text)
+            assertEquals(1, h.field.selectionStart)
+            h.backspace()
+            assertEquals(";tag", h.text)
+
+            // Instant expand with $|$ in KO 2-beolsik
+            h.service.onLanguageSelected(LanguageLayout.KOREAN)
+            h.idle(20)
+            h.field.setText("")
+            h.field.setSelection(0)
+            h.raw("ㄱㅗㅏㄹ")
+            assertEquals("「」", h.text)
+            assertEquals(1, h.field.selectionStart)
+            h.backspace()
+            assertEquals("괄", h.text)
+
+            // Null getExtractedText() in a long (>100-char) document must NOT teleport cursor!
+            h.service.onLanguageSelected(LanguageLayout.QWERTY)
+            h.idle(20)
+            val longPrefix = "a".repeat(120) + " "
+            h.field.setText(longPrefix)
+            h.field.setSelection(longPrefix.length)
+            val nullExtractedIc = object : android.view.inputmethod.InputConnectionWrapper(h.ic, true) {
+                override fun getExtractedText(
+                    request: android.view.inputmethod.ExtractedTextRequest?,
+                    flags: Int
+                ): android.view.inputmethod.ExtractedText? = null
+            }
+            val doStart = android.inputmethodservice.InputMethodService::class.java.getDeclaredMethod(
+                "doStartInput",
+                android.view.inputmethod.InputConnection::class.java,
+                EditorInfo::class.java,
+                Boolean::class.javaPrimitiveType
+            )
+            doStart.isAccessible = true
+            doStart.invoke(h.service, nullExtractedIc, h.info, false)
+
+            h.raw("bq")
+            h.space()
+            assertEquals(longPrefix + "「」", h.text)
+            assertEquals(
+                "Null getExtractedText() must move cursor left via DPAD_LEFT, NOT teleport to truncated offset",
+                longPrefix.length + 1,
+                h.field.selectionStart
+            )
+        }
+    }
+
+    @Test
+    fun shortcutFieldGateBlocksNullNumberPhoneDatetimeFilterAndEmailMultiWord() {
+        val trm = TextReplacementManager(appContext)
+        trm.addOrUpdateShortcut("omw", "On my way!", instant = false, lang = "all")
+        trm.addOrUpdateShortcut("123", "ONE_TWO_THREE", instant = false, lang = "all")
+        trm.addOrUpdateShortcut("my addr", "123 Main St", instant = false, lang = "all")
+        trm.addOrUpdateShortcut("@@", "jack@example.com", instant = false, lang = "all")
+
+        // Numeric / Phone / Datetime fields: EditText accepts digits, shortcuts MUST be blocked
+        val numericBlockedTypes = listOf(
+            EditorInfo.TYPE_CLASS_NUMBER,
+            EditorInfo.TYPE_CLASS_PHONE,
+            EditorInfo.TYPE_CLASS_DATETIME
+        )
+        for (blockedType in numericBlockedTypes) {
+            withHarness(inputType = blockedType, configure = {
+                enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.VIETNAMESE, LanguageLayout.KOREAN)
+                activeLanguage = LanguageLayout.QWERTY
+                autoCapitalizationEnabled = false
+                autocorrectEnabled = false
+            }) { h ->
+                h.forceCase = true
+                h.service.syncCoreShortcutsForTest()
+                h.raw("123")
+                h.space()
+                assertFalse(
+                    "Shortcuts must be blocked for inputType=$blockedType, got '${h.text}'",
+                    h.text.contains("ONE_TWO_THREE")
+                )
+                assertTrue(
+                    "Typed digits must remain literal for inputType=$blockedType, got '${h.text}'",
+                    h.text.startsWith("123")
+                )
+            }
+        }
+
+        // TYPE_TEXT_VARIATION_FILTER blocks shortcuts
+        withHarness(
+            inputType = EditorInfo.TYPE_CLASS_TEXT or EditorInfo.TYPE_TEXT_VARIATION_FILTER,
+            configure = {
+                enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.VIETNAMESE, LanguageLayout.KOREAN)
+                activeLanguage = LanguageLayout.QWERTY
+                autoCapitalizationEnabled = false
+                autocorrectEnabled = false
+            }
+        ) { h ->
+            h.forceCase = true
+            h.service.syncCoreShortcutsForTest()
+            h.raw("omw")
+            h.space()
+            assertEquals("Shortcuts must be blocked for TYPE_TEXT_VARIATION_FILTER", "omw ", h.text)
+        }
+
+        // EditorInfo.TYPE_NULL (inputType == 0) must also block shortcuts
+        withHarness(configure = {
+            enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.VIETNAMESE, LanguageLayout.KOREAN)
+            activeLanguage = LanguageLayout.QWERTY
+            autoCapitalizationEnabled = false
+            autocorrectEnabled = false
+        }) { h ->
+            h.forceCase = true
+            h.service.syncCoreShortcutsForTest()
+            val nullInfo = EditorInfo().apply { inputType = EditorInfo.TYPE_NULL; imeOptions = EditorInfo.IME_ACTION_NONE }
+            h.service.onStartInput(nullInfo, false)
+            h.service.onStartInputView(nullInfo, false)
+            h.idle(20)
+            h.raw("omw")
+            h.space()
+            assertEquals("Shortcuts must be blocked for TYPE_NULL", "omw ", h.text)
+        }
+
+        // Email field blocks multi-word and plain alphanumeric shortcuts, but still allows "@@"
+        withHarness(
+            inputType = EditorInfo.TYPE_CLASS_TEXT or EditorInfo.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
+            configure = {
+                enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.VIETNAMESE, LanguageLayout.KOREAN)
+                activeLanguage = LanguageLayout.QWERTY
+                autoCapitalizationEnabled = false
+                autocorrectEnabled = false
+            }
+        ) { h ->
+            h.forceCase = true
+            h.service.syncCoreShortcutsForTest()
+
+            h.raw("my")
+            h.space()
+            h.raw("addr")
+            h.space()
+            assertEquals("Multi-word shortcut must be blocked in email field", "my addr ", h.text)
+
+            h.raw("@@")
+            h.space()
+            assertEquals("Symbol trigger @@ must still expand in email field", "my addr jack@example.com ", h.text)
+        }
+    }
+
+    @Test
+    fun englishAutocorrectBoundaryGuardContractionsAndContextFixUndo() {
+        withHarness(configure = {
+            enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.VIETNAMESE, LanguageLayout.KOREAN)
+            activeLanguage = LanguageLayout.QWERTY
+            autocorrectEnabled = true
+            autoCapitalizationEnabled = false
+        }) { h ->
+            h.forceCase = true
+
+            // Digit-glued token "200teh " must NOT be autocorrected
+            h.raw("200teh")
+            h.space()
+            assertEquals("200teh ", h.text)
+
+            // Underscore-glued token "foo_teh " must NOT be autocorrected
+            h.raw("foo_teh")
+            h.space()
+            assertEquals("200teh foo_teh ", h.text)
+
+            // Mid-word cursor "teh|ing" must NOT be autocorrected
+            h.field.setText("ing")
+            h.field.setSelection(0)
+            h.raw("teh")
+            h.space()
+            assertEquals("teh ing", h.text)
+
+            // Standalone "teh " IS autocorrected to "the "
+            h.field.setText("")
+            h.field.setSelection(0)
+            h.raw("teh")
+            h.space()
+            assertEquals("the ", h.text)
+
+            // Contraction "dont " -> "don't "
+            h.raw("dont")
+            h.space()
+            assertEquals("the don't ", h.text)
+
+            // Context fix "your welcome " -> "you're welcome ", Backspace reverts it,
+            // and immediate Space keeps "your welcome " literal (1st-strike consumeSuppressedOnce).
+            h.field.setText("")
+            h.field.setSelection(0)
+            h.raw("your")
+            h.space()
+            h.raw("welcome")
+            h.space()
+            assertEquals("you're welcome ", h.text)
+
+            h.backspace()
+            assertEquals("your welcome", h.text)
+
+            h.space()
+            assertEquals("your welcome ", h.text)
+
+            // Punctuation-triggered context fix "to much!" -> "too much!":
+            // 1st-strike undo suppresses immediate re-fix; 2nd-strike permanently ignores "to much".
+            h.prefs.autoSpaceAfterPunctuation = false
+            h.field.setText("")
+            h.field.setSelection(0)
+            h.raw("to")
+            h.space()
+            h.raw("much")
+            h.raw("!")
+            assertEquals("too much!", h.text)
+
+            // Strike 1 undo + immediate '!' stays literal
+            h.backspace()
+            assertEquals("to much", h.text)
+            h.raw("!")
+            assertEquals("to much!", h.text)
+
+            // Strike 2: fresh typing fixes again, 2nd undo permanently ignores "to much"
+            h.field.setText("")
+            h.field.setSelection(0)
+            h.raw("to")
+            h.space()
+            h.raw("much")
+            h.raw("!")
+            assertEquals("too much!", h.text)
+
+            h.backspace()
+            assertEquals("to much", h.text)
+            assertTrue(
+                "2nd-strike undo must permanently ignore origCore 'to much'",
+                h.service.undoManagerForTest().isIgnored("to much")
+            )
+
+            // 3rd typing must stay literal permanently
+            h.field.setText("")
+            h.field.setSelection(0)
+            h.raw("to")
+            h.space()
+            h.raw("much")
+            h.raw("!")
+            assertEquals("to much!", h.text)
+        }
+    }
+
+    @Test
+    fun postUndoBackspaceGuardAllowsRapidManualTapsAndThrottlesHoldRepeat() {
+        withHarness(configure = {
+            enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.VIETNAMESE, LanguageLayout.KOREAN)
+            activeLanguage = LanguageLayout.QWERTY
+            autocorrectEnabled = true
+            autoCapitalizationEnabled = false
+            swipeToDeleteWords = false
+        }) { h ->
+            h.forceCase = true
+            val delKey = h.keyboard.layout!!.rows.flatten().first { it.keyType == KeyType.DELETE }
+            val cx = delKey.bounds.centerX()
+            val cy = delKey.bounds.centerY()
+
+            // 1. Rapid manual Backspace taps (<50ms apart) with swipeToDeleteWords=false must NEVER be swallowed
+            h.raw("teh")
+            h.space()
+            assertEquals("the ", h.text)
+
+            // Tap 1: undoes "the " -> "teh" on ACTION_DOWN (backspaceRepeatCount == 0)
+            val t1 = SystemClock.uptimeMillis()
+            val down1 = MotionEvent.obtain(t1, t1, MotionEvent.ACTION_DOWN, cx, cy, 0)
+            h.keyboard.onTouchEvent(down1)
+            down1.recycle()
+            h.idle(15)
+            val up1 = MotionEvent.obtain(t1, SystemClock.uptimeMillis(), MotionEvent.ACTION_UP, cx, cy, 0)
+            h.keyboard.onTouchEvent(up1)
+            up1.recycle()
+            assertEquals("teh", h.text)
+            assertFalse("Manual tap must not report isBackspaceRepeating", h.keyboard.isBackspaceRepeating)
+
+            // Tap 2 just 30ms later (<90ms & <240ms): MUST delete 'h' -> "te" (NOT swallowed!)
+            h.idle(30)
+            val t2 = SystemClock.uptimeMillis()
+            val down2 = MotionEvent.obtain(t2, t2, MotionEvent.ACTION_DOWN, cx, cy, 0)
+            h.keyboard.onTouchEvent(down2)
+            down2.recycle()
+            h.idle(15)
+            val up2 = MotionEvent.obtain(t2, SystemClock.uptimeMillis(), MotionEvent.ACTION_UP, cx, cy, 0)
+            h.keyboard.onTouchEvent(up2)
+            up2.recycle()
+            assertEquals("Rapid manual tap right after undo must NOT be swallowed", "te", h.text)
+        }
+
+        // 2. Hold-repeat right after undo IS throttled so held Backspace does not chew restored word
+        withHarness(configure = {
+            enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.VIETNAMESE, LanguageLayout.KOREAN)
+            activeLanguage = LanguageLayout.QWERTY
+            autocorrectEnabled = true
+            autoCapitalizationEnabled = false
+            swipeToDeleteWords = false
+        }) { h ->
+            h.forceCase = true
+            h.service.undoManagerForTest().clearAllIgnored()
+            val delKey = h.keyboard.layout!!.rows.flatten().first { it.keyType == KeyType.DELETE }
+            val cx = delKey.bounds.centerX()
+            val cy = delKey.bounds.centerY()
+
+            h.raw("teh")
+            h.space()
+            assertEquals("the ", h.text)
+
+            // Append 'x' so ACTION_DOWN deletes 'x', repeat tick #1 (+450ms) undoes "the " -> "teh",
+            // and repeat tick #2 (+70ms) is throttled while isBackspaceRepeating == true!
+            h.field.append("x")
+            h.field.setSelection(h.text.length)
+            assertEquals("the x", h.text)
+
+            val tHold = SystemClock.uptimeMillis()
+            val downHold = MotionEvent.obtain(tHold, tHold, MotionEvent.ACTION_DOWN, cx, cy, 0)
+            h.keyboard.onTouchEvent(downHold)
+            downHold.recycle()
+            // ACTION_DOWN deleted 'x' -> "the "
+            assertEquals("the ", h.text)
+
+            // Advance 460ms: repeat tick #1 fires -> undoes "the " -> "teh"
+            h.idle(460)
+            assertTrue("Hold-repeat must report isBackspaceRepeating=true", h.keyboard.isBackspaceRepeating)
+            assertEquals("Hold-repeat #1 should undo autocorrect to 'teh'", "teh", h.text)
+
+            // Advance 75ms: repeat tick #2 fires (<240ms since undo, <130ms since tick #1) -> THROTTLED!
+            h.idle(75)
+            assertEquals("Hold-repeat #2 right after undo must be throttled", "teh", h.text)
+
+            val upHold = MotionEvent.obtain(tHold, SystemClock.uptimeMillis(), MotionEvent.ACTION_UP, cx, cy, 0)
+            h.keyboard.onTouchEvent(upHold)
+            upHold.recycle()
+            assertFalse(h.keyboard.isBackspaceRepeating)
+        }
+    }
+
+    @Test
+    fun koreanShortcutUndoOneTapRestoreWithoutDuplicationAndPredictiveGate() {
+        val trm = TextReplacementManager(appContext)
+        trm.addOrUpdateShortcut("안녕", "안녕하세요!", instant = false, lang = "ko")
+
+        withHarness(configure = {
+            enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.VIETNAMESE, LanguageLayout.KOREAN)
+            activeLanguage = LanguageLayout.KOREAN
+            koLayoutStyle = KeyboardPreferences.KO_LAYOUT_2BEOLSIK
+            predictiveTextEnabled = true
+        }) { h ->
+            h.service.syncCoreShortcutsForTest()
+
+            h.raw("ㅇㅏㄴㄴㅕㅇ")
+            h.space()
+            assertEquals("안녕하세요! ", h.text)
+
+            // Backspace undoes to "안녕" and repopulates koCommittedPrefix + koWordBuffer
+            h.backspace()
+            assertEquals("안녕", h.text)
+            assertEquals("안녕", h.service.koWordBufferForTest())
+
+            // 1-tap restore from strip must replace "안녕" cleanly (NOT "안녕안녕하세요! ")
+            h.tap("안녕하세요!")
+            assertEquals("안녕하세요! ", h.text)
+        }
+
+        // With predictiveTextEnabled = false, undo must not populate suggestion strip
+        withHarness(configure = {
+            enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.VIETNAMESE, LanguageLayout.KOREAN)
+            activeLanguage = LanguageLayout.KOREAN
+            koLayoutStyle = KeyboardPreferences.KO_LAYOUT_2BEOLSIK
+            predictiveTextEnabled = false
+        }) { h ->
+            h.service.syncCoreShortcutsForTest()
+
+            h.raw("ㅇㅏㄴㄴㅕㅇ")
+            h.space()
+            assertEquals("안녕하세요! ", h.text)
+
+            h.backspace()
+            assertEquals("안녕", h.text)
+            assertTrue(
+                "Strip must stay empty when predictiveTextEnabled is false, got: ${h.suggestions}",
+                h.suggestions.all { it.isBlank() }
+            )
+        }
+    }
+
+    @Test
+    fun clipboardEditActiveResetsOnFinishInputViewAndPeriodMenuFallsBack() {
+        withHarness(configure = {
+            enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.VIETNAMESE, LanguageLayout.KOREAN)
+            activeLanguage = LanguageLayout.QWERTY
+            dictationEnabled = false
+            periodMenuItems = listOf("dictation")
+        }) { h ->
+            // Clipboard inline edit resets on onFinishInputView()
+            val clip = com.jboard.keyboard.clipboard.ClipboardEntry(
+                id = 1L,
+                text = "edit me",
+                timestamp = System.currentTimeMillis(),
+                isPinned = false
+            )
+            h.service.startClipboardEditForTest(clip)
+            assertTrue("Expected clipboardEditActive=true after startClipboardEdit", h.service.isClipboardEditActiveForTest())
+
+            h.service.onFinishInputView(true)
+            assertFalse("onFinishInputView must clear clipboardEditActive", h.service.isClipboardEditActiveForTest())
+
+            // Also clears on showMainKeyboard()
+            h.service.startClipboardEditForTest(clip)
+            assertTrue(h.service.isClipboardEditActiveForTest())
+            h.service.openMainKeyboardForTest()
+            assertFalse("showMainKeyboard must clear clipboardEditActive", h.service.isClipboardEditActiveForTest())
+
+            // Period menu falls back to quick punctuation chips when all configured items are filtered out
+            val periodMenu = h.service.buildPeriodContextMenuForTest()
+            val content = periodMenu.buildContent()
+            assertTrue("Period menu must not be empty when dictation-only is filtered out", content.childCount > 0)
+        }
+    }
+
+    @Test
+    fun vniDoesNotMutateAbbreviationsOrMixedCaseAndReopenExcludesHangulCjk() {
+        withHarness(configure = {
+            enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.VIETNAMESE, LanguageLayout.KOREAN)
+            activeLanguage = LanguageLayout.VIETNAMESE
+            viInputMethod = KeyboardPreferences.VI_INPUT_VNI
+            autoCapitalizationEnabled = false
+        }) { h ->
+            h.forceCase = true
+
+            // Committed ALL-CAPS abbreviations + VNI digits stay literal
+            h.field.setText("CO")
+            h.field.setSelection(2)
+            h.raw("2")
+            assertEquals("CO2", h.text)
+
+            h.field.setText("A")
+            h.field.setSelection(1)
+            h.raw("4")
+            assertEquals("A4", h.text)
+
+            h.field.setText("O")
+            h.field.setSelection(1)
+            h.raw("2")
+            assertEquals("O2", h.text)
+
+            // Committed mixedCase token + VNI digits stay literal
+            h.field.setText("iPhone")
+            h.field.setSelection(6)
+            h.raw("15")
+            assertEquals("iPhone15", h.text)
+
+            // Live typing CO2 and A4 in VNI mode also stays literal
+            h.field.setText("")
+            h.field.setSelection(0)
+            h.raw("CO2")
+            assertEquals("CO2", h.text)
+
+            h.field.setText("")
+            h.field.setSelection(0)
+            h.raw("A4")
+            assertEquals("A4", h.text)
+
+            // Normal lowercase Vietnamese word in VNI still gets tone
+            h.field.setText("hoa")
+            h.field.setSelection(3)
+            h.raw("2")
+            assertEquals("hoà", h.text)
+            h.space()
+            assertEquals("hoà ", h.text)
+
+            // Hangul / CJK before cursor must NOT be reopened into Vietnamese composing state
+            h.field.setText("안녕 ")
+            h.field.setSelection(3)
+            h.backspace()
+            assertEquals("안녕", h.text)
+            assertEquals("", h.service.viStateForTest().first)
+
+            h.field.setText("漢字 ")
+            h.field.setSelection(3)
+            h.backspace()
+            assertEquals("漢字", h.text)
+            assertEquals("", h.service.viStateForTest().first)
         }
     }
 }
