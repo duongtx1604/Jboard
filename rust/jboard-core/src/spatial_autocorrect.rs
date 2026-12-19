@@ -55,6 +55,13 @@ enum Casing {
     Title,
 }
 
+#[derive(Debug, Clone, Copy)]
+enum ViExistingGuard {
+    InvalidSyllable(u64),
+    LowFreqNoise(u64),
+    UntonedAccented(u64),
+}
+
 #[derive(Debug, Clone)]
 struct Candidate {
     word: String,
@@ -109,10 +116,11 @@ pub fn autocorrect_word(ctx: &AutocorrectContext<'_>) -> Option<String> {
     }
 
     // Strict length guardrails:
-    // - NEVER correct <=2 char words in VI or KO.
-    // - NEVER correct <=1 char words in EN.
+    // - NEVER correct <=2 char words in VI.
+    // - NEVER correct <=1 char words in EN or KO (2-syllable KO is strictly limited
+    //   to high-frequency missing-batchim repair like 안녀 -> 안녕 inside generate_ko_candidates).
     match ctx.lang_code {
-        LANG_VI | LANG_KO => {
+        LANG_VI => {
             if char_count <= 2 {
                 return None;
             }
@@ -171,11 +179,22 @@ pub fn autocorrect_word(ctx: &AutocorrectContext<'_>) -> Option<String> {
     } else {
         None
     };
-    let mut vi_noise_freq: Option<u64> = None;
+    let mut vi_existing_guard: Option<ViExistingGuard> = None;
     if let Some(existing_freq) = active_fst.get(&lower_typed) {
         if let Some(ref mut eng) = vi_engine {
             if !is_valid_vi_syllable(eng, &lower_typed) {
-                vi_noise_freq = Some(existing_freq);
+                vi_existing_guard = Some(ViExistingGuard::InvalidSyllable(existing_freq));
+            } else if existing_freq < 100_000 {
+                // Rare corpus-noise entry in vi.fst (e.g. "phảu", "nau"): may only be
+                // corrected to a much higher-frequency 1-edit sibling or strong bigram match.
+                vi_existing_guard = Some(ViExistingGuard::LowFreqNoise(existing_freq));
+            } else if existing_freq < 250_000
+                && !lower_typed.is_ascii()
+                && vi_word_tone(&lower_typed) == 0
+            {
+                // Accented untoned syllable (e.g. "hiên" -> "hiện") where a Telex tone key
+                // was missed: may only be corrected to a much higher-frequency tone-only sibling.
+                vi_existing_guard = Some(ViExistingGuard::UntonedAccented(existing_freq));
             } else {
                 return None;
             }
@@ -237,7 +256,11 @@ pub fn autocorrect_word(ctx: &AutocorrectContext<'_>) -> Option<String> {
         LANG_VI => {
             if let Some(ref mut eng) = vi_engine {
                 generate_vi_candidates(ctx, eng, &lower_typed, &mut candidates);
-                generate_vi_space_miss_candidates(ctx, eng, &lower_typed, &mut candidates);
+                if vi_existing_guard.is_none()
+                    && !has_strong_single_word_vi_candidate(ctx, eng, char_count, &candidates)
+                {
+                    generate_vi_space_miss_candidates(ctx, eng, &lower_typed, &mut candidates);
+                }
             }
             if ctx.bilingual_en_vi
                 && lower_typed.is_ascii()
@@ -245,13 +268,35 @@ pub fn autocorrect_word(ctx: &AutocorrectContext<'_>) -> Option<String> {
                 && !ctx.personal_ngrams.is_blocked("en", typed)
             {
                 generate_en_candidates_tagged(ctx, &lower_typed, &mut candidates, true);
-                generate_en_space_miss_candidates(ctx, &lower_typed, &mut candidates, true);
+                let best_single_en = best_strong_single_word_en_freq(ctx, &candidates);
+                if best_single_en == 0
+                    || (lower_typed.starts_with('i') && lower_typed.len() <= 4)
+                {
+                    generate_en_space_miss_candidates(
+                        ctx,
+                        &lower_typed,
+                        &mut candidates,
+                        true,
+                        best_single_en,
+                    );
+                }
             }
         }
         LANG_KO => generate_ko_candidates(ctx, &lower_typed, &mut candidates),
         _ => {
             generate_en_candidates_tagged(ctx, &lower_typed, &mut candidates, false);
-            generate_en_space_miss_candidates(ctx, &lower_typed, &mut candidates, false);
+            let best_single_en = best_strong_single_word_en_freq(ctx, &candidates);
+            if best_single_en == 0
+                || (lower_typed.starts_with('i') && lower_typed.len() <= 4)
+            {
+                generate_en_space_miss_candidates(
+                    ctx,
+                    &lower_typed,
+                    &mut candidates,
+                    false,
+                    best_single_en,
+                );
+            }
         }
     }
 
@@ -259,7 +304,8 @@ pub fn autocorrect_word(ctx: &AutocorrectContext<'_>) -> Option<String> {
     // This leverages the full suggestion lexicon so contextually expected words within 1-2 close
     // spatial/diacritic edits are always proposed and prioritized (e.g. "tiếng viêt" -> "việt",
     // "hôm nau" -> "nay", user's custom project names after habitual preceding words).
-    if !prev1_norm.is_empty() {
+    // Skip for 2-syllable KO to preserve strict 2-char KO guardrails.
+    if !prev1_norm.is_empty() && !(ctx.lang_code == LANG_KO && char_count <= 2) {
         generate_context_candidates(
             ctx,
             active_fst,
@@ -304,17 +350,67 @@ pub fn autocorrect_word(ctx: &AutocorrectContext<'_>) -> Option<String> {
             }
         }
         if let Some(ref mut eng) = vi_engine {
+            if let Some(guard) = vi_existing_guard {
+                if !matches!(guard, ViExistingGuard::InvalidSyllable(_))
+                    && (cand.is_split || cand.from_en)
+                {
+                    continue;
+                }
+            }
             if !cand.from_en && !cand.is_split {
                 let is_personal_habit = ctx.personal_ngrams.unigram_count(lang_tag, &cand.word) >= 2;
                 if !is_personal_habit && !is_valid_vi_syllable(eng, &cand.word) {
                     continue;
                 }
-                if let Some(noise_freq) = vi_noise_freq {
-                    // lower_typed is phonotactically IMPOSSIBLE in Vietnamese (e.g. "chúgn", "đag",
-                    // "khômg"), so any valid Vietnamese candidate strictly more frequent than the
-                    // web-corpus typo entry is eligible.
-                    if !is_personal_habit && cand.freq <= noise_freq {
-                        continue;
+                if let Some(guard) = vi_existing_guard {
+                    match guard {
+                        ViExistingGuard::InvalidSyllable(noise_freq) => {
+                            // lower_typed is phonotactically IMPOSSIBLE in Vietnamese (e.g. "chúgn", "đag",
+                            // "khômg"), so any valid Vietnamese candidate strictly more frequent than the
+                            // web-corpus typo entry is eligible.
+                            if !is_personal_habit && cand.freq <= noise_freq {
+                                continue;
+                            }
+                        }
+                        ViExistingGuard::LowFreqNoise(existing_freq) => {
+                            let typed_in_ctx = !prev1_norm.is_empty()
+                                && !ctx.vi_ngram_fst.is_empty()
+                                && ctx
+                                    .vi_ngram_fst
+                                    .get(&format!("{prev1_norm}\t{lower_typed}"))
+                                    .is_some();
+                            if typed_in_ctx {
+                                continue;
+                            }
+                            let cand_in_ctx = !prev1_norm.is_empty()
+                                && !ctx.vi_ngram_fst.is_empty()
+                                && ctx
+                                    .vi_ngram_fst
+                                    .get(&format!("{prev1_norm}\t{}", cand.word))
+                                    .is_some();
+                            let strong_unigram_upgrade = cand.edit_cost <= 0.65
+                                && cand.freq >= existing_freq.saturating_mul(5);
+                            if !is_personal_habit && !strong_unigram_upgrade && !(cand_in_ctx && cand.edit_cost <= 0.85) {
+                                continue;
+                            }
+                        }
+                        ViExistingGuard::UntonedAccented(existing_freq) => {
+                            let typed_in_ctx = !prev1_norm.is_empty()
+                                && !ctx.vi_ngram_fst.is_empty()
+                                && ctx
+                                    .vi_ngram_fst
+                                    .get(&format!("{prev1_norm}\t{lower_typed}"))
+                                    .is_some();
+                            if typed_in_ctx {
+                                continue;
+                            }
+                            let is_tone_only_sibling = cand.edit_cost <= 0.22
+                                && cand.freq >= existing_freq.saturating_add(150_000)
+                                && fold_vi_ascii(&cand.word) == fold_vi_ascii(&lower_typed);
+                            if !is_personal_habit && !is_tone_only_sibling {
+                                continue;
+                            }
+                        }
                     }
                 }
             }
@@ -347,7 +443,7 @@ pub fn autocorrect_word(ctx: &AutocorrectContext<'_>) -> Option<String> {
                 ctx_word,
             )
         };
-        let score = freq_term * 0.65 - cand.edit_cost * 4.2 + ctx_bonus;
+        let score = freq_term * 1.15 - cand.edit_cost * 4.2 + ctx_bonus;
 
         if score > best_score {
             best_score = score;
@@ -620,6 +716,55 @@ fn generate_en_candidates_tagged(
         }
     }
 
+    // 2b. Shifted double-letter slip (e.g. metting -> meeting, felling -> feeling, nedded -> needed).
+    if m >= 4 {
+        for i in 0..m.saturating_sub(1) {
+            if chars[i] != chars[i + 1] {
+                continue;
+            }
+            if i > 0 && chars[i - 1] != chars[i] {
+                buf.clear();
+                for &c in &chars[..i] {
+                    buf.push(c);
+                }
+                buf.push(chars[i - 1]);
+                for &c in &chars[i + 1..m] {
+                    buf.push(c);
+                }
+                if let Some(freq) = ctx.en_fst.get(&buf) {
+                    push_candidate_ext(
+                        candidates,
+                        &buf,
+                        freq,
+                        0.50 + bilingual_bias,
+                        false,
+                        from_en_in_vi,
+                    );
+                }
+            }
+            if i + 2 < m && chars[i + 2] != chars[i + 1] {
+                buf.clear();
+                for &c in &chars[..=i] {
+                    buf.push(c);
+                }
+                buf.push(chars[i + 2]);
+                for &c in &chars[i + 2..m] {
+                    buf.push(c);
+                }
+                if let Some(freq) = ctx.en_fst.get(&buf) {
+                    push_candidate_ext(
+                        candidates,
+                        &buf,
+                        freq,
+                        0.50 + bilingual_bias,
+                        false,
+                        from_en_in_vi,
+                    );
+                }
+            }
+        }
+    }
+
     // 3a. Single deletion (extra typed char, e.g. helllo -> hello, thhe -> the).
     if m >= 3 {
         for i in 0..m {
@@ -687,14 +832,40 @@ fn generate_en_candidates_tagged(
     }
 }
 
+/// Returns the highest frequency among valid, non-blocked, 1-edit single-word EN candidates
+/// that exceed the high-frequency threshold, or `0` if none exists.
+fn best_strong_single_word_en_freq(ctx: &AutocorrectContext<'_>, candidates: &[Candidate]) -> u64 {
+    let ref_freq = ctx.en_fst.get("the").unwrap_or(0);
+    let min_strong = if ref_freq >= 100_000 {
+        500_000
+    } else if ref_freq > 0 {
+        (ref_freq / 2).max(1)
+    } else {
+        1
+    };
+    candidates
+        .iter()
+        .filter(|c| {
+            !c.is_split
+                && c.edit_cost <= 0.85
+                && c.freq >= min_strong
+                && !ctx.personal_ngrams.is_blocked("en", &c.word)
+        })
+        .map(|c| c.freq)
+        .max()
+        .unwrap_or(0)
+}
+
 /// Space-Miss 2-word splitting for English (`iam -> I am`, `thankyou -> thank you`,
 /// `goodmorning -> good morning`, `inthe -> in the`, `onthe -> on the`).
 /// Strictly verified against `en.fst`; valid single words are already returned early before this runs.
+/// When `best_single_en > 0`, only a higher-frequency `"i" + word` split (like `iam -> I am`) may compete.
 fn generate_en_space_miss_candidates(
     ctx: &AutocorrectContext<'_>,
     lower_typed: &str,
     candidates: &mut Vec<Candidate>,
     from_en_in_vi: bool,
+    best_single_en: u64,
 ) {
     if !lower_typed.is_ascii() || ctx.en_fst.is_empty() {
         return;
@@ -741,6 +912,9 @@ fn generate_en_space_miss_candidates(
         }
 
         let pair_freq = ((f1 as f64) * (f2 as f64)).sqrt() as u64;
+        if best_single_en > 0 && !(left == "i" && right.len() >= 2 && pair_freq > best_single_en) {
+            continue;
+        }
         // "i" + common verb/word (e.g. "iam" -> "I am") gets slightly lower cost so it beats
         // lower-frequency 1-edit neighbors like "aim"/"jam", while general splits stay at 0.62
         // so clear 1-edit single-word typos (e.g. "godo" -> "good") still win.
@@ -778,6 +952,72 @@ fn generate_en_space_miss_candidates(
 // Vietnamese Autocorrect (LANG_VI = 1)
 // ============================================================================
 
+/// Returns true if `candidates` already has a valid, non-blocked, high-frequency 1-edit
+/// single-word Vietnamese candidate so Space-Miss splitting must not override it.
+fn has_strong_single_word_vi_candidate(
+    ctx: &AutocorrectContext<'_>,
+    engine: &mut ViTelexEngine,
+    typed_char_count: usize,
+    candidates: &[Candidate],
+) -> bool {
+    let ref_freq = ctx.vi_fst.get("không").unwrap_or(0);
+    let min_strong = if ref_freq >= 100_000 {
+        100_000
+    } else if ref_freq > 0 {
+        (ref_freq / 2).max(1)
+    } else {
+        1
+    };
+    candidates.iter().any(|c| {
+        !c.is_split
+            && !c.from_en
+            && c.edit_cost <= 0.85
+            && c.word.chars().count().abs_diff(typed_char_count) <= 1
+            && c.freq >= min_strong
+            && !ctx.personal_ngrams.is_blocked("vi", &c.word)
+            && is_valid_vi_syllable(engine, &c.word)
+    })
+}
+
+#[inline]
+fn vi_word_tone(word: &str) -> u8 {
+    for ch in word.chars() {
+        let (_, _, t) = decompose_vi_char(ch);
+        if t != 0 {
+            return t;
+        }
+    }
+    0
+}
+
+/// Checks if replacing any single character in `chars` with a QWERTY neighbor yields
+/// a valid Vietnamese syllable in `vi_fst`.
+fn has_any_valid_vi_qwerty_sub(
+    ctx: &AutocorrectContext<'_>,
+    engine: &mut ViTelexEngine,
+    chars: &[char],
+    buf: &mut String,
+) -> bool {
+    let m = chars.len();
+    for i in 0..m {
+        let base = fold_vi_char(chars[i]);
+        for &nb in qwerty_neighbors(base) {
+            buf.clear();
+            for &c in &chars[..i] {
+                buf.push(c);
+            }
+            buf.push(nb);
+            for &c in &chars[i + 1..m] {
+                buf.push(c);
+            }
+            if ctx.vi_fst.get(buf).is_some() && is_valid_vi_syllable(engine, buf) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
 fn generate_vi_candidates(
     ctx: &AutocorrectContext<'_>,
     engine: &mut ViTelexEngine,
@@ -796,6 +1036,30 @@ fn generate_vi_candidates(
 
     let folded = fold_vi_ascii(lower_typed);
     let mut buf = String::with_capacity(lower_typed.len() + 8);
+
+    // Fast-path (`trailing_extra_char`): accidental trailing ASCII letter on an already-valid
+    // accented Vietnamese word (e.g. điệnt->điện, máyf->máy, nhắnz->nhắn, ngàya->ngày, quảa->quả).
+    // Guarded so genuine 1-1 QWERTY substitutions (chàl->chào, tiếnh->tiếng, chúmg->chúng,
+    // gắmg->gắng, phảu->phải) and untoned Telex tone-key slips (ngươid->người, tiênga->tiếng)
+    // still flow through full candidate generation.
+    if m >= 4 && chars[m - 1].is_ascii_alphabetic() {
+        let last_ch = chars[m - 1];
+        let last_byte = lower_typed.len() - last_ch.len_utf8();
+        let prefix = &lower_typed[..last_byte];
+        let prefix_is_accented = !prefix.is_ascii();
+        let prefix_has_tone_or_dup =
+            vi_word_tone(prefix) != 0 || fold_vi_char(chars[m - 2]) == last_ch;
+        if prefix_is_accented && prefix_has_tone_or_dup {
+            if let Some(prefix_freq) = ctx.vi_fst.get(prefix) {
+                if is_valid_vi_syllable(engine, prefix)
+                    && !has_any_valid_vi_qwerty_sub(ctx, engine, &chars[..m], &mut buf)
+                {
+                    push_candidate(candidates, prefix, prefix_freq, 0.15);
+                    return;
+                }
+            }
+        }
+    }
 
     // Class 4a: Exact folded ASCII lookup via vi_folded.fst -> verify in vi.fst.
     // Catches all Telex diacritic/tone/horn/circumflex slips: đưọc->được, ngưòi->người, ngươì->người.
@@ -1404,10 +1668,10 @@ fn vi_diacritic_distance(typed: &str, cand: &str) -> f64 {
     }
 
     let mut cost = 0.0f64;
-    // Tone comparison: exact tone match = 0.0; typed had no tone = gentle 0.16; mismatched tone = 0.34.
+    // Tone comparison: exact tone match = 0.0; typed had no tone = gentle 0.20; mismatched tone = 0.34.
     if typed_tone != cand_tone {
         if typed_tone == 0 {
-            cost += 0.16;
+            cost += 0.20;
         } else {
             cost += 0.34;
         }
@@ -1421,11 +1685,20 @@ fn vi_diacritic_distance(typed: &str, cand: &str) -> f64 {
 // Korean 2-Beolsik Autocorrect (LANG_KO = 2)
 // ============================================================================
 
+#[inline]
+fn is_hangul_without_batchim(ch: char) -> bool {
+    let code = ch as u32;
+    (0xAC00..=0xD7A3).contains(&code) && (code - 0xAC00) % 28 == 0
+}
+
+const KO_BATCHIM_JAMOS: &[char] = &['ㅇ', 'ㄴ', 'ㄱ', 'ㄹ', 'ㅁ', 'ㅂ', 'ㅅ', 'ㅎ'];
+
 fn generate_ko_candidates(
     ctx: &AutocorrectContext<'_>,
     lower_typed: &str,
     candidates: &mut Vec<Candidate>,
 ) {
+    let syllable_count = lower_typed.chars().count();
     // Decompose syllables to atomic 2-beolsik keystrokes (splitting compound vowels & double batchim).
     let raw_jamo = decompose_ko_jamo(lower_typed);
     let mut jamo = ['\0'; MAX_WORD_CHARS * 3];
@@ -1449,6 +1722,47 @@ fn generate_ko_candidates(
 
     let mut engine = KoHangulEngine::new();
     let mut scratch = ['\0'; MAX_WORD_CHARS * 3 + 2];
+
+    // 2-syllable KO guardrail: ONLY allow high-frequency missing-batchim repair
+    // (e.g. 안녀 -> 안녕) when the final syllable has no batchim; never alter
+    // 2-syllable words that already end with a batchim (안녇, 한극, 오늗).
+    if syllable_count == 2 {
+        let Some(last_syl) = lower_typed.chars().last() else {
+            return;
+        };
+        if !is_hangul_without_batchim(last_syl) || n + 1 >= scratch.len() {
+            return;
+        }
+        let ref_freq = ctx
+            .ko_fst
+            .get("안녕")
+            .or_else(|| ctx.ko_fst.get("한국"))
+            .unwrap_or(0);
+        let min_2syl_freq = if ref_freq >= 100_000 {
+            750_000
+        } else if ref_freq > 0 {
+            (ref_freq / 2).max(1)
+        } else {
+            1
+        };
+        scratch[..n].copy_from_slice(&jamo[..n]);
+        for &bat in KO_BATCHIM_JAMOS {
+            scratch[n] = bat;
+            engine.reset();
+            for &j in &scratch[..n + 1] {
+                engine.push_char_in_place(j);
+            }
+            let composed = engine.full_word();
+            if composed.chars().count() == 2 {
+                if let Some(freq) = ctx.ko_fst.get(composed) {
+                    if freq >= min_2syl_freq {
+                        push_candidate(candidates, composed, freq, 0.58);
+                    }
+                }
+            }
+        }
+        return;
+    }
 
     let mut try_recompose = |seq: &[char], cost: f64| {
         engine.reset();
@@ -1505,6 +1819,77 @@ fn generate_ko_candidates(
             for &ins in KO_INSERT_JAMOS {
                 scratch[i] = ins;
                 try_recompose(&scratch[..n + 1], 0.65);
+            }
+        }
+    }
+
+    // 4. Relaxed KO Jamo-DL fallback for high-frequency multi-jamo vowel/batchim slips
+    //    (e.g. 화이탐 -> 화이팅) via `ko_jamo_fst` prefix lookup when 1-edit found no strong match.
+    if syllable_count >= 3
+        && !ctx.ko_jamo_fst.is_empty()
+        && !candidates.iter().any(|c| c.edit_cost < 0.75)
+    {
+        let ref_freq = ctx
+            .ko_fst
+            .get("안녕")
+            .or_else(|| ctx.ko_fst.get("한국"))
+            .unwrap_or(0);
+        let min_dl_freq = if ref_freq >= 100_000 {
+            500_000
+        } else if ref_freq > 0 {
+            (ref_freq / 2).max(1)
+        } else {
+            1
+        };
+        let typed_atomic: String = jamo[..n].iter().collect();
+        let rj_chars: Vec<(usize, char)> = raw_jamo.char_indices().collect();
+        let rj_len = rj_chars.len();
+        let prefix_lens: [usize; 2] = [rj_len.saturating_sub(2), rj_len.saturating_sub(3)];
+        let mut cand_atomic = String::with_capacity(n + 4);
+
+        for &plen in &prefix_lens {
+            if plen < 3 || plen >= rj_len {
+                continue;
+            }
+            let end_byte = rj_chars[plen].0;
+            let prefix_jamo = &raw_jamo[..end_byte];
+            for (cand_word, _) in ctx.ko_jamo_fst.suggest_mapped_prefix(prefix_jamo, 24) {
+                if cand_word == lower_typed
+                    || cand_word.chars().count().abs_diff(syllable_count) > 1
+                {
+                    continue;
+                }
+                let Some(freq) = ctx.ko_fst.get(&cand_word) else {
+                    continue;
+                };
+                if freq < min_dl_freq {
+                    continue;
+                }
+                cand_atomic.clear();
+                for ch in decompose_ko_jamo(&cand_word).chars() {
+                    let (a, b) = split_atomic_ko_jamo(ch);
+                    cand_atomic.push(a);
+                    if let Some(second) = b {
+                        cand_atomic.push(second);
+                    }
+                }
+                let dist = crate::lexicon_fst::weighted_damerau_levenshtein(
+                    &typed_atomic,
+                    &cand_atomic,
+                    |a, b| {
+                        if a == b {
+                            0.0
+                        } else {
+                            (ko_2beolsik_distance(a, b) * 0.35).min(0.65)
+                        }
+                    },
+                );
+                if dist <= 1.15 {
+                    push_candidate(candidates, &cand_word, freq, dist);
+                }
+            }
+            if !candidates.is_empty() {
+                break;
             }
         }
     }
