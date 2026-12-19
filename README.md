@@ -3,7 +3,7 @@
 [![Release](https://img.shields.io/github/v/release/duongtx1604/Jboard?sort=semver)](https://github.com/duongtx1604/Jboard/releases)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
 
-**Jboard** (`com.jboard.keyboard`) is a custom, **100% offline** Android Input Method Editor (IME) combining an iOS Classic **Direct Canvas UI** (`<8.3ms` @ 120Hz) with a zero-GC **Rust native core** (`libjboard_core.so`, `arm64-v8a`) tailored for **English, Vietnamese (Telex), and Korean (2-beolsik)**.
+**Jboard** (`com.jboard.keyboard`) is a custom, **100% offline** Android Input Method Editor (IME) combining an iOS Classic **Direct Canvas UI** (`<8.3ms` @ 120Hz) with a low-allocation **Rust native core** (`libjboard_core.so`, `arm64-v8a`) tailored for **English, Vietnamese (Telex), and Korean (2-beolsik)**.
 
 > Forked from [`qxmcu/ios-keyboard-android`](https://github.com/qxmcu/ios-keyboard-android) (Apache-2.0) and powered by [`bamboo-vi/bamboo-core`](https://github.com/bamboo-vi/bamboo-core) (MIT) for Vietnamese Telex and [`BurntSushi/fst`](https://github.com/BurntSushi/fst) for memory-mapped dictionaries.
 
@@ -52,7 +52,8 @@ Switch seamlessly via the **Globe** key (`English` $\leftrightarrow$ `Tiếng Vi
   - Default Jboard behavior: auto-expand on **Space or punctuation** with **1-tap Backspace Undo**, plus optional **Instant Expand** mode (global or per shortcut) and multi-line phrases.
   - **JSON Import/Export** via Android Storage Access Framework (SAF) for both Text Replacement and Personal Dictionary.
 - **Enhanced Clipboard:** history, pinned items, 2-minute Quick Paste / OTP chip on the suggestion bar, and **Android 13+ `EXTRA_IS_SENSITIVE` protection** so passwords from password managers are never saved.
-- **Voice-to-Text (`en-US` / `vi-VN` / `ko-KR`):** automatically follows your active keyboard language via Android's system `SpeechRecognizer` without requiring `INTERNET` permission.
+- **Voice-to-Text (`en-US` / `vi-VN` / `ko-KR`):** automatically follows your active keyboard language via Android's system `SpeechRecognizer`. Jboard itself has no `INTERNET` permission, but the **system** recognizer service decides whether audio is processed on-device or in the cloud (enable your phone's offline speech pack to keep dictation fully local).
+- **Writing Tools (on-device, rule-based):** Proofread / Rewrite / Friendly / Professional / Concise / Summary / List / Table run entirely on the phone with deterministic rules and extractive summaries — no neural model, no API keys, no network.
 
 ---
 
@@ -61,7 +62,8 @@ Switch seamlessly via the **Globe** key (`English` $\leftrightarrow$ `Tiếng Vi
 Jboard strips all network and package-installer permissions (including transitive permissions from libraries via `tools:node="remove"`):
 - **Declared permissions:** `android.permission.VIBRATE` and `android.permission.RECORD_AUDIO` only.
 - **Zero network access:** `INTERNET` and `ACCESS_NETWORK_STATE` are completely absent from the built APK (verifiable via `aapt2 dump permissions`).
-- No telemetry, no cloud sync, no online AI/Translate features.
+- No telemetry, no cloud sync, no online AI/Translate features, no in-app updater: the app contains no networking code at all (guarded by `OfflineAuditRemediationTest` and the CI `aapt2` permission check).
+- Backups are plain JSON you export yourself via SAF; restore only applies known user settings (allowlist), and API keys left by older builds are wiped on upgrade.
 
 ---
 
@@ -77,8 +79,12 @@ Jboard strips all network and package-installer permissions (including transitiv
 cd rust/jboard-core && cargo test
 
 # 2. Cross-compile ARM64 native library (release, ~830 KB)
+# (libjboard_core.so is a build output, not committed; packaging fails fast if it is missing)
 cargo ndk -t arm64-v8a -o ../../app/src/main/jniLibs build --release
 cd ../..
+
+# (optional) Rebuild FST dictionaries from corpora: corpus dir = --corpus-dir, $JBOARD_CORPUS_DIR or ./corpora
+# cargo run --release --manifest-path rust/fst-builder/Cargo.toml -- --corpus-dir /path/to/corpora
 
 # 3. Run Jboard Android unit/integration tests & build APK
 ./gradlew testDebugUnitTest \
