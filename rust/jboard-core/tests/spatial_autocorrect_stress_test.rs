@@ -769,12 +769,16 @@ fn test_spatial_autocorrect_lq01_vi_trailing_slips_anti_split_en_freq_and_ko_jam
         );
     }
 
-    // (2) VI tone / adjacent-vowel slips.
+    // (2) VI tone / adjacent-vowel slips (with tightened V222-02 ViExistingGuard:
+    // untoned accented words like "hiên", "thê", "xuôi", "trêu", "nghiên" are protected
+    // without context, and repaired when a strong context bigram confirms the toned form;
+    // valid vi.fst words with freq >= 15_000 are never overwritten, while < 15_000 noise
+    // like "nau" still repairs with context).
     let vi_slip_cases: &[(&str, &str, &str, &str)] = &[
-        ("", "hiên", "hieen", "hiện"),
-        ("", "hiên", "", "hiện"),
-        ("", "phảu", "phair", "phải"),
-        ("", "phảu", "", "phải"),
+        ("thực", "hiên", "hieen", "hiện"),
+        ("xuất", "hiên", "", "hiện"),
+        ("", "tôu", "toou", "tôi"),
+        ("", "thờu", "thowif", "thời"),
         ("hôm", "nau", "nau", "nay"),
     ];
     for &(prev1, typed, raw, expected) in vi_slip_cases {
@@ -783,6 +787,13 @@ fn test_spatial_autocorrect_lq01_vi_trailing_slips_anti_split_en_freq_and_ko_jam
             got.as_deref(),
             Some(expected),
             "LQ-01 (2) VI tone/adjacent-vowel slip failed for ({prev1}) '{typed}' [raw='{raw}']: expected Some('{expected}'), got {got:?}"
+        );
+    }
+    for protected in ["hiên", "thê", "xuôi", "trêu", "nghiên"] {
+        assert_eq!(
+            state.autocorrect_word(LANG_VI, "", "", protected, "", &[], &[]),
+            None,
+            "V222-02 ViExistingGuard must protect untoned accented word '{protected}' without context"
         );
     }
 

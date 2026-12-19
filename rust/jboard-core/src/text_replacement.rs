@@ -107,8 +107,10 @@ pub fn is_valid_shortcut_left_boundary(text_before_token: &str) -> bool {
 }
 
 /// Returns `true` when `text_after_token` begins at a valid standalone right word boundary
-/// (empty, whitespace, closing bracket/quote, or punctuation — NOT a letter or digit).
-/// Prevents expanding shortcuts when editing mid-word (e.g. cursor in `k|ết` or `omw|s`).
+/// (empty, whitespace, closing bracket/quote, or safe punctuation — NOT a letter, digit,
+/// joiner `_ - / . @ '`, or Unicode combining mark `U+0300..=U+036F`).
+/// Prevents expanding shortcuts when editing mid-word, identifiers, paths, domains, or NFD marks
+/// (e.g. cursor in `k|ết`, `omw|s`, `k|_id`, `k|-bar`, `k|/path`, `k|.com`, `k|@mail`, `k|'s`).
 pub fn is_valid_shortcut_right_boundary(text_after_token: &str) -> bool {
     let Some(next) = text_after_token.chars().next() else {
         return true;
@@ -116,7 +118,22 @@ pub fn is_valid_shortcut_right_boundary(text_after_token: &str) -> bool {
     if next.is_whitespace() || next == '\u{00A0}' || next == '\u{200B}' {
         return true;
     }
-    !next.is_alphanumeric()
+    if next.is_alphanumeric() {
+        return false;
+    }
+    if matches!(
+        next,
+        '_' | '-' | '/' | '.' | '@' | '\'' | '\u{0300}'..='\u{036F}'
+    ) {
+        return false;
+    }
+    true
+}
+
+/// Alias for [`is_valid_shortcut_right_boundary`].
+#[inline]
+pub fn is_standalone_right_boundary(text_after_token: &str) -> bool {
+    is_valid_shortcut_right_boundary(text_after_token)
 }
 
 /// Parses an Espanso-style cursor marker (`$|$`) inside a replacement phrase.
@@ -259,7 +276,7 @@ impl TextReplacementEngine {
 
     /// Reverse-suffix multi-word shortcut matcher: inspects `text_before_cursor` for any
     /// multi-word shortcut (containing whitespace) ending at the cursor on a valid left boundary.
-    /// Returns `(matched_key_len_chars, phrase)` choosing the longest match.
+    /// Returns `(matched_key_utf16_len, phrase)` choosing the longest match.
     pub fn match_multiword_suffix(
         &self,
         text_before_cursor: &str,
@@ -287,9 +304,9 @@ impl TextReplacementEngine {
                 let prefix_len = lower_before.len() - key.len();
                 let left_prefix = &lower_before[..prefix_len];
                 if is_valid_shortcut_left_boundary(left_prefix) {
-                    let key_chars = key.chars().count();
-                    if best.map_or(true, |(b_len, _)| key_chars > b_len) {
-                        best = Some((key_chars, entry.phrase.as_str()));
+                    let key_utf16_len = key.encode_utf16().count();
+                    if best.map_or(true, |(b_len, _)| key_utf16_len > b_len) {
+                        best = Some((key_utf16_len, entry.phrase.as_str()));
                     }
                 }
             }
@@ -799,13 +816,16 @@ mod tests {
         }"#;
         engine.sync_from_json(json).unwrap();
 
-        // Right-boundary blocks mid-word cursor (e.g. k|ết, k|1), allows whitespace/punct/end.
+        // Right-boundary blocks mid-word cursor (e.g. k|ết, k|1) and joiners (_ - / . @ ' combining),
+        // while allowing empty, whitespace, closing delimiters, and standalone punctuation (, ! ?).
         assert_eq!(engine.match_shortcut_bilateral("em ", "ết", "k", "k", true, "vi"), None);
         assert_eq!(engine.match_shortcut_bilateral("em ", "123", "k", "k", true, "vi"), None);
+        assert_eq!(engine.match_shortcut_bilateral("em ", ".", "k", "k", true, "vi"), None);
         assert_eq!(engine.match_shortcut_bilateral("em ", "", "k", "k", true, "vi"), Some("không"));
         assert_eq!(engine.match_shortcut_bilateral("em ", " đi", "k", "k", true, "vi"), Some("không"));
         assert_eq!(engine.match_shortcut_bilateral("em ", ")", "k", "k", true, "vi"), Some("không"));
-        assert_eq!(engine.match_shortcut_bilateral("em ", ".", "k", "k", true, "vi"), Some("không"));
+        assert_eq!(engine.match_shortcut_bilateral("em ", ",", "k", "k", true, "vi"), Some("không"));
+        assert_eq!(engine.match_shortcut_bilateral("em ", "!", "k", "k", true, "vi"), Some("không"));
 
         // Multi-word reverse-suffix matching.
         assert_eq!(
@@ -825,5 +845,73 @@ mod tests {
         assert_eq!(split_cursor_marker("「$|$」"), ("「」".to_string(), Some(1)));
         assert_eq!(split_cursor_marker("[$|$]()"), ("[]()".to_string(), Some(3)));
         assert_eq!(split_cursor_marker("không"), ("không".to_string(), None));
+    }
+
+    #[test]
+    fn test_multiword_suffix_utf16_surrogate_emoji_and_strict_right_boundary() {
+        let mut engine = TextReplacementEngine::new();
+        let json = r#"{
+            "version": 1,
+            "globalInstantExpand": false,
+            "shortcuts": [
+                { "key": "ok 🚀", "phrase": "launched!", "lang": "all" },
+                { "key": "🚀 🎉", "phrase": "celebration!", "lang": "all" },
+                { "key": "k", "phrase": "không", "lang": "vi" }
+            ],
+            "personalWords": []
+        }"#;
+        engine.sync_from_json(json).unwrap();
+
+        // "ok 🚀" has 4 Unicode scalars but 5 UTF-16 code units ('o','k',' ', high-surrogate, low-surrogate).
+        assert_eq!("ok 🚀".chars().count(), 4);
+        assert_eq!("ok 🚀".encode_utf16().count(), 5);
+        assert_eq!(
+            engine.match_multiword_suffix("ship ok 🚀", "", true, "en"),
+            Some((5, "launched!"))
+        );
+
+        // "🚀 🎉" has 3 Unicode scalars but 5 UTF-16 code units (2 + 1 + 2).
+        assert_eq!("🚀 🎉".chars().count(), 3);
+        assert_eq!("🚀 🎉".encode_utf16().count(), 5);
+        assert_eq!(
+            engine.match_multiword_suffix("yay 🚀 🎉", " ", true, "en"),
+            Some((5, "celebration!"))
+        );
+
+        // Strict right-boundary rejects '_', '-', '/', '.', '@', '\'' and Unicode combining marks 0x0300..=0x036F.
+        for blocked_after in [
+            "_id",
+            "-bar",
+            "/path",
+            ".com",
+            "@example.com",
+            "'s",
+            "\u{0300}",
+            "\u{0301}",
+            "\u{036F}",
+        ] {
+            assert!(
+                !is_standalone_right_boundary(blocked_after),
+                "right boundary must reject '{blocked_after:?}'"
+            );
+            assert_eq!(
+                engine.match_shortcut_bilateral("em ", blocked_after, "k", "k", true, "vi"),
+                None,
+                "bilateral shortcut must NOT expand before '{blocked_after:?}'"
+            );
+            assert_eq!(
+                engine.match_multiword_suffix("ship ok 🚀", blocked_after, true, "en"),
+                None,
+                "multiword suffix must NOT expand before '{blocked_after:?}'"
+            );
+        }
+
+        // Valid right boundaries remain allowed.
+        for allowed_after in ["", " ", "\n", ",", "!", "?", ")", "]", "}", "」"] {
+            assert!(
+                is_standalone_right_boundary(allowed_after),
+                "right boundary should allow '{allowed_after:?}'"
+            );
+        }
     }
 }

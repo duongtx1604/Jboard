@@ -265,11 +265,71 @@ impl JboardCoreState {
         }
     }
 
+    /// Exact O(1) dictionary membership check across the active language FST
+    /// (`en_fst` / `vi_fst` / `ko_fst`) and the personal dictionary (`text_replacement`).
+    /// In bilingual EN+VI mode, also checks `en_fst` and `"en"` personal words.
+    pub fn is_known_word(&self, lang_code: i32, word: &str) -> bool {
+        let trimmed = word.trim();
+        if trimmed.is_empty() {
+            return false;
+        }
+        let lang_tag = Self::lang_tag(lang_code);
+        if self.lexicon_for_lang(lang_code).get(trimmed).is_some()
+            || self
+                .text_replacement
+                .contains_personal_word(lang_tag, trimmed)
+        {
+            return true;
+        }
+        if lang_code == LANG_VI
+            && self.bilingual_en_vi
+            && (self.en_fst.get(trimmed).is_some()
+                || self.text_replacement.contains_personal_word("en", trimmed))
+        {
+            return true;
+        }
+        false
+    }
+
+    /// Bilateral (left + right boundary) text-replacement lookup delegating to
+    /// [`TextReplacementEngine::match_shortcut_bilateral`].
+    /// Accepts `before_cursor` either with the current token still attached (as returned by
+    /// `InputConnection.getTextBeforeCursor`) or already trimmed to text preceding the token.
+    pub fn match_shortcut_bilateral(
+        &self,
+        lang_code: i32,
+        raw: &str,
+        composed: &str,
+        before_cursor: &str,
+        after_cursor: &str,
+        trigger_is_boundary: bool,
+    ) -> Option<&str> {
+        let active_lang = Self::lang_tag(lang_code);
+        let text_before_token = if !composed.is_empty() && before_cursor.ends_with(composed) {
+            &before_cursor[..before_cursor.len() - composed.len()]
+        } else if !raw.is_empty() && before_cursor.ends_with(raw) {
+            &before_cursor[..before_cursor.len() - raw.len()]
+        } else {
+            before_cursor
+        };
+        self.text_replacement.match_shortcut_bilateral(
+            text_before_token,
+            after_cursor,
+            raw,
+            composed,
+            trigger_is_boundary,
+            active_lang,
+        )
+    }
+
     /// Context-aware current-word suggestion:
     /// 1. Context candidates from `(prev2, prev1)` n-grams (personal + static) filtered by `prefix`
     ///    (exact, VI tone-folded, or KO Jamo-NFD) — e.g. `"xin c"` -> `"chào"`, `"안녕 ㅎ"` -> `"하세요"`.
-    /// 2. Personal learned unigrams (`count >= 2`) + explicit Personal Dictionary words.
-    /// 3. Language-specific FST lexicon (`vi.fst`/`vi_folded.fst`, `ko_jamo.fst`/`ko.fst`, `en.fst`).
+    /// 1b. LQ-06 Vietnamese 2-syllable compound continuations via `vi_fst.suggest_vi_compounds`
+    ///     when `lang_code == LANG_VI` and `prev1` is non-empty (e.g. `"bàn"` + `"ph"` -> `"phím"`).
+    /// 2. Explicit Personal Dictionary words.
+    /// 3. Learned Personal Unigrams (`count >= 2`).
+    /// 4. Language-specific FST lexicon (`vi.fst`/`vi_folded.fst`, `ko_jamo.fst`/`ko.fst`, `en.fst`).
     pub fn suggest_in_context(
         &self,
         lang_code: i32,
@@ -297,6 +357,27 @@ impl JboardCoreState {
                     && !merged.iter().any(|e| e.eq_ignore_ascii_case(&w))
                 {
                     merged.push(w);
+                }
+            }
+
+            // 1b. LQ-06: Direct prefix-filtered VI 2-syllable compound continuations
+            // (catches compounds outside top-16 unprefixed followers & vi.fst-only compounds).
+            if lang_code == LANG_VI && merged.len() < max_items {
+                let compound_hits = self.vi_fst.suggest_vi_compounds(
+                    prefix,
+                    prev1,
+                    &self.vi_ngram_fst,
+                    max_items.saturating_add(4),
+                );
+                for (w, _) in compound_hits {
+                    if merged.len() >= max_items {
+                        break;
+                    }
+                    if !self.personal_ngrams.is_blocked(lang_tag, &w)
+                        && !merged.iter().any(|e| e.eq_ignore_ascii_case(&w))
+                    {
+                        merged.push(w);
+                    }
                 }
             }
         }
@@ -411,27 +492,27 @@ impl JboardCoreState {
             LANG_VI => {
                 let folded = fold_vi_ascii(prefix);
                 let has_diacritics = prefix.to_lowercase() != folded;
-                let mut vi_candidates: Vec<String> = Vec::with_capacity(fetch_k);
+                let mut vi_candidates: Vec<(String, u64)> = Vec::with_capacity(fetch_k);
                 if !has_diacritics && !self.vi_folded_fst.is_empty() && !folded.is_empty() {
                     // Pure ASCII VI prefix: vi_folded.fst already indexes ALL Vietnamese words
                     // (both accented and unaccented) — single FST scan cuts latency in half!
                     let folded_hits = self.vi_folded_fst.suggest_mapped_prefix(&folded, fetch_k);
-                    for (w, _) in folded_hits {
+                    for (w, f) in folded_hits {
                         if !self.personal_ngrams.is_blocked(lang_tag, &w)
                             && !merged.iter().any(|e| e.eq_ignore_ascii_case(&w))
-                            && !vi_candidates.iter().any(|e| e.eq_ignore_ascii_case(&w))
+                            && !vi_candidates.iter().any(|(e, _)| e.eq_ignore_ascii_case(&w))
                         {
-                            vi_candidates.push(w);
+                            vi_candidates.push((w, f));
                         }
                     }
                 } else {
                     let exact_hits = self.vi_fst.suggest_prefix(prefix, fetch_k);
-                    for (w, _) in exact_hits {
+                    for (w, f) in exact_hits {
                         if !self.personal_ngrams.is_blocked(lang_tag, &w)
                             && !merged.iter().any(|e| e.eq_ignore_ascii_case(&w))
-                            && !vi_candidates.iter().any(|e| e.eq_ignore_ascii_case(&w))
+                            && !vi_candidates.iter().any(|(e, _)| e.eq_ignore_ascii_case(&w))
                         {
-                            vi_candidates.push(w);
+                            vi_candidates.push((w, f));
                         }
                     }
                     if vi_candidates.len() < fetch_k
@@ -439,65 +520,96 @@ impl JboardCoreState {
                         && !folded.is_empty()
                     {
                         let folded_hits = self.vi_folded_fst.suggest_mapped_prefix(&folded, fetch_k);
-                        for (w, _) in folded_hits {
+                        for (w, f) in folded_hits {
                             if !self.personal_ngrams.is_blocked(lang_tag, &w)
                                 && !merged.iter().any(|e| e.eq_ignore_ascii_case(&w))
-                                && !vi_candidates.iter().any(|e| e.eq_ignore_ascii_case(&w))
+                                && !vi_candidates.iter().any(|(e, _)| e.eq_ignore_ascii_case(&w))
                             {
-                                vi_candidates.push(w);
+                                vi_candidates.push((w, f));
                             }
                         }
                     }
                 }
 
                 if self.bilingual_en_vi && !has_diacritics && prefix.is_ascii() && !self.en_fst.is_empty() {
-                    let mut en_candidates: Vec<String> = Vec::with_capacity(fetch_k);
-                    for (w, _) in self.en_fst.suggest_prefix(prefix, fetch_k) {
+                    let mut en_candidates: Vec<(String, u64)> = Vec::with_capacity(fetch_k);
+                    for (w, f) in self.en_fst.suggest_prefix(prefix, fetch_k) {
                         if !self.personal_ngrams.is_blocked("en", &w)
                             && !self.personal_ngrams.is_blocked(lang_tag, &w)
                             && !merged.iter().any(|e| e.eq_ignore_ascii_case(&w))
-                            && !en_candidates.iter().any(|e| e.eq_ignore_ascii_case(&w))
+                            && !en_candidates.iter().any(|(e, _)| e.eq_ignore_ascii_case(&w))
                         {
-                            en_candidates.push(w);
+                            en_candidates.push((w, f));
                         }
                     }
 
-                    // Interleave top VI + EN suggestions: keep primary VI slots first,
-                    // ensuring top EN matches always surface in the suggestion strip.
+                    let vi_top_freq = vi_candidates.first().map_or(0, |(_, f)| *f);
+                    let en_top_freq = en_candidates.first().map_or(0, |(_, f)| *f);
+
                     let mut vi_i = 0usize;
                     let mut en_i = 0usize;
-                    let remaining = max_items.saturating_sub(merged.len());
-                    let initial_vi = if remaining >= 3 { 2 } else { 1 };
-                    for _ in 0..initial_vi {
-                        if merged.len() >= max_items || vi_i >= vi_candidates.len() {
-                            break;
-                        }
-                        let w = vi_candidates[vi_i].clone();
-                        vi_i += 1;
-                        if !merged.iter().any(|e| e.eq_ignore_ascii_case(&w)) {
-                            merged.push(w);
-                        }
-                    }
-                    while merged.len() < max_items
-                        && (vi_i < vi_candidates.len() || en_i < en_candidates.len())
-                    {
-                        if en_i < en_candidates.len() && merged.len() < max_items {
-                            let w = en_candidates[en_i].clone();
-                            en_i += 1;
+                    if vi_top_freq.saturating_mul(2) < en_top_freq {
+                        // English prefix with weak/foreign-only VI matches (e.g. "hel", "serv"):
+                        // merge by descending frequency so top EN words (e.g. "hello") aren't
+                        // crowded out by low-frequency foreign words in vi_folded.fst.
+                        while merged.len() < max_items
+                            && (vi_i < vi_candidates.len() || en_i < en_candidates.len())
+                        {
+                            let pick_en = match (en_candidates.get(en_i), vi_candidates.get(vi_i)) {
+                                (Some((_, ef)), Some((_, vf))) => *ef >= *vf,
+                                (Some(_), None) => true,
+                                (None, Some(_)) => false,
+                                (None, None) => break,
+                            };
+                            let w = if pick_en {
+                                let w = en_candidates[en_i].0.clone();
+                                en_i += 1;
+                                w
+                            } else {
+                                let w = vi_candidates[vi_i].0.clone();
+                                vi_i += 1;
+                                w
+                            };
                             if !merged.iter().any(|e| e.eq_ignore_ascii_case(&w)) {
                                 merged.push(w);
                             }
                         }
-                        if vi_i < vi_candidates.len() && merged.len() < max_items {
-                            let w = vi_candidates[vi_i].clone();
+                    } else {
+                        // Interleave top VI + EN suggestions: keep primary VI slots first,
+                        // ensuring top EN matches always surface in the suggestion strip.
+                        let remaining = max_items.saturating_sub(merged.len());
+                        let initial_vi = if remaining >= 3 { 2 } else { 1 };
+                        for _ in 0..initial_vi {
+                            if merged.len() >= max_items || vi_i >= vi_candidates.len() {
+                                break;
+                            }
+                            let w = vi_candidates[vi_i].0.clone();
                             vi_i += 1;
                             if !merged.iter().any(|e| e.eq_ignore_ascii_case(&w)) {
                                 merged.push(w);
                             }
                         }
+                        while merged.len() < max_items
+                            && (vi_i < vi_candidates.len() || en_i < en_candidates.len())
+                        {
+                            if en_i < en_candidates.len() && merged.len() < max_items {
+                                let w = en_candidates[en_i].0.clone();
+                                en_i += 1;
+                                if !merged.iter().any(|e| e.eq_ignore_ascii_case(&w)) {
+                                    merged.push(w);
+                                }
+                            }
+                            if vi_i < vi_candidates.len() && merged.len() < max_items {
+                                let w = vi_candidates[vi_i].0.clone();
+                                vi_i += 1;
+                                if !merged.iter().any(|e| e.eq_ignore_ascii_case(&w)) {
+                                    merged.push(w);
+                                }
+                            }
+                        }
                     }
                 } else {
-                    for w in vi_candidates {
+                    for (w, _) in vi_candidates {
                         if merged.len() >= max_items {
                             break;
                         }
@@ -614,13 +726,61 @@ impl JboardCoreState {
         let personal_hits =
             self.personal_ngrams
                 .predict_with_context(lang_tag, prev2, prev1, fetch_k);
-        let static_hits: Vec<(String, u64)> = self
-            .ngram_for_lang(lang_code)
-            .map(|fst| fst.predict_ngram(prev2, prev1, fetch_k))
-            .unwrap_or_default()
-            .into_iter()
-            .filter(|(w, _)| !self.personal_ngrams.is_blocked(lang_tag, w))
-            .collect();
+        let static_hits: Vec<(String, u64)> = if lang_code == LANG_VI {
+            // LQ-06: Use compound-aware Vietnamese continuation ranking (`vi_fst.suggest_vi_compounds`)
+            // which boosts confirmed 2-syllable compounds in `vi.fst` and backfills `<prev1> <next>`
+            // entries even when `vi_ngram_fst` lacks the pair, while preserving trigram hits first.
+            let compound_hits = self
+                .vi_fst
+                .suggest_vi_compounds("", prev1, &self.vi_ngram_fst, fetch_k);
+            let p2 = prev2.trim().to_lowercase();
+            let p1 = prev1.trim().to_lowercase();
+            if p2.is_empty() || self.vi_ngram_fst.is_empty() {
+                compound_hits
+                    .into_iter()
+                    .filter(|(w, _)| !self.personal_ngrams.is_blocked(lang_tag, w))
+                    .collect()
+            } else {
+                let ngram_hits = self.vi_ngram_fst.predict_ngram(prev2, prev1, fetch_k);
+                let mut combined: Vec<(String, u64)> = Vec::with_capacity(fetch_k);
+                // True trigram hits from `(prev2, prev1)` stay on top.
+                for (w, weight) in &ngram_hits {
+                    if self.personal_ngrams.is_blocked(lang_tag, w) {
+                        continue;
+                    }
+                    let tri_key = format!("{p2} {p1}\t{w}");
+                    if self.vi_ngram_fst.get(&tri_key).is_some()
+                        && !combined.iter().any(|(e, _)| e.eq_ignore_ascii_case(w))
+                    {
+                        combined.push((w.clone(), *weight));
+                    }
+                }
+                // Then compound-boosted bigram + vi.fst compound continuations.
+                for (w, weight) in compound_hits {
+                    if !self.personal_ngrams.is_blocked(lang_tag, &w)
+                        && !combined.iter().any(|(e, _)| e.eq_ignore_ascii_case(&w))
+                    {
+                        combined.push((w, weight));
+                    }
+                }
+                // Finally any remaining static n-gram hits.
+                for (w, weight) in ngram_hits {
+                    if !self.personal_ngrams.is_blocked(lang_tag, &w)
+                        && !combined.iter().any(|(e, _)| e.eq_ignore_ascii_case(&w))
+                    {
+                        combined.push((w, weight));
+                    }
+                }
+                combined
+            }
+        } else {
+            self.ngram_for_lang(lang_code)
+                .map(|fst| fst.predict_ngram(prev2, prev1, fetch_k))
+                .unwrap_or_default()
+                .into_iter()
+                .filter(|(w, _)| !self.personal_ngrams.is_blocked(lang_tag, w))
+                .collect()
+        };
 
         // 1. Established personal habits (`count >= 2`) take top priority.
         for (w, cnt) in &personal_hits {
@@ -1722,6 +1882,26 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeSyncShortc
 }
 
 #[no_mangle]
+pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeIsKnownWord(
+    mut env: JNIEnv,
+    _class: JClass,
+    handle: jlong,
+    lang_code: jint,
+    word: JString,
+) -> jboolean {
+    let Some(arc) = get_handle(handle) else {
+        return JNI_FALSE;
+    };
+    let word_str = read_jstring(&mut env, &word);
+    let state = arc.read().unwrap_or_else(|e| e.into_inner());
+    if state.is_known_word(lang_code, &word_str) {
+        JNI_TRUE
+    } else {
+        JNI_FALSE
+    }
+}
+
+#[no_mangle]
 pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeMatchShortcut(
     mut env: JNIEnv,
     _class: JClass,
@@ -1743,6 +1923,40 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeMatchShort
         &composed_str,
         trigger_is_boundary != JNI_FALSE,
         &active_lang_str,
+    ) {
+        Some(phrase) => new_jstring_or_null(&env, phrase),
+        None => JObject::null().into_raw(),
+    }
+}
+
+#[no_mangle]
+#[allow(clippy::too_many_arguments)]
+pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeMatchShortcutBilateral(
+    mut env: JNIEnv,
+    _class: JClass,
+    handle: jlong,
+    lang_code: jint,
+    raw: JString,
+    composed: JString,
+    before_cursor: JString,
+    after_cursor: JString,
+    trigger_is_boundary: jboolean,
+) -> jstring {
+    let Some(arc) = get_handle(handle) else {
+        return JObject::null().into_raw();
+    };
+    let raw_str = read_jstring(&mut env, &raw);
+    let composed_str = read_jstring(&mut env, &composed);
+    let before_str = read_jstring(&mut env, &before_cursor);
+    let after_str = read_jstring(&mut env, &after_cursor);
+    let state = arc.read().unwrap_or_else(|e| e.into_inner());
+    match state.match_shortcut_bilateral(
+        lang_code,
+        &raw_str,
+        &composed_str,
+        &before_str,
+        &after_str,
+        trigger_is_boundary != JNI_FALSE,
     ) {
         Some(phrase) => new_jstring_or_null(&env, phrase),
         None => JObject::null().into_raw(),
@@ -2205,5 +2419,177 @@ mod tests {
         state.ko_hangul.push_char_in_place('ㄱ');
         state.ko_hangul.push_char_in_place('ㄱ');
         assert_eq!(state.ko_hangul.composing(), "ㄲ");
+    }
+
+    #[test]
+    fn test_is_known_word_exact_fst_personal_dict_and_bilingual() {
+        let mut state = make_empty_state(PathBuf::new());
+        state.en_fst = LexiconFst::build_from_pairs(&[("hello", 500_000)]).unwrap();
+        state.vi_fst = LexiconFst::build_from_pairs(&[("không", 900_000)]).unwrap();
+        state.ko_fst = LexiconFst::build_from_pairs(&[("안녕", 800_000)]).unwrap();
+        state
+            .text_replacement
+            .sync_from_json(
+                r#"{
+                    "version": 1,
+                    "shortcuts": [],
+                    "personalWords": [
+                        { "word": "Kapydo", "lang": "en", "freq": 255 },
+                        { "word": "JboardVN", "lang": "vi", "freq": 255 }
+                    ]
+                }"#,
+            )
+            .unwrap();
+
+        // Exact O(1) FST lookups per language (case-insensitive & trimmed).
+        assert!(state.is_known_word(LANG_EN, "hello"));
+        assert!(state.is_known_word(LANG_EN, "Hello"));
+        assert!(state.is_known_word(LANG_VI, "không"));
+        assert!(state.is_known_word(LANG_VI, "Không"));
+        assert!(state.is_known_word(LANG_KO, "안녕"));
+
+        // Personal dictionary words are recognized in their language.
+        assert!(state.is_known_word(LANG_EN, "kapydo"));
+        assert!(state.is_known_word(LANG_VI, "jboardvn"));
+        assert!(!state.is_known_word(LANG_EN, "jboardvn"));
+
+        // Unknown / empty words return false.
+        assert!(!state.is_known_word(LANG_EN, ""));
+        assert!(!state.is_known_word(LANG_EN, "   "));
+        assert!(!state.is_known_word(LANG_EN, "zorblax"));
+        assert!(!state.is_known_word(LANG_VI, "hello"));
+
+        // Bilingual EN+VI recognizes EN FST & personal words in VI mode.
+        state.set_bilingual_en_vi(true);
+        assert!(state.is_known_word(LANG_VI, "hello"));
+        assert!(state.is_known_word(LANG_VI, "kapydo"));
+    }
+
+    #[test]
+    fn test_lq06_suggest_vi_compounds_wired_into_predict_next_and_suggest_in_context() {
+        let mut state = make_empty_state(PathBuf::new());
+        // vi.fst confirms lexicalized compounds ("bàn phím", "bàn ghế", "trà sữa", "máy lạnh").
+        // Notice "bàn là" has a higher raw bigram than "bàn phím", but "bàn phím" is confirmed in vi.fst
+        // so LQ-06 compound boost lifts "phím" above "là"!
+        state.vi_fst = LexiconFst::build_from_pairs(&[
+            ("bàn", 200_000),
+            ("phím", 180_000),
+            ("ghế", 150_000),
+            ("bàn phím", 300_000),
+            ("bàn ghế", 250_000),
+            ("trà sữa", 350_000),
+            ("máy lạnh", 280_000),
+        ])
+        .unwrap();
+        state.vi_ngram_fst = LexiconFst::build_from_pairs(&[
+            ("bàn\tlà", 120_000),
+            ("bàn\tphím", 90_000),
+            ("gõ bàn\tphím", 500_000),
+            ("gõ bàn\tcờ", 600_000),
+        ])
+        .unwrap();
+
+        // 1. predict_next(LANG_VI, "", "bàn") uses suggest_vi_compounds:
+        //    "phím" (90k + 300k compound boost) & "ghế" (250k vi.fst backfill) beat unboosted "là" (120k)!
+        let preds = state.predict_next(LANG_VI, "", "bàn", 3);
+        assert_eq!(preds.first().map(String::as_str), Some("phím"));
+        assert!(
+            preds.iter().any(|w| w == "ghế"),
+            "vi.fst-only compound backfill 'bàn ghế' must surface in predict_next, got {preds:?}"
+        );
+
+        // 2. predict_next(LANG_VI) backfills purely from vi.fst even when vi_ngram_fst has no entry.
+        let tra_preds = state.predict_next(LANG_VI, "", "trà", 3);
+        assert_eq!(tra_preds, vec!["sữa".to_string()]);
+        let may_preds = state.predict_next(LANG_VI, "", "máy", 3);
+        assert_eq!(may_preds, vec!["lạnh".to_string()]);
+
+        // 3. True trigram context (`prev2 = "gõ"`, `prev1 = "bàn"`) stays prioritized before bigrams.
+        let tri_preds = state.predict_next(LANG_VI, "gõ", "bàn", 3);
+        assert_eq!(tri_preds.first().map(String::as_str), Some("cờ"));
+        assert!(tri_preds.iter().any(|w| w == "phím"));
+
+        // 4. suggest_in_context(LANG_VI) surfaces tone-folded compound continuations directly.
+        let ctx_ph = state.suggest_in_context(LANG_VI, "", "bàn", "ph", 3);
+        assert_eq!(ctx_ph.first().map(String::as_str), Some("phím"));
+        let ctx_ghe = state.suggest_in_context(LANG_VI, "", "bàn", "ghe", 3);
+        assert_eq!(ctx_ghe.first().map(String::as_str), Some("ghế"));
+        let ctx_sua = state.suggest_in_context(LANG_VI, "", "trà", "sua", 3);
+        assert_eq!(ctx_sua.first().map(String::as_str), Some("sữa"));
+    }
+
+    #[test]
+    fn test_match_shortcut_bilateral_wired_in_jni_bridge() {
+        let mut state = make_empty_state(PathBuf::new());
+        state
+            .text_replacement
+            .sync_from_json(
+                r#"{
+                    "version": 1,
+                    "globalInstantExpand": false,
+                    "shortcuts": [
+                        { "key": "k", "phrase": "không", "instant": false, "lang": "vi" },
+                        { "key": "wfh", "phrase": "Work from home", "instant": false, "lang": "all" },
+                        { "key": ";sig", "phrase": "Best regards", "instant": true, "lang": "all" }
+                    ],
+                    "personalWords": []
+                }"#,
+            )
+            .unwrap();
+
+        // Standalone bilateral match (works whether before_cursor includes the token or not).
+        assert_eq!(
+            state.match_shortcut_bilateral(LANG_VI, "k", "k", "em ", "", true),
+            Some("không")
+        );
+        assert_eq!(
+            state.match_shortcut_bilateral(LANG_VI, "k", "k", "em k", " đi", true),
+            Some("không")
+        );
+        // Dual (raw, composed) lookup in VI Telex mode.
+        assert_eq!(
+            state.match_shortcut_bilateral(LANG_VI, "wfh", "ưfh", "em ưfh", "", true),
+            Some("Work from home")
+        );
+        // Language scoping: VI-only shortcut does not expand in EN.
+        assert_eq!(
+            state.match_shortcut_bilateral(LANG_EN, "k", "k", "hello ", "", true),
+            None
+        );
+        // Left-boundary rejection (200k, file.k).
+        assert_eq!(
+            state.match_shortcut_bilateral(LANG_VI, "k", "k", "200k", "", true),
+            None
+        );
+        assert_eq!(
+            state.match_shortcut_bilateral(LANG_VI, "k", "k", "200", "", true),
+            None
+        );
+        // Right-boundary rejection (mid-word, domain, underscore, combining mark).
+        assert_eq!(
+            state.match_shortcut_bilateral(LANG_VI, "k", "k", "em k", "ết", true),
+            None
+        );
+        assert_eq!(
+            state.match_shortcut_bilateral(LANG_VI, "k", "k", "em k", ".com", true),
+            None
+        );
+        assert_eq!(
+            state.match_shortcut_bilateral(LANG_VI, "k", "k", "em k", "_id", true),
+            None
+        );
+        assert_eq!(
+            state.match_shortcut_bilateral(LANG_VI, "k", "k", "em k", "\u{0301}", true),
+            None
+        );
+        // Instant vs boundary trigger behavior.
+        assert_eq!(
+            state.match_shortcut_bilateral(LANG_VI, "k", "k", "em k", "", false),
+            None
+        );
+        assert_eq!(
+            state.match_shortcut_bilateral(LANG_EN, ";sig", ";sig", "hi ;sig", "", false),
+            Some("Best regards")
+        );
     }
 }

@@ -25,6 +25,9 @@ const MAX_RAW_CHARS: usize = 20;
 const MAX_EDIT_COST: f64 = 1.20;
 /// Maximum candidate pool size kept in stack/small vec before final ranking.
 const MAX_CANDIDATES: usize = 48;
+/// Valid `vi.fst` words with frequency >= 15_000 are protected from being treated as
+/// low-frequency corpus noise and will not be overwritten by 1-edit neighbors.
+const VI_LOW_FREQ_NOISE_THRESHOLD: u64 = 15_000;
 
 /// Immutable borrowed context for a single autocorrection query.
 pub struct AutocorrectContext<'a> {
@@ -229,16 +232,19 @@ pub fn autocorrect_word(ctx: &AutocorrectContext<'_>) -> Option<String> {
         if let Some(ref mut eng) = vi_engine {
             if !is_valid_vi_syllable(eng, &lower_typed) {
                 vi_existing_guard = Some(ViExistingGuard::InvalidSyllable(existing_freq));
-            } else if existing_freq < 100_000 {
-                // Rare corpus-noise entry in vi.fst (e.g. "phảu", "nau"): may only be
+            } else if existing_freq < VI_LOW_FREQ_NOISE_THRESHOLD {
+                // Rare corpus-noise entry in vi.fst (freq < 15_000, e.g. "nau"): may only be
                 // corrected to a much higher-frequency 1-edit sibling or strong bigram match.
                 vi_existing_guard = Some(ViExistingGuard::LowFreqNoise(existing_freq));
             } else if existing_freq < 250_000
                 && !lower_typed.is_ascii()
                 && vi_word_tone(&lower_typed) == 0
+                && !ctx.prev1.trim().is_empty()
+                && !ctx.vi_ngram_fst.is_empty()
             {
-                // Accented untoned syllable (e.g. "hiên" -> "hiện") where a Telex tone key
-                // was missed: may only be corrected to a much higher-frequency tone-only sibling.
+                // Valid untoned accented Vietnamese words (e.g. "hiên", "thê", "xuôi", "trêu",
+                // "nghiên") are protected unless a strong context bigram `(prev1, candidate)`
+                // confirms the toned form AND `(prev1, typed)` has no context bigram support.
                 vi_existing_guard = Some(ViExistingGuard::UntonedAccented(existing_freq));
             } else {
                 return None;
@@ -472,19 +478,34 @@ pub fn autocorrect_word(ctx: &AutocorrectContext<'_>) -> Option<String> {
                             }
                         }
                         ViExistingGuard::UntonedAccented(existing_freq) => {
-                            let typed_in_ctx = !prev1_norm.is_empty()
-                                && !ctx.vi_ngram_fst.is_empty()
-                                && ctx
-                                    .vi_ngram_fst
-                                    .get(&format!("{prev1_norm}\t{lower_typed}"))
-                                    .is_some();
+                            if prev1_norm.is_empty() || ctx.vi_ngram_fst.is_empty() {
+                                continue;
+                            }
+                            let typed_in_ctx = ctx
+                                .vi_ngram_fst
+                                .get(&format!("{prev1_norm}\t{lower_typed}"))
+                                .is_some()
+                                || personal_ctx.iter().any(|(w, _)| w == &lower_typed);
                             if typed_in_ctx {
                                 continue;
                             }
-                            let is_tone_only_sibling = cand.edit_cost <= 0.22
-                                && cand.freq >= existing_freq.saturating_add(150_000)
-                                && fold_vi_ascii(&cand.word) == fold_vi_ascii(&lower_typed);
-                            if !is_personal_habit && !is_tone_only_sibling {
+                            let cand_ctx_weight = ctx
+                                .vi_ngram_fst
+                                .get(&format!("{prev1_norm}\t{}", cand.word))
+                                .unwrap_or(0);
+                            let vi_ref = ctx.vi_fst.get("không").unwrap_or(0);
+                            let min_strong_ctx = if vi_ref >= 100_000 { 50_000 } else { 1 };
+                            let freq_upgrade = if existing_freq >= 100_000 {
+                                cand.freq >= existing_freq.saturating_add(150_000)
+                            } else {
+                                cand.freq >= existing_freq.saturating_mul(2)
+                            };
+                            let is_strong_ctx_tone_sibling = cand_ctx_weight >= min_strong_ctx
+                                && cand.edit_cost <= 0.22
+                                && freq_upgrade
+                                && vi_word_tone(&cand.word) != 0
+                                && is_vi_tone_only_diff(&lower_typed, &cand.word);
+                            if !is_strong_ctx_tone_sibling {
                                 continue;
                             }
                         }
@@ -1714,6 +1735,32 @@ fn fold_vi_char(ch: char) -> char {
     decompose_vi_char(ch).0
 }
 
+/// Returns `true` iff `cand` has identical base ASCII letters and identical vowel/`đ`
+/// modifiers (`ă/â/ê/ô/ơ/ư/đ`) at every character position as `untoned`, differing ONLY
+/// by adding a non-zero Vietnamese tone (`vi_word_tone(cand) != 0`). Zero heap allocations.
+#[inline]
+fn is_vi_tone_only_diff(untoned: &str, cand: &str) -> bool {
+    let mut u_it = untoned.chars();
+    let mut c_it = cand.chars();
+    let mut cand_tone = 0u8;
+    loop {
+        match (u_it.next(), c_it.next()) {
+            (Some(u), Some(c)) => {
+                let (ub, um, _) = decompose_vi_char(u);
+                let (cb, cm, ct) = decompose_vi_char(c);
+                if ub != cb || um != cm {
+                    return false;
+                }
+                if ct != 0 {
+                    cand_tone = ct;
+                }
+            }
+            (None, None) => return cand_tone != 0,
+            _ => return false,
+        }
+    }
+}
+
 /// Computes a lightweight Vietnamese diacritic & tone similarity penalty in `[0.0, 0.85]`
 /// between `typed` and `cand` (zero heap allocations).
 fn vi_diacritic_distance(typed: &str, cand: &str) -> f64 {
@@ -2485,5 +2532,138 @@ mod tests {
         assert_eq!(run_with(&personal, &empty_tr, "", "bst"), Some("bat".to_string()));
         // With EN personal context "sharp -> bet", "bst" flips to "bet" in bilingual VI mode.
         assert_eq!(run_with(&personal, &empty_tr, "sharp", "bst"), Some("bet".to_string()));
+    }
+
+    #[test]
+    fn test_vi_existing_guard_protects_untoned_accented_and_15k_words() {
+        let vi_fst = LexiconFst::build_from_pairs(&[
+            ("không", 900_000),
+            ("hiên", 227_848),
+            ("hiện", 408_355),
+            ("thê", 249_487),
+            ("thế", 496_900),
+            ("thêm", 600_000),
+            ("the", 500_000),
+            ("thẻ", 500_000),
+            ("xuôi", 249_598),
+            ("xuối", 450_000),
+            ("trêu", 249_487),
+            ("trếu", 450_000),
+            ("nghiên", 327_122),
+            ("nghiền", 550_000),
+            // Valid vi.fst word right at/above 15_000 threshold vs < 15_000 low-freq noise.
+            ("phảu", 15_000),
+            ("phải", 795_000),
+            ("nau", 12_000),
+            ("nay", 465_000),
+        ])
+        .unwrap();
+        let vi_folded_fst = LexiconFst::build_from_pairs(&[
+            ("hien\thiên", 227_848),
+            ("hien\thiện", 408_355),
+            ("the\tthê", 249_487),
+            ("the\tthế", 496_900),
+            ("the\tthe", 500_000),
+            ("the\tthẻ", 500_000),
+            ("them\tthêm", 600_000),
+            ("xuoi\txuôi", 249_598),
+            ("xuoi\txuối", 450_000),
+            ("treu\ttrêu", 249_487),
+            ("treu\ttrếu", 450_000),
+            ("nghien\tnghiên", 327_122),
+            ("nghien\tnghiền", 550_000),
+            ("phau\tphảu", 15_000),
+            ("phai\tphải", 795_000),
+            ("nau\tnau", 12_000),
+            ("nay\tnay", 465_000),
+        ])
+        .unwrap();
+        let vi_ngram_fst = LexiconFst::build_from_pairs(&[
+            ("thực\thiện", 315_149),
+            ("mái\thiên", 120_000),
+            ("mái\thiện", 200_000),
+            ("như\tthế", 400_000),
+            ("cái\tthe", 400_000),
+            ("cái\tthẻ", 400_000),
+            ("hôm\tnay", 590_000),
+        ])
+        .unwrap();
+        let empty = LexiconFst::empty();
+        let mut personal = PersonalNgramStore::new();
+        // Populate bare unigrams with count >= 2 for "hiện", "thế", "thêm" elsewhere.
+        for _ in 0..3 {
+            personal.record("vi", "đã", "hiện");
+            personal.record("vi", "như", "thế");
+            personal.record("vi", "cho", "thêm");
+        }
+        assert!(personal.unigram_count("vi", "hiện") >= 2);
+        assert!(personal.unigram_count("vi", "thế") >= 2);
+        assert!(personal.unigram_count("vi", "thêm") >= 2);
+
+        let tr = TextReplacementEngine::new();
+        let spatial = SpatialModel::new();
+
+        let run = |prev1: &str, typed: &str| {
+            autocorrect_word(&AutocorrectContext {
+                lang_code: LANG_VI,
+                prev2: "",
+                prev1,
+                typed_word: typed,
+                raw_word: "",
+                touch_x: &[],
+                touch_y: &[],
+                en_fst: &empty,
+                vi_fst: &vi_fst,
+                ko_fst: &empty,
+                vi_folded_fst: &vi_folded_fst,
+                ko_jamo_fst: &empty,
+                vi_ngram_fst: &vi_ngram_fst,
+                ko_ngram_fst: &empty,
+                en_ngram_fst: &empty,
+                en_misspellings_fst: &empty,
+                ko_spacing_fst: &empty,
+                ko_hanja_fst: &empty,
+                personal_ngrams: &personal,
+                text_replacement: &tr,
+                spatial: &spatial,
+                vi_telex_config: ViTelexConfig::default(),
+                bilingual_en_vi: false,
+                ko_hanja_enabled: true,
+                ko_double_tap_tense: false,
+            })
+        };
+
+        // 1. Valid untoned accented words are protected without strong context bigram support.
+        for w in ["hiên", "thê", "xuôi", "trêu", "nghiên"] {
+            assert_eq!(
+                run("", w),
+                None,
+                "untoned accented word '{w}' must be protected when prev1 is empty"
+            );
+        }
+
+        // 2. Populated personal_ngrams unigrams (count >= 2 for "hiện"/"thế"/"thêm") must NOT
+        //    bypass context-bigram confirmation after unrelated prev1 ("ngồi hiên", "phu thê").
+        assert_eq!(run("ngồi", "hiên"), None);
+        assert_eq!(run("phu", "thê"), None);
+
+        // 3. Vowel-modifier drops ("thê" -> "the" untoned, or "thê" -> "thẻ" wrong vowel modifier)
+        //    must NEVER pass UntonedAccented even when a strong context bigram exists.
+        assert_eq!(run("cái", "thê"), None);
+
+        // 4. When a strong context bigram confirms the exact toned form AND typed has no bigram
+        //    support, the missed tone IS repaired.
+        assert_eq!(run("thực", "hiên").as_deref(), Some("hiện"));
+        assert_eq!(run("như", "thê").as_deref(), Some("thế"));
+
+        // 5. When the typed untoned form itself has context bigram support ("mái hiên"),
+        //    it remains protected even if ("mái", "hiện") also exists.
+        assert_eq!(run("mái", "hiên"), None);
+
+        // 6. Valid vi.fst words with freq >= 15_000 are NOT overwritten by higher-freq 1-edit neighbors.
+        assert_eq!(run("", "phảu"), None);
+
+        // 7. Rare < 15_000 corpus noise ("nau" = 12_000) still repairs with context ("hôm nau" -> "nay").
+        assert_eq!(run("hôm", "nau").as_deref(), Some("nay"));
     }
 }
