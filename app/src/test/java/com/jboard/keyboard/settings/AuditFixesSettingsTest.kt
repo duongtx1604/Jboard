@@ -1,13 +1,18 @@
 package com.jboard.keyboard.settings
 
 import android.content.Context
+import android.view.View
+import android.widget.FrameLayout
 import com.jboard.keyboard.dictionary.UserDictionaryDb
 import com.jboard.keyboard.layout.OneHandedMode
 import com.jboard.keyboard.settings.ui.buildPreviewLayoutSpec
 import com.jboard.keyboard.settings.ui.clearAllHiddenAndIgnoredWords
+import com.jboard.keyboard.settings.ui.countHiddenAndIgnoredWords
 import com.jboard.keyboard.settings.ui.createPreviewLayout
 import com.jboard.keyboard.settings.ui.unblockHiddenSuggestion
 import com.jboard.keyboard.settings.ui.unblockIgnoredAutocorrectWord
+import com.jboard.keyboard.settings.ui.updatePreviewFrame
+import com.jboard.keyboard.view.JboardKeyboardView
 import com.jboard.keyboard.view.ToolCatalog
 import org.json.JSONArray
 import org.json.JSONObject
@@ -169,5 +174,134 @@ class AuditFixesSettingsTest {
         assertEquals(0.66f, floatPortrait.widthFraction, 0.001f)
         val floatLandscape = createPreviewLayout(prefs, rows = null, previewLandscape = true)
         assertEquals(0.54f, floatLandscape.widthFraction, 0.001f)
+    }
+
+    @Test
+    fun unblockIgnoredAutocorrectWordSymmetricallyRemovesFromPersonalBigramsAndUnionCountDeduplicates() {
+        val rawPrefs = appContext.getSharedPreferences("jboard_prefs", Context.MODE_PRIVATE)
+        val bigramsFile = FullBackupManager.getPersonalBigramsFile(appContext)
+        bigramsFile.parentFile?.mkdirs()
+        bigramsFile.writeText(
+            JSONObject().apply {
+                put("blocked", JSONObject().apply {
+                    put("en", JSONArray().put("teh").put("keepme"))
+                    put("vi", JSONArray().put("teh"))
+                })
+            }.toString(2),
+            Charsets.UTF_8
+        )
+        val userDb = UserDictionaryDb.getInstance(appContext)
+        userDb.addIgnoredWord("teh")
+        userDb.addIgnoredWord("other")
+        rawPrefs.edit().putLong("personal_ngrams_reload_at", 1L).commit()
+
+        assertEquals(
+            "Union count must deduplicate words present in both blocked and ignored lists",
+            3,
+            countHiddenAndIgnoredWords(appContext)
+        )
+
+        unblockIgnoredAutocorrectWord(appContext, prefs, "teh")
+
+        assertFalse("Word removed from user_ignored_words", "teh" in userDb.getAllIgnoredWords())
+        assertTrue("Other ignored word preserved", "other" in userDb.getAllIgnoredWords())
+
+        val updatedBlocked = JSONObject(bigramsFile.readText(Charsets.UTF_8)).getJSONObject("blocked")
+        val enBlocked = updatedBlocked.getJSONArray("en")
+        val remainingEn = (0 until enBlocked.length()).map { enBlocked.getString(it) }
+        assertFalse("Word symmetrically removed from blocked.en", "teh" in remainingEn)
+        assertTrue("Other blocked word preserved in blocked.en", "keepme" in remainingEn)
+        assertFalse("Empty language bucket removed after symmetric unblock", updatedBlocked.has("vi"))
+
+        assertEquals("Union count drops to 2 after symmetric unblock", 2, countHiddenAndIgnoredWords(appContext))
+        val reloadAt = rawPrefs.getLong("personal_ngrams_reload_at", 0L)
+        assertTrue("personal_ngrams_reload_at must be bumped ($reloadAt > 1)", reloadAt > 1L)
+    }
+
+    @Test
+    fun previewFrameUpdatesRenderedHeightPaddingNumberRowAndLandscapeImmediately() {
+        val d = appContext.resources.displayMetrics.density
+        prefs.showNumberRow = false
+        prefs.topSpacingDp = 8
+        prefs.bottomSpacingDp = 0
+        prefs.keyboardHeightFactor = 1.0f
+
+        val frame = FrameLayout(appContext)
+        val kv = JboardKeyboardView(appContext).apply {
+            previewMode = true
+            preferences = prefs
+        }
+        frame.addView(kv)
+
+        fun measureKvHeight(): Int {
+            kv.measure(
+                View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+            )
+            return kv.measuredHeight
+        }
+
+        updatePreviewFrame(frame, kv, prefs, previewLandscape = false)
+        assertFalse("Portrait preview must clear previewLandscape on JboardKeyboardView", kv.previewLandscape)
+        assertEquals("Portrait preview applies topSpacingDp", (8 * d).toInt(), frame.paddingTop)
+        assertEquals("4 rows without number row", 4, kv.layout!!.rows.size)
+        val portrait4RowH = measureKvHeight()
+
+        prefs.showNumberRow = true
+        updatePreviewFrame(frame, kv, prefs, previewLandscape = false)
+        assertEquals("5 rows with showNumberRow = true", 5, kv.layout!!.rows.size)
+        val portrait5RowH = measureKvHeight()
+        assertTrue("Enabling showNumberRow must increase rendered preview height ($portrait5RowH > $portrait4RowH)", portrait5RowH > portrait4RowH)
+
+        prefs.topSpacingDp = 22
+        updatePreviewFrame(frame, kv, prefs, previewLandscape = false)
+        assertEquals("Updating topSpacingDp updates preview container paddingTop", (22 * d).toInt(), frame.paddingTop)
+
+        // Switch to landscape preview and verify landscape height, bottom offset, and top padding.
+        prefs.landscapeHeightFactor = 1.30f
+        prefs.landscapeBottomSpacingDp = 24
+        prefs.landscapeTopSpacingDp = 16
+        updatePreviewFrame(frame, kv, prefs, previewLandscape = true)
+        assertTrue("Landscape preview must wire previewLandscape = true onto JboardKeyboardView", kv.previewLandscape)
+        assertEquals("Landscape preview applies landscapeTopSpacingDp", (16 * d).toInt(), frame.paddingTop)
+        val landTallH = measureKvHeight()
+
+        prefs.landscapeHeightFactor = 0.75f
+        prefs.landscapeBottomSpacingDp = 0
+        prefs.landscapeTopSpacingDp = -1
+        updatePreviewFrame(frame, kv, prefs, previewLandscape = true)
+        assertEquals("Auto landscapeTopSpacingDp (-1) falls back to portrait topSpacingDp", (22 * d).toInt(), frame.paddingTop)
+        val landShortH = measureKvHeight()
+        assertTrue(
+            "Lowering landscapeHeightFactor & landscapeBottomSpacingDp must shrink rendered landscape height ($landShortH < $landTallH)",
+            landShortH < landTallH
+        )
+    }
+
+    @Test
+    fun previewLayoutEnforcesImePrecedenceFloatingOverSplitOverOneHanded() {
+        // Split beats One-Handed
+        prefs.floatingKeyboard = false
+        prefs.splitKeyboard = true
+        prefs.splitInLandscape = true
+        prefs.oneHandedMode = OneHandedMode.LEFT_DOCKED
+        val splitWins = createPreviewLayout(prefs, rows = null, previewLandscape = false)
+        assertTrue("Split must be active when floating is off", splitWins.split)
+        assertEquals("Split must override one-handed mode to NORMAL", OneHandedMode.NORMAL, splitWins.oneHandedMode)
+
+        // Floating beats both Split and One-Handed
+        prefs.floatingKeyboard = true
+        val floatingWins = createPreviewLayout(prefs, rows = null, previewLandscape = false)
+        assertFalse("Floating must override split to false", floatingWins.split)
+        assertEquals("Floating must override one-handed mode to NORMAL", OneHandedMode.NORMAL, floatingWins.oneHandedMode)
+
+        // splitInLandscape = false disables split in landscape preview, allowing one-handed mode
+        prefs.floatingKeyboard = false
+        prefs.splitKeyboard = true
+        prefs.splitInLandscape = false
+        prefs.oneHandedMode = OneHandedMode.RIGHT_DOCKED
+        val landNoSplit = createPreviewLayout(prefs, rows = null, previewLandscape = true)
+        assertFalse("splitInLandscape = false must disable split in landscape preview", landNoSplit.split)
+        assertEquals("With split inactive in landscape, one-handed mode applies", OneHandedMode.RIGHT_DOCKED, landNoSplit.oneHandedMode)
     }
 }

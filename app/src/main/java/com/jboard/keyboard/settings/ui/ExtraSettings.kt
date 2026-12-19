@@ -70,9 +70,18 @@ class SettingsDialogs(
     val sheet: (JboardActionSheetSpec) -> Unit,
     val alert: (IOSAlertSpec) -> Unit,
     /** A full-screen sheet over the whole Settings screen (null closes it). */
-    val overlay: ((@Composable () -> Unit)?) -> Unit = {}
+    val overlay: ((@Composable () -> Unit)?) -> Unit = {},
+    private val setOverlayBack: ((() -> Unit)?) -> Unit = {}
 ) {
-    fun close() = overlay(null)
+    fun close() {
+        setOverlayBack(null)
+        overlay(null)
+    }
+
+    fun showOverlay(onBack: () -> Unit = { close() }, content: @Composable () -> Unit) {
+        setOverlayBack(onBack)
+        overlay(content)
+    }
 }
 
 private fun toast(context: android.content.Context, text: String) =
@@ -246,7 +255,7 @@ fun SizePositionStudioSheet(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = tr("Reset"),
+                text = "Reset",
                 fontSize = 15.sp,
                 color = if (dark) IOSDarkTextSecondary else IOSLightTextSecondary,
                 modifier = Modifier.clickable {
@@ -268,16 +277,21 @@ fun SizePositionStudioSheet(
                     oneHanded = com.jboard.keyboard.layout.OneHandedMode.NORMAL
                     prefs.oneHandedWidthPercent = 84; oneHandedWidth = 84
                     prefs.splitKeyboard = false; splitKeyboard = false
+                    prefs.splitInLandscape = true; splitInLand = true
                     prefs.splitGapPercent = 24; splitGap = 24
                     prefs.floatingKeyboard = false; floating = false
                     prefs.floatingWidthPercent = 78; floatingWidth = 78
+                    prefs.floatingX = 0.5f
+                    prefs.floatingBottomDp = 96
                     prefs.landscapeFloatingWidthPercent = 60; landFloatingWidth = 60
+                    prefs.landscapeFloatingX = 0.5f
+                    prefs.landscapeFloatingBottomDp = 18
                     prefs.floatingAlphaPercent = 100; floatingAlpha = 100
                     PreviewTick.bump()
                 }
             )
             Text(
-                text = tr("Size & Position"),
+                text = "Size & Position",
                 fontSize = 17.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = text,
@@ -287,7 +301,7 @@ fun SizePositionStudioSheet(
                 modifier = Modifier.weight(1f).padding(horizontal = 8.dp)
             )
             Text(
-                text = tr("Done"),
+                text = "Done",
                 fontSize = 16.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = glassAccent(dark),
@@ -295,19 +309,27 @@ fun SizePositionStudioSheet(
             )
         }
 
-        // Pinned live real keyboard preview — stays visible while dragging sliders below!
-        KeyboardPreview(
-            prefs = prefs,
-            config = appearance,
-            sizeKey = listOf(
-                keyHeight, widthPercent, horizontalBias, bottomSpacing, spaceBelow,
-                oneHanded, oneHandedWidth, originalKeySize, side, topPad,
-                splitKeyboard, splitInLand, splitGap, floating, floatingWidth, landFloatingWidth, floatingAlpha,
-                landHeight, landWidth, landBias, landSide, landBottom, landTop, editLandscape
-            ),
-            previewLandscape = editLandscape
-        )
-        Spacer(Modifier.height(8.dp))
+        val shortLandscape = LocalConfiguration.current.screenHeightDp < 500
+        val accent = glassAccent(dark)
+        val previewContent: @Composable () -> Unit = {
+            KeyboardPreview(
+                prefs = prefs,
+                config = appearance,
+                sizeKey = listOf(
+                    keyHeight, widthPercent, widthManual, horizontalBias, bottomSpacing, spaceBelow,
+                    oneHanded, oneHandedWidth, originalKeySize, side, topPad,
+                    splitKeyboard, splitInLand, splitGap, floating, floatingWidth, landFloatingWidth, floatingAlpha,
+                    landHeight, landWidth, landBias, landSide, landBottom, landTop, editLandscape
+                ),
+                previewLandscape = editLandscape
+            )
+            Spacer(Modifier.height(if (shortLandscape) 6.dp else 8.dp))
+        }
+
+        // Pin live preview on normal screens; in short landscape (< 500dp) scroll it with sliders so controls aren't crushed.
+        if (!shortLandscape) {
+            previewContent()
+        }
 
         // Scrollable controls
         Column(
@@ -316,6 +338,9 @@ fun SizePositionStudioSheet(
                 .verticalScroll(rememberScrollState())
                 .padding(bottom = 24.dp)
         ) {
+            if (shortLandscape) {
+                previewContent()
+            }
             JboardGroupedCard {
                 Row(
                     modifier = Modifier
@@ -325,13 +350,12 @@ fun SizePositionStudioSheet(
                 ) {
                     for ((label, isLand) in listOf("Portrait" to false, "Landscape" to true)) {
                         val active = editLandscape == isLand
-                        val activeBg = if (dark) Color(0xFF0A84FF) else Color(0xFF007AFF)
                         Box(
                             modifier = Modifier
                                 .weight(1f)
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(
-                                    if (active) activeBg
+                                    if (active) accent
                                     else if (dark) Color(0xFF2C2C2E) else Color(0xFFE5E5EA)
                                 )
                                 .clickable { editLandscape = isLand }
@@ -339,7 +363,7 @@ fun SizePositionStudioSheet(
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = tr(label),
+                                text = label,
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
@@ -370,6 +394,19 @@ fun SizePositionStudioSheet(
                             else -> "$widthPercent%"
                         }
                     )
+                    if (widthManual) {
+                        JboardSettingsActionRow(
+                            title = "Automatic Width",
+                            subtitle = "Let the keyboard pick a comfortable width on wide screens (foldables, tablets, landscape)",
+                            showChevron = false,
+                            onClick = {
+                                prefs.resetKeyboardWidth()
+                                widthPercent = 100
+                                widthManual = false
+                                PreviewTick.bump()
+                            }
+                        )
+                    }
                     if (widthPercent < 100) {
                         JboardSettingsSliderRow(
                             title = "Horizontal Position",
@@ -479,7 +516,7 @@ fun SizePositionStudioSheet(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = tr("One-Handed Keyboard"),
+                        text = "One-Handed Keyboard",
                         fontSize = 15.5.sp,
                         color = text,
                         maxLines = 1,
@@ -494,15 +531,14 @@ fun SizePositionStudioSheet(
                         )
                         for ((lbl, mode) in opts) {
                             val on = oneHanded == mode
-                            val activeBg = if (dark) Color(0xFF0A84FF) else Color(0xFF007AFF)
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(8.dp))
-                                    .background(if (on) activeBg else if (dark) Color(0xFF2C2C2E) else Color(0xFFE5E5EA))
+                                    .background(if (on) accent else if (dark) Color(0xFF2C2C2E) else Color(0xFFE5E5EA))
                                     .clickable { oneHanded = mode; prefs.oneHandedMode = mode; PreviewTick.bump() }
                                     .padding(horizontal = 10.dp, vertical = 6.dp)
                             ) {
-                                Text(tr(lbl), fontSize = 12.5.sp, fontWeight = FontWeight.Medium, color = if (on) Color.White else text, maxLines = 1)
+                                Text(lbl, fontSize = 12.5.sp, fontWeight = FontWeight.Medium, color = if (on) Color.White else text, maxLines = 1)
                             }
                         }
                     }
@@ -527,7 +563,7 @@ fun SizePositionStudioSheet(
                     JboardSettingsToggleRow(
                         title = "Split in Phone Landscape",
                         checked = splitInLand,
-                        onCheckedChange = { splitInLand = it; prefs.splitInLandscape = it }
+                        onCheckedChange = { splitInLand = it; prefs.splitInLandscape = it; PreviewTick.bump() }
                     )
                     JboardSettingsSliderRow(
                         title = "Split Center Gap",
@@ -571,12 +607,6 @@ fun SizePositionStudioSheet(
             }
         }
     }
-}
-
-/** Legacy entry kept for compatibility if referenced elsewhere. */
-@Composable
-fun SizeExtrasSection(prefs: KeyboardPreferences) {
-    // All Portrait/Landscape sizing & ergonomic modes now live inside SizePositionStudioSheet.
 }
 
 // ------------------------------------------------------------------ Colour editor
@@ -895,16 +925,25 @@ object PeriodMenuCatalog {
     fun byId(id: String): Item? = ALL.firstOrNull { it.id == id }
 }
 
-/** Editor sheet for the Hold Period (.) Quick Menu: toggle items, reorder with ↑ ↓, or reset. */
+private data class QuickMenuEntry(val id: String, val label: String, val icon: String)
+
 @Composable
-fun PeriodMenuEditorSheet(current: List<String>, onDone: (List<String>) -> Unit) = CompactDialogText {
+private fun QuickMenuEditorSheet(
+    title: String,
+    testTag: String,
+    current: List<String>,
+    allIds: List<String>,
+    defaultIds: List<String>,
+    lookup: (String) -> QuickMenuEntry?,
+    onDone: (List<String>) -> Unit
+) = CompactDialogText {
     val dark = isSystemInDarkTheme()
-    val activeBg = if (dark) Color(0xFF0A84FF) else Color(0xFF007AFF)
+    val accent = glassAccent(dark)
     var picked by remember {
         mutableStateOf(
-            current.filter { PeriodMenuCatalog.byId(it) != null }
+            current.filter { lookup(it) != null }
                 .distinct()
-                .ifEmpty { KeyboardPreferences.DEFAULT_PERIOD_MENU_ITEMS }
+                .ifEmpty { defaultIds }
         )
     }
     val text = if (dark) IOSDarkText else IOSLightText
@@ -917,125 +956,29 @@ fun PeriodMenuEditorSheet(current: List<String>, onDone: (List<String>) -> Unit)
         Column(
             Modifier.systemBarsPadding().padding(8.dp).widthIn(max = 460.dp).fillMaxWidth()
                 .clip(RoundedCornerShape(14.dp)).background(if (dark) IOSDarkCardBackground else IOSLightCardBackground)
-                .keepTapsInside().testTag("period_menu_sheet")
+                .keepTapsInside().testTag(testTag)
         ) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(tr("Quick Menu (Hold Period .)"), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = text, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(end = 8.dp))
                 Text(
-                    tr("Reset"),
-                    fontSize = 15.sp,
-                    color = activeBg,
-                    modifier = Modifier.clickable { picked = KeyboardPreferences.DEFAULT_PERIOD_MENU_ITEMS }.padding(end = 16.dp)
-                )
-                Text(
-                    tr("Done"),
+                    title,
                     fontSize = 16.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = activeBg,
-                    modifier = Modifier.clickable { onDone(picked) }
+                    color = text,
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).padding(end = 8.dp)
                 )
-            }
-            Text(
-                tr("Tap to add or remove. ↑ ↓ change the order. At least one item stays active."),
-                fontSize = 12.sp,
-                color = sub,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
-            )
-            Column(Modifier.heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.6f).dp).verticalScroll(rememberScrollState())) {
-                val ordered = picked.mapNotNull { PeriodMenuCatalog.byId(it) } +
-                    KeyboardPreferences.ALL_PERIOD_MENU_ITEMS
-                        .filter { it !in picked }
-                        .mapNotNull { PeriodMenuCatalog.byId(it) }
-                for (item in ordered) {
-                    val on = item.id in picked
-                    val idx = picked.indexOf(item.id)
-                    Row(
-                        Modifier.fillMaxWidth()
-                            .clickable {
-                                picked = if (on) {
-                                    if (picked.size > 1) picked - item.id else picked
-                                } else {
-                                    picked + item.id
-                                }
-                            }
-                            .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        val res = context.resources.getIdentifier(item.icon, "drawable", context.packageName)
-                        if (res != 0) androidx.compose.material3.Icon(
-                            androidx.compose.ui.res.painterResource(res),
-                            null,
-                            tint = if (on) text else sub,
-                            modifier = Modifier.size(22.dp)
-                        )
-                        Text(tr(item.label), fontSize = 16.sp, color = if (on) text else sub, modifier = Modifier.padding(start = 12.dp).weight(1f))
-                        if (on) {
-                            Text(
-                                "↑",
-                                fontSize = 19.sp,
-                                color = if (idx > 0) activeBg else sub.copy(alpha = 0.3f),
-                                modifier = Modifier.clickable(enabled = idx > 0) {
-                                    val m = picked.toMutableList()
-                                    val t = m[idx - 1]; m[idx - 1] = m[idx]; m[idx] = t
-                                    picked = m
-                                }.padding(horizontal = 8.dp, vertical = 4.dp)
-                            )
-                            Text(
-                                "↓",
-                                fontSize = 19.sp,
-                                color = if (idx < picked.lastIndex) activeBg else sub.copy(alpha = 0.3f),
-                                modifier = Modifier.clickable(enabled = idx < picked.lastIndex) {
-                                    val m = picked.toMutableList()
-                                    val t = m[idx + 1]; m[idx + 1] = m[idx]; m[idx] = t
-                                    picked = m
-                                }.padding(horizontal = 8.dp, vertical = 4.dp)
-                            )
-                            Text("✓", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = activeBg, modifier = Modifier.padding(horizontal = 8.dp))
-                        }
-                    }
-                }
-            }
-            Spacer(Modifier.height(8.dp))
-        }
-    }
-}
-
-/** Editor sheet for the Hold Emoji / Globe Quick Menu: toggle items, reorder with ↑ ↓, or reset. */
-@Composable
-fun GlobeMenuEditorSheet(current: List<String>, onDone: (List<String>) -> Unit) = CompactDialogText {
-    val dark = isSystemInDarkTheme()
-    var picked by remember {
-        mutableStateOf(
-            current.filter { GlobeMenuCatalog.byId(it) != null }
-                .distinct()
-                .ifEmpty { KeyboardPreferences.DEFAULT_GLOBE_MENU_ITEMS }
-        )
-    }
-    val text = if (dark) IOSDarkText else IOSLightText
-    val sub = if (dark) IOSDarkTextSecondary else IOSLightTextSecondary
-    val context = LocalContext.current
-    Box(
-        Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)).tapOutsideToClose { onDone(picked) },
-        contentAlignment = Alignment.BottomCenter
-    ) {
-        Column(
-            Modifier.systemBarsPadding().padding(8.dp).widthIn(max = 460.dp).fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp)).background(if (dark) IOSDarkCardBackground else IOSLightCardBackground)
-                .keepTapsInside().testTag("globe_menu_sheet")
-        ) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Quick Menu", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = text, modifier = Modifier.weight(1f))
                 Text(
                     "Reset",
                     fontSize = 15.sp,
-                    color = glassAccent(dark),
-                    modifier = Modifier.clickable { picked = KeyboardPreferences.DEFAULT_GLOBE_MENU_ITEMS }.padding(end = 16.dp)
+                    color = accent,
+                    modifier = Modifier.clickable { picked = defaultIds }.padding(end = 16.dp)
                 )
                 Text(
                     "Done",
-                    fontSize = 17.sp,
+                    fontSize = 16.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = glassAccent(dark),
+                    color = accent,
                     modifier = Modifier.clickable { onDone(picked) }
                 )
             }
@@ -1046,10 +989,8 @@ fun GlobeMenuEditorSheet(current: List<String>, onDone: (List<String>) -> Unit) 
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
             )
             Column(Modifier.heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.6f).dp).verticalScroll(rememberScrollState())) {
-                val ordered = picked.mapNotNull { GlobeMenuCatalog.byId(it) } +
-                    KeyboardPreferences.ALL_GLOBE_MENU_ITEMS
-                        .filter { it !in picked }
-                        .mapNotNull { GlobeMenuCatalog.byId(it) }
+                val ordered = picked.mapNotNull(lookup) +
+                    allIds.filter { it !in picked }.mapNotNull(lookup)
                 for (item in ordered) {
                     val on = item.id in picked
                     val idx = picked.indexOf(item.id)
@@ -1077,7 +1018,7 @@ fun GlobeMenuEditorSheet(current: List<String>, onDone: (List<String>) -> Unit) 
                             Text(
                                 "↑",
                                 fontSize = 19.sp,
-                                color = if (idx > 0) glassAccent(dark) else sub.copy(alpha = 0.3f),
+                                color = if (idx > 0) accent else sub.copy(alpha = 0.3f),
                                 modifier = Modifier.clickable(enabled = idx > 0) {
                                     picked = picked.toMutableList().also { java.util.Collections.swap(it, idx, idx - 1) }
                                 }.padding(horizontal = 10.dp, vertical = 4.dp)
@@ -1085,12 +1026,12 @@ fun GlobeMenuEditorSheet(current: List<String>, onDone: (List<String>) -> Unit) 
                             Text(
                                 "↓",
                                 fontSize = 19.sp,
-                                color = if (idx < picked.lastIndex) glassAccent(dark) else sub.copy(alpha = 0.3f),
+                                color = if (idx < picked.lastIndex) accent else sub.copy(alpha = 0.3f),
                                 modifier = Modifier.clickable(enabled = idx < picked.lastIndex) {
                                     picked = picked.toMutableList().also { java.util.Collections.swap(it, idx, idx + 1) }
                                 }.padding(horizontal = 10.dp, vertical = 4.dp)
                             )
-                            Text("✓", fontSize = 18.sp, color = glassAccent(dark), modifier = Modifier.padding(start = 4.dp, end = 8.dp))
+                            Text("✓", fontSize = 18.sp, color = accent, modifier = Modifier.padding(start = 4.dp, end = 8.dp))
                         }
                     }
                 }
@@ -1098,6 +1039,34 @@ fun GlobeMenuEditorSheet(current: List<String>, onDone: (List<String>) -> Unit) 
             Spacer(Modifier.height(8.dp))
         }
     }
+}
+
+/** Editor sheet for the Hold Period (.) Quick Menu: toggle items, reorder with ↑ ↓, or reset. */
+@Composable
+fun PeriodMenuEditorSheet(current: List<String>, onDone: (List<String>) -> Unit) {
+    QuickMenuEditorSheet(
+        title = "Quick Menu (Hold Period .)",
+        testTag = "period_menu_sheet",
+        current = current,
+        allIds = KeyboardPreferences.ALL_PERIOD_MENU_ITEMS,
+        defaultIds = KeyboardPreferences.DEFAULT_PERIOD_MENU_ITEMS,
+        lookup = { id -> PeriodMenuCatalog.byId(id)?.let { QuickMenuEntry(it.id, it.label, it.icon) } },
+        onDone = onDone
+    )
+}
+
+/** Editor sheet for the Hold Emoji / Globe Quick Menu: toggle items, reorder with ↑ ↓, or reset. */
+@Composable
+fun GlobeMenuEditorSheet(current: List<String>, onDone: (List<String>) -> Unit) {
+    QuickMenuEditorSheet(
+        title = "Quick Menu",
+        testTag = "globe_menu_sheet",
+        current = current,
+        allIds = KeyboardPreferences.ALL_GLOBE_MENU_ITEMS,
+        defaultIds = KeyboardPreferences.DEFAULT_GLOBE_MENU_ITEMS,
+        lookup = { id -> GlobeMenuCatalog.byId(id)?.let { QuickMenuEntry(it.id, it.label, it.icon) } },
+        onDone = onDone
+    )
 }
 
 /** Clipboard › Delete Old Items. */
@@ -1195,7 +1164,15 @@ fun KeysPopupsSection(
             title = "Custom Layouts",
             subtitle = "Your own letters, 123 and #+= pages from text or a JSON file",
             trailingText = if (layoutsTick >= 0 && customPages(prefs).isNotEmpty()) "Custom" else "Standard",
-            onClick = { dialogs.overlay { CustomLayoutsSheet(prefs, dialogs) { dialogs.close(); layoutsTick++ } } },
+            onClick = {
+                val closeCustomLayouts = {
+                    layoutsTick++
+                    dialogs.close()
+                }
+                dialogs.showOverlay(onBack = closeCustomLayouts) {
+                    CustomLayoutsSheet(prefs, dialogs, onDone = closeCustomLayouts)
+                }
+            },
             showDivider = false
         )
     }
@@ -1550,15 +1527,16 @@ fun TextReplacementSection(
             subtitle = "Manage shortcuts and per-shortcut Instant Expand",
             trailingText = "$shortcutCount",
             onClick = {
-                dialogs.overlay {
+                val closeReplacements = {
+                    shortcutCount = replacements.getAllShortcuts().size
+                    dialogs.close()
+                }
+                dialogs.showOverlay(onBack = closeReplacements) {
                     TextReplacementSheet(
                         replacements = replacements,
                         dialogs = dialogs,
                         onChanged = { shortcutCount = replacements.getAllShortcuts().size },
-                        onDone = {
-                            shortcutCount = replacements.getAllShortcuts().size
-                            dialogs.close()
-                        }
+                        onDone = closeReplacements
                     )
                 }
             }
@@ -1586,7 +1564,7 @@ fun TextReplacementSection(
     }
 }
 
-/** Full-screen overlay to add/remove shortcuts with Language scope and Instant Expand. */
+/** Full-screen overlay to add/edit/remove shortcuts with Language scope and Instant Expand. */
 @Composable
 fun TextReplacementSheet(
     replacements: com.jboard.keyboard.dictionary.TextReplacementManager,
@@ -1598,25 +1576,39 @@ fun TextReplacementSheet(
     val dark = isSystemInDarkTheme()
     val text = if (dark) IOSDarkText else IOSLightText
     val sub = if (dark) IOSDarkTextSecondary else IOSLightTextSecondary
-    val activeBg = if (dark) Color(0xFF0A84FF) else Color(0xFF007AFF)
+    val activeBg = glassAccent(dark)
     val inactiveBg = if (dark) Color(0xFF2C2C2E) else Color(0xFFE9E9EE)
 
     var tick by remember { mutableIntStateOf(0) }
     val entries = remember(tick) { replacements.getAllEntries().sortedBy { it.shortcut } }
 
-    // Inline Add Shortcut form state (replaces single-field alert so user can choose Language cleanly!)
+    // Inline Add / Edit Shortcut form state
     var showAddForm by remember { mutableStateOf(false) }
+    var editingOriginalKey by remember { mutableStateOf<String?>(null) }
     var newShortcut by remember { mutableStateOf("") }
     var newPhrase by remember { mutableStateOf("") }
-    var newLang by remember { mutableStateOf("vi") }
+    var newLang by remember { mutableStateOf("") }
     var newInstant by remember { mutableStateOf(false) }
 
+    fun resetForm() {
+        editingOriginalKey = null
+        newShortcut = ""
+        newPhrase = ""
+        newLang = ""
+        newInstant = false
+        showAddForm = false
+    }
+
     val langChoices = listOf(
-        com.jboard.keyboard.dictionary.TextReplacementManager.LANG_ALL to "All",
+        "" to "All",
         "vi" to "Tiếng Việt",
         "en" to "English",
         "ko" to "한국어"
     )
+    fun langChoiceKey(lang: String): String = when (lang) {
+        "vi", "en", "ko" -> lang
+        else -> ""
+    }
     fun langBadge(lang: String): String = when (lang) {
         "vi" -> "VI"
         "en" -> "EN"
@@ -1634,17 +1626,25 @@ fun TextReplacementSheet(
                 .keepTapsInside().testTag("text_replacement_sheet")
         ) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(tr("Text Replacement"), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = text, modifier = Modifier.weight(1f))
+                Text("Text Replacement", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = text, modifier = Modifier.weight(1f))
                 Text(
-                    tr(if (showAddForm) "Cancel" else "Add"),
+                    if (showAddForm) "Cancel" else "Add",
                     fontSize = 16.sp,
                     color = activeBg,
                     modifier = Modifier.clickable {
-                        showAddForm = !showAddForm
-                        if (!showAddForm) { newShortcut = ""; newPhrase = ""; newInstant = false }
+                        if (showAddForm) {
+                            resetForm()
+                        } else {
+                            editingOriginalKey = null
+                            newShortcut = ""
+                            newPhrase = ""
+                            newLang = ""
+                            newInstant = false
+                            showAddForm = true
+                        }
                     }.padding(end = 16.dp)
                 )
-                Text(tr("Done"), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = activeBg, modifier = Modifier.clickable { onDone() })
+                Text("Done", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = activeBg, modifier = Modifier.clickable { onDone() })
             }
 
             if (showAddForm) {
@@ -1655,8 +1655,9 @@ fun TextReplacementSheet(
                         .clip(RoundedCornerShape(12.dp))
                         .background(if (dark) Color(0xFF1C1C1E) else Color(0xFFF2F2F7))
                         .padding(12.dp)
+                        .testTag("shortcut_editor_form")
                 ) {
-                    Text(tr("Shortcut"), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = sub)
+                    Text(if (editingOriginalKey != null) "Edit Shortcut" else "Shortcut", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = sub)
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1671,16 +1672,16 @@ fun TextReplacementSheet(
                             singleLine = true,
                             textStyle = androidx.compose.ui.text.TextStyle(color = text, fontSize = 15.sp),
                             cursorBrush = androidx.compose.ui.graphics.SolidColor(activeBg),
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier.fillMaxWidth().testTag("shortcut_key_field")
                         )
-                        if (newShortcut.isEmpty()) Text(tr("e.g. h or omw"), fontSize = 15.sp, color = sub)
+                        if (newShortcut.isEmpty()) Text("e.g. h, omw, or my addr", fontSize = 15.sp, color = sub)
                     }
 
-                    Text(tr("Phrase"), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = sub)
+                    Text("Phrase", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = sub)
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 4.dp, bottom = 10.dp)
+                            .padding(top = 4.dp, bottom = 6.dp)
                             .clip(RoundedCornerShape(10.dp))
                             .background(if (dark) Color(0xFF2C2C2E) else Color.White)
                             .padding(horizontal = 12.dp, vertical = 10.dp)
@@ -1692,12 +1693,18 @@ fun TextReplacementSheet(
                             maxLines = 3,
                             textStyle = androidx.compose.ui.text.TextStyle(color = text, fontSize = 15.sp),
                             cursorBrush = androidx.compose.ui.graphics.SolidColor(activeBg),
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier.fillMaxWidth().testTag("shortcut_phrase_field")
                         )
-                        if (newPhrase.isEmpty()) Text(tr("e.g. giờ or On my way!"), fontSize = 15.sp, color = sub)
+                        if (newPhrase.isEmpty()) Text("e.g. giờ or On my way!", fontSize = 15.sp, color = sub)
                     }
+                    Text(
+                        "Tip: Multi-word triggers (e.g. \"my email\") work too, and \$|\$ sets where the cursor lands.",
+                        fontSize = 11.5.sp,
+                        color = sub,
+                        modifier = Modifier.padding(bottom = 8.dp)
+                    )
 
-                    Text(tr("Apply for language"), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = sub)
+                    Text("Apply for language", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = sub)
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 10.dp),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -1714,7 +1721,7 @@ fun TextReplacementSheet(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
-                                    text = tr(label),
+                                    text = label,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     maxLines = 1,
@@ -1738,13 +1745,42 @@ fun TextReplacementSheet(
                                 .padding(horizontal = 12.dp, vertical = 7.dp)
                         ) {
                             Text(
-                                tr("Instant"),
+                                "Instant",
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = if (newInstant) Color.White else sub
                             )
                         }
                         Spacer(Modifier.weight(1f))
+                        val origKey = editingOriginalKey
+                        if (origKey != null) {
+                            Box(
+                                modifier = Modifier
+                                    .padding(end = 8.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(Color(0xFFFF3B30).copy(alpha = 0.14f))
+                                    .clickable {
+                                        dialogs.alert(
+                                            IOSAlertSpec(
+                                                title = "Delete “$origKey”?",
+                                                message = newPhrase,
+                                                confirmText = "Delete",
+                                                dismissText = "Cancel",
+                                                destructive = true,
+                                                onConfirm = {
+                                                    replacements.deleteShortcut(origKey)
+                                                    tick++
+                                                    onChanged()
+                                                    resetForm()
+                                                }
+                                            )
+                                        )
+                                    }
+                                    .padding(horizontal = 14.dp, vertical = 8.dp)
+                            ) {
+                                Text("Delete", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFFFF3B30))
+                            }
+                        }
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(10.dp))
@@ -1758,28 +1794,32 @@ fun TextReplacementSheet(
                                         newShortcut.trim() to newPhrase.trim()
                                     }
                                     if (s.isNotEmpty() && p.isNotEmpty()) {
-                                        replacements.addOrUpdateShortcut(s, p, instant = newInstant, lang = newLang)
+                                        val targetLang = newLang.ifBlank {
+                                            com.jboard.keyboard.dictionary.TextReplacementManager.LANG_ALL
+                                        }
+                                        val orig = editingOriginalKey
+                                        if (orig != null && !orig.equals(s, ignoreCase = true)) {
+                                            replacements.deleteShortcut(orig)
+                                        }
+                                        replacements.addOrUpdateShortcut(s, p, instant = newInstant, lang = targetLang)
                                         tick++
                                         onChanged()
-                                        newShortcut = ""
-                                        newPhrase = ""
-                                        newInstant = false
-                                        showAddForm = false
-                                        toast(context, tr("Shortcut saved"))
+                                        resetForm()
+                                        toast(context, "Shortcut saved")
                                     } else {
-                                        toast(context, tr("Enter both shortcut and phrase"))
+                                        toast(context, "Enter both shortcut and phrase")
                                     }
                                 }
                                 .padding(horizontal = 18.dp, vertical = 8.dp)
                         ) {
-                            Text(tr("Save"), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                            Text("Save", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
                         }
                     }
                 }
             }
 
             Text(
-                tr("Tap Instant on any shortcut to expand it immediately without pressing Space. Tap a shortcut to delete it."),
+                "Tap a shortcut to edit or delete it. Supports multi-word triggers and \$|\$ cursor placement. Tap Instant to expand without Space.",
                 fontSize = 12.sp,
                 color = sub,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
@@ -1787,7 +1827,7 @@ fun TextReplacementSheet(
             Column(Modifier.heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.50f).dp).verticalScroll(rememberScrollState())) {
                 if (entries.isEmpty()) {
                     Text(
-                        tr("No shortcuts yet. Tap Add to create one."),
+                        "No shortcuts yet. Tap Add to create one.",
                         fontSize = 14.sp,
                         color = sub,
                         modifier = Modifier.padding(16.dp)
@@ -1798,27 +1838,19 @@ fun TextReplacementSheet(
                         Row(
                             Modifier.fillMaxWidth()
                                 .clickable {
-                                    dialogs.alert(
-                                        IOSAlertSpec(
-                                            title = "Delete “${entry.shortcut}”?",
-                                            message = entry.phrase,
-                                            confirmText = "Delete",
-                                            dismissText = "Cancel",
-                                            destructive = true,
-                                            onConfirm = {
-                                                replacements.deleteShortcut(entry.shortcut)
-                                                tick++
-                                                onChanged()
-                                            }
-                                        )
-                                    )
+                                    editingOriginalKey = entry.shortcut
+                                    newShortcut = entry.shortcut
+                                    newPhrase = entry.phrase
+                                    newLang = langChoiceKey(entry.lang)
+                                    newInstant = entry.instant
+                                    showAddForm = true
                                 }
                                 .padding(horizontal = 16.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(Modifier.weight(1f).padding(end = 10.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(entry.shortcut, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = text)
+                                    androidx.compose.material3.Text(entry.shortcut, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = text)
                                     Box(
                                         Modifier
                                             .padding(start = 6.dp)
@@ -1826,10 +1858,10 @@ fun TextReplacementSheet(
                                             .background(inactiveBg)
                                             .padding(horizontal = 6.dp, vertical = 2.dp)
                                     ) {
-                                        Text(langBadge(entry.lang), fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = sub)
+                                        androidx.compose.material3.Text(langBadge(entry.lang), fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = sub)
                                     }
                                 }
-                                Text(entry.phrase, fontSize = 13.sp, color = sub, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                androidx.compose.material3.Text(entry.phrase, fontSize = 13.sp, color = sub, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                             }
                             Box(
                                 Modifier.clip(RoundedCornerShape(14.dp))
@@ -1847,7 +1879,7 @@ fun TextReplacementSheet(
                                     .padding(horizontal = 10.dp, vertical = 5.dp)
                             ) {
                                 Text(
-                                    tr("Instant"),
+                                    "Instant",
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     color = if (isInstant) Color.White else sub

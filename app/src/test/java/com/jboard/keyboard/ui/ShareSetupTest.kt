@@ -9,6 +9,7 @@ import androidx.compose.ui.test.performClick
 import com.jboard.keyboard.layout.KeyboardMode
 import com.jboard.keyboard.layout.LanguageLayout
 import com.jboard.keyboard.layout.LayoutPresets
+import com.jboard.keyboard.layout.OneHandedMode
 import com.jboard.keyboard.settings.KeyboardPreferences
 import com.jboard.keyboard.settings.ShareSetup
 import com.jboard.keyboard.settings.ui.JboardSettingsScreen
@@ -161,5 +162,67 @@ class ShareSetupTest {
         val pm = ctx.packageManager
         val resolved = pm.queryIntentActivities(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("jboard://setup?d=x")), 0)
         assertTrue(resolved.toString(), resolved.any { it.activityInfo.name.endsWith("SettingsActivity") })
+    }
+
+    @Test fun roundTrip_v210_v220_landscapeErgonomicsMenusAndLanguagePrefs() {
+        val src = KeyboardPreferences(ctx).apply {
+            topSpacingDp = 18
+            topCornerRadiusDp = 12
+            showTopBar = false
+            floatingKeyboard = true
+            floatingWidthPercent = 74
+            floatingAlphaPercent = 82
+            landscapeWidthPercent = 76
+            landscapeHorizontalBias = -35
+            landscapeBottomSpacingDp = 16
+            landscapeTopSpacingDp = 12
+            landscapeFloatingWidthPercent = 58
+            splitInLandscape = false
+            splitGapPercent = 32
+            oneHandedMode = OneHandedMode.RIGHT_DOCKED
+            oneHandedWidthPercent = 78
+            globeMenuItems = listOf("languages", "clipboard", "floating")
+            periodMenuItems = listOf("punctuation", "numpad", "undo")
+            koHanjaSuggestions = false
+            koDoubleTapTense = true
+            viInputMethod = KeyboardPreferences.VI_INPUT_VNI
+            koLayoutStyle = KeyboardPreferences.KO_LAYOUT_CHEONJIIN
+            bilingualEnViEnabled = true
+        }
+
+        val shareMsg = ShareSetup.shareText(ctx)
+        assertTrue("shareText must refer to Jboard: $shareMsg", shareMsg.contains("My Jboard setup"))
+        assertFalse("shareText must not contain stale iOS Keyboard branding: $shareMsg", shareMsg.contains("iOS Keyboard"))
+
+        val code = ShareSetup.findCode(shareMsg)!!
+        val setup = ShareSetup.parse(code)!!
+
+        // Clear all preferences to simulate a fresh target device
+        sp.edit().clear().commit()
+        ShareSetup.apply(ctx, setup)
+
+        val dst = KeyboardPreferences(ctx)
+        assertEquals(18, dst.topSpacingDp)
+        assertEquals(12, dst.topCornerRadiusDp)
+        assertFalse(dst.showTopBar)
+        assertTrue(dst.floatingKeyboard)
+        assertEquals(74, dst.floatingWidthPercent)
+        assertEquals(82, dst.floatingAlphaPercent)
+        assertEquals(76, dst.landscapeWidthPercent)
+        assertEquals(-35, dst.landscapeHorizontalBias)
+        assertEquals(16, dst.landscapeBottomSpacingDp)
+        assertEquals(12, dst.landscapeTopSpacingDp)
+        assertEquals(58, dst.landscapeFloatingWidthPercent)
+        assertFalse(dst.splitInLandscape)
+        assertEquals(32, dst.splitGapPercent)
+        assertEquals(OneHandedMode.RIGHT_DOCKED, dst.oneHandedMode)
+        assertEquals(78, dst.oneHandedWidthPercent)
+        assertEquals(listOf("languages", "clipboard", "floating"), dst.globeMenuItems)
+        assertEquals(listOf("punctuation", "numpad", "undo"), dst.periodMenuItems)
+        assertFalse(dst.koHanjaSuggestions)
+        assertTrue(dst.koDoubleTapTense)
+        assertEquals(KeyboardPreferences.VI_INPUT_VNI, dst.viInputMethod)
+        assertEquals(KeyboardPreferences.KO_LAYOUT_CHEONJIIN, dst.koLayoutStyle)
+        assertTrue(dst.bilingualEnViEnabled)
     }
 }
