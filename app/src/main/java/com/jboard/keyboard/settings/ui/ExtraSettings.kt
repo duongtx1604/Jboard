@@ -1480,7 +1480,6 @@ fun VietnameseTelexSection(prefs: KeyboardPreferences) {
 @Composable
 fun KoreanKeyboardSection(prefs: KeyboardPreferences) {
     var longPressTense by remember { mutableStateOf(prefs.koreanLongPressTense) }
-    var doubleTapTense by remember { mutableStateOf(prefs.koreanDoubleTapTense) }
     JboardSectionHeader(title = "Korean (2-Beolsik)")
     JboardGroupedCard {
         JboardSettingsToggleRow(
@@ -1490,15 +1489,6 @@ fun KoreanKeyboardSection(prefs: KeyboardPreferences) {
             onCheckedChange = {
                 longPressTense = it
                 prefs.koreanLongPressTense = it
-            }
-        )
-        JboardSettingsToggleRow(
-            title = "Double-Tap for Tense Consonants",
-            subtitle = "Tap ㅂ ㅈ ㄷ ㄱ ㅅ twice quickly to type ㅃ ㅉ ㄸ ㄲ ㅆ",
-            checked = doubleTapTense,
-            onCheckedChange = {
-                doubleTapTense = it
-                prefs.koreanDoubleTapTense = it
             },
             showDivider = false
         )

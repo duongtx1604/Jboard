@@ -747,5 +747,9 @@
 "Numbers & Symbols on Letters": "글자 키에 숫자와 기호",
 "One tap: hold q–p for 1–0 and the other letters for symbols like @ # & ( ) ! ?, with popups after 200 ms": "한 번 탭: q–p를 길게 눌러 1–0, 다른 글자로 @ # & ( ) ! ? 같은 기호, 팝업은 200ms 후",
 "Numbers and symbols are now on the letter keys": "이제 글자 키에 숫자와 기호가 있습니다",
-"Popup Delay": "팝업 지연"
+"Popup Delay": "팝업 지연",
+"Korean Hanja Suggestions": "한국어 한자 추천",
+"Suggest Hanja characters (漢字) for Korean words in the suggestion strip": "추천 바에서 한글 단어에 맞는 한자(漢字)를 제안합니다",
+"Double-Tap for Tense Consonants": "쌍자음 두 번 탭 입력",
+"Tap ㅂ ㅈ ㄷ ㄱ ㅅ twice quickly to type ㅃ ㅉ ㄸ ㄲ ㅆ": "ㅂ ㅈ ㄷ ㄱ ㅅ를 빠르게 두 번 탭해 ㅃ ㅉ ㄸ ㄲ ㅆ 입력"
 }

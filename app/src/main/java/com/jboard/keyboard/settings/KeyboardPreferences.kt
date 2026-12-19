@@ -795,6 +795,18 @@ class KeyboardPreferences(context: Context) {
         get() = prefs.getBoolean("korean_double_tap_tense", false)
         set(value) = prefs.edit().putBoolean("korean_double_tap_tense", value).apply()
 
+    /** Alias for [koreanDoubleTapTense]: double-tap a bare Korean consonant (ㅂㅈㄷㄱㅅ) to type tense (ㅃㅉㄸㄲㅆ). */
+    var koDoubleTapTense: Boolean
+        get() = koreanDoubleTapTense
+        set(value) {
+            koreanDoubleTapTense = value
+        }
+
+    /** Show Korean Hanja (漢字) conversion suggestions in the suggestion strip. */
+    var koHanjaSuggestions: Boolean
+        get() = prefs.getBoolean("ko_hanja_suggestions", true)
+        set(value) = prefs.edit().putBoolean("ko_hanja_suggestions", value).apply()
+
     /** Invisible dynamic hit-target expansion toward likely next keys. */
     var dynamicHitTarget: Boolean
         get() = prefs.getBoolean("dynamic_hit_target", true)
