@@ -302,9 +302,10 @@ fun SizePositionStudioSheet(
             sizeKey = listOf(
                 keyHeight, widthPercent, horizontalBias, bottomSpacing, spaceBelow,
                 oneHanded, oneHandedWidth, originalKeySize, side, topPad,
-                splitKeyboard, splitGap, floating, floatingWidth, floatingAlpha,
+                splitKeyboard, splitInLand, splitGap, floating, floatingWidth, landFloatingWidth, floatingAlpha,
                 landHeight, landWidth, landBias, landSide, landBottom, landTop, editLandscape
-            )
+            ),
+            previewLandscape = editLandscape
         )
         Spacer(Modifier.height(8.dp))
 
@@ -421,21 +422,21 @@ fun SizePositionStudioSheet(
                         title = "Landscape Height",
                         value = if (landHeight <= 0f) 45f else landHeight * 100f,
                         valueRange = 45f..140f,
-                        onValueChange = { v -> landHeight = if (v < 50f) 0f else v / 100f; prefs.landscapeHeightFactor = landHeight },
+                        onValueChange = { v -> landHeight = if (v < 50f) 0f else v / 100f; prefs.landscapeHeightFactor = landHeight; PreviewTick.bump() },
                         valueDisplay = if (landHeight <= 0f) "Auto" else "${(landHeight * 100).toInt()}%"
                     )
                     JboardSettingsSliderRow(
                         title = "Landscape Width",
                         value = if (landWidth <= 0) 45f else landWidth.toFloat(),
                         valueRange = 45f..100f,
-                        onValueChange = { v -> landWidth = if (v < 50f) 0 else v.toInt(); prefs.landscapeWidthPercent = landWidth },
+                        onValueChange = { v -> landWidth = if (v < 50f) 0 else v.toInt(); prefs.landscapeWidthPercent = landWidth; PreviewTick.bump() },
                         valueDisplay = if (landWidth <= 0) "Auto" else "$landWidth%"
                     )
                     JboardSettingsSliderRow(
                         title = "Landscape Position",
                         value = if (landBias < -100) -110f else landBias.toFloat(),
                         valueRange = -110f..100f,
-                        onValueChange = { v -> landBias = if (v < -100f) -101 else v.toInt(); prefs.landscapeHorizontalBias = landBias },
+                        onValueChange = { v -> landBias = if (v < -100f) -101 else v.toInt(); prefs.landscapeHorizontalBias = landBias; PreviewTick.bump() },
                         valueDisplay = when {
                             landBias < -100 -> "Auto"
                             landBias < -10 -> "Left"
@@ -447,21 +448,21 @@ fun SizePositionStudioSheet(
                         title = "Landscape Side Padding",
                         value = if (landSide < 0) -10f else landSide.toFloat(),
                         valueRange = -10f..160f,
-                        onValueChange = { v -> landSide = if (v < 0f) -1 else v.toInt(); prefs.landscapeSidePaddingDp = landSide },
+                        onValueChange = { v -> landSide = if (v < 0f) -1 else v.toInt(); prefs.landscapeSidePaddingDp = landSide; PreviewTick.bump() },
                         valueDisplay = if (landSide < 0) "Auto" else "${landSide}dp"
                     )
                     JboardSettingsSliderRow(
                         title = "Landscape Bottom Offset",
                         value = if (landBottom < 0) -5f else landBottom.toFloat(),
                         valueRange = -5f..60f,
-                        onValueChange = { v -> landBottom = if (v < 0f) -1 else v.toInt(); prefs.landscapeBottomSpacingDp = landBottom },
+                        onValueChange = { v -> landBottom = if (v < 0f) -1 else v.toInt(); prefs.landscapeBottomSpacingDp = landBottom; PreviewTick.bump() },
                         valueDisplay = if (landBottom < 0) "Auto" else "${landBottom}dp"
                     )
                     JboardSettingsSliderRow(
                         title = "Landscape Top Padding",
                         value = if (landTop < 0) -2f else landTop.toFloat(),
                         valueRange = -2f..24f,
-                        onValueChange = { v -> landTop = if (v < 0f) -1 else v.toInt(); prefs.landscapeTopSpacingDp = landTop },
+                        onValueChange = { v -> landTop = if (v < 0f) -1 else v.toInt(); prefs.landscapeTopSpacingDp = landTop; PreviewTick.bump() },
                         valueDisplay = if (landTop < 0) "Auto" else "${landTop}dp",
                         showDivider = false
                     )
@@ -548,21 +549,21 @@ fun SizePositionStudioSheet(
                         title = "Floating Width",
                         value = floatingWidth.toFloat(),
                         valueRange = 55f..100f,
-                        onValueChange = { floatingWidth = it.toInt(); prefs.floatingWidthPercent = floatingWidth },
+                        onValueChange = { floatingWidth = it.toInt(); prefs.floatingWidthPercent = floatingWidth; PreviewTick.bump() },
                         valueDisplay = "$floatingWidth%"
                     )
                     JboardSettingsSliderRow(
                         title = "Landscape Floating Width",
                         value = landFloatingWidth.toFloat(),
                         valueRange = 45f..95f,
-                        onValueChange = { landFloatingWidth = it.toInt(); prefs.landscapeFloatingWidthPercent = landFloatingWidth },
+                        onValueChange = { landFloatingWidth = it.toInt(); prefs.landscapeFloatingWidthPercent = landFloatingWidth; PreviewTick.bump() },
                         valueDisplay = "$landFloatingWidth%"
                     )
                     JboardSettingsSliderRow(
                         title = "Floating Opacity",
                         value = floatingAlpha.toFloat(),
                         valueRange = 55f..100f,
-                        onValueChange = { floatingAlpha = it.toInt(); prefs.floatingAlphaPercent = floatingAlpha },
+                        onValueChange = { floatingAlpha = it.toInt(); prefs.floatingAlphaPercent = floatingAlpha; PreviewTick.bump() },
                         valueDisplay = "$floatingAlpha%",
                         showDivider = false
                     )
@@ -779,24 +780,17 @@ fun PrivacySection(prefs: KeyboardPreferences) {
 
 // ------------------------------------------------------------------ Tools tab
 
-/** Toolbar: which tools the ⋮ bar shows (editing keys too), and a ⋮ in the prediction bar. */
+/** Toolbar: which tools the ⋮ bar shows (editing keys too). */
 @Composable
 fun ToolbarSection(prefs: KeyboardPreferences, dialogs: SettingsDialogs) {
     var tools by remember { mutableStateOf(prefs.toolbarTools) }
-    var inBar by remember { mutableStateOf(prefs.toolsButtonInBar) }
     JboardSectionHeader(title = "Toolbar")
     JboardGroupedCard {
         JboardSettingsActionRow(
             title = "Toolbar Tools",
             subtitle = "Pick and order the ⋮ bar's tools: cut, copy, paste, select, arrows, word and page jumps, undo, autocorrect and more",
             trailingText = "${tools.size}",
-            onClick = { dialogs.overlay { ToolbarToolsSheet(tools, onDone = { picked -> tools = picked; prefs.toolbarTools = picked; dialogs.close() }) } }
-        )
-        JboardSettingsToggleRow(
-            title = "⋮ in the Prediction Bar",
-            subtitle = "A ⋮ button next to the clipboard opens the toolbar, with or without the Tools key",
-            checked = inBar,
-            onCheckedChange = { inBar = it; prefs.toolsButtonInBar = it },
+            onClick = { dialogs.overlay { ToolbarToolsSheet(tools, onDone = { picked -> tools = picked; prefs.toolbarTools = picked; dialogs.close() }) } },
             showDivider = false
         )
     }

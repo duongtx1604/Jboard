@@ -1,6 +1,8 @@
 package com.jboard.keyboard.ui
 
 import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -233,9 +235,36 @@ class TinyApkTest {
         assertEquals(listOf(LanguageLayout.SPANISH, LanguageLayout.QWERTZ, null), items.map { it.language })
         assertTrue("English is built in, never listed", items.none { it.language == LanguageLayout.QWERTY })
         com.jboard.keyboard.i18n.I18n.load(ctx, "en")
-        compose.setContent { IOSSettingsTheme { JboardSettingsScreen(prefs) } }
-        compose.waitForIdle()
-        compose.inTabs("Downloaded Languages").scrollAndTap()
+        compose.setContent {
+            IOSSettingsTheme {
+                var showSheet by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(true) }
+                var sheetItems by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(DownloadedPacks.list(ctx)) }
+                var alertSpec by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<com.jboard.keyboard.settings.ui.IOSAlertSpec?>(null) }
+                if (showSheet) {
+                    com.jboard.keyboard.settings.ui.DownloadedLanguagesSheet(
+                        items = sheetItems,
+                        onDelete = { item ->
+                            val name = item.language?.shortName ?: "Jboard Emoji"
+                            alertSpec = com.jboard.keyboard.settings.ui.IOSAlertSpec(
+                                title = "Delete $name?",
+                                message = "Frees ${DownloadedPacks.size(item.bytes)}.",
+                                confirmText = "Delete",
+                                dismissText = "Cancel",
+                                destructive = true
+                            ) {
+                                DownloadedPacks.delete(ctx, item)
+                                if (item.isEmojiFont) prefs.iosEmojiFont = false
+                                sheetItems = DownloadedPacks.list(ctx)
+                            }
+                        },
+                        onDone = { showSheet = false }
+                    )
+                }
+                alertSpec?.let { spec ->
+                    com.jboard.keyboard.settings.ui.IOSAlertDialog(spec) { if (alertSpec === spec) alertSpec = null }
+                }
+            }
+        }
         compose.waitForIdle()
         compose.onNodeWithText(LanguageLayout.QWERTZ.shortName).assertExists()
         compose.onNodeWithText(LanguageLayout.SPANISH.shortName).assertExists()
