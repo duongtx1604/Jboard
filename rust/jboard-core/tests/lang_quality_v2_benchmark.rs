@@ -152,6 +152,130 @@ fn simulate_swipe(keys: &str, key_map: &[(char, f32, f32)]) -> (Vec<f32>, Vec<f3
     (xs, ys)
 }
 
+/// Deterministic SplitMix64 PRNG so held-out noisy swipe audits are 100% reproducible.
+struct DeterministicRng {
+    state: u64,
+}
+
+impl DeterministicRng {
+    fn from_seed_str(seed_label: &str) -> Self {
+        let mut h: u64 = 0x9E37_79B9_7F4A_7C15;
+        for b in seed_label.as_bytes() {
+            h ^= *b as u64;
+            h = h.wrapping_mul(0xBF58_476D_1CE4_E5B9);
+            h ^= h >> 31;
+        }
+        Self { state: h.max(1) }
+    }
+
+    fn next_u64(&mut self) -> u64 {
+        self.state = self.state.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        let mut z = self.state;
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        z ^ (z >> 31)
+    }
+
+    fn next_f32_open01(&mut self) -> f32 {
+        // Uniform in (0, 1) strictly avoiding 0.0 for ln() in Box-Muller.
+        let v = (self.next_u64() >> 40) as f32 + 0.5;
+        v / ((1u64 << 24) as f32)
+    }
+
+    /// Standard normal N(0, 1) sample via Box-Muller transform.
+    fn next_gaussian(&mut self) -> f32 {
+        let u1 = self.next_f32_open01();
+        let u2 = self.next_f32_open01();
+        (-2.0 * u1.ln()).sqrt() * (std::f32::consts::TAU * u2).cos()
+    }
+}
+
+/// Simulates a realistic noisy finger swipe with deterministic Gaussian waypoint jitter
+/// (`sigma = 0.20 * key_width`, where `key_width = 100.0`), slight corner overshoot along the
+/// incoming finger direction, and mild per-sample hand tremor along each segment.
+fn simulate_noisy_swipe(
+    keys: &str,
+    key_map: &[(char, f32, f32)],
+    key_width: f32,
+    seed_salt: &str,
+) -> (Vec<f32>, Vec<f32>) {
+    let base_coords: Vec<(f32, f32)> = keys
+        .chars()
+        .map(|k| {
+            key_map
+                .iter()
+                .find(|(ch, _, _)| *ch == k)
+                .map(|(_, x, y)| (*x, *y))
+                .unwrap_or_else(|| panic!("key '{k}' not found in key map"))
+        })
+        .collect();
+    if base_coords.is_empty() {
+        return (Vec::new(), Vec::new());
+    }
+
+    let mut rng = DeterministicRng::from_seed_str(&format!("{seed_salt}:{keys}"));
+    let sigma = 0.20 * key_width;
+    let max_jitter = 2.5 * sigma;
+    let overshoot_frac = 0.12f32;
+    let max_overshoot = 0.22 * key_width;
+    let tremor_sigma = 0.04 * key_width;
+
+    let mut waypoints: Vec<(f32, f32)> = Vec::with_capacity(base_coords.len());
+    for (i, &(x, y)) in base_coords.iter().enumerate() {
+        let jx = (rng.next_gaussian() * sigma).clamp(-max_jitter, max_jitter);
+        let jy = (rng.next_gaussian() * sigma).clamp(-max_jitter, max_jitter);
+
+        // Slight finger momentum overshoot at interior corners (and final lift-off).
+        let (ox, oy) = if i > 0 {
+            let (px, py) = base_coords[i - 1];
+            let dx = x - px;
+            let dy = y - py;
+            let dist = (dx * dx + dy * dy).sqrt();
+            if dist > 1e-3 {
+                let mag = (dist * overshoot_frac).min(max_overshoot);
+                (dx / dist * mag, dy / dist * mag)
+            } else {
+                (0.0, 0.0)
+            }
+        } else {
+            (0.0, 0.0)
+        };
+
+        waypoints.push((x + jx + ox, y + jy + oy));
+    }
+
+    let mut xs = Vec::new();
+    let mut ys = Vec::new();
+    if waypoints.len() == 1 {
+        xs.push(waypoints[0].0);
+        ys.push(waypoints[0].1);
+        return (xs, ys);
+    }
+
+    let steps = 6usize;
+    for seg in waypoints.windows(2) {
+        let (x0, y0) = seg[0];
+        let (x1, y1) = seg[1];
+        for s in 0..steps {
+            let t = s as f32 / steps as f32;
+            let (tx, ty) = if s == 0 {
+                (0.0, 0.0)
+            } else {
+                (
+                    (rng.next_gaussian() * tremor_sigma).clamp(-tremor_sigma * 2.0, tremor_sigma * 2.0),
+                    (rng.next_gaussian() * tremor_sigma).clamp(-tremor_sigma * 2.0, tremor_sigma * 2.0),
+                )
+            };
+            xs.push(x0 + (x1 - x0) * t + tx);
+            ys.push(y0 + (y1 - y0) * t + ty);
+        }
+    }
+    let last = *waypoints.last().unwrap();
+    xs.push(last.0);
+    ys.push(last.1);
+    (xs, ys)
+}
+
 fn pct(passed: usize, total: usize) -> f64 {
     if total == 0 {
         0.0
@@ -852,5 +976,390 @@ fn kpi_ko_hanja_lookup_100_pct() {
         cases.len(),
         "KO Hanja Lookup {rate:.1}% != 100.0% ({passed}/{}). Misses: {misses:?}",
         cases.len()
+    );
+}
+
+// =============================================================================
+// HONEST HELD-OUT, NON-CURATED & NOISY-TRAJECTORY AUDIT (V222-03)
+// =============================================================================
+
+#[test]
+fn kpi_honest_heldout_non_curated_and_noisy_glide_audit() {
+    let (mut state, qwerty_map) = load_real_state();
+
+    // -------------------------------------------------------------------------
+    // (1) >= 25 truly unseen EN spatial typos ABSENT from en_misspellings.fst
+    // -------------------------------------------------------------------------
+    let unseen_en_typos: &[(&str, &str)] = &[
+        // Adjacent-key substitutions
+        ("mornibg", "morning"),
+        ("keyboarf", "keyboard"),
+        ("prohram", "program"),
+        ("compiter", "computer"),
+        ("hospotal", "hospital"),
+        ("calemdar", "calendar"),
+        ("breakgast", "breakfast"),
+        ("weekenf", "weekend"),
+        ("elephamt", "elephant"),
+        ("umvrella", "umbrella"),
+        ("backpqck", "backpack"),
+        ("mountqin", "mountain"),
+        ("daughrer", "daughter"),
+        ("sandwivh", "sandwich"),
+        ("traffoc", "traffic"),
+        // Adjacent transpositions
+        ("weahter", "weather"),
+        ("kitcehn", "kitchen"),
+        ("togehter", "together"),
+        ("brohter", "brother"),
+        ("teahcer", "teacher"),
+        ("studnet", "student"),
+        ("proejct", "project"),
+        ("netwrok", "network"),
+        // Extra doubled letter (deletion) & missing letter (insertion) slips
+        ("morninng", "morning"),
+        ("probllem", "problem"),
+        ("servvice", "service"),
+        ("holidday", "holiday"),
+        ("sciennce", "science"),
+        ("keybord", "keyboard"),
+        ("mornig", "morning"),
+        ("problm", "problem"),
+        ("servce", "service"),
+    ];
+    assert!(
+        unseen_en_typos.len() >= 25,
+        "expected >= 25 unseen EN spatial typos, got {}",
+        unseen_en_typos.len()
+    );
+
+    let mut en_passed = 0usize;
+    let mut en_misses = Vec::new();
+    for &(typed, expected) in unseen_en_typos {
+        assert!(
+            state.en_misspellings_fst.lookup_mapped_exact(typed, 1).is_empty(),
+            "AUDIT VIOLATION: EN typo '{typed}' MUST NOT exist in en_misspellings.fst!"
+        );
+        assert!(
+            state.en_fst.get(typed).is_none(),
+            "AUDIT VIOLATION: EN typo '{typed}' MUST NOT exist in en.fst!"
+        );
+        let got = state.autocorrect_word(LANG_EN, "", "", typed, typed, &[], &[]);
+        if got.as_deref() == Some(expected) {
+            en_passed += 1;
+        } else {
+            en_misses.push(format!("'{typed}' -> {got:?}, expected '{expected}'"));
+        }
+    }
+    let en_rate = pct(en_passed, unseen_en_typos.len());
+    println!(
+        "[AUDIT-1] Held-out EN Spatial Typos (0 in en_misspellings.fst): {en_passed}/{} ({en_rate:.1}%)",
+        unseen_en_typos.len()
+    );
+    if !en_misses.is_empty() {
+        println!("  misses: {en_misses:?}");
+    }
+    assert!(
+        en_rate >= 90.0,
+        "Held-out EN Spatial Typos {en_rate:.1}% < 90.0% ({en_passed}/{}). Misses: {en_misses:?}",
+        unseen_en_typos.len()
+    );
+
+    // -------------------------------------------------------------------------
+    // (2) >= 15 non-curated KO Hanja words + 6 single-syllable Unihan lookups
+    //     + explicit taboo guard (시간 must NEVER return 屍姦)
+    // -------------------------------------------------------------------------
+    let ko_hanja_words: &[(&str, &[&str])] = &[
+        ("수도", &["首都", "水道", "修道"]),
+        ("의사", &["醫師", "意思", "議事"]),
+        ("사과", &["謝過", "沙果"]),
+        ("대화", &["對話", "大火"]),
+        ("기자", &["記者"]),
+        ("은행", &["銀行"]),
+        ("도착", &["到着"]),
+        ("학교", &["學校"]),
+        ("회사", &["會社"]),
+        ("병원", &["病院"]),
+        ("공항", &["空港"]),
+        ("지하철", &["地下鐵"]),
+        ("대통령", &["大統領"]),
+        ("정부", &["政府"]),
+        ("경제", &["經濟"]),
+    ];
+    assert!(ko_hanja_words.len() >= 15);
+
+    let mut hanja_word_hits = 0usize;
+    let mut hanja_word_misses = Vec::new();
+    for &(hangul, expected_any) in ko_hanja_words {
+        let got = state.suggest_hanja(hangul, DEFAULT_HANJA_LIMIT);
+        if got.iter().any(|h| expected_any.contains(&h.as_str())) {
+            hanja_word_hits += 1;
+        } else {
+            hanja_word_misses.push(format!("'{hangul}' -> {got:?}, expected any of {expected_any:?}"));
+        }
+    }
+    let hanja_word_rate = pct(hanja_word_hits, ko_hanja_words.len());
+    println!(
+        "[AUDIT-2a] Non-curated KO Hanja Words: {hanja_word_hits}/{} ({hanja_word_rate:.1}%)",
+        ko_hanja_words.len()
+    );
+    if !hanja_word_misses.is_empty() {
+        println!("  misses: {hanja_word_misses:?}");
+    }
+    assert_eq!(
+        hanja_word_hits,
+        ko_hanja_words.len(),
+        "Non-curated KO Hanja words {hanja_word_rate:.1}% < 100.0%. Misses: {hanja_word_misses:?}"
+    );
+
+    let ko_single_unihan: &[(&str, &[&str])] = &[
+        ("한", &["韓", "漢", "限", "恨"]),
+        ("국", &["國", "局", "菊"]),
+        ("대", &["大", "代", "對", "臺", "隊"]),
+        ("인", &["人", "仁", "因", "印", "引"]),
+        ("일", &["日", "一", "逸"]),
+        ("월", &["月", "越"]),
+    ];
+    assert_eq!(ko_single_unihan.len(), 6);
+    let mut unihan_hits = 0usize;
+    let mut unihan_misses = Vec::new();
+    for &(syl, expected_any) in ko_single_unihan {
+        let got = state.suggest_hanja(syl, DEFAULT_HANJA_LIMIT);
+        if got.iter().any(|h| expected_any.contains(&h.as_str())) {
+            unihan_hits += 1;
+        } else {
+            unihan_misses.push(format!("'{syl}' -> {got:?}, expected any of {expected_any:?}"));
+        }
+    }
+    let unihan_rate = pct(unihan_hits, ko_single_unihan.len());
+    println!(
+        "[AUDIT-2b] Single-Syllable Unihan Lookups: {unihan_hits}/{} ({unihan_rate:.1}%)",
+        ko_single_unihan.len()
+    );
+    assert_eq!(
+        unihan_hits,
+        ko_single_unihan.len(),
+        "Single-syllable Unihan lookups failed: {unihan_misses:?}"
+    );
+
+    // Explicit taboo guard: 시간 must return 時間 and NEVER return offensive homophone 屍姦.
+    let sigan_all = state.suggest_hanja("시간", 32);
+    assert_eq!(
+        sigan_all.first().map(String::as_str),
+        Some("時間"),
+        "시간 top Hanja must be 時間, got {sigan_all:?}"
+    );
+    assert!(
+        !sigan_all.iter().any(|h| h == "屍姦"),
+        "TABOO VIOLATION: 시간 must NEVER return 屍姦, got {sigan_all:?}"
+    );
+    println!("[AUDIT-2c] Taboo Guard 시간 -> {:?} (屍姦 absent: OK)", sigan_all);
+
+    // -------------------------------------------------------------------------
+    // (3) >= 15 VI untoned/low-freq real words that must NOT be falsely overwritten
+    // -------------------------------------------------------------------------
+    // Also populate common personal unigrams to ensure personal habits never trigger
+    // false overwrites on valid untoned accented VI words.
+    for _ in 0..3 {
+        state.record_committed_word(LANG_VI, "đã", "hiện");
+        state.record_committed_word(LANG_VI, "như", "thế");
+        state.record_committed_word(LANG_VI, "cho", "thêm");
+    }
+
+    let protected_vi_words: &[(&str, &str)] = &[
+        ("", "hiên"),
+        ("ngồi", "hiên"),
+        ("", "thê"),
+        ("phu", "thê"),
+        ("", "xuôi"),
+        ("", "trêu"),
+        ("", "nghiên"),
+        ("", "thêu"),
+        ("", "khiên"),
+        ("", "phiên"),
+        ("", "khuyên"),
+        ("", "chuyên"),
+        ("", "nguyên"),
+        ("", "duyên"),
+        ("", "tuyên"),
+        ("", "siêu"),
+        ("", "tiêu"),
+        ("", "kiêu"),
+        ("", "khơi"),
+        ("", "trôi"),
+    ];
+    assert!(
+        protected_vi_words.len() >= 15,
+        "expected >= 15 protected VI words, got {}",
+        protected_vi_words.len()
+    );
+
+    let mut vi_fp = Vec::new();
+    for &(prev1, word) in protected_vi_words {
+        assert!(
+            word.chars().count() >= 3,
+            "protected VI word '{word}' must be >= 3 chars to exercise ViExistingGuard"
+        );
+        assert!(
+            state.vi_fst.get(word).is_some(),
+            "protected VI word '{word}' must exist in vi.fst"
+        );
+        let got = state.autocorrect_word(LANG_VI, "", prev1, word, "", &[], &[]);
+        if got.is_some() {
+            vi_fp.push(format!("('{prev1}', '{word}') falsely overwritten -> {got:?}"));
+        }
+    }
+    let vi_protected_ok = protected_vi_words.len() - vi_fp.len();
+    println!(
+        "[AUDIT-3] Protected VI Untoned/Real Words: {vi_protected_ok}/{} ({:.1}%) false_positives={}",
+        protected_vi_words.len(),
+        pct(vi_protected_ok, protected_vi_words.len()),
+        vi_fp.len()
+    );
+    assert!(
+        vi_fp.is_empty(),
+        "VI real words must NOT be falsely overwritten: {vi_fp:?}"
+    );
+
+    // -------------------------------------------------------------------------
+    // (4) Realistic noisy Glide trajectories (Gaussian jitter ~0.20*kw + overshoot)
+    // -------------------------------------------------------------------------
+    let kw = 100.0f32;
+    let en_glide_words: &[&str] = &[
+        "hello",
+        "world",
+        "keyboard",
+        "morning",
+        "tomorrow",
+        "people",
+        "because",
+        "through",
+        "between",
+        "without",
+        "another",
+        "against",
+        "company",
+        "program",
+        "problem",
+        "service",
+        "student",
+        "country",
+        "machine",
+        "network",
+        "project",
+        "message",
+        "picture",
+        "kitchen",
+        "weather",
+        "holiday",
+        "brother",
+        "teacher",
+        "history",
+        "science",
+    ];
+    let mut en_top1 = 0usize;
+    let mut en_top3 = 0usize;
+    let mut en_top3_misses = Vec::new();
+    for &word in en_glide_words {
+        let (xs, ys) = simulate_noisy_swipe(word, &qwerty_map, kw, "v222-en");
+        let preds = state.decode_glide(LANG_EN, &xs, &ys, 3);
+        if preds.first().map(String::as_str) == Some(word) {
+            en_top1 += 1;
+        }
+        if preds.iter().any(|w| w == word) {
+            en_top3 += 1;
+        } else {
+            en_top3_misses.push(format!("'{word}' -> {preds:?}"));
+        }
+    }
+    let en_top1_rate = pct(en_top1, en_glide_words.len());
+    let en_top3_rate = pct(en_top3, en_glide_words.len());
+    println!(
+        "[AUDIT-4a] Noisy EN Glide (sigma=0.20*kw + overshoot): Top-1 = {en_top1}/{} ({en_top1_rate:.1}%), Top-3 = {en_top3}/{} ({en_top3_rate:.1}%)",
+        en_glide_words.len(),
+        en_glide_words.len()
+    );
+    if !en_top3_misses.is_empty() {
+        println!("  EN Top-3 misses: {en_top3_misses:?}");
+    }
+
+    let vi_glide_cases: &[(&str, &str, &str)] = &[
+        ("tiếng", "viet", "việt"),
+        ("xin", "chao", "chào"),
+        ("xin", "loi", "lỗi"),
+        ("cảm", "on", "ơn"),
+        ("việt", "nam", "nam"),
+        ("hôm", "nay", "nay"),
+        ("hôm", "qua", "qua"),
+        ("chúng", "ta", "ta"),
+        ("mọi", "nguoi", "người"),
+        ("gia", "dinh", "đình"),
+        ("công", "viec", "việc"),
+        ("cuộc", "song", "sống"),
+        ("thời", "gian", "gian"),
+        ("phát", "trien", "triển"),
+        ("thành", "pho", "phố"),
+        ("chương", "trinh", "trình"),
+        ("điện", "thoai", "thoại"),
+        ("không", "the", "thể"),
+        ("rất", "nhieu", "nhiều"),
+        ("nhà", "nuoc", "nước"),
+        ("học", "sinh", "sinh"),
+        ("giáo", "duc", "dục"),
+        ("bệnh", "vien", "viện"),
+        ("kinh", "te", "tế"),
+    ];
+    let mut vi_top1 = 0usize;
+    let mut vi_top3 = 0usize;
+    let mut vi_top3_misses = Vec::new();
+    for &(prev1, swipe_keys, expected) in vi_glide_cases {
+        let (xs, ys) = simulate_noisy_swipe(swipe_keys, &qwerty_map, kw, "v222-vi");
+        let preds = state.decode_glide_in_context(LANG_VI, prev1, &xs, &ys, 3);
+        if preds.first().map(String::as_str) == Some(expected) {
+            vi_top1 += 1;
+        }
+        if preds.iter().any(|w| w == expected) {
+            vi_top3 += 1;
+        } else {
+            vi_top3_misses.push(format!("('{prev1}' + '{swipe_keys}') -> {preds:?}, expected '{expected}'"));
+        }
+    }
+    let vi_top1_rate = pct(vi_top1, vi_glide_cases.len());
+    let vi_top3_rate = pct(vi_top3, vi_glide_cases.len());
+    println!(
+        "[AUDIT-4b] Noisy VI Contextual Glide (sigma=0.20*kw + overshoot): Top-1 = {vi_top1}/{} ({vi_top1_rate:.1}%), Top-3 = {vi_top3}/{} ({vi_top3_rate:.1}%)",
+        vi_glide_cases.len(),
+        vi_glide_cases.len()
+    );
+    if !vi_top3_misses.is_empty() {
+        println!("  VI Top-3 misses: {vi_top3_misses:?}");
+    }
+
+    // Sanity check: confirm noisy trajectories genuinely deviate from straight lines (>= 10px RMS).
+    {
+        let (cx, cy) = simulate_swipe("keyboard", &qwerty_map);
+        let (nx, ny) = simulate_noisy_swipe("keyboard", &qwerty_map, kw, "v222-en");
+        assert_eq!(cx.len(), nx.len());
+        let rms = (cx
+            .iter()
+            .zip(nx.iter())
+            .zip(cy.iter().zip(ny.iter()))
+            .map(|((x0, x1), (y0, y1))| (x1 - x0).powi(2) + (y1 - y0).powi(2))
+            .sum::<f32>()
+            / cx.len() as f32)
+            .sqrt();
+        assert!(
+            rms >= 0.12 * kw,
+            "simulate_noisy_swipe must apply realistic jitter+overshoot, got RMS={rms:.1}px"
+        );
+    }
+
+    assert!(
+        en_top1_rate >= 80.0 && en_top3_rate >= 88.0,
+        "Noisy EN Glide below realistic floor (Top-1 {en_top1_rate:.1}% >= 80%, Top-3 {en_top3_rate:.1}% >= 88%). Top-3 misses: {en_top3_misses:?}"
+    );
+    assert!(
+        vi_top1_rate >= 80.0 && vi_top3_rate >= 90.0,
+        "Noisy VI Glide below realistic floor (Top-1 {vi_top1_rate:.1}% >= 80%, Top-3 {vi_top3_rate:.1}% >= 90%). Top-3 misses: {vi_top3_misses:?}"
     );
 }
