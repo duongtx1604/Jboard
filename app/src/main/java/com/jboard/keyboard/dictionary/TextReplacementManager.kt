@@ -127,6 +127,15 @@ class TextReplacementManager(context: Context) {
         }
     }
 
+    fun reload() {
+        loadShortcuts()
+        loadPersonalWords()
+    }
+
+    private fun notifyImeShortcutsChanged() {
+        keyboardPrefs.edit().putLong(KEY_SHORTCUTS_UPDATED_AT, System.currentTimeMillis()).apply()
+    }
+
     private fun saveShortcuts() {
         try {
             val json = JSONObject()
@@ -139,6 +148,7 @@ class TextReplacementManager(context: Context) {
                 json.put(k, obj)
             }
             prefs.edit().putString(KEY_SHORTCUTS_JSON, json.toString()).apply()
+            notifyImeShortcutsChanged()
         } catch (_: Exception) {
             // Ignore serialization errors
         }
@@ -163,6 +173,7 @@ class TextReplacementManager(context: Context) {
             val arr = JSONArray()
             for (w in personalWords) arr.put(w)
             prefs.edit().putString(KEY_PERSONAL_WORDS_JSON, arr.toString()).apply()
+            notifyImeShortcutsChanged()
         } catch (_: Exception) {
             // Ignore serialization errors
         }
@@ -421,6 +432,7 @@ class TextReplacementManager(context: Context) {
                 put(k, JSONObject().apply {
                     put("phrase", entry.phrase)
                     put("instant", entry.instant)
+                    put("lang", entry.lang)
                 })
             }
         }
@@ -435,6 +447,7 @@ class TextReplacementManager(context: Context) {
             putString(KEY_PERSONAL_WORDS_JSON, wordsJson.toString())
             apply()
         }
+        notifyImeShortcutsChanged()
         return ImportResult(
             shortcutsImported = shortcutsImported,
             personalWordsImported = personalWordsImported
@@ -449,6 +462,7 @@ class TextReplacementManager(context: Context) {
         const val EXPORT_VERSION = 1
         const val LANG_ALL = "all"
         const val VI_PRESET_ASSET = "presets/vi_shortcuts_100.json"
+        const val KEY_SHORTCUTS_UPDATED_AT = "shortcuts_updated_at"
 
         fun normalizeLang(lang: String?): String {
             return when (lang?.trim()?.lowercase()) {

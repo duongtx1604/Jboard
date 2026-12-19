@@ -184,6 +184,10 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
             }
             if (Looper.myLooper() == Looper.getMainLooper()) flushCheonjiin() else mainHandler.post(flushCheonjiin)
         }
+        if (key == com.jboard.keyboard.dictionary.TextReplacementManager.KEY_SHORTCUTS_UPDATED_AT) {
+            syncCoreShortcuts()
+            return@OnSharedPreferenceChangeListener
+        }
         if (key == "personal_ngrams_reload_at" || key == com.jboard.keyboard.settings.FullBackupManager.KEY_FULL_BACKUP_RESTORED_AT) {
             val handle = coreHandle
             if (handle != 0L) {
@@ -260,6 +264,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
     private fun syncCoreShortcuts() {
         if (coreHandle == 0L || !::dictionaryEngine.isInitialized) return
         try {
+            dictionaryEngine.textReplacementManager.reload()
             val root = org.json.JSONObject()
             root.put("version", 1)
             root.put("globalInstantExpand", preferences.globalInstantExpand)

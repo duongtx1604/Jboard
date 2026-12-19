@@ -1115,6 +1115,7 @@ class JboardKeyboardView @JvmOverloads constructor(
     private var activePointerId = MotionEvent.INVALID_POINTER_ID
     /** The tracked finger already typed its key (another finger came down / lifted first). */
     private var pointerDone = false
+    private val viewScreenLoc = IntArray(2)
 
     /**
      * Multi-touch like iOS: fast two-thumb typing puts the next finger down before the last
@@ -1142,8 +1143,8 @@ class JboardKeyboardView @JvmOverloads constructor(
                     actionListener?.onTrackpadSelecting(true)
                     return true
                 }
-                // A glide, the trackpad, the accent bar or a delete swipe keep their finger.
-                if (isGliding || isTrackpadMode || accentItems != null || deleteSwipeWords > 0) return true
+                // A glide, the trackpad, the accent bar, a delete swipe, or a hold-and-slide context menu keep their finger.
+                if (isGliding || isTrackpadMode || accentItems != null || deleteSwipeWords > 0 || longPressConsumed) return true
                 val active = event.findPointerIndex(activePointerId)
                 if (active >= 0 && !pointerDone) single(MotionEvent.ACTION_UP, active)
                 activePointerId = event.getPointerId(event.actionIndex); pointerDone = false
@@ -1217,7 +1218,10 @@ class JboardKeyboardView @JvmOverloads constructor(
 
             MotionEvent.ACTION_MOVE -> {
                 if (longPressConsumed) {
-                    if (JboardContextMenu.onActiveMenuMove(event.rawX, event.rawY)) {
+                    getLocationOnScreen(viewScreenLoc)
+                    val screenX = viewScreenLoc[0] + event.x
+                    val screenY = viewScreenLoc[1] + event.y
+                    if (JboardContextMenu.onActiveMenuMove(screenX, screenY)) {
                         playFeedback(SoundType.STANDARD, soundToo = false)
                     }
                     return true
@@ -1375,7 +1379,10 @@ class JboardKeyboardView @JvmOverloads constructor(
                 popupOverlay?.hideMagnifier()
 
                 if (longPressConsumed) {
-                    JboardContextMenu.onActiveMenuUp(event.rawX, event.rawY)
+                    getLocationOnScreen(viewScreenLoc)
+                    val screenX = viewScreenLoc[0] + event.x
+                    val screenY = viewScreenLoc[1] + event.y
+                    JboardContextMenu.onActiveMenuUp(screenX, screenY)
                     longPressConsumed = false
                     pressedKey = null
                     invalidate()

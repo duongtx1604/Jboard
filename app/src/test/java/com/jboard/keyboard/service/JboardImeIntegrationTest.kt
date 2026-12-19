@@ -1381,4 +1381,31 @@ class JboardImeIntegrationTest {
             assertEquals((10 * density).toInt() + tallKeysH, emojiTall.layoutParams.height)
         }
     }
+
+    @Test
+    fun liveShortcutAddedFromSettingsSyncsImmediatelyToRunningImeWithLanguageScope() {
+        withHarness(configure = {
+            enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.VIETNAMESE, LanguageLayout.KOREAN)
+            activeLanguage = LanguageLayout.VIETNAMESE
+            autoCapitalizationEnabled = false
+        }) { h ->
+            h.forceCase = true
+
+            // Simulate SettingsActivity adding "h = giờ" (lang = "vi") AFTER IME is already running!
+            val settingsManager = TextReplacementManager(appContext)
+            settingsManager.addOrUpdateShortcut("h", "giờ", instant = false, lang = "vi")
+            h.idle(50)
+
+            // Typing "h" + Space in Vietnamese MUST immediately expand to "giờ " without restarting IME!
+            h.raw("h")
+            h.space()
+            assertEquals("giờ ", h.text)
+
+            // Switching to English: "h" + Space MUST NOT expand to "giờ " because lang="vi"!
+            h.service.onLanguageSelected(LanguageLayout.QWERTY)
+            h.raw("h")
+            h.space()
+            assertEquals("giờ h ", h.text)
+        }
+    }
 }
