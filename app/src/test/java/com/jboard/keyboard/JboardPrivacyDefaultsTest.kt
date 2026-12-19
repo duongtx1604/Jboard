@@ -293,8 +293,8 @@ class JboardPrivacyDefaultsTest {
         // Legacy OFFLINE (Vosk) selection is migrated away on open.
         assertEquals(VoiceDictationEngine.Engine.AUTO, prefs.dictationEngine)
 
-        // Open Typing tab where the Dictation section lives.
-        compose.onNodeWithTag("tab_${SettingsTab.TYPING.name}")
+        // Open Tools tab where the Dictation section lives.
+        compose.onNodeWithTag("tab_${SettingsTab.TOOLS.name}")
             .performSemanticsAction(SemanticsActions.OnClick)
         compose.waitForIdle()
 

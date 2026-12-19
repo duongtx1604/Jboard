@@ -77,19 +77,31 @@ fun settingsAccent(dark: Boolean): Color = if (dark) Color(0xFF7D7AFF) else Colo
 
 /** The categories in the bottom bar, in order. */
 enum class SettingsTab(val label: String, @DrawableRes val iconRes: Int? = null, val vector: ImageVector? = null) {
-    KEYBOARD("Keyboard", iconRes = R.drawable.ic_kb_full),
+    KEYBOARD("Look & Size", iconRes = R.drawable.ic_kb_full),
     TYPING("Typing", vector = Icons.Outlined.Edit),
-    LANGUAGES("Languages", iconRes = R.drawable.ic_globe),
+    LANGUAGES("Layout", iconRes = R.drawable.ic_globe),
     TOOLS("Tools", vector = Icons.Outlined.Build),
     ABOUT("About", vector = Icons.Outlined.Info);
 }
 
 /** Which category each section of Settings lives in. */
 fun tabOfSection(section: String): SettingsTab = when {
-    section in setOf("App Language", "Setup", "Appearance", "Keyboard Style", "Colours & Background", "Size & Position", "Key Sounds & Haptics") -> SettingsTab.KEYBOARD
-    section in setOf("Typing & Autocorrect", "Touch Accuracy", "Text Replacement & Backup", "Incognito", "Dictation") -> SettingsTab.TYPING
-    section in setOf("Languages & Layouts", "Top Bar", "Bottom Bar", "Vietnamese Telex", "Korean (2-Beolsik)", "Keys & Popups", "Word Lists") -> SettingsTab.LANGUAGES
-    section in setOf("Clipboard Manager", "Toolbar", "Share Setup") || section.startsWith("Jboard 26.4 Emojis") -> SettingsTab.TOOLS
+    section in setOf(
+        "App Language", "Setup", "Size & Position", "Appearance & Style", "Fonts, Effects & Sound",
+        "Appearance", "Keyboard Style", "Colours & Background", "Key Sounds & Haptics"
+    ) -> SettingsTab.KEYBOARD
+    section in setOf(
+        "Typing & Autocorrect", "Gestures & Trackpad", "Text Replacement & Dictionaries",
+        "Touch Accuracy", "Text Replacement & Backup", "Word Lists"
+    ) -> SettingsTab.TYPING
+    section in setOf(
+        "Top Bar", "Bottom Bar", "Keys & Layouts", "Languages & Input Methods",
+        "Languages & Layouts", "Vietnamese Telex", "Korean (2-Beolsik)", "Keys & Popups"
+    ) -> SettingsTab.LANGUAGES
+    section in setOf(
+        "Clipboard Manager", "Dictation", "Incognito & Privacy", "Backup & Share",
+        "Incognito", "Toolbar", "Share Setup"
+    ) || section.startsWith("Jboard 26.4 Emojis") -> SettingsTab.TOOLS
     else -> SettingsTab.ABOUT
 }
 
@@ -250,19 +262,21 @@ fun rowIconFor(title: String): RowIcon {
     return when {
         has("incognito") -> RowIcon.Res(R.drawable.ic_t_incognito)
         has("toolbar", "in the prediction bar", "top bar", "tools button") -> RowIcon.Res(R.drawable.ic_more_vert)
-        has("quick menu") -> RowIcon.Res(R.drawable.ic_more_vert)
+        has("quick menu", "bottom bar") -> RowIcon.Res(R.drawable.ic_more_vert)
         has("spacebar swipe") -> RowIcon.Res(R.drawable.ic_kb_full)
         has("link & email") -> RowIcon.Res(R.drawable.ic_link)
         has("word list") -> RowIcon.Res(R.drawable.ic_text_doc)
-        has("colour editor", "picture", "save theme", "load theme", "share theme") -> RowIcon.Res(R.drawable.ic_s_palette)
+        has("smart fix", "auto-correction", "spell check", "dynamic hit-target", "adaptive touch", "touch accuracy") -> RowIcon.Vector(Icons.Outlined.CheckCircle)
+        has("fonts, emoji", "sound & haptics") -> RowIcon.Res(R.drawable.ic_s_volume)
+        has("colour", "keyboard style", "appearance", "picture", "save theme", "load theme", "share theme") -> RowIcon.Res(R.drawable.ic_s_palette)
         has("landscape", "side padding") -> RowIcon.Res(R.drawable.ic_s_size)
         has("symbol hints", "long-press for symbols", "popup order", "popup delay") -> RowIcon.Res(R.drawable.ic_number)
-        has("custom layouts") -> RowIcon.Res(R.drawable.ic_kb_full)
+        has("custom layouts", "keys, symbols") -> RowIcon.Res(R.drawable.ic_kb_full)
         has("translate") -> RowIcon.Res(R.drawable.ic_translate)
         has("emoji", "zfont", "nothing phone") -> RowIcon.Res(R.drawable.ic_emoji)
         has("clipboard") -> RowIcon.Res(R.drawable.ic_clipboard)
         has("dictation", "engine", "voice", "high-accuracy", "microphone") -> RowIcon.Res(R.drawable.ic_dictation)
-        has("app language", "keyboards", "multilingual", "downloaded languages", "vietnamese tone", "tense consonants") -> RowIcon.Res(R.drawable.ic_globe)
+        has("app language", "keyboards", "multilingual", "downloaded languages", "vietnamese", "korean", "tense consonants") -> RowIcon.Res(R.drawable.ic_globe)
         has("theme", "accent", "tint", "custom look", "liquid glass", "glass", "blur", "transparency") -> RowIcon.Res(R.drawable.ic_s_palette)
         has("customize individual keys", "remap", "your symbols") -> RowIcon.Vector(Icons.Outlined.Create)
         has("one-handed") -> RowIcon.Res(R.drawable.ic_onehand_left)
@@ -271,11 +285,10 @@ fun rowIconFor(title: String): RowIcon {
         has("sound", "keystroke") -> RowIcon.Res(R.drawable.ic_s_volume)
         has("haptic", "vibration", "pulse") -> RowIcon.Res(R.drawable.ic_s_vibration)
         has("animation") -> RowIcon.Vector(Icons.Outlined.PlayArrow)
-        has("key font", "character preview") -> RowIcon.Res(R.drawable.ic_text_doc)
-        has("auto-correction", "spell check", "dynamic hit-target", "adaptive touch") -> RowIcon.Vector(Icons.Outlined.CheckCircle)
+        has("key font", "character preview", "hidden & ignored", "ignored words") -> RowIcon.Res(R.drawable.ic_text_doc)
         has("capitalization") -> RowIcon.Res(R.drawable.ic_shift)
         has("predictive") -> RowIcon.Res(R.drawable.ic_wt_list)
-        has("glide", "swipe trail", "drag selected") -> RowIcon.Vector(Icons.Outlined.Edit)
+        has("glide", "swipe trail", "drag selected", "gestures", "cursor") -> RowIcon.Vector(Icons.Outlined.Edit)
         has("undo") -> RowIcon.Res(R.drawable.ic_undo)
         has("delete words") -> RowIcon.Res(R.drawable.ic_backspace)
         has("number", "gboard", "long-press") -> RowIcon.Res(R.drawable.ic_number)
