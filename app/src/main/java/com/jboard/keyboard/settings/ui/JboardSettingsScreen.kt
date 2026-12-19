@@ -586,183 +586,39 @@ private fun JboardSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdate
             }
 
             JboardSectionHeader(title = "Size & Position")
-            KeyboardPreview(prefs, appearance, sizeKey = listOf(keyHeight, widthPercent, horizontalBias, bottomSpacing, spaceBelow, oneHanded, dictationEnabled, blueAccents, originalKeySize, fontChoice, showLayoutEditor, keysBelow, toolsKey, emojiKeyInRow))
-            Spacer(modifier = Modifier.height(10.dp))
             JboardGroupedCard {
-                JboardSettingsSliderRow(
-                    title = "Keyboard Height",
-                    value = keyHeight * 100f,
-                    valueRange = 70f..140f,
-                    onValueChange = {
-                        val factor = it / 100f
-                        keyHeight = factor
-                        prefs.keyboardHeightFactor = factor
-                    },
-                    valueDisplay = "${(keyHeight * 100).toInt()}%"
-                )
-                JboardSettingsToggleRow(
-                    title = "Original Key Size",
-                    subtitle = "Keys as in 1.5.6: a little narrower and taller, with more space between them",
-                    checked = originalKeySize,
-                    onCheckedChange = { originalKeySize = it; prefs.originalKeySize = it }
-                )
-                JboardSettingsSliderRow(
-                    title = "Keyboard Width",
-                    value = widthPercent.toFloat(),
-                    valueRange = 50f..100f,
-                    onValueChange = {
-                        widthPercent = it.toInt()
-                        prefs.keyboardWidthPercent = it.toInt()
-                        widthManual = true
-                    },
-                    valueDisplay = when {
-                        widthPercent >= 100 && !widthManual -> "Auto"
-                        widthPercent >= 100 -> "Full Width"
-                        else -> "$widthPercent%"
-                    }
-                )
-                if (widthManual) JboardSettingsActionRow(
-                    title = "Automatic Width",
-                    subtitle = "Let the keyboard pick a comfortable width on wide screens (foldables, tablets, landscape)",
-                    showChevron = false,
-                    onClick = { prefs.resetKeyboardWidth(); widthPercent = 100; widthManual = false }
-                )
-                if (widthPercent < 100) {
-                    JboardSettingsSliderRow(
-                        title = "Horizontal Position",
-                        value = horizontalBias.toFloat(),
-                        valueRange = -100f..100f,
-                        onValueChange = {
-                            horizontalBias = it.toInt()
-                            prefs.keyboardHorizontalBias = it.toInt()
-                        },
-                        valueDisplay = when {
-                            horizontalBias < -10 -> "Left"
-                            horizontalBias > 10 -> "Right"
-                            else -> "Center"
-                        }
-                    )
+                val landHLabel = if (prefs.landscapeHeightFactor <= 0f) com.jboard.keyboard.i18n.tr("Auto") else "${(prefs.landscapeHeightFactor * 100).toInt()}%"
+                val modeTag = when {
+                    prefs.floatingKeyboard -> com.jboard.keyboard.i18n.tr("Floating Keyboard")
+                    prefs.splitKeyboard -> com.jboard.keyboard.i18n.tr("Split Keyboard")
+                    prefs.oneHandedMode == com.jboard.keyboard.layout.OneHandedMode.LEFT_DOCKED -> com.jboard.keyboard.i18n.tr("Left")
+                    prefs.oneHandedMode == com.jboard.keyboard.layout.OneHandedMode.RIGHT_DOCKED -> com.jboard.keyboard.i18n.tr("Right")
+                    else -> com.jboard.keyboard.i18n.tr("Full")
                 }
-                JboardSettingsSliderRow(
-                    title = "Bottom Offset",
-                    value = bottomSpacing.toFloat(),
-                    valueRange = 0f..48f,
-                    onValueChange = {
-                        bottomSpacing = it.toInt()
-                        prefs.bottomSpacingDp = it.toInt()
-                    },
-                    valueDisplay = "${bottomSpacing}dp"
-                )
-                // The empty chin under the space-bar row (Reddit: "can't remove the space below").
-                JboardSettingsSliderRow(
-                    title = "Space Below the Keys",
-                    value = spaceBelow.toFloat(),
-                    valueRange = 0f..100f,
-                    onValueChange = {
-                        spaceBelow = it.toInt()
-                        prefs.spaceBelowPercent = it.toInt()
-                    },
-                    valueDisplay = if (spaceBelow >= 100) "Normal" else if (spaceBelow <= 0) "None" else "$spaceBelow%"
-                )
-                Text(
-                    if (com.jboard.keyboard.service.JboardInputMethodService.usesGestureNavigation(context))
-                        "Lower it to bring the space bar closer to the bottom edge. To remove the bar under the keys completely, turn off Keys Below the Keyboard in Languages & Layouts."
-                    else "Lower it to bring the space bar closer to the bottom. The three navigation buttons keep their own space; with gesture navigation the keys can go all the way down.",
-                    fontSize = 13.sp, color = if (dark) IOSDarkTextSecondary else IOSLightTextSecondary,
-                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp)
-                )
-                var oneHandedWidth by remember { mutableIntStateOf(prefs.oneHandedWidthPercent) }
-                var splitInLand by remember { mutableStateOf(prefs.splitInLandscape) }
-                var splitGap by remember { mutableIntStateOf(prefs.splitGapPercent) }
-                var landFloatingWidth by remember { mutableIntStateOf(prefs.landscapeFloatingWidthPercent) }
-                var floatingAlpha by remember { mutableIntStateOf(prefs.floatingAlphaPercent) }
-
                 JboardSettingsActionRow(
-                    title = "One-Handed Keyboard",
-                    trailingText = when (oneHanded) {
-                        com.jboard.keyboard.layout.OneHandedMode.LEFT_DOCKED -> "Left"
-                        com.jboard.keyboard.layout.OneHandedMode.RIGHT_DOCKED -> "Right"
-                        else -> "Off"
-                    },
+                    title = "Adjust Keyboard Size & Position",
+                    subtitle = "${com.jboard.keyboard.i18n.tr("Portrait")} ${(keyHeight * 100).toInt()}% · ${com.jboard.keyboard.i18n.tr("Landscape")} $landHLabel · $modeTag",
                     onClick = {
-                        val modes = com.jboard.keyboard.layout.OneHandedMode.entries
-                        sheetSpec = JboardActionSheetSpec(
-                            title = "One-Handed Keyboard",
-                            options = listOf("Off", "Left", "Right"),
-                            selectedIndex = modes.indexOf(oneHanded)
-                        ) { which ->
-                            oneHanded = modes[which]
-                            prefs.oneHandedMode = modes[which]
+                        overlay = {
+                            SizePositionStudioSheet(prefs, appearance) {
+                                keyHeight = prefs.keyboardHeightFactor
+                                widthPercent = prefs.keyboardWidthPercent
+                                widthManual = prefs.keyboardWidthManual
+                                horizontalBias = prefs.keyboardHorizontalBias
+                                bottomSpacing = prefs.bottomSpacingDp
+                                spaceBelow = prefs.spaceBelowPercent
+                                oneHanded = prefs.oneHandedMode
+                                splitKeyboard = prefs.splitKeyboard
+                                floating = prefs.floatingKeyboard
+                                floatingWidth = prefs.floatingWidthPercent
+                                originalKeySize = prefs.originalKeySize
+                                overlay = null
+                            }
                         }
-                    }
+                    },
+                    showDivider = false
                 )
-                if (oneHanded != com.jboard.keyboard.layout.OneHandedMode.NORMAL) {
-                    JboardSettingsSliderRow(
-                        title = "One-Handed Width",
-                        value = oneHandedWidth.toFloat(),
-                        valueRange = 70f..92f,
-                        onValueChange = { oneHandedWidth = it.toInt(); prefs.oneHandedWidthPercent = oneHandedWidth },
-                        valueDisplay = "$oneHandedWidth%"
-                    )
-                }
-                JboardSettingsToggleRow(
-                    title = "Split Keyboard",
-                    subtitle = "Splits keys toward both thumbs on tablets, foldables, and wide landscape screens.",
-                    checked = splitKeyboard,
-                    onCheckedChange = {
-                        splitKeyboard = it
-                        prefs.splitKeyboard = it
-                    }
-                )
-                if (splitKeyboard) {
-                    JboardSettingsToggleRow(
-                        title = "Split in Phone Landscape",
-                        subtitle = "Enable split layout automatically when rotating phone horizontally",
-                        checked = splitInLand,
-                        onCheckedChange = { splitInLand = it; prefs.splitInLandscape = it }
-                    )
-                    JboardSettingsSliderRow(
-                        title = "Split Center Gap",
-                        value = splitGap.toFloat(),
-                        valueRange = 10f..40f,
-                        onValueChange = { splitGap = it.toInt(); prefs.splitGapPercent = splitGap },
-                        valueDisplay = "$splitGap%"
-                    )
-                }
-                JboardSettingsToggleRow(
-                    title = "Floating Keyboard",
-                    subtitle = "Draggable keyboard on phones, landscape, and tablets. Tap ⤓ on the handle to dock back.",
-                    checked = floating,
-                    onCheckedChange = { floating = it; prefs.floatingKeyboard = it },
-                    showDivider = floating
-                )
-                if (floating) {
-                    JboardSettingsSliderRow(
-                        title = "Floating Width",
-                        value = floatingWidth.toFloat(),
-                        valueRange = 55f..100f,
-                        onValueChange = { floatingWidth = it.toInt(); prefs.floatingWidthPercent = it.toInt() },
-                        valueDisplay = "$floatingWidth%"
-                    )
-                    JboardSettingsSliderRow(
-                        title = "Landscape Floating Width",
-                        value = landFloatingWidth.toFloat(),
-                        valueRange = 45f..95f,
-                        onValueChange = { landFloatingWidth = it.toInt(); prefs.landscapeFloatingWidthPercent = landFloatingWidth },
-                        valueDisplay = "$landFloatingWidth%"
-                    )
-                    JboardSettingsSliderRow(
-                        title = "Floating Opacity",
-                        value = floatingAlpha.toFloat(),
-                        valueRange = 55f..100f,
-                        onValueChange = { floatingAlpha = it.toInt(); prefs.floatingAlphaPercent = floatingAlpha },
-                        valueDisplay = "$floatingAlpha%",
-                        showDivider = false
-                    )
-                }
             }
-            Spacer(modifier = Modifier.height(12.dp))
-            SizeExtrasSection(prefs)
 
             // Section 3: Audio & Haptics
             JboardSectionHeader(title = "Key Sounds & Haptics")

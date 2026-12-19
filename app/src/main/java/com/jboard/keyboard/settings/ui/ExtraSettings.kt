@@ -187,15 +187,31 @@ fun LookExtrasSection(prefs: KeyboardPreferences, config: AppearanceConfig, dial
     }
 }
 
-/** Separate Portrait & Landscape sizing, width, alignment and padding controls. */
+/** Dedicated full-screen Size & Position Studio with a pinned live real keyboard preview. */
 @Composable
-fun SizeExtrasSection(prefs: KeyboardPreferences) {
+fun SizePositionStudioSheet(
+    prefs: KeyboardPreferences,
+    appearance: AppearanceConfig,
+    onDone: () -> Unit
+) {
     val dark = isSystemInDarkTheme()
+    val bg = if (dark) Color(0xFF000000) else Color(0xFFF2F2F7)
+    val text = if (dark) IOSDarkText else IOSLightText
+
     var editLandscape by remember { mutableStateOf(false) }
 
+    // Portrait sizing
+    var keyHeight by remember { mutableFloatStateOf(prefs.keyboardHeightFactor) }
+    var originalKeySize by remember { mutableStateOf(prefs.originalKeySize) }
+    var widthPercent by remember { mutableIntStateOf(prefs.keyboardWidthPercent) }
+    var widthManual by remember { mutableStateOf(prefs.keyboardWidthManual) }
+    var horizontalBias by remember { mutableIntStateOf(prefs.keyboardHorizontalBias) }
     var side by remember { mutableIntStateOf(prefs.sidePaddingDp) }
+    var bottomSpacing by remember { mutableIntStateOf(prefs.bottomSpacingDp) }
+    var spaceBelow by remember { mutableIntStateOf(prefs.spaceBelowPercent) }
     var topPad by remember { mutableIntStateOf(prefs.topSpacingDp) }
 
+    // Landscape sizing
     var landHeight by remember { mutableFloatStateOf(prefs.landscapeHeightFactor) }
     var landWidth by remember { mutableIntStateOf(prefs.landscapeWidthPercent) }
     var landBias by remember { mutableIntStateOf(prefs.landscapeHorizontalBias) }
@@ -203,103 +219,363 @@ fun SizeExtrasSection(prefs: KeyboardPreferences) {
     var landBottom by remember { mutableIntStateOf(prefs.landscapeBottomSpacingDp) }
     var landTop by remember { mutableIntStateOf(prefs.landscapeTopSpacingDp) }
 
-    JboardGroupedCard {
+    // Ergonomic modes
+    var oneHanded by remember { mutableStateOf(prefs.oneHandedMode) }
+    var oneHandedWidth by remember { mutableIntStateOf(prefs.oneHandedWidthPercent) }
+    var splitKeyboard by remember { mutableStateOf(prefs.splitKeyboard) }
+    var splitInLand by remember { mutableStateOf(prefs.splitInLandscape) }
+    var splitGap by remember { mutableIntStateOf(prefs.splitGapPercent) }
+    var floating by remember { mutableStateOf(prefs.floatingKeyboard) }
+    var floatingWidth by remember { mutableIntStateOf(prefs.floatingWidthPercent) }
+    var landFloatingWidth by remember { mutableIntStateOf(prefs.landscapeFloatingWidthPercent) }
+    var floatingAlpha by remember { mutableIntStateOf(prefs.floatingAlphaPercent) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(bg)
+            .systemBarsPadding()
+            .keepTapsInside()
+            .testTag("size_position_studio")
+    ) {
+        // Header: Reset | Title | Done
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            for ((label, isLand) in listOf("Portrait" to false, "Landscape" to true)) {
-                val active = editLandscape == isLand
-                Box(
+            Text(
+                text = tr("Reset"),
+                fontSize = 15.sp,
+                color = if (dark) IOSDarkTextSecondary else IOSLightTextSecondary,
+                modifier = Modifier.clickable {
+                    prefs.keyboardHeightFactor = 1.0f; keyHeight = 1.0f
+                    prefs.originalKeySize = false; originalKeySize = false
+                    prefs.resetKeyboardWidth(); widthPercent = 100; widthManual = false
+                    prefs.keyboardHorizontalBias = 0; horizontalBias = 0
+                    prefs.sidePaddingDp = 0; side = 0
+                    prefs.bottomSpacingDp = 0; bottomSpacing = 0
+                    prefs.spaceBelowPercent = 100; spaceBelow = 100
+                    prefs.topSpacingDp = 6; topPad = 6
+                    prefs.landscapeHeightFactor = 0f; landHeight = 0f
+                    prefs.landscapeWidthPercent = 0; landWidth = 0
+                    prefs.landscapeHorizontalBias = -101; landBias = -101
+                    prefs.landscapeSidePaddingDp = -1; landSide = -1
+                    prefs.landscapeBottomSpacingDp = -1; landBottom = -1
+                    prefs.landscapeTopSpacingDp = -1; landTop = -1
+                    prefs.oneHandedMode = com.jboard.keyboard.layout.OneHandedMode.NORMAL
+                    oneHanded = com.jboard.keyboard.layout.OneHandedMode.NORMAL
+                    prefs.oneHandedWidthPercent = 84; oneHandedWidth = 84
+                    prefs.splitKeyboard = false; splitKeyboard = false
+                    prefs.splitGapPercent = 24; splitGap = 24
+                    prefs.floatingKeyboard = false; floating = false
+                    prefs.floatingWidthPercent = 78; floatingWidth = 78
+                    prefs.landscapeFloatingWidthPercent = 60; landFloatingWidth = 60
+                    prefs.floatingAlphaPercent = 100; floatingAlpha = 100
+                    PreviewTick.bump()
+                }
+            )
+            Text(
+                text = tr("Size & Position"),
+                fontSize = 17.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = text,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                modifier = Modifier.weight(1f).padding(horizontal = 8.dp)
+            )
+            Text(
+                text = tr("Done"),
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = glassAccent(dark),
+                modifier = Modifier.clickable { onDone() }
+            )
+        }
+
+        // Pinned live real keyboard preview — stays visible while dragging sliders below!
+        KeyboardPreview(
+            prefs = prefs,
+            config = appearance,
+            sizeKey = listOf(
+                keyHeight, widthPercent, horizontalBias, bottomSpacing, spaceBelow,
+                oneHanded, oneHandedWidth, originalKeySize, side, topPad,
+                splitKeyboard, splitGap, floating, floatingWidth, floatingAlpha,
+                landHeight, landWidth, landBias, landSide, landBottom, landTop, editLandscape
+            )
+        )
+        Spacer(Modifier.height(8.dp))
+
+        // Scrollable controls
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(bottom = 24.dp)
+        ) {
+            JboardGroupedCard {
+                Row(
                     modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(
-                            if (active) glassAccent(dark)
-                            else if (dark) Color(0xFF2C2C2E) else Color(0xFFE5E5EA)
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    for ((label, isLand) in listOf("Portrait" to false, "Landscape" to true)) {
+                        val active = editLandscape == isLand
+                        val activeBg = if (dark) Color(0xFF0A84FF) else Color(0xFF007AFF)
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(
+                                    if (active) activeBg
+                                    else if (dark) Color(0xFF2C2C2E) else Color(0xFFE5E5EA)
+                                )
+                                .clickable { editLandscape = isLand }
+                                .padding(vertical = 8.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = tr(label),
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                color = if (active) Color.White else text
+                            )
+                        }
+                    }
+                }
+                if (!editLandscape) {
+                    JboardSettingsSliderRow(
+                        title = "Keyboard Height",
+                        value = keyHeight * 100f,
+                        valueRange = 70f..140f,
+                        onValueChange = { keyHeight = it / 100f; prefs.keyboardHeightFactor = keyHeight; PreviewTick.bump() },
+                        valueDisplay = "${(keyHeight * 100).toInt()}%"
+                    )
+                    JboardSettingsSliderRow(
+                        title = "Keyboard Width",
+                        value = widthPercent.toFloat(),
+                        valueRange = 50f..100f,
+                        onValueChange = {
+                            widthPercent = it.toInt(); prefs.keyboardWidthPercent = widthPercent
+                            widthManual = true; PreviewTick.bump()
+                        },
+                        valueDisplay = when {
+                            widthPercent >= 100 && !widthManual -> "Auto"
+                            widthPercent >= 100 -> "Full Width"
+                            else -> "$widthPercent%"
+                        }
+                    )
+                    if (widthPercent < 100) {
+                        JboardSettingsSliderRow(
+                            title = "Horizontal Position",
+                            value = horizontalBias.toFloat(),
+                            valueRange = -100f..100f,
+                            onValueChange = { horizontalBias = it.toInt(); prefs.keyboardHorizontalBias = horizontalBias; PreviewTick.bump() },
+                            valueDisplay = when {
+                                horizontalBias < -10 -> "Left"
+                                horizontalBias > 10 -> "Right"
+                                else -> "Center"
+                            }
                         )
-                        .clickable { editLandscape = isLand }
-                        .padding(vertical = 8.dp),
-                    contentAlignment = Alignment.Center
+                    }
+                    JboardSettingsToggleRow(
+                        title = "Original Key Size",
+                        checked = originalKeySize,
+                        onCheckedChange = { originalKeySize = it; prefs.originalKeySize = it; PreviewTick.bump() }
+                    )
+                    JboardSettingsSliderRow(
+                        title = "Side Padding",
+                        value = side.toFloat(),
+                        valueRange = 0f..60f,
+                        onValueChange = { side = it.toInt(); prefs.sidePaddingDp = side; PreviewTick.bump() },
+                        valueDisplay = "${side}dp"
+                    )
+                    JboardSettingsSliderRow(
+                        title = "Bottom Offset",
+                        value = bottomSpacing.toFloat(),
+                        valueRange = 0f..48f,
+                        onValueChange = { bottomSpacing = it.toInt(); prefs.bottomSpacingDp = bottomSpacing; PreviewTick.bump() },
+                        valueDisplay = "${bottomSpacing}dp"
+                    )
+                    JboardSettingsSliderRow(
+                        title = "Space Below the Keys",
+                        value = spaceBelow.toFloat(),
+                        valueRange = 0f..100f,
+                        onValueChange = { spaceBelow = it.toInt(); prefs.spaceBelowPercent = spaceBelow; PreviewTick.bump() },
+                        valueDisplay = if (spaceBelow >= 100) "Normal" else if (spaceBelow <= 0) "None" else "$spaceBelow%"
+                    )
+                    JboardSettingsSliderRow(
+                        title = "Top Padding (Hidden Bar)",
+                        value = topPad.toFloat(),
+                        valueRange = 0f..24f,
+                        onValueChange = { topPad = it.toInt(); prefs.topSpacingDp = topPad; PreviewTick.bump() },
+                        valueDisplay = "${topPad}dp",
+                        showDivider = false
+                    )
+                } else {
+                    JboardSettingsSliderRow(
+                        title = "Landscape Height",
+                        value = if (landHeight <= 0f) 45f else landHeight * 100f,
+                        valueRange = 45f..140f,
+                        onValueChange = { v -> landHeight = if (v < 50f) 0f else v / 100f; prefs.landscapeHeightFactor = landHeight },
+                        valueDisplay = if (landHeight <= 0f) "Auto" else "${(landHeight * 100).toInt()}%"
+                    )
+                    JboardSettingsSliderRow(
+                        title = "Landscape Width",
+                        value = if (landWidth <= 0) 45f else landWidth.toFloat(),
+                        valueRange = 45f..100f,
+                        onValueChange = { v -> landWidth = if (v < 50f) 0 else v.toInt(); prefs.landscapeWidthPercent = landWidth },
+                        valueDisplay = if (landWidth <= 0) "Auto" else "$landWidth%"
+                    )
+                    JboardSettingsSliderRow(
+                        title = "Landscape Position",
+                        value = if (landBias < -100) -110f else landBias.toFloat(),
+                        valueRange = -110f..100f,
+                        onValueChange = { v -> landBias = if (v < -100f) -101 else v.toInt(); prefs.landscapeHorizontalBias = landBias },
+                        valueDisplay = when {
+                            landBias < -100 -> "Auto"
+                            landBias < -10 -> "Left"
+                            landBias > 10 -> "Right"
+                            else -> "Center"
+                        }
+                    )
+                    JboardSettingsSliderRow(
+                        title = "Landscape Side Padding",
+                        value = if (landSide < 0) -10f else landSide.toFloat(),
+                        valueRange = -10f..160f,
+                        onValueChange = { v -> landSide = if (v < 0f) -1 else v.toInt(); prefs.landscapeSidePaddingDp = landSide },
+                        valueDisplay = if (landSide < 0) "Auto" else "${landSide}dp"
+                    )
+                    JboardSettingsSliderRow(
+                        title = "Landscape Bottom Offset",
+                        value = if (landBottom < 0) -5f else landBottom.toFloat(),
+                        valueRange = -5f..60f,
+                        onValueChange = { v -> landBottom = if (v < 0f) -1 else v.toInt(); prefs.landscapeBottomSpacingDp = landBottom },
+                        valueDisplay = if (landBottom < 0) "Auto" else "${landBottom}dp"
+                    )
+                    JboardSettingsSliderRow(
+                        title = "Landscape Top Padding",
+                        value = if (landTop < 0) -2f else landTop.toFloat(),
+                        valueRange = -2f..24f,
+                        onValueChange = { v -> landTop = if (v < 0f) -1 else v.toInt(); prefs.landscapeTopSpacingDp = landTop },
+                        valueDisplay = if (landTop < 0) "Auto" else "${landTop}dp",
+                        showDivider = false
+                    )
+                }
+            }
+
+            JboardSectionHeader(title = "Keyboard Modes")
+            JboardGroupedCard {
+                // Inline 3-way One-Handed selector (Off / Left / Right)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = tr(label),
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (active) Color.White else if (dark) IOSDarkText else IOSLightText
+                        text = tr("One-Handed Keyboard"),
+                        fontSize = 15.5.sp,
+                        color = text,
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f).padding(end = 8.dp)
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        val opts = listOf(
+                            "Off" to com.jboard.keyboard.layout.OneHandedMode.NORMAL,
+                            "Left" to com.jboard.keyboard.layout.OneHandedMode.LEFT_DOCKED,
+                            "Right" to com.jboard.keyboard.layout.OneHandedMode.RIGHT_DOCKED
+                        )
+                        for ((lbl, mode) in opts) {
+                            val on = oneHanded == mode
+                            val activeBg = if (dark) Color(0xFF0A84FF) else Color(0xFF007AFF)
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(if (on) activeBg else if (dark) Color(0xFF2C2C2E) else Color(0xFFE5E5EA))
+                                    .clickable { oneHanded = mode; prefs.oneHandedMode = mode; PreviewTick.bump() }
+                                    .padding(horizontal = 10.dp, vertical = 6.dp)
+                            ) {
+                                Text(tr(lbl), fontSize = 12.5.sp, fontWeight = FontWeight.Medium, color = if (on) Color.White else text, maxLines = 1)
+                            }
+                        }
+                    }
+                }
+                androidx.compose.material3.HorizontalDivider(modifier = Modifier.padding(start = 16.dp), thickness = 0.5.dp, color = (if (dark) IOSDarkSeparator else IOSLightSeparator).copy(alpha = 0.55f))
+                if (oneHanded != com.jboard.keyboard.layout.OneHandedMode.NORMAL) {
+                    JboardSettingsSliderRow(
+                        title = "One-Handed Width",
+                        value = oneHandedWidth.toFloat(),
+                        valueRange = 70f..92f,
+                        onValueChange = { oneHandedWidth = it.toInt(); prefs.oneHandedWidthPercent = oneHandedWidth; PreviewTick.bump() },
+                        valueDisplay = "$oneHandedWidth%"
+                    )
+                }
+                JboardSettingsToggleRow(
+                    title = "Split Keyboard",
+                    subtitle = "Splits keys toward both thumbs on tablets, foldables, and wide landscape screens.",
+                    checked = splitKeyboard,
+                    onCheckedChange = { splitKeyboard = it; prefs.splitKeyboard = it; PreviewTick.bump() }
+                )
+                if (splitKeyboard) {
+                    JboardSettingsToggleRow(
+                        title = "Split in Phone Landscape",
+                        checked = splitInLand,
+                        onCheckedChange = { splitInLand = it; prefs.splitInLandscape = it }
+                    )
+                    JboardSettingsSliderRow(
+                        title = "Split Center Gap",
+                        value = splitGap.toFloat(),
+                        valueRange = 10f..40f,
+                        onValueChange = { splitGap = it.toInt(); prefs.splitGapPercent = splitGap; PreviewTick.bump() },
+                        valueDisplay = "$splitGap%"
+                    )
+                }
+                JboardSettingsToggleRow(
+                    title = "Floating Keyboard",
+                    subtitle = "Draggable keyboard on phones, landscape, and tablets. Tap ⤓ on the handle to dock back.",
+                    checked = floating,
+                    onCheckedChange = { floating = it; prefs.floatingKeyboard = it; PreviewTick.bump() },
+                    showDivider = floating
+                )
+                if (floating) {
+                    JboardSettingsSliderRow(
+                        title = "Floating Width",
+                        value = floatingWidth.toFloat(),
+                        valueRange = 55f..100f,
+                        onValueChange = { floatingWidth = it.toInt(); prefs.floatingWidthPercent = floatingWidth },
+                        valueDisplay = "$floatingWidth%"
+                    )
+                    JboardSettingsSliderRow(
+                        title = "Landscape Floating Width",
+                        value = landFloatingWidth.toFloat(),
+                        valueRange = 45f..95f,
+                        onValueChange = { landFloatingWidth = it.toInt(); prefs.landscapeFloatingWidthPercent = landFloatingWidth },
+                        valueDisplay = "$landFloatingWidth%"
+                    )
+                    JboardSettingsSliderRow(
+                        title = "Floating Opacity",
+                        value = floatingAlpha.toFloat(),
+                        valueRange = 55f..100f,
+                        onValueChange = { floatingAlpha = it.toInt(); prefs.floatingAlphaPercent = floatingAlpha },
+                        valueDisplay = "$floatingAlpha%",
+                        showDivider = false
                     )
                 }
             }
         }
-        if (!editLandscape) {
-            JboardSettingsSliderRow(
-                title = "Side Padding",
-                value = side.toFloat(),
-                valueRange = 0f..60f,
-                onValueChange = { side = it.toInt(); prefs.sidePaddingDp = side; PreviewTick.bump() },
-                valueDisplay = "${side}dp"
-            )
-            JboardSettingsSliderRow(
-                title = "Top Padding (Hidden Bar)",
-                value = topPad.toFloat(),
-                valueRange = 0f..24f,
-                onValueChange = { topPad = it.toInt(); prefs.topSpacingDp = topPad; PreviewTick.bump() },
-                valueDisplay = "${topPad}dp",
-                showDivider = false
-            )
-        } else {
-            JboardSettingsSliderRow(
-                title = "Landscape Height",
-                value = if (landHeight <= 0f) 45f else landHeight * 100f,
-                valueRange = 45f..140f,
-                onValueChange = { v -> landHeight = if (v < 50f) 0f else v / 100f; prefs.landscapeHeightFactor = landHeight },
-                valueDisplay = if (landHeight <= 0f) "Same as Portrait" else "${(landHeight * 100).toInt()}%"
-            )
-            JboardSettingsSliderRow(
-                title = "Landscape Width",
-                value = if (landWidth <= 0) 45f else landWidth.toFloat(),
-                valueRange = 45f..100f,
-                onValueChange = { v -> landWidth = if (v < 50f) 0 else v.toInt(); prefs.landscapeWidthPercent = landWidth },
-                valueDisplay = if (landWidth <= 0) "Same as Portrait" else "$landWidth%"
-            )
-            JboardSettingsSliderRow(
-                title = "Landscape Position",
-                value = if (landBias < -100) -110f else landBias.toFloat(),
-                valueRange = -110f..100f,
-                onValueChange = { v -> landBias = if (v < -100f) -101 else v.toInt(); prefs.landscapeHorizontalBias = landBias },
-                valueDisplay = when {
-                    landBias < -100 -> "Same as Portrait"
-                    landBias < -10 -> "Left"
-                    landBias > 10 -> "Right"
-                    else -> "Center"
-                }
-            )
-            JboardSettingsSliderRow(
-                title = "Landscape Side Padding",
-                value = if (landSide < 0) -10f else landSide.toFloat(),
-                valueRange = -10f..160f,
-                onValueChange = { v -> landSide = if (v < 0f) -1 else v.toInt(); prefs.landscapeSidePaddingDp = landSide },
-                valueDisplay = if (landSide < 0) "Same as Portrait" else "${landSide}dp"
-            )
-            JboardSettingsSliderRow(
-                title = "Landscape Bottom Offset",
-                value = if (landBottom < 0) -5f else landBottom.toFloat(),
-                valueRange = -5f..60f,
-                onValueChange = { v -> landBottom = if (v < 0f) -1 else v.toInt(); prefs.landscapeBottomSpacingDp = landBottom },
-                valueDisplay = if (landBottom < 0) "Same as Portrait" else "${landBottom}dp"
-            )
-            JboardSettingsSliderRow(
-                title = "Landscape Top Padding",
-                value = if (landTop < 0) -2f else landTop.toFloat(),
-                valueRange = -2f..24f,
-                onValueChange = { v -> landTop = if (v < 0f) -1 else v.toInt(); prefs.landscapeTopSpacingDp = landTop },
-                valueDisplay = if (landTop < 0) "Same as Portrait" else "${landTop}dp",
-                showDivider = false
-            )
-        }
     }
+}
+
+/** Legacy entry kept for compatibility if referenced elsewhere. */
+@Composable
+fun SizeExtrasSection(prefs: KeyboardPreferences) {
+    // All Portrait/Landscape sizing & ergonomic modes now live inside SizePositionStudioSheet.
 }
 
 // ------------------------------------------------------------------ Colour editor
