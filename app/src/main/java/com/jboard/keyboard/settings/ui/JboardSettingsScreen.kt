@@ -123,11 +123,7 @@ private fun JboardSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdate
     }
     var showClipboardButton by remember { mutableStateOf(prefs.showClipboardButton) }
     var enabledLanguages by remember { mutableStateOf(prefs.enabledLanguages) }
-    var widthPercent by remember { mutableIntStateOf(prefs.keyboardWidthPercent) }
-    var widthManual by remember { mutableStateOf(prefs.keyboardWidthManual) }
-    var horizontalBias by remember { mutableIntStateOf(prefs.keyboardHorizontalBias) }
-    var oneHanded by remember { mutableStateOf(prefs.oneHandedMode) }
-    var splitKeyboard by remember { mutableStateOf(prefs.splitKeyboard) }
+    var sizeSummaryTick by remember { mutableIntStateOf(0) }
     val appearanceStore = remember { com.jboard.keyboard.theme.AppearanceStore(context) }
     var appearance by remember { mutableStateOf(appearanceStore.load()) }
     var showLanguagePicker by remember { mutableStateOf(false) }
@@ -207,13 +203,9 @@ private fun JboardSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdate
     var dragSel by remember { mutableStateOf(prefs.dragSelectedText) }
     var longPressNumbers by remember { mutableStateOf(prefs.longPressNumbers) }
     var symbolHints by remember { mutableStateOf(prefs.symbolHints) }
-    var spaceBelow by remember { mutableStateOf(prefs.spaceBelowPercent) }
-    var floating by remember { mutableStateOf(prefs.floatingKeyboard) }
-    var floatingWidth by remember { mutableStateOf(prefs.floatingWidthPercent) }
     var glideTrail by remember { mutableStateOf(prefs.showGlideTrail) }
     var longPressDelay by remember { mutableStateOf(prefs.longPressDelayMs) }
     var emojiKeyInRow by remember { mutableStateOf(prefs.emojiKeyInRow) }
-    var bottomSpacing by remember { mutableIntStateOf(prefs.bottomSpacingDp) }
 
     var isCheckingUpdate by remember { mutableStateOf(false) }
     val currentVersion = remember { AppUpdateChecker.currentVersionName(context) }
@@ -231,7 +223,6 @@ private fun JboardSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdate
     var updateState by remember { mutableStateOf<UpdateState?>(null) }
     var retryUpdate by remember { mutableStateOf<(() -> Unit)?>(null) }
     var pendingApk by remember { mutableStateOf<java.io.File?>(null) }
-    var originalKeySize by remember { mutableStateOf(prefs.originalKeySize) }
     var soundPackChoice by remember { mutableStateOf(prefs.soundPack) }
     var hapticPatternChoice by remember { mutableStateOf(prefs.hapticPattern) }
     var animationChoice by remember { mutableStateOf(prefs.keyPressAnimation) }
@@ -388,7 +379,18 @@ private fun JboardSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdate
 
     val sectionJumps = remember { SectionJumps() }
     var overlay by remember { mutableStateOf<(@Composable () -> Unit)?>(null) }
-    val dialogs = remember { SettingsDialogs({ sheetSpec = it }, { alertSpec = it }, { overlay = it }) }
+    var overlayOnBack by remember { mutableStateOf<(() -> Unit)?>(null) }
+    val dialogs = remember {
+        SettingsDialogs(
+            sheet = { sheetSpec = it },
+            alert = { alertSpec = it },
+            overlay = { content ->
+                if (content == null) overlayOnBack = null
+                overlay = content
+            },
+            setOverlayBack = { overlayOnBack = it }
+        )
+    }
 
     var knownLatest by remember { mutableStateOf(prefs.lastKnownLatestVersion) }
     /** Software Update › Check (also run by the "Update available" banner). */
@@ -588,6 +590,7 @@ private fun JboardSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdate
 
             JboardSectionHeader(title = "Size & Position")
             JboardGroupedCard {
+                sizeSummaryTick.hashCode()
                 val landHLabel = if (prefs.landscapeHeightFactor <= 0f) com.jboard.keyboard.i18n.tr("Auto") else "${(prefs.landscapeHeightFactor * 100).toInt()}%"
                 val modeTag = when {
                     prefs.floatingKeyboard -> com.jboard.keyboard.i18n.tr("Floating Keyboard")
@@ -600,21 +603,14 @@ private fun JboardSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdate
                     title = "Adjust Keyboard Size & Position",
                     subtitle = "${com.jboard.keyboard.i18n.tr("Portrait")} ${(keyHeight * 100).toInt()}% · ${com.jboard.keyboard.i18n.tr("Landscape")} $landHLabel · $modeTag",
                     onClick = {
-                        overlay = {
-                            SizePositionStudioSheet(prefs, appearance) {
-                                keyHeight = prefs.keyboardHeightFactor
-                                widthPercent = prefs.keyboardWidthPercent
-                                widthManual = prefs.keyboardWidthManual
-                                horizontalBias = prefs.keyboardHorizontalBias
-                                bottomSpacing = prefs.bottomSpacingDp
-                                spaceBelow = prefs.spaceBelowPercent
-                                oneHanded = prefs.oneHandedMode
-                                splitKeyboard = prefs.splitKeyboard
-                                floating = prefs.floatingKeyboard
-                                floatingWidth = prefs.floatingWidthPercent
-                                originalKeySize = prefs.originalKeySize
-                                overlay = null
-                            }
+                        val closeSizeStudio = {
+                            keyHeight = prefs.keyboardHeightFactor
+                            topSpacing = prefs.topSpacingDp
+                            sizeSummaryTick++
+                            dialogs.close()
+                        }
+                        dialogs.showOverlay(onBack = closeSizeStudio) {
+                            SizePositionStudioSheet(prefs, appearance, onDone = closeSizeStudio)
                         }
                     },
                     showDivider = false
@@ -1062,15 +1058,17 @@ private fun JboardSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdate
                         prefs.koHanjaSuggestions = it
                     }
                 )
-                JboardSettingsToggleRow(
-                    title = "Double-Tap for Tense Consonants",
-                    subtitle = "Tap ㅂ ㅈ ㄷ ㄱ ㅅ twice quickly to type ㅃ ㅉ ㄸ ㄲ ㅆ",
-                    checked = koDoubleTapTense,
-                    onCheckedChange = {
-                        koDoubleTapTense = it
-                        prefs.koDoubleTapTense = it
-                    }
-                )
+                if (koLayoutStyle != KeyboardPreferences.KO_LAYOUT_CHEONJIIN) {
+                    JboardSettingsToggleRow(
+                        title = "Double-Tap for Tense Consonants",
+                        subtitle = "Tap ㅂ ㅈ ㄷ ㄱ ㅅ twice quickly to type ㅃ ㅉ ㄸ ㄲ ㅆ",
+                        checked = koDoubleTapTense,
+                        onCheckedChange = {
+                            koDoubleTapTense = it
+                            prefs.koDoubleTapTense = it
+                        }
+                    )
+                }
                 JboardSettingsToggleRow(
                     title = "Dedicated Number Row",
                     subtitle = "Display 5th row with numbers 1-0 above QWERTY",
@@ -1078,6 +1076,7 @@ private fun JboardSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdate
                     onCheckedChange = {
                         showNumberRow = it
                         prefs.showNumberRow = it
+                        PreviewTick.bump()
                     }
                 )
                 JboardSettingsToggleRow(
@@ -1494,15 +1493,16 @@ private fun JboardSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdate
                     subtitle = "View, unblock individual words, or clear blocked suggestions and ignored autocorrect words",
                     trailingText = hiddenIgnoredCount.toString(),
                     onClick = {
-                        dialogs.overlay {
+                        val closeHiddenWords = {
+                            hiddenIgnoredTick++
+                            dialogs.close()
+                        }
+                        dialogs.showOverlay(onBack = closeHiddenWords) {
                             HiddenAndIgnoredWordsSheet(
                                 prefs = prefs,
                                 dialogs = dialogs,
                                 onChanged = { hiddenIgnoredTick++ },
-                                onDone = {
-                                    hiddenIgnoredTick++
-                                    dialogs.close()
-                                }
+                                onDone = closeHiddenWords
                             )
                         }
                     }
@@ -1632,9 +1632,13 @@ private fun JboardSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdate
         if (showLayoutEditor) {
             LayoutEditorSheet(prefs, appearance) { showLayoutEditor = false }
         }
-        // 1.6.3 sheets (Colour Editor, Toolbar Tools, Custom Layouts, Text Replacement) over the whole screen.
+        // 1.6.3 sheets (Colour Editor, Toolbar Tools, Custom Layouts, Text Replacement, Size Studio) over the whole screen.
         overlay?.let { sheet ->
-            androidx.activity.compose.BackHandler { overlay = null }
+            androidx.activity.compose.BackHandler {
+                val onBack = overlayOnBack
+                overlayOnBack = null
+                if (onBack != null) onBack() else overlay = null
+            }
             sheet()
         }
         sheetSpec?.let { spec ->
@@ -1832,6 +1836,46 @@ private fun unblockSuggestionWord(context: Context, lang: String, word: String) 
     } catch (_: Exception) {}
 }
 
+private fun unblockSuggestionWordAcrossLanguages(context: Context, word: String) {
+    val target = word.trim().lowercase()
+    if (target.isEmpty()) return
+    val file = com.jboard.keyboard.settings.FullBackupManager.getPersonalBigramsFile(context)
+    if (!file.exists()) return
+    try {
+        val root = org.json.JSONObject(file.readText(Charsets.UTF_8))
+        val blockedObj = root.optJSONObject("blocked") ?: return
+        val langs = mutableListOf<String>()
+        val keys = blockedObj.keys()
+        while (keys.hasNext()) langs.add(keys.next())
+        var changed = false
+        for (lang in langs) {
+            val arr = blockedObj.optJSONArray(lang) ?: continue
+            val remaining = org.json.JSONArray()
+            var langChanged = false
+            for (i in 0 until arr.length()) {
+                val item = arr.optString(i)
+                if (item.trim().lowercase() == target) {
+                    langChanged = true
+                } else {
+                    remaining.put(item)
+                }
+            }
+            if (langChanged) {
+                changed = true
+                if (remaining.length() == 0) {
+                    blockedObj.remove(lang)
+                } else {
+                    blockedObj.put(lang, remaining)
+                }
+            }
+        }
+        if (changed) {
+            root.put("blocked", blockedObj)
+            writePersonalBigramsAtomic(file, root)
+        }
+    } catch (_: Exception) {}
+}
+
 private fun clearAllBlockedSuggestions(context: Context) {
     val file = com.jboard.keyboard.settings.FullBackupManager.getPersonalBigramsFile(context)
     if (!file.exists()) return
@@ -1856,6 +1900,7 @@ internal fun unblockHiddenSuggestion(context: Context, prefs: KeyboardPreference
 }
 
 internal fun unblockIgnoredAutocorrectWord(context: Context, prefs: KeyboardPreferences, word: String) {
+    unblockSuggestionWordAcrossLanguages(context, word)
     com.jboard.keyboard.dictionary.UserDictionaryDb.getInstance(context).removeIgnoredWord(word)
     prefs.notifyPersonalNgramsChanged()
 }
@@ -1866,10 +1911,17 @@ internal fun clearAllHiddenAndIgnoredWords(context: Context, prefs: KeyboardPref
     prefs.notifyPersonalNgramsChanged()
 }
 
-private fun countHiddenAndIgnoredWords(context: Context): Int {
-    val blockedCount = loadBlockedSuggestions(context).size
-    val ignoredCount = com.jboard.keyboard.dictionary.UserDictionaryDb.getInstance(context).getAllIgnoredWords().size
-    return blockedCount + ignoredCount
+internal fun countHiddenAndIgnoredWords(context: Context): Int {
+    val union = HashSet<String>()
+    for (item in loadBlockedSuggestions(context)) {
+        val norm = item.word.trim().lowercase()
+        if (norm.isNotEmpty()) union.add(norm)
+    }
+    for (word in com.jboard.keyboard.dictionary.UserDictionaryDb.getInstance(context).getAllIgnoredWords()) {
+        val norm = word.trim().lowercase()
+        if (norm.isNotEmpty()) union.add(norm)
+    }
+    return union.size
 }
 
 /** Full-screen overlay to view, unblock individual words, or clear blocked suggestions & ignored autocorrect words. */

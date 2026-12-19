@@ -47,7 +47,18 @@ object ShareSetup {
         // 1.6.3
         "appearance_colors_light" to 's', "appearance_colors_dark" to 's', "web_keys" to 'b', "toolbar_tools" to 's',
         "tools_button_in_bar" to 'b', "space_bar_text" to 's', "landscape_height_factor" to 'f', "side_padding_dp" to 'i',
-        "landscape_side_padding_dp" to 'i', "symbol_hints" to 'b', "custom_hints" to 's', "popup_order" to 's'
+        "landscape_side_padding_dp" to 'i', "symbol_hints" to 'b', "custom_hints" to 's', "popup_order" to 's',
+        // 2.1.0..2.2.0
+        "top_spacing_dp" to 'i', "top_corner_radius_dp" to 'i', "show_top_bar" to 'b',
+        "floating_keyboard" to 'b', "floating_width_percent" to 'i', "floating_alpha_percent" to 'i',
+        "landscape_width_percent" to 'i', "landscape_horizontal_bias" to 'i',
+        "landscape_bottom_spacing_dp" to 'i', "landscape_top_spacing_dp" to 'i',
+        "landscape_floating_width_percent" to 'i',
+        "split_in_landscape" to 'b', "split_gap_percent" to 'i',
+        "one_handed_mode" to 's', "one_handed_width_percent" to 'i',
+        "globe_menu_items" to 's', "period_menu_items" to 's',
+        "ko_hanja_suggestions" to 'b', "korean_double_tap_tense" to 'b',
+        "vi_input_method" to 's', "ko_layout_style" to 's', "bilingual_en_vi_enabled" to 'b'
     )
     private const val LAYOUT_PREFIX = "layout_rows_"
 
@@ -105,7 +116,7 @@ object ShareSetup {
 
     /** What to send: a line of text and the link (messengers show it as a link). */
     fun shareText(context: Context): String =
-        com.jboard.keyboard.i18n.tr("My iOS Keyboard setup. Open this link on a phone with iOS Keyboard to use it:") + "\n" + exportLink(context)
+        com.jboard.keyboard.i18n.tr("My Jboard setup. Open this link on a phone with Jboard to use it:") + "\n" + exportLink(context)
 
     private fun shrink(f: File): ByteArray? = try {
         val bmp = f.inputStream().use { BitmapFactory.decodeStream(it) }

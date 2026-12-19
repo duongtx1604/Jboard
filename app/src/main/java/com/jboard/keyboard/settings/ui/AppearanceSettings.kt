@@ -47,6 +47,7 @@ import com.jboard.keyboard.layout.KeyboardLayout
 import com.jboard.keyboard.layout.KeyboardLayoutFactory
 import com.jboard.keyboard.layout.KeyboardMode
 import com.jboard.keyboard.layout.LanguageLayout
+import com.jboard.keyboard.layout.OneHandedMode
 import com.jboard.keyboard.service.FrostedGlassPanelDrawable
 import com.jboard.keyboard.settings.KeyboardPreferences
 import com.jboard.keyboard.settings.KeyCustomizationActivity
@@ -69,6 +70,31 @@ val TintPalette = listOf(
 /** View tag key for the arrangement the preview last drew. */
 private val R_ROWS = "preview_rows".hashCode() or 0x7F000000
 
+internal fun effectivePreviewSplit(
+    prefs: KeyboardPreferences,
+    previewLandscape: Boolean = false
+): Boolean {
+    val effectiveSplit = prefs.splitKeyboard && (!previewLandscape || prefs.splitInLandscape)
+    return effectiveSplit && !prefs.floatingKeyboard
+}
+
+internal fun effectivePreviewOneHandedMode(
+    prefs: KeyboardPreferences,
+    previewLandscape: Boolean = false
+): OneHandedMode {
+    val split = effectivePreviewSplit(prefs, previewLandscape)
+    return if (split || prefs.floatingKeyboard) OneHandedMode.NORMAL else prefs.oneHandedMode
+}
+
+internal fun effectivePreviewTopSpacingDp(
+    prefs: KeyboardPreferences,
+    previewLandscape: Boolean = false
+): Int = if (previewLandscape && prefs.landscapeTopSpacingDp >= 0) {
+    prefs.landscapeTopSpacingDp
+} else {
+    prefs.topSpacingDp
+}
+
 internal fun buildPreviewLayoutSpec(
     prefs: KeyboardPreferences,
     rows: List<String>?,
@@ -80,9 +106,12 @@ internal fun buildPreviewLayoutSpec(
         rows,
         below,
         tools,
+        prefs.showNumberRow,
         prefs.emojiKeyInRow,
         prefs.splitKeyboard,
+        prefs.splitInLandscape,
         prefs.splitGapPercent,
+        prefs.oneHandedMode,
         prefs.oneHandedWidthPercent,
         prefs.spaceBelowPercent,
         prefs.floatingKeyboard,
@@ -90,6 +119,9 @@ internal fun buildPreviewLayoutSpec(
         prefs.landscapeFloatingWidthPercent,
         prefs.floatingAlphaPercent,
         previewLandscape,
+        prefs.keyboardHeightFactor,
+        prefs.bottomSpacingDp,
+        prefs.topSpacingDp,
         prefs.landscapeHeightFactor,
         prefs.landscapeWidthPercent,
         prefs.landscapeHorizontalBias,
@@ -106,13 +138,17 @@ internal fun createPreviewLayout(
 ): KeyboardLayout {
     val below = prefs.keysBelowKeyboard
     val tools = prefs.toolsKey && !below
+    val split = effectivePreviewSplit(prefs, previewLandscape)
+    val oneHanded = effectivePreviewOneHandedMode(prefs, previewLandscape)
     return KeyboardLayoutFactory.createLayout(
         LanguageLayout.QWERTY,
         KeyboardMode.LOWERCASE,
+        oneHandedMode = oneHanded,
+        showNumberRow = prefs.showNumberRow,
         customRows = rows,
         emojiInRow = !tools && (prefs.emojiKeyInRow || !below),
         dictationInRow = tools || (!below && prefs.dictationEnabled),
-        split = prefs.splitKeyboard
+        split = split
     ).also { layout ->
         applyPreviewLayoutSettings(layout, prefs, previewLandscape)
     }
@@ -152,11 +188,37 @@ internal fun applyPreviewLayoutSettings(
     }
     l.widthFraction = effectiveWidthPct / 100f
     l.horizontalBias = effectiveBias / 100f
-    l.oneHandedMode = prefs.oneHandedMode
+    l.oneHandedMode = effectivePreviewOneHandedMode(prefs, previewLandscape)
     l.oneHandedWidthFraction = prefs.oneHandedWidthPercent / 100f
     l.splitGapFraction = prefs.splitGapPercent / 100f
     l.spaceText = prefs.spaceBarText.takeIf { it.isNotBlank() }
     l.extraSideDp = effectiveSideDp.toFloat()
+}
+
+internal fun updatePreviewFrame(
+    frame: FrameLayout,
+    kv: JboardKeyboardView,
+    prefs: KeyboardPreferences,
+    previewLandscape: Boolean
+) {
+    val d = frame.resources.displayMetrics.density
+    val topPadPx = (effectivePreviewTopSpacingDp(prefs, previewLandscape) * d).toInt()
+    if (frame.paddingTop != topPadPx) {
+        frame.setPadding(0, topPadPx, 0, 0)
+    }
+    kv.previewMode = true
+    kv.previewLandscape = previewLandscape
+    val rows = prefs.customLetterRows(LanguageLayout.QWERTY)?.takeIf { KeyboardLayoutFactory.isValidArrangement(LanguageLayout.QWERTY, it) }
+    val spec = buildPreviewLayoutSpec(prefs, rows, previewLandscape)
+    if (frame.getTag(R_ROWS) != spec) {
+        frame.setTag(R_ROWS, spec)
+        kv.layout = createPreviewLayout(prefs, rows, previewLandscape)
+    }
+    kv.layout?.let { l ->
+        applyPreviewLayoutSettings(l, prefs, previewLandscape)
+        kv.layout = l
+    }
+    kv.refreshSize()
 }
 
 @Composable
@@ -189,11 +251,9 @@ fun KeyboardPreview(
                 tag = panel
                 val kv = JboardKeyboardView(ctx).apply {
                     previewMode = true
+                    this.previewLandscape = previewLandscape
                     preferences = prefs
-                    layout = KeyboardLayoutFactory.createLayout(LanguageLayout.QWERTY, KeyboardMode.LOWERCASE).apply {
-                        barLeftKey = KeyType.EMOJI
-                        barShowsMic = prefs.dictationEnabled
-                    }
+                    layout = createPreviewLayout(prefs, null, previewLandscape)
                 }
                 addView(kv, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT))
             }
@@ -220,17 +280,7 @@ fun KeyboardPreview(
             com.jboard.keyboard.view.Motion.apply(prefs.animationSpeed, prefs.keyFont)
             kv.invalidate()
             // Your own arrangement from the Layout Editor (English keyboard), as the keyboard shows it.
-            val rows = prefs.customLetterRows(LanguageLayout.QWERTY)?.takeIf { KeyboardLayoutFactory.isValidArrangement(LanguageLayout.QWERTY, it) }
-            val spec = buildPreviewLayoutSpec(prefs, rows, previewLandscape)
-            if (frame.getTag(R_ROWS) != spec) {
-                frame.setTag(R_ROWS, spec)
-                kv.layout = createPreviewLayout(prefs, rows, previewLandscape)
-            }
-            kv.layout?.let { l ->
-                applyPreviewLayoutSettings(l, prefs, previewLandscape)
-                kv.layout = l
-            }
-            kv.refreshSize()
+            updatePreviewFrame(frame, kv, prefs, previewLandscape)
         }
     )
 }
