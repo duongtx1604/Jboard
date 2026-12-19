@@ -86,6 +86,7 @@ class SuggestionStripView @JvmOverloads constructor(
     private var emojiSlot = -1
     private var quickPaste: String? = null
     private var quickPasteMedia: com.jboard.keyboard.clipboard.ClipboardEntry? = null
+    private var quickPasteFullWidth = false
     private var status: String? = null
     private var accentItems: List<String>? = null
     private var loupeBefore: String? = null
@@ -227,20 +228,45 @@ class SuggestionStripView @JvmOverloads constructor(
         if (incognito) { incognitoRect.set(left, 0f, left + 28f * d, h); left += 28f * d }
         if (showClipboardButton) { clipRect.set(right - btn, 0f, right, h); right -= btn }
         if (showToolsButton) { toolsRect.set(right - btn * 0.8f, 0f, right, h); right -= btn * 0.8f }
-        val slotW = (right - left) / 3f
+        val availW = (right - left).coerceAtLeast(0f)
+        val slotW = availW / 3f
         for (i in 0..2) slotRects[i].set(left + slotW * i, 0f, left + slotW * (i + 1), h)
         pasteRect.setEmpty()
         pasteDismissRect.setEmpty()
-        // Samsung Keyboard style: quick-paste occupies ONLY the center suggestion slot (1/3 width),
-        // keeping the left and right slots free for normal word suggestions.
+        quickPasteFullWidth = false
+        // Samsung Keyboard style: quick-paste occupies the center suggestion slot (1/3 width)
+        // when there is room alongside side suggestions. When no suggestions are shown, or when
+        // slot 1 is too narrow (< 115dp, e.g. Floating 240-306dp or multiple chrome icons),
+        // widen smoothly up to the full available strip width so quick-paste stays readable.
         if ((quickPaste != null || quickPasteMedia != null) && (!hasSuggestions() || raw.isBlank())) {
-            val center = slotRects[1]
-            val pillLeft = center.left + 3f * d
-            val pillRight = center.right - 3f * d
+            val minCenterW = MIN_QUICK_PASTE_SLOT_WIDTH_DP * d
+            val minSideW = MIN_SIDE_SLOT_WIDTH_DP * d
+            val hasSideSuggestions = slots[0].isNotBlank() || slots[2].isNotBlank()
+            val useFullStrip = !hasSuggestions() || !hasSideSuggestions || availW < minCenterW + 2f * minSideW
+            val pillLeft: Float
+            val pillRight: Float
+            if (useFullStrip) {
+                quickPasteFullWidth = true
+                pillLeft = left + 3f * d
+                pillRight = right - 3f * d
+            } else if (slotW < minCenterW) {
+                val sideW = (availW - minCenterW) / 2f
+                slotRects[0].set(left, 0f, left + sideW, h)
+                slotRects[1].set(left + sideW, 0f, right - sideW, h)
+                slotRects[2].set(right - sideW, 0f, right, h)
+                pillLeft = slotRects[1].left + 3f * d
+                pillRight = slotRects[1].right - 3f * d
+            } else {
+                val center = slotRects[1]
+                pillLeft = center.left + 3f * d
+                pillRight = center.right - 3f * d
+            }
             if (pillRight - pillLeft > 44f * d) {
                 pasteRect.set(pillLeft, h * 0.14f, pillRight, h * 0.86f)
                 val dismissW = minOf(22f * d, (pillRight - pillLeft) * 0.28f)
                 pasteDismissRect.set(pillRight - dismissW, pasteRect.top, pillRight, pasteRect.bottom)
+            } else {
+                quickPasteFullWidth = false
             }
         }
     }
@@ -318,11 +344,14 @@ class SuggestionStripView @JvmOverloads constructor(
         val showQuickPasteCenter = !pasteRect.isEmpty && (quickPasteMedia != null || quickPaste != null)
         if (!hasSuggestions() && !showQuickPasteCenter) return
 
-        linePaint.color = theme.separator
-        linePaint.strokeWidth = maxOf(1f, 0.75f * d)
-        for (i in 1..2) {
-            val x = slotRects[i].left
-            canvas.drawLine(x, height * 0.28f, x, height * 0.72f, linePaint)
+        val drawDividers = hasSuggestions() && !quickPasteFullWidth
+        if (drawDividers) {
+            linePaint.color = theme.separator
+            linePaint.strokeWidth = maxOf(1f, 0.75f * d)
+            for (i in 1..2) {
+                val x = slotRects[i].left
+                canvas.drawLine(x, height * 0.28f, x, height * 0.72f, linePaint)
+            }
         }
         for (i in 0..2) {
             if (i == 1 && showQuickPasteCenter) {
@@ -339,16 +368,17 @@ class SuggestionStripView @JvmOverloads constructor(
                     it.setTint(theme.accentBlue)
                     it.draw(canvas)
                 }
-                val labelArea = RectF(pasteRect.left + 20f * d, pasteRect.top, pasteDismissRect.left, pasteRect.bottom)
+                rect.set(pasteRect.left + 20f * d, pasteRect.top, pasteDismissRect.left, pasteRect.bottom)
                 val label = if (media != null) {
                     "🖼️ ${com.jboard.keyboard.i18n.tr("Image")}"
                 } else {
-                    qp!!.take(60).trim().replace(Regex("\\s+"), " ")
+                    qp!!.take(60).trim().replace(WHITESPACE_REGEX, " ")
                 }
-                drawText(canvas, label, labelArea, theme.suggestionStripText, 13.5f)
+                drawText(canvas, label, rect, theme.suggestionStripText, 13.5f)
                 drawText(canvas, "×", pasteDismissRect, if (pressed == PASTE_DISMISS) theme.accentBlue else theme.textSecondary, 14.5f)
                 continue
             }
+            if (quickPasteFullWidth) continue
             val text = slots[i]
             if (text.isBlank()) continue
             val r = slotRects[i]
@@ -481,6 +511,7 @@ class SuggestionStripView @JvmOverloads constructor(
         if (!toolsRect.isEmpty && toolsRect.contains(x, y)) return TOOLS
         if (!pasteDismissRect.isEmpty && pasteDismissRect.contains(x, y)) return PASTE_DISMISS
         if (!pasteRect.isEmpty && pasteRect.contains(x, y)) return PASTE
+        if (quickPasteFullWidth) return NONE
         for (i in 0..2) {
             if (i == 1 && !pasteRect.isEmpty) continue
             if (slotRects[i].contains(x, y) && slots[i].isNotBlank()) return i
@@ -569,6 +600,9 @@ class SuggestionStripView @JvmOverloads constructor(
     }
 
     companion object {
+        private val WHITESPACE_REGEX = Regex("\\s+")
+        private const val MIN_QUICK_PASTE_SLOT_WIDTH_DP = 115f
+        private const val MIN_SIDE_SLOT_WIDTH_DP = 48f
         private const val NONE = -1
         private const val ORB = 10
         private const val CLIP = 11
