@@ -305,7 +305,6 @@ private fun JboardSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdate
     var clipboardAutoSuggest by remember { mutableStateOf(prefs.clipboardAutoSuggest) }
 
     var translationEnabled by remember { mutableStateOf(prefs.translationEnabled) }
-    var showDownloads by remember { mutableStateOf(false) }
     var showLayoutEditor by remember { mutableStateOf(false) }
     var shareSummary by remember { mutableStateOf<com.jboard.keyboard.settings.ShareSetup.Summary?>(null) }
     /** A setup from a link: ask first, apply, then offer Undo. */
@@ -332,7 +331,6 @@ private fun JboardSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdate
         }
     }
     LaunchedEffect(Unit) { SharedSetupStart.pendingCode?.let { SharedSetupStart.pendingCode = null; offerImport(it) } }
-    var downloadedItems by remember { mutableStateOf(com.jboard.keyboard.settings.DownloadedPacks.list(context)) }
     var iosEmojiOn by remember { mutableStateOf(prefs.iosEmojiFont) }
     var emojiFontHere by remember { mutableStateOf(com.jboard.keyboard.settings.Packs.isAvailable(context, com.jboard.keyboard.settings.Packs.EMOJI_FONT)) }
     var emojiFontBusy by remember { mutableStateOf(com.jboard.keyboard.settings.Packs.isDownloading(com.jboard.keyboard.settings.Packs.EMOJI_FONT)) }
@@ -997,13 +995,6 @@ private fun JboardSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdate
                     onClick = { showLayoutEditor = true },
                     showDivider = true
                 )
-                JboardSettingsActionRow(
-                    title = "Downloaded Languages",
-                    subtitle = "See and delete autocorrect and prediction downloads",
-                    trailingText = downloadedItems.takeIf { it.isNotEmpty() }?.let { com.jboard.keyboard.settings.DownloadedPacks.size(com.jboard.keyboard.settings.DownloadedPacks.totalBytes(it)) },
-                    onClick = { downloadedItems = com.jboard.keyboard.settings.DownloadedPacks.list(context); showDownloads = true },
-                    showDivider = true
-                )
                 JboardSettingsToggleRow(
                     title = "Multilingual Typing",
                     subtitle = "Type in any of your keyboards' languages without switching",
@@ -1621,30 +1612,6 @@ private fun JboardSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdate
         if (showLayoutEditor) {
             LayoutEditorSheet(prefs, appearance) { showLayoutEditor = false }
         }
-        if (showDownloads) {
-            DownloadedLanguagesSheet(
-                items = downloadedItems,
-                onDelete = { item ->
-                    val name = item.language?.shortName ?: com.jboard.keyboard.i18n.tr("Jboard Emoji")
-                    val inUse = item.language != null && item.language in enabledLanguages
-                    alertSpec = IOSAlertSpec(
-                        title = com.jboard.keyboard.i18n.tr("Delete {0}?").replace("{0}", name),
-                        message = when {
-                            item.isEmojiFont -> "The keyboard goes back to your phone's own emoji. You can download the Jboard emoji again any time."
-                            inUse -> "{0} stays in your keyboards. Its autocorrect and predictions download again the next time you switch to it."
-                            else -> "Frees {0}. It downloads again if you add this language back."
-                        }.let { com.jboard.keyboard.i18n.tr(it) }
-                            .replace("{0}", if (inUse) name else com.jboard.keyboard.settings.DownloadedPacks.size(item.bytes)),
-                        confirmText = "Delete", dismissText = "Cancel", destructive = true
-                    ) {
-                        com.jboard.keyboard.settings.DownloadedPacks.delete(context, item)
-                        if (item.isEmojiFont) { iosEmojiOn = false; emojiFontHere = false }
-                        downloadedItems = com.jboard.keyboard.settings.DownloadedPacks.list(context)
-                    }
-                },
-                onDone = { showDownloads = false }
-            )
-        }
         // 1.6.3 sheets (Colour Editor, Toolbar Tools, Custom Layouts, Text Replacement) over the whole screen.
         overlay?.let { sheet ->
             androidx.activity.compose.BackHandler { overlay = null }
@@ -1862,6 +1829,23 @@ private fun clearAllIgnoredAutocorrectWords(context: Context) {
     }
 }
 
+internal fun unblockHiddenSuggestion(context: Context, prefs: KeyboardPreferences, lang: String, word: String) {
+    unblockSuggestionWord(context, lang, word)
+    com.jboard.keyboard.dictionary.UserDictionaryDb.getInstance(context).removeIgnoredWord(word)
+    prefs.notifyPersonalNgramsChanged()
+}
+
+internal fun unblockIgnoredAutocorrectWord(context: Context, prefs: KeyboardPreferences, word: String) {
+    com.jboard.keyboard.dictionary.UserDictionaryDb.getInstance(context).removeIgnoredWord(word)
+    prefs.notifyPersonalNgramsChanged()
+}
+
+internal fun clearAllHiddenAndIgnoredWords(context: Context, prefs: KeyboardPreferences) {
+    clearAllBlockedSuggestions(context)
+    clearAllIgnoredAutocorrectWords(context)
+    prefs.notifyPersonalNgramsChanged()
+}
+
 private fun countHiddenAndIgnoredWords(context: Context): Int {
     val blockedCount = loadBlockedSuggestions(context).size
     val ignoredCount = com.jboard.keyboard.dictionary.UserDictionaryDb.getInstance(context).getAllIgnoredWords().size
@@ -1937,10 +1921,8 @@ private fun HiddenAndIgnoredWordsSheet(
                                     onConfirm = {
                                         scope.launch {
                                             withContext(Dispatchers.IO) {
-                                                clearAllBlockedSuggestions(context)
-                                                clearAllIgnoredAutocorrectWords(context)
+                                                clearAllHiddenAndIgnoredWords(context, prefs)
                                             }
-                                            prefs.notifyPersonalNgramsChanged()
                                             tick++
                                             onChanged()
                                             Toast.makeText(
@@ -2018,9 +2000,8 @@ private fun HiddenAndIgnoredWordsSheet(
                                     modifier = Modifier.clickable {
                                         scope.launch {
                                             withContext(Dispatchers.IO) {
-                                                unblockSuggestionWord(context, item.lang, item.word)
+                                                unblockHiddenSuggestion(context, prefs, item.lang, item.word)
                                             }
-                                            prefs.notifyPersonalNgramsChanged()
                                             tick++
                                             onChanged()
                                         }
@@ -2073,7 +2054,7 @@ private fun HiddenAndIgnoredWordsSheet(
                                     modifier = Modifier.clickable {
                                         scope.launch {
                                             withContext(Dispatchers.IO) {
-                                                userDb.removeIgnoredWord(word)
+                                                unblockIgnoredAutocorrectWord(context, prefs, word)
                                             }
                                             tick++
                                             onChanged()
