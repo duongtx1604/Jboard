@@ -106,6 +106,37 @@ pub fn is_valid_shortcut_left_boundary(text_before_token: &str) -> bool {
     false
 }
 
+/// Returns `true` when `text_after_token` begins at a valid standalone right word boundary
+/// (empty, whitespace, closing bracket/quote, or punctuation — NOT a letter or digit).
+/// Prevents expanding shortcuts when editing mid-word (e.g. cursor in `k|ết` or `omw|s`).
+pub fn is_valid_shortcut_right_boundary(text_after_token: &str) -> bool {
+    let Some(next) = text_after_token.chars().next() else {
+        return true;
+    };
+    if next.is_whitespace() || next == '\u{00A0}' || next == '\u{200B}' {
+        return true;
+    }
+    !next.is_alphanumeric()
+}
+
+/// Parses an Espanso-style cursor marker (`$|$`) inside a replacement phrase.
+/// Returns `(clean_phrase, chars_after_cursor)` where `chars_after_cursor` is the number of
+/// UTF-16 code units to move the cursor left after committing `clean_phrase`.
+pub fn split_cursor_marker(phrase: &str) -> (String, Option<usize>) {
+    const MARKER: &str = "$|$";
+    if let Some(idx) = phrase.find(MARKER) {
+        let before = &phrase[..idx];
+        let after = &phrase[idx + MARKER.len()..];
+        let mut clean = String::with_capacity(phrase.len() - MARKER.len());
+        clean.push_str(before);
+        clean.push_str(after);
+        let utf16_after = after.encode_utf16().count();
+        (clean, Some(utf16_after))
+    } else {
+        (phrase.to_string(), None)
+    }
+}
+
 /// Manages text replacement shortcuts and personal dictionary entries synced from Kotlin JSON.
 #[derive(Debug, Default)]
 pub struct TextReplacementEngine {
@@ -205,6 +236,65 @@ impl TextReplacementEngine {
             return None;
         }
         self.match_shortcut_for_lang(raw, composed, trigger_is_boundary, active_lang)
+    }
+
+    /// Full bilateral (Left + Right boundary) lookup with optional multi-word reverse-suffix
+    /// matching (Espanso-style) when `text_before_cursor` ends with a multi-word shortcut key.
+    pub fn match_shortcut_bilateral(
+        &self,
+        text_before_token: &str,
+        text_after_token: &str,
+        raw: &str,
+        composed: &str,
+        trigger_is_boundary: bool,
+        active_lang: &str,
+    ) -> Option<&str> {
+        if !is_valid_shortcut_left_boundary(text_before_token)
+            || !is_valid_shortcut_right_boundary(text_after_token)
+        {
+            return None;
+        }
+        self.match_shortcut_for_lang(raw, composed, trigger_is_boundary, active_lang)
+    }
+
+    /// Reverse-suffix multi-word shortcut matcher: inspects `text_before_cursor` for any
+    /// multi-word shortcut (containing whitespace) ending at the cursor on a valid left boundary.
+    /// Returns `(matched_key_len_chars, phrase)` choosing the longest match.
+    pub fn match_multiword_suffix(
+        &self,
+        text_before_cursor: &str,
+        text_after_cursor: &str,
+        trigger_is_boundary: bool,
+        active_lang: &str,
+    ) -> Option<(usize, &str)> {
+        if !is_valid_shortcut_right_boundary(text_after_cursor) {
+            return None;
+        }
+        let lower_before = text_before_cursor.to_lowercase();
+        let norm_active = normalize_lang_key(active_lang);
+        let mut best: Option<(usize, &str)> = None;
+        for ((entry_lang, key), entry) in &self.shortcuts {
+            if !key.contains(char::is_whitespace) {
+                continue;
+            }
+            if !entry_lang.is_empty() && !norm_active.is_empty() && entry_lang != &norm_active {
+                continue;
+            }
+            if !(trigger_is_boundary || self.global_instant_expand || entry.instant) {
+                continue;
+            }
+            if lower_before.ends_with(key.as_str()) {
+                let prefix_len = lower_before.len() - key.len();
+                let left_prefix = &lower_before[..prefix_len];
+                if is_valid_shortcut_left_boundary(left_prefix) {
+                    let key_chars = key.chars().count();
+                    if best.map_or(true, |(b_len, _)| key_chars > b_len) {
+                        best = Some((key_chars, entry.phrase.as_str()));
+                    }
+                }
+            }
+        }
+        best
     }
 
     /// Previews a matching shortcut phrase for the suggestion strip regardless of trigger mode.
@@ -692,5 +782,48 @@ mod tests {
                 "Expected expansion for '{before}{key}' -> '{expected}'"
             );
         }
+    }
+
+    #[test]
+    fn test_right_boundary_cursor_marker_and_multiword_suffix() {
+        let mut engine = TextReplacementEngine::new();
+        let json = r#"{
+            "version": 1,
+            "globalInstantExpand": false,
+            "shortcuts": [
+                { "key": "k", "phrase": "không", "lang": "vi" },
+                { "key": "dc roi", "phrase": "được rồi nhé!", "lang": "vi" },
+                { "key": "ngoac", "phrase": "「$|$」", "lang": "all" }
+            ],
+            "personalWords": []
+        }"#;
+        engine.sync_from_json(json).unwrap();
+
+        // Right-boundary blocks mid-word cursor (e.g. k|ết, k|1), allows whitespace/punct/end.
+        assert_eq!(engine.match_shortcut_bilateral("em ", "ết", "k", "k", true, "vi"), None);
+        assert_eq!(engine.match_shortcut_bilateral("em ", "123", "k", "k", true, "vi"), None);
+        assert_eq!(engine.match_shortcut_bilateral("em ", "", "k", "k", true, "vi"), Some("không"));
+        assert_eq!(engine.match_shortcut_bilateral("em ", " đi", "k", "k", true, "vi"), Some("không"));
+        assert_eq!(engine.match_shortcut_bilateral("em ", ")", "k", "k", true, "vi"), Some("không"));
+        assert_eq!(engine.match_shortcut_bilateral("em ", ".", "k", "k", true, "vi"), Some("không"));
+
+        // Multi-word reverse-suffix matching.
+        assert_eq!(
+            engine.match_multiword_suffix("ok dc roi", "", true, "vi"),
+            Some((6, "được rồi nhé!"))
+        );
+        assert_eq!(
+            engine.match_multiword_suffix("200dc roi", "", true, "vi"),
+            None
+        );
+        assert_eq!(
+            engine.match_multiword_suffix("ok dc roi", "abc", true, "vi"),
+            None
+        );
+
+        // Espanso-style $|$ cursor marker.
+        assert_eq!(split_cursor_marker("「$|$」"), ("「」".to_string(), Some(1)));
+        assert_eq!(split_cursor_marker("[$|$]()"), ("[]()".to_string(), Some(3)));
+        assert_eq!(split_cursor_marker("không"), ("không".to_string(), None));
     }
 }
