@@ -3863,8 +3863,28 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
     private fun currentShortcutLocale(): java.util.Locale =
         java.util.Locale.forLanguageTag(currentLanguage.localeCode.replace('_', '-'))
 
+    private fun isCurrentTokenOnStandaloneLeftBoundary(
+        ic: android.view.inputmethod.InputConnection?,
+        displayedToken: String
+    ): Boolean {
+        if (ic == null || displayedToken.isEmpty()) return true
+        val before = try {
+            ic.getTextBeforeCursor(displayedToken.length + 16, 0)?.toString().orEmpty()
+        } catch (_: Exception) {
+            return true
+        }
+        return com.jboard.keyboard.dictionary.TextReplacementManager.hasStandaloneLeftBoundary(
+            textBeforeCursor = before,
+            token = displayedToken
+        )
+    }
+
     private fun matchTextReplacement(raw: String, composed: String, triggerIsBoundary: Boolean): String? {
         if (raw.isEmpty() && composed.isEmpty()) return null
+        val displayed = composed.ifEmpty { raw }
+        if (!isCurrentTokenOnStandaloneLeftBoundary(currentInputConnection, displayed)) {
+            return null
+        }
         val suppressed = suppressedShortcutOnce
         if (suppressed != null && (raw.trim().equals(suppressed, ignoreCase = true) || composed.trim().equals(suppressed, ignoreCase = true))) {
             return null
@@ -4026,6 +4046,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
     ): String? {
         if (typed.isEmpty() || coreHandle == 0L) return null
         if (!isViKoSpatialAutocorrectAllowed()) return null
+        if (!isCurrentTokenOnStandaloneLeftBoundary(ic, typed)) return null
         if (manualEditNoAutocorrect) {
             dictionaryEngine.undoManager.consumeSuppressedOnce(typed)
             if (raw.isNotEmpty() && raw != typed) dictionaryEngine.undoManager.consumeSuppressedOnce(raw)
