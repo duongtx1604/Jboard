@@ -9,6 +9,20 @@ import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.widget.ImageView
 import android.widget.TextView
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isToggleable
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
+import com.jboard.keyboard.i18n.I18n
 import com.jboard.keyboard.layout.KeyDefinition
 import com.jboard.keyboard.layout.KeyType
 import com.jboard.keyboard.layout.KeyboardLayoutFactory
@@ -17,9 +31,25 @@ import com.jboard.keyboard.layout.LanguageLayout
 import com.jboard.keyboard.layout.OneHandedMode
 import com.jboard.keyboard.service.KeyboardActionListener
 import com.jboard.keyboard.settings.KeyboardPreferences
+import com.jboard.keyboard.settings.ShareSetup
+import com.jboard.keyboard.settings.TopBarSlot
+import com.jboard.keyboard.settings.TopBarSlotCatalog
+import com.jboard.keyboard.settings.ui.BannerAutoplay
 import com.jboard.keyboard.settings.ui.GlobeMenuCatalog
+import com.jboard.keyboard.settings.ui.INCOGNITO_ACTIVE_BANNER_TEXT
+import com.jboard.keyboard.settings.ui.IOSSettingsTheme
+import com.jboard.keyboard.settings.ui.JboardSettingsScreen
 import com.jboard.keyboard.settings.ui.RowIcon
+import com.jboard.keyboard.settings.ui.SettingsStart
+import com.jboard.keyboard.settings.ui.SettingsTab
+import com.jboard.keyboard.settings.ui.SharedSetupStart
+import com.jboard.keyboard.settings.ui.clipboardExpirySubtitle
+import com.jboard.keyboard.settings.ui.clipboardSuggestSubtitle
+import com.jboard.keyboard.settings.ui.dictationAutoCapSubtitle
+import com.jboard.keyboard.settings.ui.formatTopBarSlotsSummary
 import com.jboard.keyboard.settings.ui.rowIconFor
+import com.jboard.keyboard.settings.ui.smartFixViKoSubtitle
+import com.jboard.keyboard.settings.ui.tabOfSection
 import com.jboard.keyboard.ui.TypingHarness
 import com.jboard.keyboard.view.JboardKeyboardView
 import org.json.JSONObject
@@ -29,6 +59,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -77,6 +108,9 @@ class JboardUxWave4Test {
         }
     }
 
+    @get:Rule
+    val compose = createComposeRule()
+
     private lateinit var appContext: Context
 
     @Before
@@ -84,6 +118,8 @@ class JboardUxWave4Test {
         appContext = RuntimeEnvironment.getApplication()
         appContext.getSharedPreferences("jboard_prefs", Context.MODE_PRIVATE).edit().clear().commit()
         appContext.getSharedPreferences("jboard_text_replacements", Context.MODE_PRIVATE).edit().clear().commit()
+        I18n.load(appContext, "en")
+        BannerAutoplay.enabled = false
     }
 
     private inline fun withHarness(
@@ -736,6 +772,411 @@ class JboardUxWave4Test {
             assertEquals("Top bar must become VISIBLE immediately", View.VISIBLE, h.service.topBarVisibilityForTest())
         } finally {
             h.service.onDestroy()
+        }
+    }
+
+    @Test
+    fun rebuiltFiveTabSettingsHasZeroDuplicatesAndCleanMappings() {
+        // 5 SettingsTab enum constants preserved in exact order with clean labels
+        assertEquals(
+            listOf(SettingsTab.KEYBOARD, SettingsTab.TYPING, SettingsTab.LANGUAGES, SettingsTab.TOOLS, SettingsTab.ABOUT),
+            SettingsTab.entries
+        )
+        assertEquals(SettingsTab.KEYBOARD, tabOfSection("Size & Position"))
+        assertEquals(SettingsTab.KEYBOARD, tabOfSection("Appearance & Style"))
+        assertEquals(SettingsTab.KEYBOARD, tabOfSection("Fonts, Effects & Sound"))
+        assertEquals(SettingsTab.LANGUAGES, tabOfSection("Top Bar"))
+        assertEquals(SettingsTab.LANGUAGES, tabOfSection("Bottom Bar"))
+        assertEquals(SettingsTab.LANGUAGES, tabOfSection("Keys & Layouts"))
+        assertEquals(SettingsTab.LANGUAGES, tabOfSection("Languages & Input Methods"))
+        assertEquals(SettingsTab.TYPING, tabOfSection("Typing & Autocorrect"))
+        assertEquals(SettingsTab.TYPING, tabOfSection("Gestures & Trackpad"))
+        assertEquals(SettingsTab.TYPING, tabOfSection("Text Replacement & Dictionaries"))
+        assertEquals(SettingsTab.TOOLS, tabOfSection("Clipboard Manager"))
+        assertEquals(SettingsTab.TOOLS, tabOfSection("Dictation"))
+        assertEquals(SettingsTab.TOOLS, tabOfSection("Incognito & Privacy"))
+        assertEquals(SettingsTab.TOOLS, tabOfSection("Backup & Share"))
+        assertEquals(SettingsTab.ABOUT, tabOfSection("About & Privacy"))
+
+        // Clean row icons for new Studio/section rows
+        assertEquals(RowIcon.Res(R.drawable.ic_s_size), rowIconFor("Adjust Keyboard Size & Position"))
+        assertEquals(RowIcon.Res(R.drawable.ic_s_palette), rowIconFor("Keyboard Style & Colours"))
+        assertEquals(RowIcon.Res(R.drawable.ic_s_volume), rowIconFor("Fonts, Emoji, Sound & Haptics"))
+        assertEquals(RowIcon.Res(R.drawable.ic_more_vert), rowIconFor("Top Bar & 4 Corner Buttons"))
+        assertEquals(RowIcon.Res(R.drawable.ic_more_vert), rowIconFor("Bottom Bar & Quick Menus"))
+        assertEquals(RowIcon.Res(R.drawable.ic_kb_full), rowIconFor("Keys, Symbols & Custom Layouts"))
+        assertEquals(RowIcon.Res(R.drawable.ic_globe), rowIconFor("Vietnamese"))
+        assertEquals(RowIcon.Res(R.drawable.ic_globe), rowIconFor("Korean"))
+        assertEquals(RowIcon.Res(R.drawable.ic_globe), rowIconFor("Multilingual Typing (Latin)"))
+
+        val prefs = KeyboardPreferences(appContext)
+        prefs.topCornerRadiusDp = 12
+        compose.setContent {
+            IOSSettingsTheme {
+                JboardSettingsScreen(prefs)
+            }
+        }
+        compose.waitForIdle()
+
+        // Tab 1: KEYBOARD (Look & Size) -> App Language + Setup + 3 Studio cards with dynamic summaries
+        compose.onNodeWithText("Adjust Keyboard Size & Position").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Radius 12dp", substring = true).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Keyboard Style & Colours").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Fonts, Emoji, Sound & Haptics").performScrollTo().assertIsDisplayed()
+
+        // Tab 2: LANGUAGES (Layout, Bars & Languages) -> live 4-slot Top Bar summary + Bottom Bar + Keys + Languages
+        compose.onNodeWithTag("tab_${SettingsTab.LANGUAGES.name}").performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        compose.onNodeWithText("Top Bar & 4 Corner Buttons").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Voice Dictation · — | — · Clipboard").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Bottom Bar & Quick Menus").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Keys, Symbols & Custom Layouts").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Keyboards").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Vietnamese").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Korean").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Multilingual Typing (Latin)").performScrollTo().assertIsDisplayed()
+
+        // Tab 3: TYPING -> Typing & Autocorrect + Gestures & Trackpad + Text Replacement & Dictionaries
+        compose.onNodeWithTag("tab_${SettingsTab.TYPING.name}").performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        compose.onNodeWithText("Auto-Correction").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Touch Accuracy").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Swipe & Cursor Gestures").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Text Replacement").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Instant Expand Shortcuts").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Hidden & Ignored Words").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Export/Import Shortcuts & Dictionary").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Word Lists").performScrollTo().assertIsDisplayed()
+
+        // Tab 4: TOOLS -> Clipboard (no duplicate Clipboard Button!), Dictation, Incognito & Privacy, Backup & Share
+        compose.onNodeWithTag("tab_${SettingsTab.TOOLS.name}").performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        compose.onNodeWithText("Clipboard History").performScrollTo().assertIsDisplayed()
+        assertTrue(
+            "TOOLS tab must NOT contain a duplicate 'Clipboard Button' toggle",
+            compose.onAllNodesWithText("Clipboard Button").fetchSemanticsNodes().isEmpty()
+        )
+        compose.onNodeWithText("Enable Dictation").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Incognito Mode").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Export Full Backup (JSON)").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Share My Setup").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Reset Keyboard Dictionary").performScrollTo().assertIsDisplayed()
+
+        // Tab 5: ABOUT -> Privacy, Credits, Legal, Version, Open Source License, Uninstall
+        compose.onNodeWithTag("tab_${SettingsTab.ABOUT.name}").performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        compose.onNodeWithText("Privacy").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Credits").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Legal").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Version").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Open Source License").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Uninstall Jboard Keyboard").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun rebuiltSettingsEnforcesAllMainScreenInterlocks() {
+        // Verify interlock subtitle helpers directly
+        assertTrue(smartFixViKoSubtitle(false).contains("Auto-Correction"))
+        assertTrue(clipboardSuggestSubtitle(false, true).contains("Clipboard History"))
+        assertTrue(clipboardSuggestSubtitle(true, false).contains("Show Top Bar"))
+        assertTrue(clipboardExpirySubtitle(false).contains("Clipboard History"))
+        assertTrue(dictationAutoCapSubtitle(false).contains("Enable Dictation"))
+        assertTrue(INCOGNITO_ACTIVE_BANNER_TEXT.contains("Clipboard"))
+        assertTrue(INCOGNITO_ACTIVE_BANNER_TEXT.contains("Touch Offset"))
+        assertEquals(
+            "Top Bar Off · Top Padding 14dp",
+            formatTopBarSlotsSummary(false, 14, true, TopBarSlotCatalog.DEFAULT_SLOTS)
+        )
+
+        val prefs = KeyboardPreferences(appContext).apply {
+            autocorrectEnabled = true
+            clipboardHistoryEnabled = true
+            showTopBar = false
+            dictationEnabled = true
+            incognitoMode = false
+        }
+        compose.setContent {
+            IOSSettingsTheme {
+                JboardSettingsScreen(prefs)
+            }
+        }
+        compose.waitForIdle()
+
+        // 1) TYPING interlock: Auto-Correction OFF disables Smart Fix for Vietnamese & Korean
+        compose.onNodeWithTag("tab_${SettingsTab.TYPING.name}").performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        val smartFixNode = compose.onNode(hasText("Smart Fix for Vietnamese & Korean").and(isToggleable()))
+        smartFixNode.performScrollTo().assertIsEnabled()
+        compose.onNode(hasText("Auto-Correction").and(isToggleable())).performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        assertFalse(prefs.autocorrectEnabled)
+        smartFixNode.performScrollTo().assertIsNotEnabled()
+
+        // 2) TOOLS interlocks: Clipboard History, !showTopBar note, Dictation, Incognito banner
+        compose.onNodeWithTag("tab_${SettingsTab.TOOLS.name}").performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+
+        // With showTopBar=false and clipboardHistory=true, Suggest Recent Clipboard shows Top Bar off note
+        compose.onNodeWithText("Show Top Bar is currently off", substring = true).performScrollTo().assertIsDisplayed()
+
+        // Turning Clipboard History OFF disables BOTH Suggest Recent Clipboard in Strip AND Delete Old Clipboard Items
+        val suggestClipNode = compose.onNode(hasText("Suggest Recent Clipboard in Strip").and(isToggleable()))
+        val expiryNode = compose.onNodeWithTag("clipboard_expiry_row")
+        suggestClipNode.performScrollTo().assertIsEnabled()
+        expiryNode.performScrollTo().assertIsEnabled()
+
+        compose.onNode(hasText("Clipboard History").and(isToggleable())).performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        assertFalse(prefs.clipboardHistoryEnabled)
+        suggestClipNode.performScrollTo().assertIsNotEnabled()
+        expiryNode.performScrollTo().assertIsNotEnabled()
+
+        // Turning Enable Dictation OFF disables Dictation Auto-Capitalization
+        val dictAutoCapNode = compose.onNode(hasText("Auto-Capitalization").and(isToggleable()))
+        dictAutoCapNode.performScrollTo().assertIsEnabled()
+        compose.onNode(hasText("Enable Dictation").and(isToggleable())).performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        assertFalse(prefs.dictationEnabled)
+        dictAutoCapNode.performScrollTo().assertIsNotEnabled()
+
+        // Turning Incognito Mode ON displays the active interlock banner
+        compose.onNodeWithTag("incognito_active_banner").assertDoesNotExist()
+        compose.onNode(hasText("Incognito Mode").and(isToggleable())).performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        assertTrue(prefs.incognitoMode)
+        compose.onNodeWithTag("incognito_active_banner").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun rebuiltSettingsOpensStudiosAndWordListsSheetCleanly() {
+        val prefs = KeyboardPreferences(appContext)
+        compose.setContent {
+            IOSSettingsTheme {
+                JboardSettingsScreen(prefs)
+            }
+        }
+        compose.waitForIdle()
+
+        // Open Style Studio and close via Done
+        compose.onNode(hasText("Keyboard Style & Colours").and(hasClickAction()))
+            .performScrollTo()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        compose.onNodeWithTag("style_studio").assertExists()
+        compose.onNodeWithText("Done").performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        compose.onNodeWithTag("style_studio").assertDoesNotExist()
+
+        // Open Top Bar Studio from LANGUAGES tab and close via Done
+        compose.onNodeWithTag("tab_${SettingsTab.LANGUAGES.name}").performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        compose.onNode(hasText("Top Bar & 4 Corner Buttons").and(hasClickAction()))
+            .performScrollTo()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        compose.onNodeWithTag("top_bar_studio").assertExists()
+        compose.onNodeWithText("Done").performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        compose.onNodeWithTag("top_bar_studio").assertDoesNotExist()
+
+        // Open Word Lists Sheet from TYPING tab and close via Done
+        compose.onNodeWithTag("tab_${SettingsTab.TYPING.name}").performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        compose.onNode(hasText("Word Lists").and(hasClickAction()))
+            .performScrollTo()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        compose.onNodeWithTag("word_lists_sheet").assertExists()
+        compose.onNodeWithTag("word_lists_sheet_done").performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        compose.onNodeWithTag("word_lists_sheet").assertDoesNotExist()
+    }
+
+    @Test
+    fun viAndKoI18nCoverAllStudiosTopBarSlotsAndInterlocks() {
+        val viJson = JSONObject(appContext.assets.open("i18n/vi.json").bufferedReader().use { it.readText() })
+        val koJson = JSONObject(appContext.assets.open("i18n/ko.json").bufferedReader().use { it.readText() })
+
+        val requiredStudioAndInterlockKeys = buildList {
+            // New tab labels, Studio titles, and section headers
+            addAll(
+                listOf(
+                    "Look & Size",
+                    "Layout",
+                    "Appearance & Style",
+                    "Fonts, Effects & Sound",
+                    "Keyboard Style & Colours",
+                    "Fonts, Emoji, Sound & Haptics",
+                    "Top Bar & 4 Corner Buttons",
+                    "Bottom Bar & Quick Menus",
+                    "Keys, Symbols & Custom Layouts",
+                    "Languages & Input Methods",
+                    "Multilingual Typing (Latin)",
+                    "Gestures & Trackpad",
+                    "Swipe & Cursor Gestures",
+                    "Text Replacement & Dictionaries",
+                    "Export/Import Shortcuts & Dictionary",
+                    "Incognito & Privacy",
+                    "Backup & Share",
+                    "Style Studio",
+                    "Feel Studio",
+                    "Bottom Bar & Menus",
+                    "Keys & Content",
+                    "Emoji Tools",
+                    "Corner Action Slots",
+                    "Top Bar Slot",
+                    // Interlock badges, banners & subtitles
+                    "Dictation Off",
+                    "Clipboard Off",
+                    "1 Keyboard",
+                    "Enable Clipboard",
+                    "Add 2nd Language",
+                    INCOGNITO_ACTIVE_BANNER_TEXT,
+                    smartFixViKoSubtitle(false),
+                    clipboardSuggestSubtitle(false, true),
+                    clipboardSuggestSubtitle(true, false),
+                    clipboardExpirySubtitle(false),
+                    dictationAutoCapSubtitle(false),
+                    // Live summary templates
+                    "Portrait {0}% · Landscape {1} · {2} · Radius {3}dp",
+                    "Theme: {0} · Style: {1} · {2}",
+                    "Font: {0} · Sound: {1} · Haptics: {2}",
+                    "Top Bar Off · Top Padding {0}dp",
+                    "{0} · {1} | {2} · {3}",
+                    "Glide: {0} · Spacebar: {1} · Trackpad: {2}",
+                    // Korean layout names
+                    "2-Beolsik",
+                    "Cheonjiin"
+                )
+            )
+            // All 4 Top Bar slot labels
+            for (slot in TopBarSlot.entries) {
+                add(slot.label)
+            }
+            // All 18 Top Bar slot action labels and subtitles
+            for (action in TopBarSlotCatalog.ACTIONS) {
+                add(action.label)
+                add(action.subtitle)
+            }
+        }
+
+        for (k in requiredStudioAndInterlockKeys) {
+            assertTrue("vi.json missing key: '$k'", viJson.has(k))
+            assertTrue("vi.json blank translation for: '$k'", viJson.optString(k, "").isNotBlank())
+            assertTrue("ko.json missing key: '$k'", koJson.has(k))
+            assertTrue("ko.json blank translation for: '$k'", koJson.optString(k, "").isNotBlank())
+        }
+
+        // Verify runtime I18n.tr() resolution is not shadowed by overly-broad wildcard templates
+        try {
+            I18n.load(appContext, "vi")
+            val viSize = I18n.tr("Portrait 100% · Landscape Auto · Full · Radius 12dp")
+            assertTrue("vi size summary: $viSize", viSize.contains("Dọc 100%") && viSize.contains("Bo góc 12dp"))
+            assertFalse("vi size summary untranslated: $viSize", viSize.contains("Portrait") || viSize.contains("Radius"))
+            val viTheme = I18n.tr("Theme: Match System · Style: Liquid Glass · Blue Accents")
+            assertTrue("vi theme summary: $viTheme", viTheme.contains("Giao diện:") && viTheme.contains("Kiểu:"))
+            val viFeel = I18n.tr("Font: Default · Sound: Jboard · Haptics: Jboard Tick")
+            assertTrue("vi feel summary: $viFeel", viFeel.contains("Phông:") && viFeel.contains("Âm:"))
+            val viBottom = I18n.tr("Bottom Bar On · Quick Menus: 4 / 5")
+            assertTrue("vi bottom summary: $viBottom", viBottom.contains("Bật thanh dưới"))
+            val viKeys = I18n.tr("Number Row: On · Long-Press: 250ms")
+            assertTrue("vi keys summary: $viKeys", viKeys.contains("Hàng số:"))
+            val viTouch = I18n.tr("Hit-Target: On · Touch Offset: Off")
+            assertTrue("vi touch summary: $viTouch", viTouch.contains("Vùng chạm:"))
+            val viSwap = I18n.tr("Swap · Left 1")
+            assertTrue("vi swap label: $viSwap", viSwap.startsWith("Đổi ·"))
+            assertEquals("Telex · Dấu hiện đại", I18n.tr("Telex · Modern Tone"))
+            assertEquals("VNI · Dấu cổ điển · EN+VI", I18n.tr("VNI · Classic Tone · EN+VI"))
+            assertEquals("Xuất thất bại: disk full", I18n.tr("Export failed: {0}").replace("{0}", "disk full"))
+            assertEquals("Xuất thất bại: disk full", I18n.tr("Export failed: disk full"))
+
+            I18n.load(appContext, "ko")
+            val koSize = I18n.tr("Portrait 100% · Landscape Auto · Full · Radius 12dp")
+            assertTrue("ko size summary: $koSize", koSize.contains("세로 100%") && koSize.contains("모서리 12dp"))
+            assertFalse("ko size summary untranslated: $koSize", koSize.contains("Portrait") || koSize.contains("Radius"))
+            val koTheme = I18n.tr("Theme: Match System · Style: Liquid Glass · Blue Accents")
+            assertTrue("ko theme summary: $koTheme", koTheme.contains("테마:") && koTheme.contains("스타일:"))
+            val koFeel = I18n.tr("Font: Default · Sound: Jboard · Haptics: Jboard Tick")
+            assertTrue("ko feel summary: $koFeel", koFeel.contains("글꼴:") && koFeel.contains("소리:"))
+            val koBottom = I18n.tr("Bottom Bar On · Quick Menus: 4 / 5")
+            assertTrue("ko bottom summary: $koBottom", koBottom.contains("하단 바 켜짐"))
+            val koKeys = I18n.tr("Number Row: On · Long-Press: 250ms")
+            assertTrue("ko keys summary: $koKeys", koKeys.contains("숫자 행:"))
+            val koTouch = I18n.tr("Hit-Target: On · Touch Offset: Off")
+            assertTrue("ko touch summary: $koTouch", koTouch.contains("터치 보정:"))
+            val koSwap = I18n.tr("Swap · Left 1")
+            assertTrue("ko swap label: $koSwap", koSwap.startsWith("교체 ·"))
+            assertEquals("Telex · 현대 성조", I18n.tr("Telex · Modern Tone"))
+            assertEquals("VNI · 고전 성조 · EN+VI", I18n.tr("VNI · Classic Tone · EN+VI"))
+            assertEquals("내보내기 실패: disk full", I18n.tr("Export failed: {0}").replace("{0}", "disk full"))
+            assertEquals("내보내기 실패: disk full", I18n.tr("Export failed: disk full"))
+            assertEquals("두벌식", I18n.tr("2-Beolsik"))
+            assertEquals("천지인", I18n.tr("Cheonjiin"))
+            assertEquals("두벌식 · 한자", I18n.tr("2-Beolsik · Hanja"))
+            assertEquals("천지인 3×4 · 한자", I18n.tr("Cheonjiin 3×4 · Hanja"))
+        } finally {
+            I18n.load(appContext, "en")
+        }
+    }
+
+    @Test
+    fun offerImportRefreshesTab2SummariesOnApplyAndUndo() {
+        val prefs = KeyboardPreferences(appContext).apply {
+            keysBelowKeyboard = false
+            showNumberRow = true
+            globeMenuItems = listOf("languages", "settings")
+            periodMenuItems = listOf("punctuation", "clipboard")
+            viInputMethod = KeyboardPreferences.VI_INPUT_VNI
+            bilingualEnViEnabled = true
+            koLayoutStyle = KeyboardPreferences.KO_LAYOUT_CHEONJIIN
+            koHanjaSuggestions = false
+            keyRemap = mapOf("a" to "b")
+        }
+        val incomingLink = ShareSetup.exportLink(appContext)
+        val defaultGlobeCount = KeyboardPreferences.DEFAULT_GLOBE_MENU_ITEMS.size
+        val defaultPeriodCount = KeyboardPreferences.DEFAULT_PERIOD_MENU_ITEMS.size
+
+        // Reset to defaults so every Tab 2 summary visibly changes on Apply and reverts on Undo.
+        appContext.getSharedPreferences("jboard_prefs", Context.MODE_PRIVATE).edit().clear().commit()
+        SettingsStart.tab = SettingsTab.LANGUAGES
+        SharedSetupStart.pendingCode = ShareSetup.findCode(incomingLink)
+        try {
+            compose.setContent {
+                IOSSettingsTheme {
+                    JboardSettingsScreen(prefs)
+                }
+            }
+            compose.waitForIdle()
+
+            // Before Apply: default Tab 2 summaries are shown underneath the import prompt.
+            compose.onNodeWithText("Bottom Bar On · Quick Menus: $defaultGlobeCount / $defaultPeriodCount").assertExists()
+            compose.onNodeWithText("Number Row: Off", substring = true).assertExists()
+            compose.onNodeWithText("Custom").assertDoesNotExist()
+            compose.onNodeWithText("Telex · Modern Tone").assertExists()
+            compose.onNodeWithText("2-Beolsik · Hanja").assertExists()
+
+            // Apply setup -> all Tab 2 summaries refresh immediately without reopening sheets.
+            compose.onNodeWithText("Use Setup").performSemanticsAction(SemanticsActions.OnClick)
+            compose.waitForIdle()
+            compose.onNodeWithText("Setup Imported").assertExists()
+            compose.onNodeWithText("Bottom Bar Off · Quick Menus: 2 / 2").assertExists()
+            compose.onNodeWithText("Number Row: On", substring = true).assertExists()
+            compose.onNodeWithText("Custom").assertExists()
+            compose.onNodeWithText("VNI · Modern Tone · EN+VI").assertExists()
+            compose.onNodeWithText("Cheonjiin 3×4").assertExists()
+            compose.onNodeWithText("2-Beolsik · Hanja").assertDoesNotExist()
+
+            // Undo -> all Tab 2 summaries immediately revert back to the prior values.
+            compose.onNodeWithText("Undo").performSemanticsAction(SemanticsActions.OnClick)
+            compose.waitForIdle()
+            compose.onNodeWithText("Bottom Bar On · Quick Menus: $defaultGlobeCount / $defaultPeriodCount").assertExists()
+            compose.onNodeWithText("Number Row: Off", substring = true).assertExists()
+            compose.onNodeWithText("Custom").assertDoesNotExist()
+            compose.onNodeWithText("Telex · Modern Tone").assertExists()
+            compose.onNodeWithText("2-Beolsik · Hanja").assertExists()
+        } finally {
+            SettingsStart.tab = null
+            SharedSetupStart.pendingCode = null
         }
     }
 }
