@@ -25,8 +25,8 @@ class JboardSpellCheckerService : SpellCheckerService() {
         override fun onCreate() {
             // The language the app asks for (its text's locale), not the keyboard's current one.
             wanted = try {
-                com.jboard.keyboard.layout.LanguageLayout.fromLocale(locale ?: "en").takeIf { it.isLatin } ?: com.jboard.keyboard.layout.LanguageLayout.QWERTY
-            } catch (_: Throwable) { com.jboard.keyboard.layout.LanguageLayout.QWERTY }
+                resolveWantedLanguage(locale)
+            } catch (_: Throwable) { LanguageLayout.QWERTY }
         }
 
         /**
@@ -120,27 +120,26 @@ class JboardSpellCheckerService : SpellCheckerService() {
             if (handle == 0L || w.length < 2 || w.any { it.isDigit() } || !w.all { it.isLetter() || it == '\'' }) {
                 return SuggestionsInfo(SuggestionsInfo.RESULT_ATTR_IN_THE_DICTIONARY, emptyArray(), cookie, seq)
             }
-            val maxSuggestions = limit.coerceIn(1, 5)
-            val prefixMatches = JboardCore.suggest(handle, langCode, w.lowercase(), 8)
-            if (prefixMatches.any { it.equals(w, ignoreCase = true) }) {
+            if (JboardCore.isKnownWord(handle, langCode, w)) {
                 return SuggestionsInfo(SuggestionsInfo.RESULT_ATTR_IN_THE_DICTIONARY, emptyArray(), cookie, seq)
             }
+            val maxSuggestions = limit.coerceIn(1, 5)
             val fix = JboardCore.autocorrectWord(handle, langCode, prev2, prev1, w, w)
                 ?.takeIf { it.isNotBlank() && !it.equals(w, ignoreCase = false) }
-            if (fix == null) {
-                return SuggestionsInfo(SuggestionsInfo.RESULT_ATTR_IN_THE_DICTIONARY, emptyArray(), cookie, seq)
-            }
             val fixes = ArrayList<String>(maxSuggestions)
-            fixes.add(fix)
+            if (fix != null) {
+                fixes.add(fix)
+            }
             if (fixes.size < maxSuggestions) {
-                for (s in prefixMatches) {
+                for (s in JboardCore.suggest(handle, langCode, w.lowercase(), maxSuggestions + 2)) {
                     if (fixes.size >= maxSuggestions) break
                     if (!s.equals(w, ignoreCase = true) && fixes.none { it.equals(s, ignoreCase = true) }) {
                         fixes.add(s)
                     }
                 }
             }
-            val attrs = SuggestionsInfo.RESULT_ATTR_LOOKS_LIKE_TYPO or SuggestionsInfo.RESULT_ATTR_HAS_RECOMMENDED_SUGGESTIONS
+            val attrs = SuggestionsInfo.RESULT_ATTR_LOOKS_LIKE_TYPO or
+                (if (fixes.isNotEmpty()) SuggestionsInfo.RESULT_ATTR_HAS_RECOMMENDED_SUGGESTIONS else 0)
             return SuggestionsInfo(attrs, fixes.toTypedArray(), cookie, seq)
         }
 
@@ -163,6 +162,12 @@ class JboardSpellCheckerService : SpellCheckerService() {
         @Volatile var sentenceLoadWaitMs = 500L
         /** Unit tests only: force native-core spell check path on host JVM. */
         @Volatile internal var useNativeCoreOverrideForTest: Boolean? = null
+
+        internal fun resolveWantedLanguage(localeCode: String?): LanguageLayout =
+            LanguageLayout.fromLocale(localeCode ?: "en")
+                .takeIf { it.isLatin || it == LanguageLayout.KOREAN || it == LanguageLayout.VIETNAMESE }
+                ?: LanguageLayout.QWERTY
+
         private val WORD = Regex("""[\p{L}']+""")
     }
 }

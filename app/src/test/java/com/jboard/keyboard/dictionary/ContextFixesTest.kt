@@ -38,7 +38,10 @@ class ContextFixesTest {
 
     @Test
     fun wereDoesNotFireWhenPrecededByBlockedWordsOrNonTriggers() {
-        val blockedPrev = listOf("they", "you", "there", "who", "what", "people")
+        val blockedPrev = listOf(
+            "we", "they", "you", "there", "who", "what", "people",
+            "those", "these", "things", "friends", "dogs", "students"
+        )
         for (prev in blockedPrev) {
             assertNull("Expected no fix for '$prev were going '", ContextFixes.fix("$prev were going "))
             val capitalized = prev.replaceFirstChar { it.uppercaseChar() }
@@ -47,6 +50,11 @@ class ContextFixesTest {
             assertNull("Expected no fix for '$prev  were not '", ContextFixes.fix("$prev  were not "))
         }
         for (safe in listOf(
+            "we were going ",
+            "friends were here ",
+            "those were not ",
+            "things were getting ",
+            "these were ready ",
             "were happy ",
             "were done ",
             "were at ",
@@ -54,6 +62,20 @@ class ContextFixesTest {
             "were going" // no trailing delimiter yet
         )) {
             assertNull("Expected no fix for '$safe'", ContextFixes.fix(safe))
+        }
+    }
+
+    @Test
+    fun wereFiresAfterClauseStartWords() {
+        val clauseStarts = listOf(
+            "and", "but", "so", "because", "if", "when", "that",
+            "think", "know", "hope", "said", "glad", "sorry", "sure", "guess",
+            "yes", "no", "yeah", "ok", "okay", "well", "hey", "hi",
+            "actually", "honestly", "maybe", "now", "then", "here",
+            "while", "though", "although"
+        )
+        for (prev in clauseStarts) {
+            assertEquals("$prev we're going ", apply("$prev were going "))
         }
     }
 
@@ -72,7 +94,13 @@ class ContextFixesTest {
 
     @Test
     fun wellDoesNotFireWhenPrecededByBlockedWordsOrNonTriggers() {
-        val blockedPrev = listOf("very", "as", "all", "so", "too", "pretty")
+        val blockedPrev = listOf(
+            "might", "may", "could", "would", "should", "can", "will", "must",
+            "as", "very", "so", "too", "quite", "pretty", "all",
+            "do", "did", "does", "done", "go", "went", "gone",
+            "sleep", "slept", "feel", "felt", "know", "knew",
+            "work", "worked", "play", "played", "get", "got"
+        )
         for (prev in blockedPrev) {
             assertNull("Expected no fix for '$prev well see '", ContextFixes.fix("$prev well see "))
             val capitalized = prev.replaceFirstChar { it.uppercaseChar() }
@@ -80,6 +108,10 @@ class ContextFixesTest {
             assertNull("Expected no fix for 'doing $prev well go '", ContextFixes.fix("doing $prev well go "))
         }
         for (safe in listOf(
+            "might well be ",
+            "may well be ",
+            "could well be ",
+            "it might well be.",
             "well done ",
             "well known ",
             "well enough ",
@@ -113,7 +145,24 @@ class ContextFixesTest {
 
     @Test
     fun itsDoesNotFireOnPossessivePhrasesOrSubstrings() {
+        val blockedPrev = listOf(
+            "of", "in", "on", "at", "to", "for", "with", "from", "by", "into",
+            "about", "over", "under", "through", "lost", "kept", "found",
+            "has", "had", "took", "made", "reached", "hit", "passed",
+            "ahead", "within", "beyond", "despite", "given"
+        )
+        for (prev in blockedPrev) {
+            assertNull("Expected no fix for '$prev its a '", ContextFixes.fix("$prev its a "))
+            assertNull("Expected no fix for '$prev its time '", ContextFixes.fix("$prev its time "))
+        }
         for (safe in listOf(
+            "ahead of its time ",
+            "ahead of its time.",
+            "spent its time ",
+            "enjoying its good ",
+            "showing its great ",
+            "admiring its fine ",
+            "reached its very ",
             "its own ",
             "its color ",
             "its tail ",
@@ -162,6 +211,9 @@ class ContextFixesTest {
             assertNull("Expected no fix for 'he $prev ill see '", ContextFixes.fix("he $prev ill see "))
         }
         for (safe in listOf(
+            "I feel ill ",
+            "I feel ill.",
+            "I feel ill be ",
             "ill advised ",
             "ill effects ",
             "ill will ",

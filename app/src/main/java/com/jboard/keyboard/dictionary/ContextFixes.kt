@@ -9,10 +9,11 @@ object ContextFixes {
     private class Rule(
         val re: Regex,
         val blockedPrev: Set<String> = emptySet(),
+        val allowedPrev: Set<String>? = null,
         val fix: (MatchResult) -> String
     )
 
-    private val trailingWordRe = Regex("""\b([A-Za-z']+)[ \t]+$""")
+    private val trailingWordRe = Regex("""\b([A-Za-z0-9']+)[ \t]+$""")
 
     private fun previousWord(prefix: String): String? =
         trailingWordRe.find(prefix)?.groupValues?.get(1)?.lowercase()
@@ -20,8 +21,26 @@ object ContextFixes {
     private fun keep(orig: String, repl: String) =
         if (orig.firstOrNull()?.isUpperCase() == true) repl.replaceFirstChar { it.uppercaseChar() } else repl
 
-    private val wereBlockedPrev = setOf("they", "you", "there", "who", "what", "people")
-    private val wellBlockedPrev = setOf("very", "as", "all", "so", "too", "pretty")
+    private val clauseStartPrev = setOf(
+        "and", "but", "so", "because", "if", "when", "that",
+        "think", "know", "hope", "said", "glad", "sorry", "sure", "guess",
+        "yes", "no", "yeah", "ok", "okay", "well", "hey", "hi",
+        "actually", "honestly", "maybe", "now", "then", "here",
+        "while", "though", "although"
+    )
+    private val itsBlockedPrev = setOf(
+        "of", "in", "on", "at", "to", "for", "with", "from", "by", "into",
+        "about", "over", "under", "through", "lost", "kept", "found",
+        "has", "had", "took", "made", "reached", "hit", "passed",
+        "ahead", "within", "beyond", "despite", "given"
+    )
+    private val wellBlockedPrev = setOf(
+        "might", "may", "could", "would", "should", "can", "will", "must",
+        "as", "very", "so", "too", "quite", "pretty", "all",
+        "do", "did", "does", "done", "go", "went", "gone",
+        "sleep", "slept", "feel", "felt", "know", "knew",
+        "work", "worked", "play", "played", "get", "got"
+    )
     private val illBlockedPrev = setOf(
         "feel", "felt", "am", "is", "was", "are", "were",
         "get", "getting", "mentally", "seriously", "very"
@@ -46,9 +65,10 @@ object ContextFixes {
             it.groupValues[1] + it.groupValues[2] + "than" + it.groupValues[4]
         },
         // Context-aware English contractions with strict preceding-word guardrails.
+        // Only allow "were -> we're" at sentence/clause start so subjects ("we/friends/those/things were ...") stay "were".
         Rule(
             Regex("""(?i)\b(were)(\s+)(going|coming|gonna|here|there|ready|not|having|trying|getting)(\s+|[.!?,])$"""),
-            blockedPrev = wereBlockedPrev
+            allowedPrev = clauseStartPrev
         ) {
             keep(it.groupValues[1], "we're") + it.groupValues[2] + it.groupValues[3] + it.groupValues[4]
         },
@@ -59,7 +79,16 @@ object ContextFixes {
             keep(it.groupValues[1], "we'll") + it.groupValues[2] + it.groupValues[3] + it.groupValues[4]
         },
         Rule(
-            Regex("""(?i)\b(its)(\s+)(a|an|the|not|been|so|very|really|too|just|okay|ok|fine|good|great|time)(\s+|[.!?,])$""")
+            Regex("""(?i)\b(its)(\s+)(a|an|the|not|been|so|really|too|just|okay|ok)(\s+|[.!?,])$"""),
+            blockedPrev = itsBlockedPrev
+        ) {
+            keep(it.groupValues[1], "it's") + it.groupValues[2] + it.groupValues[3] + it.groupValues[4]
+        },
+        // Possessive-ambiguous triggers ("ahead of its time", "enjoying its good ...") only fire at sentence/clause start.
+        Rule(
+            Regex("""(?i)\b(its)(\s+)(very|fine|good|great|time)(\s+|[.!?,])$"""),
+            blockedPrev = itsBlockedPrev,
+            allowedPrev = clauseStartPrev
         ) {
             keep(it.groupValues[1], "it's") + it.groupValues[2] + it.groupValues[3] + it.groupValues[4]
         },
@@ -80,9 +109,10 @@ object ContextFixes {
         for (r in rules) {
             val m = r.re.find(tail) ?: continue
             if (m.range.last != tail.lastIndex) continue
-            if (r.blockedPrev.isNotEmpty()) {
+            if (r.blockedPrev.isNotEmpty() || r.allowedPrev != null) {
                 val prev = previousWord(tail.substring(0, m.range.first))
                 if (prev != null && prev in r.blockedPrev) continue
+                if (r.allowedPrev != null && prev != null && prev !in r.allowedPrev) continue
             }
             val out = r.fix(m)
             if (out != m.value) return m.value.length to out
