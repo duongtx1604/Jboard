@@ -644,6 +644,16 @@ class KeyboardPreferences(context: Context) {
         get() = prefs.getFloat("landscape_height_factor", 0f)
         set(value) = prefs.edit().putFloat("landscape_height_factor", if (value <= 0f) 0f else value.coerceIn(0.5f, 1.4f)).apply()
 
+    /** Keyboard width in landscape (50..100 %); 0 = same as portrait. */
+    var landscapeWidthPercent: Int
+        get() = prefs.getInt("landscape_width_percent", 0)
+        set(value) = prefs.edit().putInt("landscape_width_percent", if (value <= 0) 0 else value.coerceIn(50, 100)).apply()
+
+    /** Horizontal alignment in landscape (-100 left .. 0 center .. +100 right); -101 = same as portrait. */
+    var landscapeHorizontalBias: Int
+        get() = prefs.getInt("landscape_horizontal_bias", -101)
+        set(value) = prefs.edit().putInt("landscape_horizontal_bias", if (value < -100) -101 else value.coerceIn(-100, 100)).apply()
+
     /** Extra empty space at the left and right of the keys, in dp. */
     var sidePaddingDp: Int
         get() = prefs.getInt("side_padding_dp", 0)
@@ -653,6 +663,51 @@ class KeyboardPreferences(context: Context) {
     var landscapeSidePaddingDp: Int
         get() = prefs.getInt("landscape_side_padding_dp", -1)
         set(value) = prefs.edit().putInt("landscape_side_padding_dp", value.coerceIn(-1, 160)).apply()
+
+    /** Bottom spacing in landscape (dp); -1 = same as portrait. */
+    var landscapeBottomSpacingDp: Int
+        get() = prefs.getInt("landscape_bottom_spacing_dp", -1)
+        set(value) = prefs.edit().putInt("landscape_bottom_spacing_dp", value.coerceIn(-1, 60)).apply()
+
+    /** Top padding when Top Bar is hidden in landscape (dp); -1 = same as portrait. */
+    var landscapeTopSpacingDp: Int
+        get() = prefs.getInt("landscape_top_spacing_dp", -1)
+        set(value) = prefs.edit().putInt("landscape_top_spacing_dp", value.coerceIn(-1, 24)).apply()
+
+    /** Floating keyboard width in landscape (45..95 %). */
+    var landscapeFloatingWidthPercent: Int
+        get() = prefs.getInt("landscape_floating_width_percent", 60)
+        set(value) = prefs.edit().putInt("landscape_floating_width_percent", value.coerceIn(45, 95)).apply()
+
+    /** Floating keyboard horizontal position in landscape (0..1). */
+    var landscapeFloatingX: Float
+        get() = prefs.getFloat("landscape_floating_x", 0.5f)
+        set(value) = prefs.edit().putFloat("landscape_floating_x", value.coerceIn(0f, 1f)).apply()
+
+    /** Floating keyboard bottom offset in landscape (dp). */
+    var landscapeFloatingBottomDp: Int
+        get() = prefs.getInt("landscape_floating_bottom_dp", 18)
+        set(value) = prefs.edit().putInt("landscape_floating_bottom_dp", value.coerceIn(0, 400)).apply()
+
+    /** Floating keyboard opacity (55..100 %; Samsung-style translucent floating keyboard). */
+    var floatingAlphaPercent: Int
+        get() = prefs.getInt("floating_alpha_percent", 100)
+        set(value) = prefs.edit().putInt("floating_alpha_percent", value.coerceIn(55, 100)).apply()
+
+    /** Center thumb gap for Split Keyboard (10..40 % of usable width). */
+    var splitGapPercent: Int
+        get() = prefs.getInt("split_gap_percent", 24)
+        set(value) = prefs.edit().putInt("split_gap_percent", value.coerceIn(10, 40)).apply()
+
+    /** Allow Split Keyboard in wide phone landscape (screenWidthDp >= 600) in addition to tablets/foldables. */
+    var splitInLandscape: Boolean
+        get() = prefs.getBoolean("split_in_landscape", true)
+        set(value) = prefs.edit().putBoolean("split_in_landscape", value).apply()
+
+    /** One-handed docked keyboard width (70..92 % of key area). */
+    var oneHandedWidthPercent: Int
+        get() = prefs.getInt("one_handed_width_percent", 84)
+        set(value) = prefs.edit().putInt("one_handed_width_percent", value.coerceIn(70, 92)).apply()
 
     /** How much the background image is dimmed, 0..80 %. */
     var backgroundDim: Int

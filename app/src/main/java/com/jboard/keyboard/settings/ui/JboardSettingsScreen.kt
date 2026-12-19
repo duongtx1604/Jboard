@@ -671,6 +671,12 @@ private fun JboardSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdate
                     fontSize = 13.sp, color = if (dark) IOSDarkTextSecondary else IOSLightTextSecondary,
                     modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp)
                 )
+                var oneHandedWidth by remember { mutableIntStateOf(prefs.oneHandedWidthPercent) }
+                var splitInLand by remember { mutableStateOf(prefs.splitInLandscape) }
+                var splitGap by remember { mutableIntStateOf(prefs.splitGapPercent) }
+                var landFloatingWidth by remember { mutableIntStateOf(prefs.landscapeFloatingWidthPercent) }
+                var floatingAlpha by remember { mutableIntStateOf(prefs.floatingAlphaPercent) }
+
                 JboardSettingsActionRow(
                     title = "One-Handed Keyboard",
                     trailingText = when (oneHanded) {
@@ -690,30 +696,70 @@ private fun JboardSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdate
                         }
                     }
                 )
+                if (oneHanded != com.jboard.keyboard.layout.OneHandedMode.NORMAL) {
+                    JboardSettingsSliderRow(
+                        title = "One-Handed Width",
+                        value = oneHandedWidth.toFloat(),
+                        valueRange = 70f..92f,
+                        onValueChange = { oneHandedWidth = it.toInt(); prefs.oneHandedWidthPercent = oneHandedWidth },
+                        valueDisplay = "$oneHandedWidth%"
+                    )
+                }
                 JboardSettingsToggleRow(
                     title = "Split Keyboard",
-                    subtitle = "On foldables and tablets, splits the keys toward your thumbs. Also in the keyboard's ⋯ menu.",
+                    subtitle = "Splits keys toward both thumbs on tablets, foldables, and wide landscape screens.",
                     checked = splitKeyboard,
                     onCheckedChange = {
                         splitKeyboard = it
                         prefs.splitKeyboard = it
                     }
                 )
+                if (splitKeyboard) {
+                    JboardSettingsToggleRow(
+                        title = "Split in Phone Landscape",
+                        subtitle = "Enable split layout automatically when rotating phone horizontally",
+                        checked = splitInLand,
+                        onCheckedChange = { splitInLand = it; prefs.splitInLandscape = it }
+                    )
+                    JboardSettingsSliderRow(
+                        title = "Split Center Gap",
+                        value = splitGap.toFloat(),
+                        valueRange = 10f..40f,
+                        onValueChange = { splitGap = it.toInt(); prefs.splitGapPercent = splitGap },
+                        valueDisplay = "$splitGap%"
+                    )
+                }
                 JboardSettingsToggleRow(
                     title = "Floating Keyboard",
-                    subtitle = "A smaller keyboard you can drag anywhere by its handle, like on tablets. Also in the keyboard menu (hold 🌐 or 😀). The glass is frosted instead of blurred while it floats.",
+                    subtitle = "Draggable keyboard on phones, landscape, and tablets. Tap ⤓ on the handle to dock back.",
                     checked = floating,
                     onCheckedChange = { floating = it; prefs.floatingKeyboard = it },
                     showDivider = floating
                 )
-                if (floating) JboardSettingsSliderRow(
-                    title = "Floating Width",
-                    value = floatingWidth.toFloat(),
-                    valueRange = 55f..100f,
-                    onValueChange = { floatingWidth = it.toInt(); prefs.floatingWidthPercent = it.toInt() },
-                    valueDisplay = "$floatingWidth%",
-                    showDivider = false
-                )
+                if (floating) {
+                    JboardSettingsSliderRow(
+                        title = "Floating Width",
+                        value = floatingWidth.toFloat(),
+                        valueRange = 55f..100f,
+                        onValueChange = { floatingWidth = it.toInt(); prefs.floatingWidthPercent = it.toInt() },
+                        valueDisplay = "$floatingWidth%"
+                    )
+                    JboardSettingsSliderRow(
+                        title = "Landscape Floating Width",
+                        value = landFloatingWidth.toFloat(),
+                        valueRange = 45f..95f,
+                        onValueChange = { landFloatingWidth = it.toInt(); prefs.landscapeFloatingWidthPercent = landFloatingWidth },
+                        valueDisplay = "$landFloatingWidth%"
+                    )
+                    JboardSettingsSliderRow(
+                        title = "Floating Opacity",
+                        value = floatingAlpha.toFloat(),
+                        valueRange = 55f..100f,
+                        onValueChange = { floatingAlpha = it.toInt(); prefs.floatingAlphaPercent = floatingAlpha },
+                        valueDisplay = "$floatingAlpha%",
+                        showDivider = false
+                    )
+                }
             }
             Spacer(modifier = Modifier.height(12.dp))
             SizeExtrasSection(prefs)

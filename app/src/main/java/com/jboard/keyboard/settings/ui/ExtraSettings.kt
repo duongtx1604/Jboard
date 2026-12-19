@@ -187,35 +187,118 @@ fun LookExtrasSection(prefs: KeyboardPreferences, config: AppearanceConfig, dial
     }
 }
 
-/** Landscape size and side padding (Size & Position). */
+/** Separate Portrait & Landscape sizing, width, alignment and padding controls. */
 @Composable
 fun SizeExtrasSection(prefs: KeyboardPreferences) {
-    var landHeight by remember { mutableFloatStateOf(prefs.landscapeHeightFactor) }
+    val dark = isSystemInDarkTheme()
+    var editLandscape by remember { mutableStateOf(false) }
+
     var side by remember { mutableIntStateOf(prefs.sidePaddingDp) }
+    var topPad by remember { mutableIntStateOf(prefs.topSpacingDp) }
+
+    var landHeight by remember { mutableFloatStateOf(prefs.landscapeHeightFactor) }
+    var landWidth by remember { mutableIntStateOf(prefs.landscapeWidthPercent) }
+    var landBias by remember { mutableIntStateOf(prefs.landscapeHorizontalBias) }
     var landSide by remember { mutableIntStateOf(prefs.landscapeSidePaddingDp) }
+    var landBottom by remember { mutableIntStateOf(prefs.landscapeBottomSpacingDp) }
+    var landTop by remember { mutableIntStateOf(prefs.landscapeTopSpacingDp) }
+
     JboardGroupedCard {
-        JboardSettingsSliderRow(
-            title = "Landscape Height",
-            value = if (landHeight <= 0f) 45f else landHeight * 100f,
-            valueRange = 45f..140f,
-            onValueChange = { v -> landHeight = if (v < 50f) 0f else v / 100f; prefs.landscapeHeightFactor = landHeight },
-            valueDisplay = if (landHeight <= 0f) "Same as Portrait" else "${(landHeight * 100).toInt()}%"
-        )
-        JboardSettingsSliderRow(
-            title = "Side Padding",
-            value = side.toFloat(),
-            valueRange = 0f..60f,
-            onValueChange = { side = it.toInt(); prefs.sidePaddingDp = side; PreviewTick.bump() },
-            valueDisplay = "${side}dp"
-        )
-        JboardSettingsSliderRow(
-            title = "Landscape Side Padding",
-            value = if (landSide < 0) -10f else landSide.toFloat(),
-            valueRange = -10f..160f,
-            onValueChange = { v -> landSide = if (v < 0f) -1 else v.toInt(); prefs.landscapeSidePaddingDp = landSide },
-            valueDisplay = if (landSide < 0) "Same as Portrait" else "${landSide}dp",
-            showDivider = false
-        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            for ((label, isLand) in listOf("Portrait" to false, "Landscape" to true)) {
+                val active = editLandscape == isLand
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(
+                            if (active) glassAccent(dark)
+                            else if (dark) Color(0xFF2C2C2E) else Color(0xFFE5E5EA)
+                        )
+                        .clickable { editLandscape = isLand }
+                        .padding(vertical = 8.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = tr(label),
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (active) Color.White else if (dark) IOSDarkText else IOSLightText
+                    )
+                }
+            }
+        }
+        if (!editLandscape) {
+            JboardSettingsSliderRow(
+                title = "Side Padding",
+                value = side.toFloat(),
+                valueRange = 0f..60f,
+                onValueChange = { side = it.toInt(); prefs.sidePaddingDp = side; PreviewTick.bump() },
+                valueDisplay = "${side}dp"
+            )
+            JboardSettingsSliderRow(
+                title = "Top Padding (Hidden Bar)",
+                value = topPad.toFloat(),
+                valueRange = 0f..24f,
+                onValueChange = { topPad = it.toInt(); prefs.topSpacingDp = topPad; PreviewTick.bump() },
+                valueDisplay = "${topPad}dp",
+                showDivider = false
+            )
+        } else {
+            JboardSettingsSliderRow(
+                title = "Landscape Height",
+                value = if (landHeight <= 0f) 45f else landHeight * 100f,
+                valueRange = 45f..140f,
+                onValueChange = { v -> landHeight = if (v < 50f) 0f else v / 100f; prefs.landscapeHeightFactor = landHeight },
+                valueDisplay = if (landHeight <= 0f) "Same as Portrait" else "${(landHeight * 100).toInt()}%"
+            )
+            JboardSettingsSliderRow(
+                title = "Landscape Width",
+                value = if (landWidth <= 0) 45f else landWidth.toFloat(),
+                valueRange = 45f..100f,
+                onValueChange = { v -> landWidth = if (v < 50f) 0 else v.toInt(); prefs.landscapeWidthPercent = landWidth },
+                valueDisplay = if (landWidth <= 0) "Same as Portrait" else "$landWidth%"
+            )
+            JboardSettingsSliderRow(
+                title = "Landscape Position",
+                value = if (landBias < -100) -110f else landBias.toFloat(),
+                valueRange = -110f..100f,
+                onValueChange = { v -> landBias = if (v < -100f) -101 else v.toInt(); prefs.landscapeHorizontalBias = landBias },
+                valueDisplay = when {
+                    landBias < -100 -> "Same as Portrait"
+                    landBias < -10 -> "Left"
+                    landBias > 10 -> "Right"
+                    else -> "Center"
+                }
+            )
+            JboardSettingsSliderRow(
+                title = "Landscape Side Padding",
+                value = if (landSide < 0) -10f else landSide.toFloat(),
+                valueRange = -10f..160f,
+                onValueChange = { v -> landSide = if (v < 0f) -1 else v.toInt(); prefs.landscapeSidePaddingDp = landSide },
+                valueDisplay = if (landSide < 0) "Same as Portrait" else "${landSide}dp"
+            )
+            JboardSettingsSliderRow(
+                title = "Landscape Bottom Offset",
+                value = if (landBottom < 0) -5f else landBottom.toFloat(),
+                valueRange = -5f..60f,
+                onValueChange = { v -> landBottom = if (v < 0f) -1 else v.toInt(); prefs.landscapeBottomSpacingDp = landBottom },
+                valueDisplay = if (landBottom < 0) "Same as Portrait" else "${landBottom}dp"
+            )
+            JboardSettingsSliderRow(
+                title = "Landscape Top Padding",
+                value = if (landTop < 0) -2f else landTop.toFloat(),
+                valueRange = -2f..24f,
+                onValueChange = { v -> landTop = if (v < 0f) -1 else v.toInt(); prefs.landscapeTopSpacingDp = landTop },
+                valueDisplay = if (landTop < 0) "Same as Portrait" else "${landTop}dp",
+                showDivider = false
+            )
+        }
     }
 }
 

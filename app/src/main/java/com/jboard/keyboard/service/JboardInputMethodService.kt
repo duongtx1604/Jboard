@@ -392,6 +392,15 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
     private var accentBarActive = false
     private var quickPasteActive = false
 
+    private fun isLandscape(): Boolean =
+        resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+
+    private fun effectiveTopSpacingDp(): Int =
+        if (isLandscape() && preferences.landscapeTopSpacingDp >= 0) preferences.landscapeTopSpacingDp else preferences.topSpacingDp
+
+    private fun effectiveBottomSpacingDp(): Int =
+        if (isLandscape() && preferences.landscapeBottomSpacingDp >= 0) preferences.landscapeBottomSpacingDp else preferences.bottomSpacingDp
+
     private fun updateTopBarVisibility() {
         val mainShowing = keyboardView?.visibility == View.VISIBLE
         val showBar = !translateActive && mainShowing && (preferences.showTopBar || accentBarActive || quickPasteActive)
@@ -399,7 +408,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
         // When Top Bar is hidden, add customizable topSpacingDp padding above the keys
         // so the rounded Liquid Glass / keyboard top corners never clip Q/P.
         val topPadPx = if (!showBar && mainShowing) {
-            (preferences.topSpacingDp * resources.displayMetrics.density).toInt()
+            (effectiveTopSpacingDp() * resources.displayMetrics.density).toInt()
         } else 0
         contentContainer?.setPadding(0, topPadPx, 0, 0)
     }
@@ -880,13 +889,17 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
         frame.addView(languageOverlay)
         rootLayout?.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ -> sizeLanguageOverlay(v) }
 
-        // 0. Grab handle (floating keyboard only): drag it to move the keyboard anywhere.
+        // 0. Grab handle (floating keyboard only): drag it to move, tap ⤓ to dock back.
         floatHandle = FloatHandleView(this).apply {
-            // A generous grab area (the pill is small, the strip you can drag is not).
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, (26 * density).toInt())
             visibility = View.GONE
             onMoved = { dx, dy -> moveFloatingKeyboard(dx, dy) }
             onReleased = { saveFloatingPosition() }
+            onDockRequested = {
+                preferences.floatingKeyboard = false
+                applyFloating()
+                updateKeyboardLayout()
+            }
         }
         rootLayout?.addView(floatHandle)
 
@@ -1451,27 +1464,33 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
 
     private var floatHandle: FloatHandleView? = null
 
-    /** Floating keyboard (Settings › Size & Position, or the keyboard menu); phones only. */
-    fun isFloating(): Boolean = preferences.floatingKeyboard && !isWideScreen()
+    /** Floating keyboard (Settings › Size & Position, or the keyboard menu); works on phones, landscape & tablets. */
+    fun isFloating(): Boolean = preferences.floatingKeyboard
 
-    /** Size, position and look for docked or floating mode. */
+    /** Size, position and look for docked or floating mode (separate Portrait vs Landscape memory). */
     private fun applyFloating() {
         val root = rootLayout ?: return
         val lp = root.layoutParams as? FrameLayout.LayoutParams ?: return
         val floating = isFloating()
+        val land = isLandscape()
         val d = resources.displayMetrics.density
         if (floating) {
             val sw = resources.displayMetrics.widthPixels
-            val w = (sw * preferences.floatingWidthPercent / 100f).toInt()
+            val widthPct = if (land) preferences.landscapeFloatingWidthPercent else preferences.floatingWidthPercent
+            val w = (sw * widthPct / 100f).toInt().coerceAtLeast((240 * d).toInt().coerceAtMost(sw))
             lp.width = w
             lp.gravity = Gravity.BOTTOM or Gravity.START
-            lp.leftMargin = ((sw - w) * preferences.floatingX).toInt()
+            val fx = if (land) preferences.landscapeFloatingX else preferences.floatingX
+            lp.leftMargin = ((sw - w) * fx).toInt().coerceIn(0, (sw - w).coerceAtLeast(0))
             val maxBottom = (resources.displayMetrics.heightPixels * 0.6f).toInt()
-            lp.bottomMargin = (preferences.floatingBottomDp * d).toInt().coerceIn(0, maxBottom)
+            val fBottom = if (land) preferences.landscapeFloatingBottomDp else preferences.floatingBottomDp
+            lp.bottomMargin = (fBottom * d).toInt().coerceIn(0, maxBottom)
+            root.alpha = preferences.floatingAlphaPercent / 100f
         } else {
             lp.width = FrameLayout.LayoutParams.MATCH_PARENT
             lp.gravity = Gravity.BOTTOM
             lp.leftMargin = 0; lp.bottomMargin = 0
+            root.alpha = 1f
         }
         root.layoutParams = lp
         floatHandle?.visibility = if (floating) View.VISIBLE else View.GONE
@@ -1494,8 +1513,15 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
         val root = rootLayout ?: return
         val lp = root.layoutParams as? FrameLayout.LayoutParams ?: return
         val free = resources.displayMetrics.widthPixels - root.width
-        preferences.floatingX = if (free > 0) lp.leftMargin.toFloat() / free else 0.5f
-        preferences.floatingBottomDp = (lp.bottomMargin / resources.displayMetrics.density).toInt()
+        val normX = if (free > 0) lp.leftMargin.toFloat() / free else 0.5f
+        val bottomDp = (lp.bottomMargin / resources.displayMetrics.density).toInt()
+        if (isLandscape()) {
+            preferences.landscapeFloatingX = normX
+            preferences.landscapeFloatingBottomDp = bottomDp
+        } else {
+            preferences.floatingX = normX
+            preferences.floatingBottomDp = bottomDp
+        }
     }
 
     /** Tests: where the keyboard panel is, in window pixels (left, top, width, height). */
@@ -1616,8 +1642,10 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
         val langs = preferences.enabledLanguages
         val multi = langs.size > 1
         val shortLand = isShortLandscape()
+        val land = isLandscape()
         val wide = isWideScreen()
-        val split = wide && preferences.splitKeyboard
+        val canSplit = (wide || (land && resources.configuration.screenWidthDp >= 600 && preferences.splitInLandscape)) && !isFloating()
+        val split = canSplit && preferences.splitKeyboard
         val emojiInRowPref = preferences.emojiKeyInRow
         val tools = toolsKeyOn(shortLand)
         com.jboard.keyboard.view.Motion.apply(preferences.animationSpeed, preferences.keyFont)
@@ -1627,7 +1655,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
             wtDescribeActive -> "go"
             else -> returnActionLabel
         }
-        val effectiveOneHanded = if (wide || isFloating()) OneHandedMode.NORMAL else oneHandedMode
+        val effectiveOneHanded = if (split || isFloating()) OneHandedMode.NORMAL else oneHandedMode
         val effectiveFieldKind = if (preferences.webKeys && !emojiSearchActive && !translateActive && !wtDescribeActive) fieldKind else KeyboardLayoutFactory.FIELD_TEXT
         val emojiInRowFlag = !tools && (shortLand || emojiInRowPref || !preferences.keysBelowKeyboard)
         val globeInRowFlag = !tools && multi && !shortLand && preferences.keysBelowKeyboard && !emojiInRowPref
@@ -1708,11 +1736,14 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
             autoNarrow = wide && !preferences.keyboardWidthManual
             originalKeySize = preferences.originalKeySize
             keysBottomPaddingDp = 2f + 4f * preferences.spaceBelowPercent / 100f
-            widthFraction = preferences.keyboardWidthPercent / 100f
-            horizontalBias = preferences.keyboardHorizontalBias / 100f
+            val effectiveWidthPct = if (land && preferences.landscapeWidthPercent > 0) preferences.landscapeWidthPercent else preferences.keyboardWidthPercent
+            val effectiveBias = if (land && preferences.landscapeHorizontalBias >= -100) preferences.landscapeHorizontalBias else preferences.keyboardHorizontalBias
+            widthFraction = effectiveWidthPct / 100f
+            horizontalBias = effectiveBias / 100f
+            splitGapFraction = preferences.splitGapPercent / 100f
+            oneHandedWidthFraction = preferences.oneHandedWidthPercent / 100f
             spaceTag = if (multi) languageTag(currentLanguage) else null
             spaceText = preferences.spaceBarText.takeIf { it.isNotBlank() }
-            val land = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
             extraSideDp = (if (land && preferences.landscapeSidePaddingDp >= 0) preferences.landscapeSidePaddingDp else preferences.sidePaddingDp).toFloat()
         }
         keyboardView?.layout = layout
@@ -1743,7 +1774,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
         return if (preferences.showTopBar) {
             suggestionStripHeightPx()
         } else {
-            (preferences.topSpacingDp * density).toInt()
+            (effectiveTopSpacingDp() * density).toInt()
         }
     }
 
@@ -1760,7 +1791,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
 
     private fun syncVisiblePanelHeight() {
         val h = panelHeight()
-        val inset = keyboardView?.let { (it.bottomInset + preferences.bottomSpacingDp * resources.displayMetrics.density).toInt() } ?: 0
+        val inset = keyboardView?.let { (it.bottomInset + effectiveBottomSpacingDp() * resources.displayMetrics.density).toInt() } ?: 0
         if (emojiPickerView?.visibility == View.VISIBLE && !emojiSearchActive) {
             setPanelHeight(emojiPickerView, h)
             emojiPickerView?.setPadding(0, 0, 0, inset)
@@ -2144,7 +2175,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
     /** Shows one full-size page (emoji / clipboard / Writing Tools / Text Editing) in place of the keys. */
     private fun showPanel(panel: View) {
         val h = panelHeight()
-        val inset = keyboardView?.let { (it.bottomInset + preferences.bottomSpacingDp * resources.displayMetrics.density).toInt() } ?: 0
+        val inset = keyboardView?.let { (it.bottomInset + effectiveBottomSpacingDp() * resources.displayMetrics.density).toInt() } ?: 0
         contentContainer?.setPadding(0, 0, 0, 0)
         setPanelHeight(panel, h)
         panel.setPadding(0, 0, 0, inset)
@@ -2851,24 +2882,30 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
                     menu.item(tr("Keyboard Settings…")) { openSettings() }
                 }
                 "one_handed" -> {
-                    if (!isWideScreen()) {
-                        menu.iconItem("ic_kb_left", oneHandedMode == OneHandedMode.LEFT_DOCKED, tr("Left-handed keyboard")) {
-                            onOneHandedModeChange(OneHandedMode.LEFT_DOCKED)
-                        }
-                        menu.iconItem("ic_kb_full", oneHandedMode == OneHandedMode.NORMAL, tr("Full keyboard")) {
-                            onOneHandedModeChange(OneHandedMode.NORMAL)
-                        }
-                        menu.iconItem("ic_kb_right", oneHandedMode == OneHandedMode.RIGHT_DOCKED, tr("Right-handed keyboard")) {
-                            onOneHandedModeChange(OneHandedMode.RIGHT_DOCKED)
-                        }
+                    menu.iconItem("ic_kb_left", oneHandedMode == OneHandedMode.LEFT_DOCKED, tr("Left-handed keyboard")) {
+                        onOneHandedModeChange(OneHandedMode.LEFT_DOCKED)
+                    }
+                    menu.iconItem("ic_kb_full", oneHandedMode == OneHandedMode.NORMAL, tr("Full keyboard")) {
+                        onOneHandedModeChange(OneHandedMode.NORMAL)
+                    }
+                    menu.iconItem("ic_kb_right", oneHandedMode == OneHandedMode.RIGHT_DOCKED, tr("Right-handed keyboard")) {
+                        onOneHandedModeChange(OneHandedMode.RIGHT_DOCKED)
                     }
                 }
                 "clipboard" -> {
                     menu.item("Clipboard") { showClipboardDrawer() }
                 }
                 "floating" -> {
-                    if (!isWideScreen()) {
-                        menu.item(if (preferences.floatingKeyboard) "Dock Keyboard" else "Floating Keyboard") { toggleFloating() }
+                    menu.item(if (preferences.floatingKeyboard) tr("Dock Keyboard") else tr("Floating Keyboard")) { toggleFloating() }
+                    if (isWideScreen() || (isLandscape() && resources.configuration.screenWidthDp >= 600)) {
+                        menu.item(tr("Split Keyboard"), selected = preferences.splitKeyboard) {
+                            preferences.splitKeyboard = !preferences.splitKeyboard
+                            if (preferences.splitKeyboard && preferences.floatingKeyboard) {
+                                preferences.floatingKeyboard = false
+                                applyFloating()
+                            }
+                            updateKeyboardLayout()
+                        }
                     }
                 }
                 "incognito" -> {
