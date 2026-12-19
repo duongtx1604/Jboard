@@ -129,6 +129,120 @@ mod tests {
     }
 
     #[test]
+    fn test_real_fst_homophone_ranking_and_taboo_filtering() {
+        let fst = load_real_hanja_fst();
+
+        // 시간 returns 時間 and NEVER contains 屍姦
+        let sigan = lookup_hanja_words("시간", &fst, DEFAULT_HANJA_LIMIT);
+        assert_eq!(sigan.first().map(String::as_str), Some("時間"));
+        assert!(
+            !sigan.iter().any(|h| h == "屍姦"),
+            "시간 must never suggest taboo 屍姦, got: {sigan:?}"
+        );
+
+        // 수도 top-2 contains 首都
+        let sudo = lookup_hanja_words("수도", &fst, 2);
+        assert!(
+            sudo.iter().any(|h| h == "首都"),
+            "expected 수도 top-2 to contain 首都, got: {sudo:?}"
+        );
+
+        // 의사 top-2 contains 醫師
+        let uisa = lookup_hanja_words("의사", &fst, 2);
+        assert!(
+            uisa.iter().any(|h| h == "醫師"),
+            "expected 의사 top-2 to contain 醫師, got: {uisa:?}"
+        );
+
+        // 사과 top-2 contains 沙果 or 謝過
+        let sagwa = lookup_hanja_words("사과", &fst, 2);
+        assert!(
+            sagwa.iter().any(|h| h == "沙果" || h == "謝過"),
+            "expected 사과 top-2 to contain 沙果 or 謝過, got: {sagwa:?}"
+        );
+
+        // 대화 #1 is 對話
+        let daehwa = lookup_hanja_words("대화", &fst, DEFAULT_HANJA_LIMIT);
+        assert_eq!(
+            daehwa.first().map(String::as_str),
+            Some("對話"),
+            "expected 대화 #1 to be 對話, got: {daehwa:?}"
+        );
+
+        // 기자 #1 is 記者
+        let gija = lookup_hanja_words("기자", &fst, DEFAULT_HANJA_LIMIT);
+        assert_eq!(
+            gija.first().map(String::as_str),
+            Some("記者"),
+            "expected 기자 #1 to be 記者, got: {gija:?}"
+        );
+
+        // 은행 top-2 contains 銀行
+        let eunhaeng = lookup_hanja_words("은행", &fst, 2);
+        assert!(
+            eunhaeng.iter().any(|h| h == "銀行"),
+            "expected 은행 top-2 to contain 銀行, got: {eunhaeng:?}"
+        );
+
+        // 도착 #1 is 到着 and never 倒錯
+        let dochak = lookup_hanja_words("도착", &fst, DEFAULT_HANJA_LIMIT);
+        assert_eq!(
+            dochak.first().map(String::as_str),
+            Some("到着"),
+            "expected 도착 #1 to be 到着, got: {dochak:?}"
+        );
+        assert!(
+            !dochak.iter().any(|h| h == "倒錯"),
+            "도착 must never suggest 倒錯, got: {dochak:?}"
+        );
+
+        // Pure-Korean 사랑 should not return obscure 舍廊
+        let sarang = lookup_hanja_words("사랑", &fst, DEFAULT_HANJA_LIMIT);
+        assert!(
+            !sarang.iter().any(|h| h == "舍廊"),
+            "사랑 must not suggest obscure 舍廊, got: {sarang:?}"
+        );
+    }
+
+    #[test]
+    fn test_real_fst_single_syllable_hanja_budget() {
+        let fst = load_real_hanja_fst();
+
+        // Core single-syllable Hanja must never be evicted by multi-syllable words
+        let core_singles = [
+            ("한", "韓"),
+            ("국", "國"),
+            ("대", "大"),
+            ("인", "人"),
+            ("일", "一"),
+            ("월", "月"),
+            ("화", "火"),
+            ("수", "水"),
+            ("목", "目"),
+            ("금", "金"),
+            ("토", "土"),
+            ("년", "年"),
+            ("시", "時"),
+            ("분", "分"),
+            ("중", "中"),
+            ("상", "上"),
+            ("하", "下"),
+        ];
+
+        for (syl, expected) in core_singles {
+            let results = lookup_hanja_words(syl, &fst, DEFAULT_HANJA_LIMIT);
+            assert!(
+                !results.is_empty(),
+                "single syllable `{syl}` must return valid Hanja"
+            );
+            assert!(
+                results.iter().any(|h| h == expected),
+                "expected `{expected}` in single-syllable results for `{syl}`, got: {results:?}"
+            );
+        }
+    }
+
+    #[test]
     fn test_real_fst_native_word_sarang_lookup() {
         let fst = load_real_hanja_fst();
         // Native Korean word `사랑` should not panic or crash; verify clean deterministic output.
