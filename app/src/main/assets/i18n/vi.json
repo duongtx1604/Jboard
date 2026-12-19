@@ -875,5 +875,7 @@
   "Splits keys toward both thumbs on tablets, foldables, and wide landscape screens.": "Tách đôi bàn phím về 2 bên ngón cái trên máy tính bảng, điện thoại gập và màn hình ngang.",
   "Draggable keyboard on phones, landscape, and tablets. Tap ⤓ on the handle to dock back.": "Bàn phím nổi kéo tự do trên điện thoại, màn hình ngang và máy tính bảng. Chạm ⤓ trên thanh kéo để gắn lại.",
   "Landscape Floating Width": "Chiều rộng bàn phím nổi (ngang)",
-  "Floating Opacity": "Độ mờ bàn phím nổi"
+  "Floating Opacity": "Độ mờ bàn phím nổi",
+  "Adjust Keyboard Size & Position": "Điều chỉnh kích thước & vị trí",
+  "Keyboard Modes": "Chế độ bàn phím"
 }

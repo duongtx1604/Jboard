@@ -157,12 +157,20 @@ fun JboardSettingsToggleRow(
         ) {
             RowLeadingIcon(title, primaryText)
             Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                Text(text = rowTitle(title), fontSize = 16.sp, color = primaryText)
+                Text(
+                    text = rowTitle(title),
+                    fontSize = 16.sp,
+                    color = primaryText,
+                    maxLines = 2,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                )
                 if (subtitle != null) {
                     Text(
                         text = tr(subtitle),
                         fontSize = 13.sp,
                         color = secondaryText,
+                        maxLines = 3,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                         modifier = Modifier.padding(top = 2.dp)
                     )
                 }
@@ -204,9 +212,23 @@ fun JboardSettingsSliderRow(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 RowLeadingIcon(title, primaryText)
-                Text(text = rowTitle(title), fontSize = 16.sp, color = primaryText)
-                Spacer(modifier = Modifier.weight(1f))
-                Text(text = tr(valueDisplay), fontSize = 14.sp, color = secondaryText)
+                Text(
+                    text = rowTitle(title),
+                    fontSize = 16.sp,
+                    color = primaryText,
+                    maxLines = 2,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).padding(end = 10.dp)
+                )
+                Text(
+                    text = tr(valueDisplay),
+                    fontSize = 14.sp,
+                    color = secondaryText,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = 140.dp)
+                )
             }
             IOSSlider(value = value, valueRange = valueRange, onValueChange = onValueChange, dark = dark,
                 modifier = Modifier.padding(top = 4.dp))
@@ -251,12 +273,20 @@ fun JboardSettingsActionRow(
         ) {
             RowLeadingIcon(title, titleColor ?: primaryText)
             Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                Text(text = rowTitle(title), fontSize = 16.sp, color = titleColor ?: primaryText)
+                Text(
+                    text = rowTitle(title),
+                    fontSize = 16.sp,
+                    color = titleColor ?: primaryText,
+                    maxLines = 2,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                )
                 if (subtitle != null) {
                     Text(
                         text = tr(subtitle),
                         fontSize = 13.sp,
                         color = secondaryText,
+                        maxLines = 3,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                         modifier = Modifier.padding(top = 2.dp)
                     )
                 }
@@ -264,12 +294,12 @@ fun JboardSettingsActionRow(
             if (trailingText != null) {
                 Text(
                     text = tr(trailingText),
-                    fontSize = 15.sp,
+                    fontSize = 14.5.sp,
                     color = secondaryText,
-                    // Long values (model names) shorten with … instead of squeezing the title.
                     maxLines = 1,
+                    softWrap = false,
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(end = 4.dp).widthIn(max = 150.dp)
+                    modifier = Modifier.padding(end = 4.dp).widthIn(max = 136.dp)
                 )
             }
             if (showChevron) {
