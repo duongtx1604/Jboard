@@ -204,16 +204,28 @@ class SuggestionStripView @JvmOverloads constructor(
         for (i in 0..2) slotRects[i].set(left + slotW * i, 0f, left + slotW * (i + 1), h)
         pasteRect.setEmpty()
         pasteDismissRect.setEmpty()
-        // Samsung/iOS style: a fresh copy is offered on the suggestion strip whenever no word is actively composing;
-        // typing a word yields cleanly to word suggestions, and tapping the pill pastes/overrides immediately.
+        // Samsung Keyboard style: quick-paste occupies ONLY the center suggestion slot (1/3 width),
+        // keeping the left and right slots free for normal word suggestions.
         if ((quickPaste != null || quickPasteMedia != null) && (!hasSuggestions() || raw.isBlank())) {
-            val pillRight = right - 4f * d
-            val pillLeft = left + 4f * d
-            if (pillRight - pillLeft > 72f * d) {
+            val center = slotRects[1]
+            val pillLeft = center.left + 3f * d
+            val pillRight = center.right - 3f * d
+            if (pillRight - pillLeft > 44f * d) {
                 pasteRect.set(pillLeft, h * 0.14f, pillRight, h * 0.86f)
-                pasteDismissRect.set(pillRight - 30f * d, pasteRect.top, pillRight, pasteRect.bottom)
+                val dismissW = minOf(22f * d, (pillRight - pillLeft) * 0.28f)
+                pasteDismissRect.set(pillRight - dismissW, pasteRect.top, pillRight, pasteRect.bottom)
             }
         }
+    }
+
+    fun pasteRectForTest(): RectF {
+        computeRects()
+        return RectF(pasteRect)
+    }
+
+    fun slotRectForTest(index: Int): RectF {
+        computeRects()
+        return RectF(slotRects[index])
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -276,35 +288,9 @@ class SuggestionStripView @JvmOverloads constructor(
             return
         }
 
-        if (!pasteRect.isEmpty) {
-            val media = quickPasteMedia
-            val qp = quickPaste
-            if (media == null && qp == null) return
-            fillPaint.color = if (pressed == PASTE) theme.selectionFill else theme.suggestionAutocorrectBackground
-            val r = pasteRect.height() / 2f
-            canvas.drawRoundRect(pasteRect, r, r, fillPaint)
-            // Left clipboard badge
-            clipboardIcon?.let {
-                val s = (15f * d).toInt()
-                val cx = (pasteRect.left + 16f * d).toInt()
-                val cy = pasteRect.centerY().toInt()
-                it.setBounds(cx - s / 2, cy - s / 2, cx + s / 2, cy + s / 2)
-                it.setTint(theme.accentBlue)
-                it.draw(canvas)
-            }
-            val labelArea = RectF(pasteRect.left + 26f * d, pasteRect.top, pasteDismissRect.left, pasteRect.bottom)
-            val label = if (media != null) {
-                "🖼️ ${com.jboard.keyboard.i18n.tr("Paste")} ${com.jboard.keyboard.i18n.tr("Image")}"
-            } else {
-                "“${qp!!.take(160).replace('\n', ' ')}”"
-            }
-            drawText(canvas, label, labelArea, theme.suggestionStripText, 14.5f)
-            // Right × dismiss icon
-            drawText(canvas, "×", pasteDismissRect, if (pressed == PASTE_DISMISS) theme.accentBlue else theme.textSecondary, 16f)
-            return
-        }
+        val showQuickPasteCenter = !pasteRect.isEmpty && (quickPasteMedia != null || quickPaste != null)
+        if (!hasSuggestions() && !showQuickPasteCenter) return
 
-        if (!hasSuggestions()) return
         linePaint.color = theme.separator
         linePaint.strokeWidth = maxOf(1f, 0.75f * d)
         for (i in 1..2) {
@@ -312,6 +298,30 @@ class SuggestionStripView @JvmOverloads constructor(
             canvas.drawLine(x, height * 0.28f, x, height * 0.72f, linePaint)
         }
         for (i in 0..2) {
+            if (i == 1 && showQuickPasteCenter) {
+                val media = quickPasteMedia
+                val qp = quickPaste
+                fillPaint.color = if (pressed == PASTE) theme.selectionFill else theme.suggestionAutocorrectBackground
+                val r = pasteRect.height() / 2f
+                canvas.drawRoundRect(pasteRect, r, r, fillPaint)
+                clipboardIcon?.let {
+                    val s = (13.5f * d).toInt()
+                    val cx = (pasteRect.left + 12f * d).toInt()
+                    val cy = pasteRect.centerY().toInt()
+                    it.setBounds(cx - s / 2, cy - s / 2, cx + s / 2, cy + s / 2)
+                    it.setTint(theme.accentBlue)
+                    it.draw(canvas)
+                }
+                val labelArea = RectF(pasteRect.left + 20f * d, pasteRect.top, pasteDismissRect.left, pasteRect.bottom)
+                val label = if (media != null) {
+                    "🖼️ ${com.jboard.keyboard.i18n.tr("Image")}"
+                } else {
+                    qp!!.take(60).trim().replace(Regex("\\s+"), " ")
+                }
+                drawText(canvas, label, labelArea, theme.suggestionStripText, 13.5f)
+                drawText(canvas, "×", pasteDismissRect, if (pressed == PASTE_DISMISS) theme.accentBlue else theme.textSecondary, 14.5f)
+                continue
+            }
             val text = slots[i]
             if (text.isBlank()) continue
             val r = slotRects[i]
@@ -444,7 +454,10 @@ class SuggestionStripView @JvmOverloads constructor(
         if (!toolsRect.isEmpty && toolsRect.contains(x, y)) return TOOLS
         if (!pasteDismissRect.isEmpty && pasteDismissRect.contains(x, y)) return PASTE_DISMISS
         if (!pasteRect.isEmpty && pasteRect.contains(x, y)) return PASTE
-        for (i in 0..2) if (slotRects[i].contains(x, y) && slots[i].isNotBlank()) return i
+        for (i in 0..2) {
+            if (i == 1 && !pasteRect.isEmpty) continue
+            if (slotRects[i].contains(x, y) && slots[i].isNotBlank()) return i
+        }
         return NONE
     }
 
