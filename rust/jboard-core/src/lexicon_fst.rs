@@ -125,28 +125,65 @@ const JONGSEONG_COMPAT: [char; 28] = [
     'ㅁ', 'ㅂ', 'ㅄ', 'ㅅ', 'ㅆ', 'ㅇ', 'ㅈ', 'ㅊ', 'ㅋ', 'ㅌ', 'ㅍ', 'ㅎ',
 ];
 
+#[inline]
+fn fold_vi_char(lc: char) -> Option<char> {
+    if ('\u{0300}'..='\u{036F}').contains(&lc) {
+        return None;
+    }
+    let mapped = match lc {
+        'a' | 'à' | 'á' | 'ả' | 'ã' | 'ạ' | 'ă' | 'ằ' | 'ắ' | 'ẳ' | 'ẵ' | 'ặ' | 'â' | 'ầ'
+        | 'ấ' | 'ẩ' | 'ẫ' | 'ậ' => 'a',
+        'e' | 'è' | 'é' | 'ẻ' | 'ẽ' | 'ẹ' | 'ê' | 'ề' | 'ế' | 'ể' | 'ễ' | 'ệ' => 'e',
+        'i' | 'ì' | 'í' | 'ỉ' | 'ĩ' | 'ị' => 'i',
+        'o' | 'ò' | 'ó' | 'ỏ' | 'õ' | 'ọ' | 'ô' | 'ồ' | 'ố' | 'ổ' | 'ỗ' | 'ộ' | 'ơ' | 'ờ'
+        | 'ớ' | 'ở' | 'ỡ' | 'ợ' => 'o',
+        'u' | 'ù' | 'ú' | 'ủ' | 'ũ' | 'ụ' | 'ư' | 'ừ' | 'ứ' | 'ử' | 'ữ' | 'ự' => 'u',
+        'y' | 'ỳ' | 'ý' | 'ỷ' | 'ỹ' | 'ỵ' => 'y',
+        'đ' => 'd',
+        other => other,
+    };
+    Some(mapped)
+}
+
+/// Zero-allocation prefix matcher for Vietnamese continuations:
+/// - Empty `lower_prefix` matches everything.
+/// - Pure ASCII `lower_prefix` matches tone-insensitively (e.g. `"phim"` / `"ph"` matches `"phím"`).
+/// - Diacritic `lower_prefix` matches exact lowercase prefix.
+#[inline]
+fn vi_continuation_matches_prefix(candidate: &str, lower_prefix: &str) -> bool {
+    if lower_prefix.is_empty() {
+        return true;
+    }
+    if candidate.starts_with(lower_prefix) {
+        return true;
+    }
+    if !lower_prefix.is_ascii() {
+        return false;
+    }
+    let mut pref_bytes = lower_prefix.bytes();
+    for ch in candidate.chars() {
+        for lc in ch.to_lowercase() {
+            if let Some(folded) = fold_vi_char(lc) {
+                match pref_bytes.next() {
+                    Some(pb) if folded as u32 == pb as u32 => {}
+                    Some(_) => return false,
+                    None => return true,
+                }
+            }
+        }
+    }
+    pref_bytes.next().is_none()
+}
+
 /// Maps all Vietnamese diacritics (including `đ`/`Đ`) to plain lowercase ASCII.
 /// Matches `fst-builder`'s `fold_vi_to_ascii` encoding for `vi_folded.fst`.
 pub fn fold_vi_ascii(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for ch in s.chars() {
         for lc in ch.to_lowercase() {
-            if ('\u{0300}'..='\u{036F}').contains(&lc) {
-                continue;
+            if let Some(mapped) = fold_vi_char(lc) {
+                out.push(mapped);
             }
-            let mapped = match lc {
-                'a' | 'à' | 'á' | 'ả' | 'ã' | 'ạ' | 'ă' | 'ằ' | 'ắ' | 'ẳ' | 'ẵ' | 'ặ' | 'â'
-                | 'ầ' | 'ấ' | 'ẩ' | 'ẫ' | 'ậ' => 'a',
-                'e' | 'è' | 'é' | 'ẻ' | 'ẽ' | 'ẹ' | 'ê' | 'ề' | 'ế' | 'ể' | 'ễ' | 'ệ' => 'e',
-                'i' | 'ì' | 'í' | 'ỉ' | 'ĩ' | 'ị' => 'i',
-                'o' | 'ò' | 'ó' | 'ỏ' | 'õ' | 'ọ' | 'ô' | 'ồ' | 'ố' | 'ổ' | 'ỗ' | 'ộ' | 'ơ'
-                | 'ờ' | 'ớ' | 'ở' | 'ỡ' | 'ợ' => 'o',
-                'u' | 'ù' | 'ú' | 'ủ' | 'ũ' | 'ụ' | 'ư' | 'ừ' | 'ứ' | 'ử' | 'ữ' | 'ự' => 'u',
-                'y' | 'ỳ' | 'ý' | 'ỷ' | 'ỹ' | 'ỵ' => 'y',
-                'đ' => 'd',
-                other => other,
-            };
-            out.push(mapped);
         }
     }
     out
@@ -364,6 +401,7 @@ impl LexiconFst {
         results
     }
 
+
     /// Scans mapped `'<key>\t<value>'` FST entries (such as `vi_folded.fst` and `ko_jamo.fst`)
     /// whose `<key>` starts with `folded_prefix`, returning up to `limit` unique `<value>`
     /// candidates sorted by descending frequency.
@@ -451,6 +489,7 @@ impl LexiconFst {
         results
     }
 
+
     /// Exact-key lookup for mapped FSTs whose keys are `<folded>\t<accented>`.
     /// Scans all entries matching `<exact_key>\t*` and retains the top-`limit` by frequency.
     pub fn lookup_mapped_exact(&self, exact_key: &str, limit: usize) -> Vec<(String, u64)> {
@@ -501,6 +540,7 @@ impl LexiconFst {
         }
         results
     }
+
 
     /// Queries an n-gram FST (`vi_ngrams.fst` / `ko_ngrams.fst`) for next-word predictions:
     /// checks trigram `'<prev2> <prev1>\t'` first, then backs off to bigram `'<prev1>\t'`
@@ -594,6 +634,189 @@ impl LexiconFst {
             }
             if scanned >= MAX_PREFIX_SCAN {
                 break;
+            }
+        }
+
+        if results.len() < limit {
+            results.sort_unstable_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+        }
+        results
+    }
+
+    /// Suggests natural Vietnamese 2-syllable compound continuations using `vi_ngram_fst`
+    /// (`<syl1>\t<syl2>`) with confirmation/backfill from `self` (`vi.fst` containing `<syl1> <syl2>`).
+    ///
+    /// - When `prev1` is non-empty (user already committed the first syllable, e.g. `prev1 = "bàn"`),
+    ///   returns 2nd-syllable continuations (`"phím"`, `"ghế"`, ...) optionally filtered by `prefix`
+    ///   (supporting both diacritic and tone-insensitive ASCII prefixes).
+    /// - When `prev1` is empty and `prefix` is non-empty (user is composing the first syllable, e.g.
+    ///   `prefix = "bàn"`, or `"bàn ph"`), returns full 2-syllable compounds (`"bàn phím"`, `"bàn ghế"`).
+    pub fn suggest_vi_compounds(
+        &self,
+        prefix: &str,
+        prev1: &str,
+        vi_ngram_fst: &LexiconFst,
+        limit: usize,
+    ) -> Vec<(String, u64)> {
+        if limit == 0 {
+            return Vec::new();
+        }
+
+        let p1_trim = prev1.trim();
+        let pref_trim = prefix.trim();
+
+        // Determine (first_syllable, second_prefix, emit_full_compound).
+        let (first_syl, second_pref, emit_full) = if !p1_trim.is_empty() {
+            (p1_trim.to_lowercase(), pref_trim.to_lowercase(), false)
+        } else if !pref_trim.is_empty() {
+            let lower = pref_trim.to_lowercase();
+            if let Some((first, rest)) = lower.rsplit_once(' ') {
+                let first_t = first.trim();
+                if first_t.is_empty() {
+                    return Vec::new();
+                }
+                (first_t.to_owned(), rest.trim().to_owned(), true)
+            } else {
+                (lower, String::new(), true)
+            }
+        } else {
+            return Vec::new();
+        };
+
+        if first_syl.is_empty() || first_syl.contains('\t') {
+            return Vec::new();
+        }
+
+        let first_bytes = first_syl.as_bytes();
+        // Stack-allocated scratch buffer for zero-alloc FST lookups ("<syl1>\t" / "<syl1> <syl2>").
+        let mut key_buf = [0u8; 128];
+        if first_bytes.len() + 2 > key_buf.len() {
+            return Vec::new();
+        }
+
+        let mut results: Vec<(String, u64)> = Vec::with_capacity(limit.min(32));
+
+        // Helper closure to check if "<first_syl> <next>" is a lexicalized compound in `self` (`vi.fst`).
+        let lookup_compound_freq = |next_bytes: &[u8]| -> Option<u64> {
+            let vi_map = self.map.as_ref()?;
+            let total_len = first_bytes.len() + 1 + next_bytes.len();
+            if total_len > 128 {
+                return None;
+            }
+            let mut cbuf = [0u8; 128];
+            cbuf[..first_bytes.len()].copy_from_slice(first_bytes);
+            cbuf[first_bytes.len()] = b' ';
+            cbuf[first_bytes.len() + 1..total_len].copy_from_slice(next_bytes);
+            vi_map.get(&cbuf[..total_len])
+        };
+
+        let mut push_candidate = |next_word: &str, score: u64| {
+            // Fast reject before constructing String when top-k is already full.
+            if results.len() == limit && score < results[limit - 1].1 {
+                return;
+            }
+            let formatted = if emit_full {
+                let mut s = String::with_capacity(first_syl.len() + 1 + next_word.len());
+                s.push_str(&first_syl);
+                s.push(' ');
+                s.push_str(next_word);
+                s
+            } else {
+                next_word.to_owned()
+            };
+
+            if let Some(existing) = results.iter_mut().find(|(w, _)| *w == formatted) {
+                if score > existing.1 {
+                    existing.1 = score;
+                    results.sort_unstable_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+                }
+            } else if results.len() < limit {
+                results.push((formatted, score));
+                if results.len() == limit {
+                    results.sort_unstable_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+                }
+            } else {
+                let last = &results[limit - 1];
+                if score > last.1 || (score == last.1 && formatted < last.0) {
+                    results.pop();
+                    results.push((formatted, score));
+                    results.sort_unstable_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+                }
+            }
+        };
+
+        // 1. Primary scan: `vi_ngram_fst` bigram entries "<first_syl>\t<next>".
+        if let Some(ngram_map) = vi_ngram_fst.map.as_ref() {
+            let tab_len = first_bytes.len() + 1;
+            key_buf[..first_bytes.len()].copy_from_slice(first_bytes);
+            key_buf[first_bytes.len()] = b'\t';
+            let tab_prefix = &key_buf[..tab_len];
+
+            let mut stream = ngram_map.range().ge(tab_prefix).into_stream();
+            let mut scanned = 0usize;
+
+            while let Some((k_bytes, weight)) = stream.next() {
+                if !k_bytes.starts_with(tab_prefix) {
+                    break;
+                }
+                scanned += 1;
+                if k_bytes.len() > tab_len {
+                    let next_bytes = &k_bytes[tab_len..];
+                    if !next_bytes.contains(&b'\t') && !next_bytes.contains(&b' ') {
+                        if let Ok(next_word) = std::str::from_utf8(next_bytes) {
+                            if !next_word.is_empty()
+                                && vi_continuation_matches_prefix(next_word, &second_pref)
+                            {
+                                // Combine n-gram weight + `vi.fst` compound frequency when `<syl1> <next>`
+                                // is a confirmed lexicalized 2-syllable compound in `vi.fst` so true
+                                // compounds (e.g. "bàn phím", "trà sữa") rank ahead of incidental bigrams.
+                                let score = if let Some(cfreq) = lookup_compound_freq(next_bytes) {
+                                    weight.saturating_add(cfreq)
+                                } else {
+                                    weight
+                                };
+                                push_candidate(next_word, score);
+                            }
+                        }
+                    }
+                }
+                if scanned >= MAX_PREFIX_SCAN {
+                    break;
+                }
+            }
+        }
+
+        // 2. Secondary scan/backfill: `self` (`vi.fst`) 2-syllable entries "<first_syl> <next>".
+        if let Some(vi_map) = self.map.as_ref() {
+            let sp_len = first_bytes.len() + 1;
+            key_buf[..first_bytes.len()].copy_from_slice(first_bytes);
+            key_buf[first_bytes.len()] = b' ';
+            let sp_prefix = &key_buf[..sp_len];
+
+            let mut stream = vi_map.range().ge(sp_prefix).into_stream();
+            let mut scanned = 0usize;
+
+            while let Some((k_bytes, freq)) = stream.next() {
+                if !k_bytes.starts_with(sp_prefix) {
+                    break;
+                }
+                scanned += 1;
+                if k_bytes.len() > sp_len {
+                    let next_bytes = &k_bytes[sp_len..];
+                    // Only single-syllable 2nd tokens (forming a 2-syllable compound).
+                    if !next_bytes.contains(&b' ') && !next_bytes.contains(&b'\t') {
+                        if let Ok(next_word) = std::str::from_utf8(next_bytes) {
+                            if !next_word.is_empty()
+                                && vi_continuation_matches_prefix(next_word, &second_pref)
+                            {
+                                push_candidate(next_word, freq);
+                            }
+                        }
+                    }
+                }
+                if scanned >= MAX_PREFIX_SCAN {
+                    break;
+                }
             }
         }
 
@@ -1129,5 +1352,101 @@ mod tests {
             ko_hits.iter().any(|(w, _)| w == "안녕" || w == "안녕하세요"),
             "KO prefix '안녕' must surface 안녕/안녕하세요 in Top-3, got {ko_hits:?}"
         );
+    }
+
+    #[test]
+    fn test_suggest_vi_compounds_against_real_vi_ngrams_fst() {
+        let assets = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../app/src/main/assets/fst");
+        let vi_fst = LexiconFst::from_bytes(std::fs::read(assets.join("vi.fst")).unwrap()).unwrap();
+        let vi_ngrams =
+            LexiconFst::from_bytes(std::fs::read(assets.join("vi_ngrams.fst")).unwrap()).unwrap();
+
+        // 1. Committed first syllable (`prev1` non-empty, `prefix` empty) -> 2nd-syllable continuations
+        let cases: &[(&str, &[&str])] = &[
+            ("bàn", &["phím", "ghế"]),
+            ("thời", &["gian"]),
+            ("điện", &["thoại"]),
+            ("trà", &["sữa"]),
+            ("cà", &["phê"]),
+        ];
+        for &(syl1, expected_any) in cases {
+            let cont = vi_fst.suggest_vi_compounds("", syl1, &vi_ngrams, 3);
+            assert!(
+                !cont.is_empty(),
+                "suggest_vi_compounds('', '{syl1}') must return continuations"
+            );
+            assert!(
+                cont.iter()
+                    .any(|(w, _)| expected_any.contains(&w.as_str())),
+                "suggest_vi_compounds('', '{syl1}') expected one of {expected_any:?} in top-3, got {cont:?}"
+            );
+
+            // 2. Typing first syllable (`prev1` empty, `prefix` non-empty) -> full 2-syllable compounds
+            let full = vi_fst.suggest_vi_compounds(syl1, "", &vi_ngrams, 3);
+            assert!(
+                full.iter().any(|(w, _)| {
+                    expected_any
+                        .iter()
+                        .any(|exp| w == &format!("{syl1} {exp}"))
+                }),
+                "suggest_vi_compounds('{syl1}', '') expected '{syl1} <{expected_any:?}>' in top-3, got {full:?}"
+            );
+        }
+
+        // 3. Committed first syllable + ASCII tone-insensitive second-syllable prefix
+        let ban_ph = vi_fst.suggest_vi_compounds("ph", "bàn", &vi_ngrams, 3);
+        assert!(
+            ban_ph.iter().any(|(w, _)| w == "phím"),
+            "suggest_vi_compounds('ph', 'bàn') must surface 'phím', got {ban_ph:?}"
+        );
+        let tra_sua = vi_fst.suggest_vi_compounds("sua", "trà", &vi_ngrams, 3);
+        assert!(
+            tra_sua.iter().any(|(w, _)| w == "sữa"),
+            "suggest_vi_compounds('sua', 'trà') must surface 'sữa', got {tra_sua:?}"
+        );
+    }
+
+    #[test]
+    fn test_suggest_vi_compounds_boost_filter_backfill_and_edge_cases() {
+        let vi_fst = LexiconFst::build_from_pairs(&[
+            ("bàn phím", 600_000),
+            ("bàn ghế", 550_000),
+            ("bàn ăn", 400_000),
+            ("bàn làm việc", 500_000), // 3-syllable: must be ignored for 2-syllable helper
+        ])
+        .unwrap();
+        let vi_ngrams = LexiconFst::build_from_pairs(&[
+            ("bàn\tvề", 520_000),   // incidental preposition bigram (not in vi_fst)
+            ("bàn\tphím", 500_000), // lexicalized compound (confirmed in vi_fst -> boosted)
+            ("bàn\tghế", 480_000),  // lexicalized compound (confirmed in vi_fst -> boosted)
+        ])
+        .unwrap();
+
+        // Confirmed lexicalized compounds rank ahead of incidental bigram "về".
+        let hits = vi_fst.suggest_vi_compounds("", "bàn", &vi_ngrams, 3);
+        assert_eq!(hits.len(), 3);
+        assert_eq!(hits[0].0, "phím");
+        assert_eq!(hits[1].0, "ghế");
+
+        // ASCII tone-insensitive filter on 2nd syllable.
+        let ghe = vi_fst.suggest_vi_compounds("ghe", "bàn", &vi_ngrams, 3);
+        assert_eq!(ghe.len(), 1);
+        assert_eq!(ghe[0].0, "ghế");
+
+        // Typing mode with space-separated partial 2nd syllable ("bàn ph" -> "bàn phím").
+        let typed = vi_fst.suggest_vi_compounds("bàn ph", "", &vi_ngrams, 3);
+        assert_eq!(typed.len(), 1);
+        assert_eq!(typed[0].0, "bàn phím");
+
+        // Backfill from `vi_fst` when `vi_ngram_fst` is empty (and 3-syllable entries excluded).
+        let empty_ngrams = LexiconFst::empty();
+        let backfill = vi_fst.suggest_vi_compounds("", "bàn", &empty_ngrams, 5);
+        let words: Vec<&str> = backfill.iter().map(|(w, _)| w.as_str()).collect();
+        assert_eq!(words, vec!["phím", "ghế", "ăn"]);
+
+        // Edge cases: empty inputs and limit=0.
+        assert!(vi_fst.suggest_vi_compounds("", "", &vi_ngrams, 3).is_empty());
+        assert!(vi_fst.suggest_vi_compounds("", "bàn", &vi_ngrams, 0).is_empty());
     }
 }
