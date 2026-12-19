@@ -10,6 +10,8 @@
 .cxx
 target/
 rust/*/target/
+# Rust core is a build output (cargo ndk / build.sh / CI), never a committed binary.
+/app/src/main/jniLibs/
 *.apk
 *.aab
 *.hprof
