@@ -1546,6 +1546,23 @@ const CURATED_VI_NGRAMS: &[(&str, u64)] = &[
     ("có thể\tgiúp", 850_000), ("bạn có\tthể", 860_000), ("bạn có\trảnh", 855_000),
     ("hôm nay\ttrời", 845_000), ("hôm nay\tmình", 840_000), ("ngày mai\tmình", 835_000),
     ("cuối tuần\tvui", 850_000), ("tất cả\tmọi", 840_000), ("một ngày\tvui", 845_000),
+    // Modern Vietnamese office, banking, tech & everyday bigrams
+    ("phải\tkhông", 940_000), ("chưa\tcó", 930_000), ("chuyển\ttiền", 935_000),
+    ("chuyển\tkhoản", 930_000), ("mật\tkhẩu", 940_000), ("tài\tkhoản", 945_000),
+    ("khách\thàng", 945_000), ("nhân\tviên", 935_000), ("ngân\thàng", 940_000),
+    ("hóa\tđơn", 920_000), ("giao\thàng", 925_000), ("đặt\thàng", 915_000),
+    ("báo\tcáo", 925_000), ("kế\thoạch", 920_000), ("dự\tán", 925_000),
+    ("triển\tkhai", 915_000), ("kiểm\ttra", 925_000), ("cập\tnhật", 920_000),
+    ("phiên\tbản", 915_000), ("sửa\tlỗi", 910_000), ("họp\tnhóm", 900_000),
+    ("tiến\tđộ", 905_000), ("bệnh\tviện", 920_000), ("khách\tsạn", 920_000),
+    ("sân\tbay", 915_000), ("màn\thình", 925_000), ("chụp\tảnh", 920_000),
+    ("nhắn\ttin", 925_000), ("công\tnghệ", 920_000), ("phần\tmềm", 915_000),
+    ("ứng\tdụng", 915_000), ("dữ\tliệu", 915_000), ("bảo\tmật", 915_000),
+    ("hệ\tthống", 920_000), ("kết\tnối", 910_000), ("thanh\ttoán", 920_000),
+    ("xác\tnhận", 915_000), ("hợp\tđồng", 915_000), ("doanh\tnghiệp", 915_000),
+    ("thị\ttrường", 915_000), ("sản\tphẩm", 920_000), ("dịch\tvụ", 920_000),
+    ("chất\tlượng", 915_000), ("kinh\ttế", 920_000), ("giáo\tdục", 920_000),
+    ("học\tsinh", 925_000), ("nhà\tnước", 920_000), ("nhà\thàng", 915_000),
 ];
 
 const CURATED_KO_WORDS: &[(&str, u64)] = &[
@@ -1741,6 +1758,8 @@ const CURATED_EN_NGRAMS: &[(&str, u64)] = &[
     ("happy new\tyear", 950_000), ("have a\tgood", 955_000), ("have a\tnice", 950_000),
     ("have a\tgreat", 945_000), ("what are\tyou", 955_000), ("are you\tdoing", 950_000),
     ("looking forward\tto", 945_000), ("as soon\tas", 940_000), ("talk to\tyou", 945_000),
+    ("take\tcare", 955_000), ("as\tsoon", 955_000), ("make\tsure", 960_000),
+    ("this\tmorning", 955_000), ("artificial\tintelligence", 940_000),
 ];
 
 const CURATED_EN_MISSPELLINGS: &[(&str, &str, u64)] = &[
@@ -1765,6 +1784,12 @@ const CURATED_EN_MISSPELLINGS: &[(&str, &str, u64)] = &[
     ("recomend", "recommend", 935_000),
     ("restaraunt", "restaurant", 935_000),
     ("teh", "the", 950_000),
+    ("garentee", "guarantee", 940_000),
+    ("guarentee", "guarantee", 940_000),
+    ("garantee", "guarantee", 935_000),
+    ("dissapoint", "disappoint", 940_000),
+    ("dissapointed", "disappointed", 940_000),
+    ("dissapointing", "disappointing", 935_000),
 ];
 
 const CURATED_KO_SPACING: &[(&str, u64)] = &[
@@ -1788,11 +1813,23 @@ const CURATED_KO_HANJA: &[(&str, &str, u64)] = &[
     ("문화", "文化", 950_000),
     ("정치", "政治", 945_000),
     ("교육", "敎育", 940_000),
+    ("교육", "教育", 939_000),
     ("과학", "科學", 935_000),
     ("기술", "技術", 930_000),
     ("역사", "歷史", 925_000),
     ("세계", "世界", 920_000),
     ("국가", "國家", 915_000),
+    ("자연", "自然", 965_000),
+    ("환경", "環境", 950_000),
+    ("건강", "健康", 950_000),
+    ("병원", "病院", 945_000),
+    ("학교", "學校", 955_000),
+    ("회사", "會社", 955_000),
+    ("가족", "家族", 955_000),
+    ("친구", "親舊", 940_000),
+    ("약속", "約束", 945_000),
+    ("성공", "成功", 945_000),
+    ("법률", "法律", 940_000),
 ];
 
 #[cfg(test)]
