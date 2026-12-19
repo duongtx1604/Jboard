@@ -55,7 +55,6 @@ import com.jboard.keyboard.clipboard.ClipboardDatabase
 import com.jboard.keyboard.emoji.DeviceDetector
 import com.jboard.keyboard.emoji.ZFontAutomator
 import com.jboard.keyboard.layout.LanguageLayout
-import com.jboard.keyboard.settings.AppUpdateChecker
 import com.jboard.keyboard.settings.KeyboardPreferences
 import com.jboard.keyboard.theme.ThemeMode
 
@@ -64,7 +63,7 @@ import com.jboard.keyboard.theme.ThemeMode
  * every screen right away, right-to-left for Arabic.
  */
 @Composable
-fun JboardSettingsScreen(prefs: KeyboardPreferences, onAutoUpdateChanged: (Boolean) -> Unit = {}) {
+fun JboardSettingsScreen(prefs: KeyboardPreferences) {
     val context = LocalContext.current
     var lang by remember { mutableStateOf(com.jboard.keyboard.i18n.I18n.current) }
     androidx.compose.runtime.CompositionLocalProvider(
@@ -72,7 +71,7 @@ fun JboardSettingsScreen(prefs: KeyboardPreferences, onAutoUpdateChanged: (Boole
             if (lang == "ar") androidx.compose.ui.unit.LayoutDirection.Rtl else androidx.compose.ui.unit.LayoutDirection.Ltr
     ) {
         androidx.compose.runtime.key(lang) {
-            JboardSettingsScreenContent(prefs, onAutoUpdateChanged) { choice ->
+            JboardSettingsScreenContent(prefs) { choice ->
                 prefs.appLanguage = choice
                 com.jboard.keyboard.i18n.I18n.load(context, com.jboard.keyboard.i18n.I18n.resolve(choice))
                 prefs.followAppLanguage(com.jboard.keyboard.i18n.I18n.current)
@@ -83,13 +82,12 @@ fun JboardSettingsScreen(prefs: KeyboardPreferences, onAutoUpdateChanged: (Boole
 }
 
 /** Settings was opened from the keyboard's emoji long-press button: run the Jboard emoji flow. */
-const val WEBSITE_URL = "https://qxmcu.github.io/ios-keyboard-android/"
 
 object IosEmojiStart { @Volatile var pending = false }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun JboardSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateChanged: (Boolean) -> Unit, onLanguage: (String) -> Unit) {
+private fun JboardSettingsScreenContent(prefs: KeyboardPreferences, onLanguage: (String) -> Unit) {
     val context = LocalContext.current
     val dark = isSystemInDarkTheme()
     val scrollState = rememberScrollState()
@@ -207,22 +205,9 @@ private fun JboardSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdate
     var longPressDelay by remember { mutableStateOf(prefs.longPressDelayMs) }
     var emojiKeyInRow by remember { mutableStateOf(prefs.emojiKeyInRow) }
 
-    var isCheckingUpdate by remember { mutableStateOf(false) }
-    val currentVersion = remember { AppUpdateChecker.currentVersionName(context) }
-    var updateSubtitle by remember { mutableStateOf("v$currentVersion (Current)") }
-    var autoUpdate by remember { mutableStateOf(prefs.autoUpdateEnabled) }
-    var autoUpdateWifiOnly by remember { mutableStateOf(prefs.autoUpdateWifiOnly) }
-    var updateProgress by remember { mutableIntStateOf(-1) }
-    var geminiApiKey by remember { mutableStateOf(prefs.geminiApiKey) }
-    var aiProvider by remember { mutableStateOf(prefs.aiProvider) }
-    var customUrl by remember { mutableStateOf(prefs.customAiBaseUrl) }
-    var customModel by remember { mutableStateOf(prefs.customAiModel) }
-    var customKeySet by remember { mutableStateOf(prefs.customAiKey.isNotBlank()) }
+    val currentVersion = remember { com.jboard.keyboard.settings.AppVersion.name(context) }
     var customSymbols by remember { mutableStateOf(prefs.customSymbols) }
     var blueAccents by remember { mutableStateOf(prefs.blueAccents) }
-    var updateState by remember { mutableStateOf<UpdateState?>(null) }
-    var retryUpdate by remember { mutableStateOf<(() -> Unit)?>(null) }
-    var pendingApk by remember { mutableStateOf<java.io.File?>(null) }
     var soundPackChoice by remember { mutableStateOf(prefs.soundPack) }
     var hapticPatternChoice by remember { mutableStateOf(prefs.hapticPattern) }
     var animationChoice by remember { mutableStateOf(prefs.keyPressAnimation) }
@@ -263,36 +248,6 @@ private fun JboardSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdate
             )
         }
     }
-    var geminiModelName by remember { mutableStateOf(prefs.geminiModel) }
-    val modelScope = androidx.compose.runtime.rememberCoroutineScope()
-    var loadingModels by remember { mutableStateOf<String?>(null) }
-    /** Loads the models this key can use and shows them; typing a name stays possible. */
-    fun pickModel(provider: String, key: String, url: String, current: String, onPick: (String) -> Unit) {
-        fun typeIt(reason: String?) {
-            alertSpec = IOSAlertSpec(
-                title = "Model",
-                message = listOfNotNull(reason?.let { com.jboard.keyboard.i18n.tr(it) }, com.jboard.keyboard.i18n.tr("The model's name on that server, e.g. gpt-4o-mini, llama3.2 or qwen2.5:7b")).joinToString("\n\n"),
-                inputInitial = current, inputHint = "gpt-4o-mini",
-                confirmText = "Save", dismissText = "Cancel",
-                onConfirm = { v -> if (v.isNotBlank()) onPick(v.trim()) }
-            )
-        }
-        if (loadingModels != null) return
-        loadingModels = provider
-        modelScope.launch {
-            val r = com.jboard.keyboard.writingtools.GeminiWritingToolsClient(context).listModels(provider, key, url)
-            loadingModels = null
-            r.onSuccess { models ->
-                val list = models.take(300)
-                sheetSpec = JboardActionSheetSpec(
-                    title = "Model",
-                    options = list + "Type a model name…",
-                    selectedIndex = list.indexOf(current)
-                ) { which -> if (which < list.size) onPick(list[which]) else typeIt(null) }
-            }.onFailure { e -> typeIt(com.jboard.keyboard.writingtools.AiErrors.message(e)) }
-        }
-    }
-    var aiPreset by remember { mutableStateOf(com.jboard.keyboard.writingtools.AiPresets.byId(prefs.aiPreset)) }
 
     var clipboardHistory by remember { mutableStateOf(prefs.clipboardHistoryEnabled) }
     var clipboardAutoSuggest by remember { mutableStateOf(prefs.clipboardAutoSuggest) }
@@ -333,7 +288,7 @@ private fun JboardSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdate
             emojiFontBusy = false
             emojiFontHere = ok
             com.jboard.keyboard.emoji.EmojiTextView.reset()
-            if (ok) then() else Toast.makeText(context, com.jboard.keyboard.i18n.tr("Download failed. Check your connection and try again."), Toast.LENGTH_LONG).show()
+            if (ok) then() else Toast.makeText(context, com.jboard.keyboard.i18n.tr("This file isn't included in this offline build."), Toast.LENGTH_LONG).show()
         }
     }
     /** zFont flow: never touches a phone that already shows Jboard emoji; glass dialogs only. */
@@ -392,93 +347,6 @@ private fun JboardSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdate
         )
     }
 
-    var knownLatest by remember { mutableStateOf(prefs.lastKnownLatestVersion) }
-    /** Software Update › Check (also run by the "Update available" banner). */
-    fun runUpdateCheck() {
-        if (isCheckingUpdate || updateProgress in 0..99) return
-            isCheckingUpdate = true
-            updateSubtitle = "Checking for releases…"
-            AppUpdateChecker.check(
-                currentVersion = currentVersion,
-                debug = AppUpdateChecker.isDebugBuild(context),
-                onResult = { info ->
-                    isCheckingUpdate = false
-                    val version = info.latestVersion
-                    prefs.lastKnownLatestVersion = info.latestVersion
-                    prefs.lastUpdateCheckAt = System.currentTimeMillis()
-                    knownLatest = info.latestVersion
-                    val downloadAction: (String) -> Unit = { url ->
-                        updateSubtitle = "Downloading update…"
-                        updateProgress = 0
-                        updateState = UpdateState.Downloading(version, 0)
-                        AppUpdateChecker.downloadAndInstall(
-                            context = context,
-                            downloadUrl = url,
-                            onProgress = { p -> updateProgress = p; updateState = UpdateState.Downloading(version, p) },
-                            onConflict = { apk ->
-                                updateProgress = -1
-                                updateState = null
-                                updateSubtitle = "Reinstall required"
-                                alertSpec = IOSAlertSpec(
-                                    title = "Remove Old Version First",
-                                    message = "This update is signed with a different key than the installed copy, and Android never installs over that. Tap Continue and the app does the rest:\n\n1. All your settings, themes, key images, shortcuts and learned words are backed up to Downloads.\n2. The update is saved to Downloads.\n3. Android asks to remove the old copy.\n\nThen open the saved APK, and in the new app tap Settings › Restore Backup.",
-                                    confirmText = "Continue",
-                                    dismissText = "Cancel",
-                                    // (A trailing lambda here went to onNeutral, so Continue did nothing.)
-                                    onConfirm = { _ ->
-                                    val saved = AppUpdateChecker.startConflictResolution(context, apk)
-                                    Toast.makeText(
-                                        context,
-                                        if (saved != null) "Backup + update saved to Downloads" else "Backup saved. After uninstalling, download the APK from GitHub Releases",
-                                        Toast.LENGTH_LONG
-                                    ).show()
-                                })
-                            },
-                            onNeedsPermission = { apk ->
-                                updateProgress = -1
-                                pendingApk = apk
-                                updateState = UpdateState.NeedsPermission(version)
-                            },
-                            onInstalling = {
-                                updateProgress = -1
-                                updateSubtitle = "Installing update…"
-                                updateState = UpdateState.Installing(version)
-                            },
-                            onError = { err ->
-                                updateProgress = -1
-                                updateSubtitle = "Download failed"
-                                updateState = UpdateState.Failed(version, err)
-                            }
-                        )
-                    }
-                    retryUpdate = { info.apkDownloadUrl?.let(downloadAction) }
-
-                    if (info.hasUpdate && info.apkDownloadUrl != null) {
-                        updateSubtitle = "Update available: ${info.latestVersion}"
-                        updateState = UpdateState.Available(info.latestVersion, info.apkSizeBytes, updateHighlights(info.releaseNotes))
-                    } else if (info.apkDownloadUrl != null) {
-                        updateSubtitle = "Jboard Keyboard is up to date (${info.latestVersion})"
-                        alertSpec = IOSAlertSpec(
-                            title = "Latest Version Installed",
-                            message = "You have the latest version (${info.latestVersion}). Would you like to reinstall or update from the latest build?",
-                            confirmText = "Reinstall",
-                            dismissText = "Cancel",
-                            neutralText = "Browser",
-                            onConfirm = { downloadAction(info.apkDownloadUrl) },
-                            onNeutral = { AppUpdateChecker.openInBrowser(context, info.apkDownloadUrl) }
-                        )
-                    } else {
-                        updateSubtitle = "Jboard Keyboard is up to date (v$currentVersion)"
-                        Toast.makeText(context, com.jboard.keyboard.i18n.tr("Jboard Keyboard is up to date (v$currentVersion)"), Toast.LENGTH_SHORT).show()
-                    }
-                },
-                onError = { err ->
-                    isCheckingUpdate = false
-                    updateSubtitle = "Check failed"
-                    Toast.makeText(context, com.jboard.keyboard.i18n.tr("Unable to check updates: $err"), Toast.LENGTH_SHORT).show()
-                }
-            )
-    }
 
     // 1.6.2: categories in the bottom tab bar, each with its own scroll position.
     var tab by rememberSaveable { mutableStateOf(SettingsStart.tab?.also { SettingsStart.tab = null } ?: SettingsTab.KEYBOARD) }
@@ -1391,7 +1259,7 @@ private fun JboardSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdate
                 }
             }
 
-            // Section 9: Software Update
+            // Section 9: Share Setup
             JboardSectionHeader(title = "Share Setup")
             JboardGroupedCard {
                 JboardSettingsActionRow(

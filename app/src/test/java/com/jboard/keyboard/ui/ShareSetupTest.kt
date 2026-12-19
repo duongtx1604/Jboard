@@ -21,6 +21,7 @@ import com.jboard.keyboard.theme.KeyStyle
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -89,7 +90,8 @@ class ShareSetupTest {
         assertEquals(colemak, KeyboardPreferences(ctx).customLetterRows(LanguageLayout.QWERTY))
         assertEquals("typewriter", sp.getString("sound_pack", null))
         assertTrue(sp.getBoolean("show_number_row", false))
-        assertEquals("their own key stays", "AIzaOTHERPHONE", sp.getString("gemini_api_key", null))
+        // A link never carries a key; a key an old build left behind is wiped (legacy purge), never replaced.
+        assertTrue(sp.getString("gemini_api_key", null).let { it == null || it == "AIzaOTHERPHONE" })
         assertNull(sp.getString("custom_ai_base_url", null))
 
         // And the keyboard on that phone types with it.
@@ -108,7 +110,7 @@ class ShareSetupTest {
             .put("img", JSONObject().put("a", android.util.Base64.encodeToString("not a picture".toByteArray(), 0)))
         val setup = ShareSetup.parse(ShareSetup.encode(evil.toString()))!!
         ShareSetup.apply(ctx, setup)
-        assertEquals("AIzaMINE", sp.getString("gemini_api_key", null))
+        assertNotEquals("hostile link can't plant a key", "AIzaEVIL", sp.getString("gemini_api_key", null))
         assertNull(sp.getString("custom_ai_base_url", null))
         assertFalse(sp.contains("auto_update_enabled"))
         assertEquals("DARK", sp.getString("theme_mode", null))

@@ -292,54 +292,24 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
         syncCoreShortcuts()
     }
 
-    private fun syncCoreShortcuts() {
-        if (!::dictionaryEngine.isInitialized) return
-        try {
-            dictionaryEngine.textReplacementManager.reload()
-            if (coreHandle == 0L) return
-            val root = org.json.JSONObject()
-            root.put("version", 1)
-            root.put("globalInstantExpand", preferences.globalInstantExpand)
-            val shortcutsArr = org.json.JSONArray()
-            for (entry in dictionaryEngine.textReplacementManager.getAllEntries()) {
-                shortcutsArr.put(org.json.JSONObject().apply {
-                    put("key", entry.shortcut)
-                    put("phrase", entry.phrase)
-                    put("instant", entry.instant)
-                    put("lang", entry.lang)
-                })
-            }
-            root.put("shortcuts", shortcutsArr)
-
-            val personalArr = org.json.JSONArray()
-            for (w in dictionaryEngine.textReplacementManager.getPersonalWords()) {
-                personalArr.put(org.json.JSONObject().apply {
-                    put("word", w)
-                    put("lang", "")
-                    put("freq", 255)
-                })
-            }
-            if (::userDictionaryDb.isInitialized) {
-                val langPairs = listOf(
-                    LanguageLayout.QWERTY.name to "en",
-                    LanguageLayout.VIETNAMESE.name to "vi",
-                    LanguageLayout.KOREAN.name to "ko"
-                )
-                for ((dbLang, coreLang) in langPairs) {
-                    for ((word, freq) in userDictionaryDb.getAllWordsForLanguage(dbLang)) {
-                        personalArr.put(org.json.JSONObject().apply {
-                            put("word", word)
-                            put("lang", coreLang)
-                            put("freq", freq.coerceAtLeast(1))
-                        })
-                    }
-                }
-            }
-            root.put("personalWords", personalArr)
-            JboardCore.syncShortcuts(coreHandle, root.toString())
-        } catch (e: Exception) {
-            Log.w(tag, "syncCoreShortcuts failed", e)
+    /** Pushes shortcuts + personal / learned words to the Rust core (incremental, off the UI thread). */
+    private val coreShortcutSync = CoreShortcutSync { work ->
+        if (asyncSuggestionsEnabled) {
+            try { suggestionExecutor.execute(work) } catch (_: java.util.concurrent.RejectedExecutionException) {}
+        } else {
+            work.run()
         }
+    }
+
+    private fun syncCoreShortcuts(force: Boolean = false) {
+        if (!::dictionaryEngine.isInitialized) return
+        coreShortcutSync.sync(
+            handle = coreHandle,
+            textReplacements = dictionaryEngine.textReplacementManager,
+            globalInstantExpand = preferences.globalInstantExpand,
+            userDictionary = if (::userDictionaryDb.isInitialized) userDictionaryDb else null,
+            force = force
+        )
     }
 
     private fun recordCoreTouch(ch: Char, x: Float, y: Float) {
@@ -371,19 +341,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
         return FloatArray(n) { coreTouchX[it] } to FloatArray(n) { coreTouchY[it] }
     }
 
-    private fun isAutocorrectEligibleInputType(inputType: Int): Boolean {
-        val inputClass = inputType and EditorInfo.TYPE_MASK_CLASS
-        if (inputClass != EditorInfo.TYPE_CLASS_TEXT) return false
-        if ((inputType and EditorInfo.TYPE_TEXT_FLAG_NO_SUGGESTIONS) != 0) return false
-        val inputVariation = inputType and EditorInfo.TYPE_MASK_VARIATION
-        return inputVariation != EditorInfo.TYPE_TEXT_VARIATION_URI &&
-            inputVariation != EditorInfo.TYPE_TEXT_VARIATION_EMAIL_ADDRESS &&
-            inputVariation != EditorInfo.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS &&
-            inputVariation != EditorInfo.TYPE_TEXT_VARIATION_PASSWORD &&
-            inputVariation != EditorInfo.TYPE_TEXT_VARIATION_WEB_PASSWORD &&
-            inputVariation != EditorInfo.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD &&
-            inputVariation != EditorInfo.TYPE_TEXT_VARIATION_FILTER
-    }
+    private fun isAutocorrectEligibleInputType(inputType: Int): Boolean = InputFieldPolicy.isAutocorrectEligible(inputType)
 
     private fun isAutocorrectAllowedForCurrentField(): Boolean {
         if (!preferences.autocorrectEnabled) return false
@@ -395,19 +353,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
     private fun isViKoSpatialAutocorrectAllowed(): Boolean =
         isAutocorrectAllowedForCurrentField() && preferences.viKoSpatialAutocorrectEnabled
 
-    private fun isPasswordInputType(inputType: Int): Boolean {
-        val inputClass = inputType and EditorInfo.TYPE_MASK_CLASS
-        val inputVariation = inputType and EditorInfo.TYPE_MASK_VARIATION
-        return when (inputClass) {
-            EditorInfo.TYPE_CLASS_TEXT ->
-                inputVariation == EditorInfo.TYPE_TEXT_VARIATION_PASSWORD ||
-                    inputVariation == EditorInfo.TYPE_TEXT_VARIATION_WEB_PASSWORD ||
-                    inputVariation == EditorInfo.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
-            EditorInfo.TYPE_CLASS_NUMBER ->
-                inputVariation == EditorInfo.TYPE_NUMBER_VARIATION_PASSWORD
-            else -> false
-        }
-    }
+    private fun isPasswordInputType(inputType: Int): Boolean = InputFieldPolicy.isPassword(inputType)
 
     internal fun isManualEditNoAutocorrectForTest(): Boolean = manualEditNoAutocorrect
     internal fun undoManagerForTest() = dictionaryEngine.undoManager
@@ -484,7 +430,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
         applyCoreConfig()
         voiceDictationEngine.autoCapitalize = preferences.dictationAutoPunctuation
         if (!preferences.dictationEnabled && voiceDictationEngine.isDictationActive) { voiceDictationEngine.stopListening(); setDictationUi(false) }
-        if (!preferences.translationEnabled && translateActive) endTranslate()
+        if (!translationOn() && translateActive) endTranslate()
         syncEmojiPickerBottomBar()
         applyIncognito()
     }
@@ -1170,6 +1116,9 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
         autocorrectEligibleField = isAutocorrectEligibleInputType(attribute?.inputType ?: 0)
         isPasswordField = isPasswordInputType(attribute?.inputType ?: 0)
         updateShortcutFieldFlags(attribute?.inputType ?: 0)
+        // Hardware-keyboard path may never reach onStartInputView: gate learning here too.
+        if (::dictionaryEngine.isInitialized) applyIncognito()
+        if (isPasswordField) editHistory.clear()
         lastUndoRevertUptimeMs = 0L
         lastDeleteEventUptimeMs = 0L
         super.onStartInput(attribute, restarting)
@@ -2684,22 +2633,8 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
     }
 
     private fun updateShortcutFieldFlags(inputType: Int) {
-        val inputClass = inputType and EditorInfo.TYPE_MASK_CLASS
-        val inputVariation = inputType and EditorInfo.TYPE_MASK_VARIATION
-        val noSuggestions = (inputType and EditorInfo.TYPE_TEXT_FLAG_NO_SUGGESTIONS) != 0
-        shortcutFieldBlocked = isPasswordField ||
-            noSuggestions ||
-            inputType == EditorInfo.TYPE_NULL ||
-            inputClass == EditorInfo.TYPE_CLASS_NUMBER ||
-            inputClass == EditorInfo.TYPE_CLASS_PHONE ||
-            inputClass == EditorInfo.TYPE_CLASS_DATETIME ||
-            (inputClass == EditorInfo.TYPE_CLASS_TEXT && (
-                inputVariation == EditorInfo.TYPE_TEXT_VARIATION_URI ||
-                    inputVariation == EditorInfo.TYPE_TEXT_VARIATION_FILTER
-                ))
-        shortcutEmailField = inputClass == EditorInfo.TYPE_CLASS_TEXT &&
-            (inputVariation == EditorInfo.TYPE_TEXT_VARIATION_EMAIL_ADDRESS ||
-                inputVariation == EditorInfo.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS)
+        shortcutFieldBlocked = InputFieldPolicy.isShortcutBlocked(inputType, isPasswordField)
+        shortcutEmailField = InputFieldPolicy.isEmailField(inputType)
     }
 
     private fun performSoftUndoFeedback() {
@@ -3329,7 +3264,11 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
         return EditHistory.State(t, ex.selectionStart, ex.selectionEnd)
     }
 
-    private fun recordHistory() { fieldState()?.let { editHistory.observe(it) } }
+    /** Never snapshot password / incognito fields (not even in memory). Opt-in feature only. */
+    private fun recordHistory() {
+        if (isPasswordField || isIncognito()) { editHistory.clear(); return }
+        fieldState()?.let { editHistory.observe(it) }
+    }
 
     /**
      * Swipe Gestures: undo / redo one word, delete run or paste. Uses the keyboard's own
@@ -5559,11 +5498,13 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
     // ---------------------------------------------------------------- Translate
 
     /** On-device translation (ML Kit); tests swap in a fake. */
-    var translator: com.jboard.keyboard.translate.KeyboardTranslator = com.jboard.keyboard.translate.MlKitTranslator()
+    var translator: com.jboard.keyboard.translate.KeyboardTranslator = com.jboard.keyboard.translate.UnavailableTranslator()
     private var translatePanel: com.jboard.keyboard.view.TranslatePanelView? = null
     /** Translate takes up to this much pasted text at once. */
     private val TRANSLATE_MAX_CHARS = 5000
     private var translateActive = false
+    /** Tests: whether Translate mode is showing. */
+    internal fun translateActiveForTest() = translateActive
     private var translateFrom = "en"
     private var translateTo = "es"
     private val translateScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main)
@@ -5580,7 +5521,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
     fun voiceLocaleForTest(): String = voiceLocaleFor(currentLanguage)
     fun koWordBufferForTest(): String = koWordBuffer.toString()
     fun viStateForTest(): Pair<String, String> = viComposing to viRaw
-    fun syncCoreShortcutsForTest() = syncCoreShortcuts()
+    fun syncCoreShortcutsForTest() = syncCoreShortcuts(force = true)
     fun coreHandleForTest(): Long = coreHandle
     var touchOffsetResetCountForTest: Int = 0
         private set
@@ -5644,7 +5585,9 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
     }
 
     /** Settings › Translate Button: the mic key opens Translate instead. */
-    private fun translateKeyOn() = preferences.translateKey && preferences.translationEnabled
+    /** Translate is offered only when the user enabled it AND this build has an engine. */
+    private fun translationOn() = preferences.translationEnabled && translator.isAvailable
+    private fun translateKeyOn() = preferences.translateKey && translationOn()
     /** Tools Key: only without the bar under the keys (and not in short landscape, which has no room). */
     private fun toolsKeyOn(shortLand: Boolean) = preferences.toolsKey && !preferences.keysBelowKeyboard && !shortLand
 
@@ -5676,7 +5619,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
             "globe" -> if (preferences.enabledLanguages.size > 1) bar.tool(item.icon, tr("Next Keyboard")) { onLanguageSwitch() }
             "emoji" -> bar.tool(item.icon, tr("Emoji")) { showEmojiPicker() }
             "dictation" -> if (preferences.dictationEnabled) bar.tool(item.icon, tr("Dictation")) { toggleDictation() }
-            "translate" -> if (preferences.translationEnabled) bar.tool(item.icon, tr("Translate")) { if (translateActive) endTranslate() else startTranslate() }
+            "translate" -> if (translationOn()) bar.tool(item.icon, tr("Translate")) { if (translateActive) endTranslate() else startTranslate() }
             "clipboard" -> if (preferences.clipboardHistoryEnabled) bar.tool(item.icon, tr("Clipboard")) { showClipboardDrawer() }
             "float" -> if (!isWideScreen()) bar.tool(item.icon, tr(if (preferences.floatingKeyboard) "Dock Keyboard" else "Floating Keyboard")) { toggleFloating() }
             "settings" -> bar.tool(item.icon, tr("Keyboard Settings…")) { openSettings() }
@@ -5768,7 +5711,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
 
     /** Translate mode (keyboard menu › Translate): a glass card replaces the prediction bar while in use. */
     fun startTranslate() {
-        if (!preferences.translationEnabled) return
+        if (!translationOn()) return
         showMainKeyboard()
         val panel = translatePanel ?: com.jboard.keyboard.view.TranslatePanelView(this, currentTheme).also { p ->
             p.onClose = { endTranslate() }
