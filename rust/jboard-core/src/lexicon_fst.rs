@@ -23,20 +23,88 @@ const MAX_PREFIX_SCAN: usize = 3_500;
 const MAX_MAPPED_PREFIX_SCAN_SHORT: usize = 1_750;
 const MAX_MAPPED_PREFIX_SCAN: usize = 3_500;
 
-/// Smoothly ranks prefix matches by frequency while boosting exact matches and gently penalizing
-/// overly long tail completions so natural everyday words surface ahead of obscure compounds.
+/// Smoothly ranks prefix matches by frequency while gently boosting exact matches and lightly
+/// penalizing overly long tail completions so common base stems surface ahead of obscure compounds
+/// without crushing Zipf-scaled English/VI/KO lexicon weights.
 #[inline]
 fn rank_prefix_score(freq: u64, prefix_chars: usize, candidate_chars: usize) -> u64 {
     let extra = candidate_chars.saturating_sub(prefix_chars);
     if extra == 0 {
-        freq.saturating_mul(3) / 2
-    } else if extra <= 2 {
+        freq.saturating_add(freq / 16)
+    } else if extra <= 8 {
         freq
     } else {
-        // Gentle denominator: +25% penalty per extra char beyond +2.
-        let denom = 4u64.saturating_add((extra - 2) as u64);
-        freq.saturating_mul(4) / denom
+        // Gentle ~1% penalty per extra char beyond +8 (capped at +20).
+        let over = (extra - 8).min(20) as u128;
+        ((freq as u128 * 100) / (100 + over)) as u64
     }
+}
+
+/// Checks whether an ASCII candidate is an inflected/plural/possessive variant of a strong base
+/// stem already present in `map`, returning a gently demoted score so base stems surface in Top-3.
+/// Zero heap allocations (operates directly on byte slices and a stack buffer).
+#[inline]
+fn demote_ascii_inflection(
+    map: &Map<BackingBytes>,
+    key_bytes: &[u8],
+    raw_freq: u64,
+    score: u64,
+) -> u64 {
+    let len = key_bytes.len();
+    if len < 4 || !key_bytes.is_ascii() {
+        return score;
+    }
+
+    // Possessives / contractions (e.g., "tomorrow's", "keyboard's", "clip's").
+    if key_bytes.contains(&b'\'') {
+        return ((score as u128 * 88) / 100) as u64;
+    }
+
+    // Require the base stem to have peer/primary frequency (>= 90% of raw_freq on Zipf scale)
+    // so dominant plural/canonical words like "congratulations" or "morning" are not demoted.
+    let min_stem_freq = raw_freq.saturating_sub(raw_freq / 10);
+    let has_strong_stem = |stem: &[u8]| -> bool {
+        stem.len() >= 3 && map.get(stem).is_some_and(|f| f >= min_stem_freq)
+    };
+    let demoted = ((score as u128 * 92) / 100) as u64;
+
+    // Past / participial "-ed" (e.g., "developed", "defined", "scheduled", "delivered").
+    if len >= 5 && key_bytes.ends_with(b"ed") {
+        if has_strong_stem(&key_bytes[..len - 2]) || has_strong_stem(&key_bytes[..len - 1]) {
+            return demoted;
+        }
+    }
+
+    // Progressive / gerund "-ing" (e.g., "developing", "screening", "delivering", "scheduling").
+    if len >= 7 && key_bytes.ends_with(b"ing") {
+        let stem = &key_bytes[..len - 3];
+        if stem.len() >= 4 && has_strong_stem(stem) {
+            return demoted;
+        }
+        if stem.len() >= 3 && stem.len() < 63 {
+            let mut buf = [0u8; 64];
+            buf[..stem.len()].copy_from_slice(stem);
+            buf[stem.len()] = b'e';
+            if has_strong_stem(&buf[..=stem.len()]) {
+                return demoted;
+            }
+        }
+    }
+
+    // Plural / 3rd-person "-s" / "-es" (e.g., "restaurants", "clips", "definitions", "screens").
+    if key_bytes[len - 1] == b's'
+        && !key_bytes.ends_with(b"ss")
+        && !key_bytes.ends_with(b"us")
+        && !key_bytes.ends_with(b"is")
+    {
+        if has_strong_stem(&key_bytes[..len - 1])
+            || (len >= 5 && key_bytes.ends_with(b"es") && has_strong_stem(&key_bytes[..len - 2]))
+        {
+            return demoted;
+        }
+    }
+
+    score
 }
 
 const HANGUL_BASE: u32 = 0xAC00;
@@ -260,7 +328,17 @@ impl LexiconFst {
             }
             scanned += 1;
             if let Ok(word) = std::str::from_utf8(key_bytes) {
-                let freq = rank_prefix_score(raw_freq, prefix_chars, word.chars().count());
+                let mut freq = rank_prefix_score(raw_freq, prefix_chars, word.chars().count());
+                // Fast reject before inflection lookup or heap allocation when top-k is already full.
+                if results.len() == limit && freq < results[limit - 1].1 {
+                    if scanned >= scan_limit {
+                        break;
+                    }
+                    continue;
+                }
+                if key_bytes.len() > lower_bytes.len() {
+                    freq = demote_ascii_inflection(map, key_bytes, raw_freq, freq);
+                }
                 if results.len() < limit {
                     results.push((word.to_owned(), freq));
                     if results.len() == limit {
@@ -939,5 +1017,117 @@ mod tests {
         let dist = fst.next_char_distribution("a");
         assert_eq!(dist[0].0, 'a');
         assert!(dist[0].1.is_finite());
+    }
+
+    #[test]
+    fn test_en_prefix_recall_at_3_base_stems_against_real_fst() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../app/src/main/assets/fst/en.fst");
+        let bytes = std::fs::read(&path)
+            .unwrap_or_else(|e| panic!("en.fst must exist at {}: {e}", path.display()));
+        let fst = LexiconFst::from_bytes(bytes).expect("en.fst must parse");
+
+        let cases: &[(&str, &str)] = &[
+            ("tomo", "tomorrow"),
+            ("diff", "different"),
+            ("impo", "important"),
+            ("sche", "schedule"),
+            ("deve", "developer"),
+            ("keyb", "keyboard"),
+            ("scre", "screenshot"),
+            ("clip", "clipboard"),
+            ("down", "download"),
+            ("pass", "password"),
+            ("rest", "restaurant"),
+            ("deli", "delivery"),
+            ("cong", "congratulations"),
+            ("defi", "definitely"),
+            ("prob", "problem"),
+            ("beau", "beautiful"),
+            ("comf", "comfortable"),
+            ("nece", "necessary"),
+            ("avai", "available"),
+            ("expe", "experience"),
+        ];
+
+        let mut hits_p4 = 0usize;
+        let mut misses_p4 = Vec::new();
+        let mut hits_p5 = 0usize;
+        let mut misses_p5 = Vec::new();
+
+        for &(p4, target) in cases {
+            let top3_p4 = fst.suggest_prefix(p4, 3);
+            if top3_p4.iter().any(|(w, _)| w == target) {
+                hits_p4 += 1;
+            } else {
+                misses_p4.push(format!("{p4}->{target} got {top3_p4:?}"));
+            }
+
+            let p5 = &target[..5.min(target.len())];
+            let top3_p5 = fst.suggest_prefix(p5, 3);
+            if top3_p5.iter().any(|(w, _)| w == target) {
+                hits_p5 += 1;
+            } else {
+                misses_p5.push(format!("{p5}->{target} got {top3_p5:?}"));
+            }
+        }
+
+        assert!(
+            hits_p4 >= 18,
+            "EN 4-char prefix Recall@3 must be >= 18/20 (90%), got {hits_p4}/20; misses={misses_p4:?}"
+        );
+        assert!(
+            hits_p5 >= 18,
+            "EN 5-char prefix Recall@3 must be >= 18/20 (90%), got {hits_p5}/20; misses={misses_p5:?}"
+        );
+
+        // Verify base stems rank ahead of plural/inflected variants.
+        let rest_top = fst.suggest_prefix("resta", 3);
+        assert_eq!(rest_top[0].0, "restaurant", "base stem 'restaurant' must rank ahead of 'restaurants': {rest_top:?}");
+        let sched_top = fst.suggest_prefix("sched", 3);
+        assert_eq!(sched_top[0].0, "schedule", "base stem 'schedule' must rank ahead of 'scheduled'/'schedules': {sched_top:?}");
+        let keyb_top = fst.suggest_prefix("keyb", 3);
+        assert_eq!(keyb_top[0].0, "keyboard", "base stem 'keyboard' must rank ahead of 'keyboards': {keyb_top:?}");
+    }
+
+    #[test]
+    fn test_prefix_ranking_demotes_inflections_and_preserves_vi_ko() {
+        let en = LexiconFst::build_from_pairs(&[
+            ("develop", 713_000),
+            ("developed", 718_000),
+            ("developing", 703_000),
+            ("developer", 696_000),
+            ("development", 779_000),
+            ("tomorrow", 674_000),
+            ("tomorrow's", 680_000),
+        ])
+        .unwrap();
+
+        let deve = en.suggest_prefix("deve", 3);
+        let deve_words: Vec<&str> = deve.iter().map(|(w, _)| w.as_str()).collect();
+        assert_eq!(deve_words, vec!["development", "develop", "developer"]);
+
+        let tomo = en.suggest_prefix("tomo", 2);
+        assert_eq!(tomo[0].0, "tomorrow");
+
+        // Verify real VI and KO FST exact/prefix lookups remain accurate.
+        let assets = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../app/src/main/assets/fst");
+        let vi_fst = LexiconFst::from_bytes(std::fs::read(assets.join("vi.fst")).unwrap()).unwrap();
+        let vi_hits = vi_fst.suggest_prefix("tiếng", 3);
+        assert!(
+            vi_hits.iter().any(|(w, _)| w == "tiếng")
+                && vi_hits
+                    .first()
+                    .is_some_and(|(w, _)| w.starts_with("tiếng")),
+            "VI exact prefix 'tiếng' must include 'tiếng' in Top-3 and start with 'tiếng', got {vi_hits:?}"
+        );
+
+        let ko_fst = LexiconFst::from_bytes(std::fs::read(assets.join("ko.fst")).unwrap()).unwrap();
+        let ko_hits = ko_fst.suggest_prefix("안녕", 3);
+        assert!(
+            ko_hits.iter().any(|(w, _)| w == "안녕" || w == "안녕하세요"),
+            "KO prefix '안녕' must surface 안녕/안녕하세요 in Top-3, got {ko_hits:?}"
+        );
     }
 }
