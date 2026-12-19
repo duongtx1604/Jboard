@@ -140,8 +140,14 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
     private var lastViReopenAt: Long = 0L
     private var telexDisabledField: Boolean = false
     private var isPasswordField: Boolean = false
+    private var shortcutFieldBlocked: Boolean = false
+    private var shortcutEmailField: Boolean = false
     /** Uptime when Backspace last undid an autocorrection (guards stale onUpdateSelection). */
     private var lastAutocorrectUndoAt: Long = 0L
+    /** Uptime of last smooth undo revert (swallows accidental held-Backspace key-repeat for 240ms). */
+    private var lastUndoRevertUptimeMs: Long = 0L
+    /** Uptime of previous onDelete() invocation to distinguish key-repeat (<130ms) from a fresh tap. */
+    private var lastDeleteEventUptimeMs: Long = 0L
     /**
      * Set whenever the user backspaces into / manually reopens an existing word, or undoes an
      * autocorrection via Backspace. Suggestions still appear on the strip, but Space/punctuation
@@ -1142,6 +1148,9 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
         lastAutocorrectUndoAt = 0L
         autocorrectEligibleField = isAutocorrectEligibleInputType(attribute?.inputType ?: 0)
         isPasswordField = isPasswordInputType(attribute?.inputType ?: 0)
+        updateShortcutFieldFlags(attribute?.inputType ?: 0)
+        lastUndoRevertUptimeMs = 0L
+        lastDeleteEventUptimeMs = 0L
         super.onStartInput(attribute, restarting)
         wordBuffer.clear()
         currentWordTouches.clear()
@@ -1163,6 +1172,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
         if (com.jboard.keyboard.i18n.I18n.current != builtLanguage && rootLayout != null) setInputView(onCreateInputView())
         super.onStartInputView(info, restarting)
         isPasswordField = isPasswordInputType(info?.inputType ?: 0)
+        updateShortcutFieldFlags(info?.inputType ?: 0)
         updateTopBarVisibility()
         checkClipRunnables.forEach { mainHandler.removeCallbacks(it) }
         clipboardHelper.checkCurrentClip()
@@ -2578,7 +2588,40 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
         return true
     }
 
+    private fun updateShortcutFieldFlags(inputType: Int) {
+        val inputClass = inputType and EditorInfo.TYPE_MASK_CLASS
+        val inputVariation = inputType and EditorInfo.TYPE_MASK_VARIATION
+        val noSuggestions = (inputType and EditorInfo.TYPE_TEXT_FLAG_NO_SUGGESTIONS) != 0
+        shortcutFieldBlocked = isPasswordField ||
+            noSuggestions ||
+            (inputClass == EditorInfo.TYPE_CLASS_TEXT && inputVariation == EditorInfo.TYPE_TEXT_VARIATION_URI)
+        shortcutEmailField = inputClass == EditorInfo.TYPE_CLASS_TEXT &&
+            (inputVariation == EditorInfo.TYPE_TEXT_VARIATION_EMAIL_ADDRESS ||
+                inputVariation == EditorInfo.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS)
+    }
+
+    private fun performSoftUndoFeedback() {
+        if (preferences.hapticsEnabled) {
+            keyboardView?.performHapticFeedback(
+                android.view.HapticFeedbackConstants.CLOCK_TICK,
+                android.view.HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING
+            )
+        }
+    }
+
     override fun onDelete() {
+        val nowDeleteMs = android.os.SystemClock.uptimeMillis()
+        val deltaSinceLastDelete = nowDeleteMs - lastDeleteEventUptimeMs
+        lastDeleteEventUptimeMs = nowDeleteMs
+        // Smooth post-undo repeat guard: if Backspace was held slightly after reverting an
+        // autocorrection/shortcut, swallow accidental rapid key-repeat (<130ms) for 240ms
+        // so the user isn't startled by their restored word immediately losing letters.
+        if (lastUndoRevertUptimeMs > 0L &&
+            (nowDeleteMs - lastUndoRevertUptimeMs) < 240L &&
+            deltaSinceLastDelete < 130L
+        ) {
+            return
+        }
         cursorWordFix = null
         if (wtDescribeActive) {
             writingToolsView?.deleteInstructionChar()
@@ -2624,12 +2667,14 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
                 undoRecord.autocorrectedTo.length
             }
             lastAutocorrectUndoAt = android.os.SystemClock.uptimeMillis()
+            lastUndoRevertUptimeMs = lastAutocorrectUndoAt
             lastKeyWasSpace = false
             spaceFollowedWord = false
             lastSpacePressTime = 0L
             manualEditNoAutocorrect = true
             currentWordTouches.clear()
             clearCoreTouches()
+            performSoftUndoFeedback()
             when (currentLanguage) {
                 LanguageLayout.VIETNAMESE -> {
                     val orig = undoRecord.originalTyped
@@ -2647,7 +2692,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
                     ic.setComposingText(orig, 1)
                     ic.endBatchEdit()
                     wordBuffer.clear()
-                    updateVietnameseSuggestions()
+                    suggestionStripView?.showSmoothUndoRevert(orig, undoRecord.autocorrectedTo)
                 }
                 LanguageLayout.KOREAN -> {
                     val orig = undoRecord.originalTyped
@@ -2659,7 +2704,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
                     koCommittedPrefix.append(orig)
                     koWordBuffer.append(orig)
                     wordBuffer.clear()
-                    updateKoreanSuggestions()
+                    suggestionStripView?.showSmoothUndoRevert(orig, undoRecord.autocorrectedTo)
                 }
                 else -> {
                     ic.beginBatchEdit()
@@ -2669,7 +2714,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
                     dictionaryEngine.learnWordNow(undoRecord.originalTyped)
                     wordBuffer.clear()
                     if (!isIncognito() && !isPasswordField) wordBuffer.append(undoRecord.originalTyped)
-                    updateSuggestions()
+                    suggestionStripView?.showSmoothUndoRevert(undoRecord.originalTyped, undoRecord.autocorrectedTo)
                 }
             }
             return
@@ -3873,15 +3918,58 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
         } catch (_: Exception) {
             return true
         }
-        return com.jboard.keyboard.dictionary.TextReplacementManager.hasStandaloneLeftBoundary(
+        val after = try {
+            ic.getTextAfterCursor(1, 0)?.toString().orEmpty()
+        } catch (_: Exception) {
+            ""
+        }
+        return com.jboard.keyboard.dictionary.TextReplacementManager.hasBilateralWordBoundary(
             textBeforeCursor = before,
+            textAfterCursor = after,
             token = displayedToken
         )
     }
 
+    /**
+     * Commits an expanded shortcut [phrase] + [separator], honouring Espanso-style `$|$`
+     * cursor placement if present (moving cursor cleanly back inside brackets/quotes).
+     * Returns the actual committed phrase (with `$|$` stripped).
+     */
+    private fun commitShortcutWithCursor(
+        ic: android.view.inputmethod.InputConnection,
+        phrase: String,
+        separator: String
+    ): String {
+        val (cleanPhrase, charsAfterCursor) =
+            com.jboard.keyboard.dictionary.TextReplacementManager.splitCursorMarker(phrase)
+        if (charsAfterCursor != null) {
+            ic.commitText(cleanPhrase, 1)
+            val beforeNow = try {
+                ic.getTextBeforeCursor(cleanPhrase.length + 64, 0)?.length
+            } catch (_: Exception) { null }
+            val extracted = try {
+                ic.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0)
+            } catch (_: Exception) { null }
+            val cursorNow = extracted?.selectionEnd ?: beforeNow
+            if (cursorNow != null && cursorNow >= charsAfterCursor) {
+                val targetPos = (cursorNow - charsAfterCursor).coerceAtLeast(0)
+                ic.setSelection(targetPos, targetPos)
+            }
+            return cleanPhrase
+        }
+        ic.commitText(cleanPhrase + separator, 1)
+        return cleanPhrase
+    }
+
     private fun matchTextReplacement(raw: String, composed: String, triggerIsBoundary: Boolean): String? {
         if (raw.isEmpty() && composed.isEmpty()) return null
+        if (shortcutFieldBlocked) return null
         val displayed = composed.ifEmpty { raw }
+        if (shortcutEmailField && displayed.all { it.isLetterOrDigit() }) {
+            // In email fields, block plain alphanumeric shorthand (e.g. k, h, omw) while
+            // still allowing intentional symbol triggers (e.g. @@ -> myemail@gmail.com).
+            return null
+        }
         if (!isCurrentTokenOnStandaloneLeftBoundary(currentInputConnection, displayed)) {
             return null
         }
@@ -3935,8 +4023,24 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
         if (!before.endsWith(undo.expandedWithSeparator)) return false
         ic.beginBatchEdit()
         ic.deleteSurroundingText(undo.expandedWithSeparator.length, 0)
-        ic.commitText(undo.originalTyped, 1)
+        if (currentLanguage == LanguageLayout.VIETNAMESE) {
+            val orig = undo.originalTyped
+            if (coreHandle != 0L) {
+                val res = JboardCore.viRebuild(coreHandle, orig)
+                viComposing = orig
+                viRaw = res.raw.ifEmpty { orig }
+            } else {
+                viComposing = orig
+                viRaw = orig
+            }
+            lastViReopenAt = android.os.SystemClock.uptimeMillis()
+            ic.setComposingText(orig, 1)
+        } else {
+            ic.commitText(undo.originalTyped, 1)
+        }
         ic.endBatchEdit()
+        lastUndoRevertUptimeMs = android.os.SystemClock.uptimeMillis()
+        performSoftUndoFeedback()
         dictionaryEngine.undoManager.reset()
         suppressedShortcutOnce = undo.originalTyped.trim().lowercase()
         lastKeyWasSpace = false
@@ -3945,14 +4049,13 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
         wordBuffer.clear()
         currentWordTouches.clear()
         clearCoreTouches()
-        if (currentLanguage == LanguageLayout.VIETNAMESE) {
-            viComposing = ""
-            viRaw = ""
-            if (coreHandle != 0L) JboardCore.viReset(coreHandle)
-        } else if (currentLanguage == LanguageLayout.KOREAN) {
+        if (currentLanguage == LanguageLayout.KOREAN) {
             resetKoState()
+        } else if (currentLanguage != LanguageLayout.VIETNAMESE && !isIncognito() && !isPasswordField) {
+            wordBuffer.append(undo.originalTyped)
         }
-        updateNextWordPredictions()
+        val expandedPlain = undo.expandedWithSeparator.trimEnd()
+        suggestionStripView?.showSmoothUndoRevert(undo.originalTyped, expandedPlain)
         return true
     }
 
@@ -3962,6 +4065,35 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
     }
 
     private fun tryExpandEnglishShortcut(ic: android.view.inputmethod.InputConnection, separator: String): Boolean {
+        if (shortcutFieldBlocked) return false
+        val beforeFull = try { ic.getTextBeforeCursor(64, 0)?.toString().orEmpty() } catch (_: Exception) { "" }
+        val afterFull = try { ic.getTextAfterCursor(1, 0)?.toString().orEmpty() } catch (_: Exception) { "" }
+        dictionaryEngine.textReplacementManager.findMultiWordReplacement(
+            textBeforeCursor = beforeFull,
+            textAfterCursor = afterFull,
+            triggerIsBoundary = true,
+            activeLang = activeShortcutLang()
+        )?.let { (matchLen, rawPhrase) ->
+            val orig = beforeFull.takeLast(matchLen)
+            val cased = com.jboard.keyboard.dictionary.TextReplacementManager.applyShortcutCase(
+                phrase = rawPhrase,
+                raw = orig,
+                composed = orig,
+                locale = currentShortcutLocale()
+            )
+            ic.beginBatchEdit()
+            ic.deleteSurroundingText(matchLen, 0)
+            val committed = commitShortcutWithCursor(ic, cased, separator)
+            ic.endBatchEdit()
+            recordTextReplacementUndo(original = orig, expanded = committed, separator = if (cased.contains("\$|\$")) "" else separator)
+            manualEditNoAutocorrect = false
+            wordBuffer.clear()
+            currentWordTouches.clear()
+            clearCoreTouches()
+            updateNextWordPredictions()
+            refreshAutoCapitalization()
+            return true
+        }
         val word = wordBuffer.toString()
         val token = lastTokenBeforeCursor(ic)
         val candidates = listOf(token, word).filter { it.isNotEmpty() }.distinct()
@@ -3971,9 +4103,9 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
             if (!before.endsWith(cand)) continue
             ic.beginBatchEdit()
             ic.deleteSurroundingText(cand.length, 0)
-            ic.commitText(phrase + separator, 1)
+            val committed = commitShortcutWithCursor(ic, phrase, separator)
             ic.endBatchEdit()
-            recordTextReplacementUndo(original = cand, expanded = phrase, separator = separator)
+            recordTextReplacementUndo(original = cand, expanded = committed, separator = if (phrase.contains("\$|\$")) "" else separator)
             manualEditNoAutocorrect = false
             wordBuffer.clear()
             currentWordTouches.clear()
@@ -4782,10 +4914,10 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
                 if (coreHandle != 0L) JboardCore.viReset(coreHandle)
                 clearCoreTouches()
                 ic.beginBatchEdit()
-                ic.commitText(phrase + separator, 1)
+                val committed = commitShortcutWithCursor(ic, phrase, separator)
                 ic.endBatchEdit()
-                recordTextReplacementUndo(original = orig, expanded = phrase, separator = separator)
-                committedWord = phrase
+                recordTextReplacementUndo(original = orig, expanded = committed, separator = if (phrase.contains("\$|\$")) "" else separator)
+                committedWord = committed
             } else {
                 val committed = (if (coreHandle != 0L) JboardCore.viCommitWord(coreHandle) else "").ifEmpty { currentComposing }
                 val spatialFix = if (space) {

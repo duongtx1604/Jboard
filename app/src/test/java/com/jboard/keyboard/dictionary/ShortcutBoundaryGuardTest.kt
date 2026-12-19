@@ -1,6 +1,8 @@
 package com.jboard.keyboard.dictionary
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -98,5 +100,31 @@ class ShortcutBoundaryGuardTest {
                 TextReplacementManager.hasStandaloneLeftBoundary(beforeCursor, token)
             )
         }
+    }
+
+    @Test
+    fun bilateralRightBoundaryBlocksMidWordEditing() {
+        assertFalse(TextReplacementManager.hasBilateralWordBoundary("em k", "ết", "k"))
+        assertFalse(TextReplacementManager.hasBilateralWordBoundary("em k", "123", "k"))
+        assertFalse(TextReplacementManager.hasBilateralWordBoundary("omw", "s", "omw"))
+        assertTrue(TextReplacementManager.hasBilateralWordBoundary("em k", "", "k"))
+        assertTrue(TextReplacementManager.hasBilateralWordBoundary("em k", " đi", "k"))
+        assertTrue(TextReplacementManager.hasBilateralWordBoundary("em k", ")", "k"))
+        assertTrue(TextReplacementManager.hasBilateralWordBoundary("em k", ".", "k"))
+    }
+
+    @Test
+    fun espansoCursorMarkerSplitsCleanly() {
+        val (clean1, back1) = TextReplacementManager.splitCursorMarker("「\$|\$」")
+        assertEquals("「」", clean1)
+        assertEquals(1, back1)
+
+        val (clean2, back2) = TextReplacementManager.splitCursorMarker("[\$|\$]()")
+        assertEquals("[]()", clean2)
+        assertEquals(3, back2)
+
+        val (clean3, back3) = TextReplacementManager.splitCursorMarker("không")
+        assertEquals("không", clean3)
+        assertNull(back3)
     }
 }

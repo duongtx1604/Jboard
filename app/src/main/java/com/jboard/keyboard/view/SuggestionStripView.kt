@@ -147,6 +147,33 @@ class SuggestionStripView @JvmOverloads constructor(
         invalidate()
     }
 
+    /**
+     * Calm, non-jarring visual feedback right after Backspace reverts an autocorrection or
+     * text-replacement expansion: gently cross-fades the strip (160ms) showing the restored
+     * original word in the left slot and the reverted candidate in the center slot for 1-tap restore.
+     */
+    fun showSmoothUndoRevert(original: String, revertedFrom: String) {
+        val orig = original.trim()
+        val prev = revertedFrom.trim()
+        if (orig.isEmpty()) return
+        raw = orig
+        slots[0] = orig
+        slots[1] = if (prev.isNotEmpty() && !prev.equals(orig, ignoreCase = true)) prev else ""
+        slots[2] = ""
+        autocorrectSlot = -1
+        emojiSlot = -1
+        invalidate()
+        animate().cancel()
+        alpha = 0.35f
+        translationY = 4f * resources.displayMetrics.density
+        animate()
+            .alpha(1f)
+            .translationY(0f)
+            .setDuration(160L)
+            .setInterpolator(android.view.animation.DecelerateInterpolator())
+            .start()
+    }
+
     /** The clip the bar offers to paste right now, if any. */
     val quickPasteText: String? get() = quickPaste
 

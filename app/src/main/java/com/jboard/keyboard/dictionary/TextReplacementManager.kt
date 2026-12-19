@@ -264,6 +264,37 @@ class TextReplacementManager(context: Context) {
         return preset.size
     }
 
+    /**
+     * Reverse-suffix multi-word shortcut matcher (Espanso-style): finds the longest multi-word
+     * shortcut (key containing whitespace) at the end of [textBeforeCursor] on a valid bilateral
+     * word boundary. Returns `(matchedKeyLength, phrase)` or null.
+     */
+    fun findMultiWordReplacement(
+        textBeforeCursor: String,
+        textAfterCursor: String,
+        triggerIsBoundary: Boolean,
+        activeLang: String = LANG_ALL
+    ): Pair<Int, String>? {
+        if (textBeforeCursor.isEmpty() || !isValidTokenRightBoundary(textAfterCursor)) return null
+        val lowerBefore = textBeforeCursor.lowercase()
+        val normActive = normalizeLang(activeLang)
+        var bestLen = 0
+        var bestPhrase: String? = null
+        for ((key, entry) in userShortcuts) {
+            if (!key.any { it.isWhitespace() }) continue
+            if (entry.lang != LANG_ALL && normActive != LANG_ALL && entry.lang != normActive) continue
+            if (!(triggerIsBoundary || globalInstantExpand || entry.instant)) continue
+            if (lowerBefore.endsWith(key)) {
+                val prefix = lowerBefore.substring(0, lowerBefore.length - key.length)
+                if (isValidTokenLeftBoundary(prefix) && key.length > bestLen) {
+                    bestLen = key.length
+                    bestPhrase = entry.phrase
+                }
+            }
+        }
+        return bestPhrase?.let { bestLen to it }
+    }
+
     fun deleteShortcut(shortcut: String) {
         val s = shortcut.trim().lowercase()
         userShortcuts.remove(s)
@@ -549,6 +580,42 @@ class TextReplacementManager(context: Context) {
                 textBeforeCursor
             }
             return isValidTokenLeftBoundary(prefix)
+        }
+
+        /**
+         * Right-boundary guard: returns `true` when [textAfterCursor] is empty, whitespace,
+         * or non-alphanumeric punctuation/closing delimiter. Blocks mid-word expansion (`k|ết`).
+         */
+        fun isValidTokenRightBoundary(textAfterCursor: String): Boolean {
+            if (textAfterCursor.isEmpty()) return true
+            val next = textAfterCursor[0]
+            if (next.isWhitespace() || next == '\u00A0' || next == '\u200B') return true
+            return !next.isLetterOrDigit()
+        }
+
+        /**
+         * Bilateral (left + right) standalone boundary check for a typed [token].
+         */
+        fun hasBilateralWordBoundary(
+            textBeforeCursor: String,
+            textAfterCursor: String,
+            token: String
+        ): Boolean =
+            hasStandaloneLeftBoundary(textBeforeCursor, token) &&
+                isValidTokenRightBoundary(textAfterCursor)
+
+        /**
+         * Espanso-style cursor marker (`$|$`) splitter.
+         * Returns `(cleanPhrase, charsAfterCursor)` where `charsAfterCursor` is non-null when
+         * the phrase contained `$|$` so the IME can position the cursor cleanly at the marker.
+         */
+        fun splitCursorMarker(phrase: String): Pair<String, Int?> {
+            val marker = "\$|\$"
+            val idx = phrase.indexOf(marker)
+            if (idx < 0) return phrase to null
+            val before = phrase.substring(0, idx)
+            val after = phrase.substring(idx + marker.length)
+            return (before + after) to after.length
         }
 
         private const val PREFS_NAME = "jboard_text_replacements"
