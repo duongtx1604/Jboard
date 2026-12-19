@@ -4,7 +4,9 @@ import android.service.textservice.SpellCheckerService
 import android.view.textservice.SentenceSuggestionsInfo
 import android.view.textservice.SuggestionsInfo
 import android.view.textservice.TextInfo
+import com.jboard.keyboard.core.JboardCore
 import com.jboard.keyboard.dictionary.DictionaryEngine
+import com.jboard.keyboard.layout.LanguageLayout
 
 /**
  * System spell checker (Settings › Spell checker): apps underline misspelled words in
@@ -49,12 +51,40 @@ class JboardSpellCheckerService : SpellCheckerService() {
             return e
         }
 
+        private fun nativeLangCode(lang: LanguageLayout): Int? = when (lang) {
+            LanguageLayout.QWERTY -> JboardCore.LANG_EN
+            LanguageLayout.VIETNAMESE -> JboardCore.LANG_VI
+            LanguageLayout.KOREAN -> JboardCore.LANG_KO
+            else -> null
+        }
+
+        private fun useNativeCore(): Boolean =
+            (useNativeCoreOverrideForTest ?: JboardCore.isNativeLoaded) && nativeLangCode(wanted) != null
+
         override fun onGetSuggestions(textInfo: TextInfo?, suggestionsLimit: Int): SuggestionsInfo =
             check(textInfo?.text.orEmpty(), suggestionsLimit, textInfo?.cookie ?: 0, textInfo?.sequence ?: 0)
 
         override fun onGetSentenceSuggestionsMultiple(textInfos: Array<out TextInfo>?, suggestionsLimit: Int): Array<SentenceSuggestionsInfo> {
             val items = textInfos ?: return emptyArray()
             if (items.isEmpty()) return emptyArray()
+            if (useNativeCore()) {
+                val langCode = nativeLangCode(wanted)!!
+                val handle = JboardCore.sharedHandle(this@JboardSpellCheckerService)
+                return items.map { ti ->
+                    val text = ti.text.orEmpty()
+                    val infos = ArrayList<SuggestionsInfo>(); val offsets = ArrayList<Int>(); val lengths = ArrayList<Int>()
+                    var prev2 = ""
+                    var prev1 = ""
+                    for (m in WORD.findAll(text)) {
+                        val token = m.value
+                        infos += checkWithNativeCore(token, suggestionsLimit, ti.cookie, ti.sequence, handle, langCode, prev2, prev1)
+                        offsets += m.range.first; lengths += token.length
+                        prev2 = prev1
+                        prev1 = token
+                    }
+                    SentenceSuggestionsInfo(infos.toTypedArray(), offsets.toIntArray(), lengths.toIntArray())
+                }.toTypedArray()
+            }
             val resolved = resolveEngine(sentenceLoadWaitMs.coerceAtMost(loadWaitMs))
             return items.map { ti ->
                 val text = ti.text.orEmpty()
@@ -67,8 +97,52 @@ class JboardSpellCheckerService : SpellCheckerService() {
             }.toTypedArray()
         }
 
-        fun check(word: String, limit: Int, cookie: Int, seq: Int): SuggestionsInfo =
-            checkWithEngine(word, limit, cookie, seq, engine)
+        fun check(word: String, limit: Int, cookie: Int, seq: Int): SuggestionsInfo {
+            if (useNativeCore()) {
+                val langCode = nativeLangCode(wanted)!!
+                val handle = JboardCore.sharedHandle(this@JboardSpellCheckerService)
+                return checkWithNativeCore(word, limit, cookie, seq, handle, langCode, "", "")
+            }
+            return checkWithEngine(word, limit, cookie, seq, engine)
+        }
+
+        private fun checkWithNativeCore(
+            word: String,
+            limit: Int,
+            cookie: Int,
+            seq: Int,
+            handle: Long,
+            langCode: Int,
+            prev2: String,
+            prev1: String
+        ): SuggestionsInfo {
+            val w = word.trim()
+            if (handle == 0L || w.length < 2 || w.any { it.isDigit() } || !w.all { it.isLetter() || it == '\'' }) {
+                return SuggestionsInfo(SuggestionsInfo.RESULT_ATTR_IN_THE_DICTIONARY, emptyArray(), cookie, seq)
+            }
+            val maxSuggestions = limit.coerceIn(1, 5)
+            val prefixMatches = JboardCore.suggest(handle, langCode, w.lowercase(), 8)
+            if (prefixMatches.any { it.equals(w, ignoreCase = true) }) {
+                return SuggestionsInfo(SuggestionsInfo.RESULT_ATTR_IN_THE_DICTIONARY, emptyArray(), cookie, seq)
+            }
+            val fix = JboardCore.autocorrectWord(handle, langCode, prev2, prev1, w, w)
+                ?.takeIf { it.isNotBlank() && !it.equals(w, ignoreCase = false) }
+            if (fix == null) {
+                return SuggestionsInfo(SuggestionsInfo.RESULT_ATTR_IN_THE_DICTIONARY, emptyArray(), cookie, seq)
+            }
+            val fixes = ArrayList<String>(maxSuggestions)
+            fixes.add(fix)
+            if (fixes.size < maxSuggestions) {
+                for (s in prefixMatches) {
+                    if (fixes.size >= maxSuggestions) break
+                    if (!s.equals(w, ignoreCase = true) && fixes.none { it.equals(s, ignoreCase = true) }) {
+                        fixes.add(s)
+                    }
+                }
+            }
+            val attrs = SuggestionsInfo.RESULT_ATTR_LOOKS_LIKE_TYPO or SuggestionsInfo.RESULT_ATTR_HAS_RECOMMENDED_SUGGESTIONS
+            return SuggestionsInfo(attrs, fixes.toTypedArray(), cookie, seq)
+        }
 
         private fun checkWithEngine(word: String, limit: Int, cookie: Int, seq: Int, engine: DictionaryEngine): SuggestionsInfo {
             val w = word.trim()
@@ -87,6 +161,8 @@ class JboardSpellCheckerService : SpellCheckerService() {
         @Volatile var loadWaitMs = 10_000L
         /** Short per-call wait budget for sentence checks when the dictionary is not yet ready. */
         @Volatile var sentenceLoadWaitMs = 500L
+        /** Unit tests only: force native-core spell check path on host JVM. */
+        @Volatile internal var useNativeCoreOverrideForTest: Boolean? = null
         private val WORD = Regex("""[\p{L}']+""")
     }
 }

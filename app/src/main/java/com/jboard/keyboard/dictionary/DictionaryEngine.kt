@@ -6,6 +6,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import com.jboard.keyboard.core.JboardCore
 import com.jboard.keyboard.layout.LanguageLayout
 import kotlin.math.ln
 
@@ -90,8 +91,37 @@ class DictionaryEngine(private val context: Context) {
     var currentLanguage: LanguageLayout = LanguageLayout.QWERTY
         private set
 
-    /** True once the active language's dictionary has loaded. */
-    val isReady: Boolean get() = data != null && dataLanguage == currentLanguage
+    /** Active JboardCore handle provided by JboardInputMethodService (0 = use JboardCore.sharedHandle). */
+    @Volatile
+    var externalCoreHandle: Long = 0L
+
+    /** Unit tests only: override native-EN delegation mode on host JVM where libjboard_core.so isn't loaded. */
+    @Volatile
+    internal var nativeEnglishOverrideForTest: Boolean? = null
+
+    internal fun isNativeEnglishActive(language: LanguageLayout = currentLanguage): Boolean =
+        language == LanguageLayout.QWERTY && (nativeEnglishOverrideForTest ?: JboardCore.isNativeLoaded)
+
+    private fun activeNativeHandle(): Long {
+        val h = externalCoreHandle
+        if (h != 0L) return h
+        return JboardCore.sharedHandle(appContext)
+    }
+
+    private fun openAssetOrDisk(path: String): java.io.InputStream? {
+        try {
+            return context.assets.open(path)
+        } catch (_: Exception) {}
+        val base = System.getProperty("assets.dir")?.let { java.io.File(it) }
+            ?: java.io.File("src/main/assets").takeIf { it.isDirectory }
+            ?: java.io.File("app/src/main/assets").takeIf { it.isDirectory }
+        return base?.let { java.io.File(it, path) }?.takeIf { it.isFile }?.inputStream()
+    }
+
+    /** True once the active language's dictionary has loaded (or native Rust mmap EN core is active). */
+    val isReady: Boolean get() =
+        (isNativeEnglishActive() && dataLanguage == LanguageLayout.QWERTY) ||
+        (data != null && dataLanguage == currentLanguage)
 
     fun setLanguage(language: LanguageLayout) {
         currentLanguage = language
@@ -217,6 +247,26 @@ class DictionaryEngine(private val context: Context) {
 
     private fun load(language: LanguageLayout) {
         try {
+            // Native Rust mmap mode for English: skip inflating en_words.txt / en_ngrams.txt /
+            // en_glide.txt (~20 MB Dalvik Heap) and delegate EN LM / Spell / Glide to JboardCore.
+            if (isNativeEnglishActive(language)) {
+                if (properNouns.isEmpty()) try {
+                    openAssetOrDisk("dictionaries/en_proper.txt")?.bufferedReader()?.useLines { lines ->
+                        for (l in lines) { val t = l.indexOf('\t'); if (t > 0) properNouns[l.substring(0, t)] = l.substring(t + 1) }
+                    }
+                } catch (_: Exception) {}
+                activeNativeHandle()
+                synchronized(lock) {
+                    loading.remove(language)
+                    if (language == currentLanguage) {
+                        data = null
+                        dataLanguage = language
+                    }
+                }
+                if (language == currentLanguage) try { onLanguageLoaded?.invoke(language) } catch (_: Exception) {}
+                return
+            }
+
             val user = HashMap<String, Long>()
             try {
                 for ((w, f) in userDb.getAllWordsForLanguage(language.name)) {
@@ -247,17 +297,18 @@ class DictionaryEngine(private val context: Context) {
             // Next-word predictions: English built in, other languages a pack (1.6.0).
             val ngrams = file?.replace("_words.txt", "_ngrams.txt")
             val nextWords = if (ngrams == null) NextWordModel.EMPTY else if (!multilingualPredictionsOff) try {
-                openDict(ngrams, reloadFor = language)?.use { NextWordModel.load(it, lexicon.words) { w -> lexicon.rankOf(w) } } ?: NextWordModel.EMPTY
+                (openDict(ngrams, reloadFor = language) ?: if (ngrams == "en_ngrams.txt") openAssetOrDisk("dictionaries/en_ngrams.txt") else null)
+                    ?.use { NextWordModel.load(it, lexicon.words) { w -> lexicon.rankOf(w) } } ?: NextWordModel.EMPTY
             } catch (_: Exception) { NextWordModel.EMPTY } else if (file == "en_words.txt") try {
-                context.assets.open("dictionaries/en_ngrams.txt").use { NextWordModel.load(it, lexicon.words) { w -> lexicon.rankOf(w) } }
+                openAssetOrDisk("dictionaries/en_ngrams.txt")?.use { NextWordModel.load(it, lexicon.words) { w -> lexicon.rankOf(w) } } ?: NextWordModel.EMPTY
             } catch (_: Exception) { NextWordModel.EMPTY } else NextWordModel.EMPTY
             if (file == "en_words.txt" && properNouns.isEmpty()) try {
-                context.assets.open("dictionaries/en_proper.txt").bufferedReader().useLines { lines ->
+                openAssetOrDisk("dictionaries/en_proper.txt")?.bufferedReader()?.useLines { lines ->
                     for (l in lines) { val t = l.indexOf('\t'); if (t > 0) properNouns[l.substring(0, t)] = l.substring(t + 1) }
                 }
             } catch (_: Exception) {}
             val glideList = if (fileFor(language) == "en_words.txt") {
-                try { context.assets.open("dictionaries/en_glide.txt").use { loadGlideList(it, lexicon) } } catch (_: Exception) { null }
+                try { openAssetOrDisk("dictionaries/en_glide.txt")?.use { loadGlideList(it, lexicon) } } catch (_: Exception) { null }
             } else null
             // Trie of top 30k words for prefix & glide accuracy.
             val trie = Trie()
@@ -286,8 +337,39 @@ class DictionaryEngine(private val context: Context) {
 
     fun isKnownWord(word: String): Boolean {
         val w = word.lowercase()
-        val d = data ?: return true // unknown until loaded: never flag anything
+        val d = data
+        if (d == null) {
+            if (isNativeEnglishActive()) {
+                if (properNouns.containsKey(w) || synchronized(lock) { learned.containsKey(w) } || knownInOtherLanguage(w)) {
+                    return true
+                }
+                val handle = activeNativeHandle()
+                if (handle == 0L) return true
+                return JboardCore.suggest(handle, JboardCore.LANG_EN, w, 12).any { it.equals(w, ignoreCase = true) }
+            }
+            return true // unknown until loaded: never flag anything
+        }
         return d.lexicon.contains(w) || synchronized(lock) { learned.containsKey(w) } || knownInOtherLanguage(w)
+    }
+
+    /** Delegates English glide decoding to Rust mmap core with previous-word context. */
+    fun decodeGlideNative(
+        xs: FloatArray,
+        ys: FloatArray,
+        previousWord: String? = null,
+        maxItems: Int = 3
+    ): List<String> {
+        if (!isNativeEnglishActive()) return emptyList()
+        val handle = activeNativeHandle()
+        if (handle == 0L) return emptyList()
+        return JboardCore.decodeGlideInContext(
+            handle = handle,
+            langCode = JboardCore.LANG_EN,
+            prev1 = previousWord.orEmpty(),
+            xs = xs,
+            ys = ys,
+            maxItems = maxItems
+        )
     }
 
     /** For benchmarks: words of the active lexicon, most frequent first. */
@@ -378,7 +460,12 @@ class DictionaryEngine(private val context: Context) {
             }
         }
 
-        val d = otherData ?: primary ?: return AutocorrectResult(rawInput, "", "", true, rawInput)
+        val d = otherData ?: primary ?: run {
+            if (isNativeEnglishActive()) {
+                return getNativeEnglishSuggestions(rawInput, previousWords, autocorrectEnabled, touchPoints, ignored)
+            }
+            return AutocorrectResult(rawInput, "", "", true, rawInput)
+        }
         val lex = d.lexicon
         val rank = lex.rankOf(lower)
         val learnedCount = synchronized(lock) { learned[lower] }
@@ -591,10 +678,102 @@ class DictionaryEngine(private val context: Context) {
         return best
     }
 
+    /** Delegates English prefix completions & autocorrect to Rust mmap core (`JboardCore`). */
+    private fun getNativeEnglishSuggestions(
+        rawInput: String,
+        previousWords: List<String>,
+        autocorrectEnabled: Boolean,
+        touchPoints: List<TouchPoint>?,
+        ignored: Boolean
+    ): AutocorrectResult {
+        val handle = activeNativeHandle()
+        if (handle == 0L) return AutocorrectResult(rawInput, "", "", true, rawInput)
+        val lower = rawInput.lowercase()
+        val prev1 = previousWords.lastOrNull().orEmpty()
+        val prev2 = if (previousWords.size >= 2) previousWords[previousWords.size - 2] else ""
+        val tx = touchPoints?.takeIf { it.size == rawInput.length }?.let { pts -> FloatArray(pts.size) { pts[it].x } }
+        val ty = touchPoints?.takeIf { it.size == rawInput.length }?.let { pts -> FloatArray(pts.size) { pts[it].y } }
+
+        val rawCompletions = JboardCore.suggestInContext(handle, JboardCore.LANG_EN, prev2, prev1, rawInput, 4)
+        val known = rawCompletions.any { it.equals(lower, ignoreCase = true) } ||
+            synchronized(lock) { learned.containsKey(lower) } ||
+            knownInOtherLanguage(lower)
+        val emojiFor: (String) -> String? = { PredictiveEmojiEngine.getSuggestedEmojis(it)?.firstOrNull() }
+
+        val nativeFix = if (autocorrectEnabled && !ignored && rawInput.length >= 2 &&
+            !(rawInput.length > 1 && rawInput.all { it.isUpperCase() })
+        ) {
+            JboardCore.autocorrectWord(handle, JboardCore.LANG_EN, prev2, prev1, rawInput, rawInput, tx, ty)
+                ?.takeIf { it.isNotBlank() && it != rawInput }
+        } else null
+
+        val completionWords = rawCompletions.map { w ->
+            val wl = w.lowercase()
+            properNouns[wl]?.takeIf { !knownInOtherLanguage(wl) } ?: applyCasing(w, rawInput)
+        }
+
+        return if (nativeFix != null) {
+            val alt = completionWords.firstOrNull { !it.equals(nativeFix, true) }
+            val emoji = emojiFor(nativeFix.substringAfterLast(' '))
+            AutocorrectResult(
+                centerCandidate = nativeFix,
+                leftCandidate = rawInput,
+                rightCandidate = emoji ?: alt ?: "",
+                isExactMatch = false,
+                rawTypedWord = rawInput,
+                isAutocorrectCandidate = true,
+                suggestedEmoji = emoji
+            )
+        } else {
+            val others = completionWords.filter { !it.equals(rawInput, true) }.distinct()
+            val emoji = emojiFor(lower)
+            val firstCompletion = others.firstOrNull()
+            AutocorrectResult(
+                centerCandidate = others.getOrNull(0) ?: "",
+                leftCandidate = rawInput,
+                rightCandidate = emoji ?: others.getOrNull(1) ?: "",
+                isExactMatch = known,
+                rawTypedWord = rawInput,
+                isAutocorrectCandidate = false,
+                suggestedEmoji = emoji,
+                inlinePrediction = firstCompletion
+                    ?.takeIf { it.lowercase().startsWith(lower) && it.length > rawInput.length }
+                    ?.substring(rawInput.length)
+            )
+        }
+    }
+
     /** Next-word predictions after a space (or at the start of a sentence). */
     private fun nextWordResult(previousWords: List<String>): AutocorrectResult {
         val prev = previousWords.lastOrNull()?.lowercase()
         val d = data
+        if (d == null && isNativeEnglishActive()) {
+            val handle = activeNativeHandle()
+            val prev1 = previousWords.lastOrNull().orEmpty()
+            val prev2 = if (previousWords.size >= 2) previousWords[previousWords.size - 2] else ""
+            val raw = if (handle != 0L) {
+                JboardCore.predictNext(handle, JboardCore.LANG_EN, prev2, prev1, 3)
+            } else emptyList()
+            val startOfSentence = previousWords.isEmpty()
+            val list = (raw.ifEmpty { if (prev == null) listOf("i", "the", "i'm") else emptyList() }).take(3).map { w ->
+                val wl = w.lowercase()
+                when {
+                    wl == "i" || wl.startsWith("i'") -> w.replaceFirstChar { it.uppercaseChar() }
+                    startOfSentence -> w.replaceFirstChar { it.uppercaseChar() }
+                    else -> w
+                }
+            }
+            val emoji = prev?.let { PredictiveEmojiEngine.getSuggestedEmojis(it)?.firstOrNull() }
+            if (list.isEmpty() && emoji == null) return AutocorrectResult.Empty
+            return AutocorrectResult(
+                centerCandidate = list.getOrNull(0) ?: "",
+                leftCandidate = list.getOrNull(1) ?: "",
+                rightCandidate = emoji ?: list.getOrNull(2) ?: "",
+                isExactMatch = true,
+                rawTypedWord = "",
+                suggestedEmoji = emoji
+            )
+        }
         val scores = HashMap<String, Double>()
         if (d != null) {
             val cands = LinkedHashSet<String>()
@@ -817,6 +996,14 @@ class DictionaryEngine(private val context: Context) {
         if (trimmed.isEmpty() || trimmed.length > 32 || !trimmed.all { it.isLetter() || it == '\'' }) return
         val lower = trimmed.lowercase()
         val prevs = previousWords ?: listOfNotNull(previousWord)
+        if (isNativeEnglishActive()) {
+            val handle = activeNativeHandle()
+            if (handle != 0L) {
+                val p1 = prevs.lastOrNull().orEmpty()
+                val p2 = if (prevs.size >= 2) prevs[prevs.size - 2] else ""
+                JboardCore.recordCommittedContext(handle, JboardCore.LANG_EN, p2, p1, trimmed)
+            }
+        }
         val ctxs = contexts(prevs).take(2) // one and two words of context (plus "<s>" at a sentence start)
         for (c in ctxs) addPersonal(c, lower, 1)
         if (trimmed.length >= 2) synchronized(lock) {
@@ -857,7 +1044,27 @@ class DictionaryEngine(private val context: Context) {
     /** Spelling suggestions for a word under the cursor (tap-to-fix callout). */
     fun getFuzzySuggestions(word: String, limit: Int = 3): List<String> {
         val lower = word.lowercase().trim()
-        val d = data ?: return emptyList()
+        val d = data
+        if (d == null) {
+            if (isNativeEnglishActive() && lower.isNotEmpty() && limit > 0) {
+                val handle = activeNativeHandle()
+                if (handle == 0L) return emptyList()
+                val out = ArrayList<String>(limit)
+                JboardCore.autocorrectWord(handle, JboardCore.LANG_EN, "", "", word, word)
+                    ?.takeIf { it.isNotBlank() && !it.equals(word, ignoreCase = true) }
+                    ?.let { out.add(applyCasing(it, word)) }
+                if (out.size < limit) {
+                    for (s in JboardCore.suggest(handle, JboardCore.LANG_EN, lower, limit + 2)) {
+                        if (out.size >= limit) break
+                        if (!s.equals(word, ignoreCase = true) && out.none { it.equals(s, ignoreCase = true) }) {
+                            out.add(applyCasing(s, word))
+                        }
+                    }
+                }
+                return out
+            }
+            return emptyList()
+        }
         if (lower.isEmpty()) return emptyList()
         return (d.lexicon.lookup(lower, 2, limit + 2) + learnedLookup(lower))
             .filter { it.distance > 0 }

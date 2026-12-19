@@ -28,6 +28,10 @@ object JboardCore {
     const val ASSET_KO_JAMO_FST: String = "fst/ko_jamo.fst"
     const val ASSET_VI_NGRAMS_FST: String = "fst/vi_ngrams.fst"
     const val ASSET_KO_NGRAMS_FST: String = "fst/ko_ngrams.fst"
+    const val ASSET_EN_NGRAMS_FST: String = "fst/en_ngrams.fst"
+    const val ASSET_EN_MISSPELLINGS_FST: String = "fst/en_misspellings.fst"
+    const val ASSET_KO_SPACING_FST: String = "fst/ko_spacing.fst"
+    const val ASSET_KO_HANJA_FST: String = "fst/ko_hanja.fst"
 
     data class ViResult(val composed: String, val raw: String)
     data class KoPushResult(val committedDelta: String, val composing: String, val fullWord: String)
@@ -74,6 +78,15 @@ object JboardCore {
         koJamoFd: Int, koJamoOff: Long, koJamoLen: Long,
         viNgramFd: Int, viNgramOff: Long, viNgramLen: Long,
         koNgramFd: Int, koNgramOff: Long, koNgramLen: Long
+    )
+
+    @JvmStatic
+    external fun nativeInitExtraFstsV2(
+        handle: Long,
+        enNgramFd: Int, enNgramOff: Long, enNgramLen: Long,
+        enMisspellingsFd: Int, enMisspellingsOff: Long, enMisspellingsLen: Long,
+        koSpacingFd: Int, koSpacingOff: Long, koSpacingLen: Long,
+        koHanjaFd: Int, koHanjaOff: Long, koHanjaLen: Long
     )
 
     @JvmStatic
@@ -143,6 +156,20 @@ object JboardCore {
 
     @JvmStatic
     external fun nativeViReset(handle: Long)
+
+    @JvmStatic
+    external fun nativeKoConfig(
+        handle: Long,
+        doubleTapTense: Boolean,
+        hanjaEnabled: Boolean
+    )
+
+    @JvmStatic
+    external fun nativeSuggestHanja(
+        handle: Long,
+        hangul: String,
+        limit: Int
+    ): Array<String>
 
     @JvmStatic
     external fun nativeKoPush(handle: Long, ch: Char): Array<String>
@@ -259,6 +286,16 @@ object JboardCore {
         maxItems: Int
     ): Array<String>
 
+    @JvmStatic
+    external fun nativeDecodeGlideInContext(
+        handle: Long,
+        langCode: Int,
+        prev1: String,
+        xs: FloatArray,
+        ys: FloatArray,
+        maxItems: Int
+    ): Array<String>
+
     // =========================================================================
     // High-level safe API (native when loaded, graceful JVM fallback otherwise)
     // =========================================================================
@@ -296,9 +333,28 @@ object JboardCore {
         }
     }
 
+    fun initExtraFstsV2(
+        handle: Long,
+        enNgramFd: Int = -1, enNgramOff: Long = 0L, enNgramLen: Long = 0L,
+        enMisspellingsFd: Int = -1, enMisspellingsOff: Long = 0L, enMisspellingsLen: Long = 0L,
+        koSpacingFd: Int = -1, koSpacingOff: Long = 0L, koSpacingLen: Long = 0L,
+        koHanjaFd: Int = -1, koHanjaOff: Long = 0L, koHanjaLen: Long = 0L
+    ) {
+        if (handle == 0L) return
+        if (isNativeLoaded) {
+            nativeInitExtraFstsV2(
+                handle,
+                enNgramFd, enNgramOff, enNgramLen,
+                enMisspellingsFd, enMisspellingsOff, enMisspellingsLen,
+                koSpacingFd, koSpacingOff, koSpacingLen,
+                koHanjaFd, koHanjaOff, koHanjaLen
+            )
+        }
+    }
+
     /**
-     * Opens uncompressed `fst/{en,vi,ko,vi_folded,ko_jamo,vi_ngrams,ko_ngrams}.fst` assets
-     * via `AssetFileDescriptor` and passes their `(fd, offset, length)` slices to Rust `mmap`,
+     * Opens uncompressed `fst/{en,vi,ko,vi_folded,ko_jamo,vi_ngrams,ko_ngrams,en_ngrams,en_misspellings,ko_spacing,ko_hanja}.fst`
+     * assets via `AssetFileDescriptor` and passes their `(fd, offset, length)` slices to Rust `mmap`,
      * closing descriptors afterward.
      */
     fun initFromAssets(context: Context): Long {
@@ -310,6 +366,10 @@ object JboardCore {
         var koJamoAfd: AssetFileDescriptor? = null
         var viNgramAfd: AssetFileDescriptor? = null
         var koNgramAfd: AssetFileDescriptor? = null
+        var enNgramAfd: AssetFileDescriptor? = null
+        var enMisspellingsAfd: AssetFileDescriptor? = null
+        var koSpacingAfd: AssetFileDescriptor? = null
+        var koHanjaAfd: AssetFileDescriptor? = null
         try {
             enAfd = runCatching { context.assets.openFd(ASSET_EN_FST) }.getOrNull()
             viAfd = runCatching { context.assets.openFd(ASSET_VI_FST) }.getOrNull()
@@ -318,6 +378,10 @@ object JboardCore {
             koJamoAfd = runCatching { context.assets.openFd(ASSET_KO_JAMO_FST) }.getOrNull()
             viNgramAfd = runCatching { context.assets.openFd(ASSET_VI_NGRAMS_FST) }.getOrNull()
             koNgramAfd = runCatching { context.assets.openFd(ASSET_KO_NGRAMS_FST) }.getOrNull()
+            enNgramAfd = runCatching { context.assets.openFd(ASSET_EN_NGRAMS_FST) }.getOrNull()
+            enMisspellingsAfd = runCatching { context.assets.openFd(ASSET_EN_MISSPELLINGS_FST) }.getOrNull()
+            koSpacingAfd = runCatching { context.assets.openFd(ASSET_KO_SPACING_FST) }.getOrNull()
+            koHanjaAfd = runCatching { context.assets.openFd(ASSET_KO_HANJA_FST) }.getOrNull()
 
             val enFd = enAfd?.parcelFileDescriptor?.fd ?: -1
             val enOff = enAfd?.startOffset ?: 0L
@@ -348,6 +412,21 @@ object JboardCore {
                     koNgramOff = koNgramAfd?.startOffset ?: 0L,
                     koNgramLen = koNgramAfd?.length ?: 0L
                 )
+                initExtraFstsV2(
+                    handle = handle,
+                    enNgramFd = enNgramAfd?.parcelFileDescriptor?.fd ?: -1,
+                    enNgramOff = enNgramAfd?.startOffset ?: 0L,
+                    enNgramLen = enNgramAfd?.length ?: 0L,
+                    enMisspellingsFd = enMisspellingsAfd?.parcelFileDescriptor?.fd ?: -1,
+                    enMisspellingsOff = enMisspellingsAfd?.startOffset ?: 0L,
+                    enMisspellingsLen = enMisspellingsAfd?.length ?: 0L,
+                    koSpacingFd = koSpacingAfd?.parcelFileDescriptor?.fd ?: -1,
+                    koSpacingOff = koSpacingAfd?.startOffset ?: 0L,
+                    koSpacingLen = koSpacingAfd?.length ?: 0L,
+                    koHanjaFd = koHanjaAfd?.parcelFileDescriptor?.fd ?: -1,
+                    koHanjaOff = koHanjaAfd?.startOffset ?: 0L,
+                    koHanjaLen = koHanjaAfd?.length ?: 0L
+                )
             }
             return handle
         } finally {
@@ -358,6 +437,56 @@ object JboardCore {
             runCatching { koJamoAfd?.close() }
             runCatching { viNgramAfd?.close() }
             runCatching { koNgramAfd?.close() }
+            runCatching { enNgramAfd?.close() }
+            runCatching { enMisspellingsAfd?.close() }
+            runCatching { koSpacingAfd?.close() }
+            runCatching { koHanjaAfd?.close() }
+        }
+    }
+
+    private val sharedHandleLock = Any()
+    @Volatile
+    private var activeImeHandle: Long = 0L
+    @Volatile
+    private var processSharedHandle: Long = 0L
+
+    /** Registers the active IME service's handle so DictionaryEngine / SpellChecker share its mmaps. */
+    fun registerActiveHandle(handle: Long) {
+        if (handle != 0L) {
+            activeImeHandle = handle
+        }
+    }
+
+    /** Unregisters the IME service's handle when the service is destroyed. */
+    fun unregisterActiveHandle(handle: Long) {
+        if (activeImeHandle == handle) {
+            activeImeHandle = 0L
+        }
+    }
+
+    /**
+     * Returns the active IME handle if present, otherwise lazily initializes a process-wide
+     * handle from assets so standalone services (like `JboardSpellCheckerService`) reuse a
+     * single mmap'd Rust core without inflating JVM dictionaries.
+     */
+    fun sharedHandle(context: Context): Long {
+        val active = activeImeHandle
+        if (active != 0L) return active
+        val existing = processSharedHandle
+        if (existing != 0L) return existing
+        return synchronized(sharedHandleLock) {
+            val active2 = activeImeHandle
+            if (active2 != 0L) return@synchronized active2
+            if (processSharedHandle != 0L) return@synchronized processSharedHandle
+            val appCtx = context.applicationContext ?: context
+            val h = if (isNativeLoaded) {
+                initFromAssets(appCtx)
+            } else {
+                val stateDir = File(appCtx.filesDir, "jboard_core").apply { mkdirs() }.absolutePath
+                init(stateDir = stateDir)
+            }
+            processSharedHandle = h
+            h
         }
     }
 
@@ -499,6 +628,31 @@ object JboardCore {
         } else {
             fallbackStates[handle]?.viReset()
         }
+    }
+
+    fun setKoConfig(
+        handle: Long,
+        doubleTapTense: Boolean,
+        hanjaEnabled: Boolean
+    ) {
+        if (handle == 0L) return
+        if (isNativeLoaded) {
+            nativeKoConfig(handle, doubleTapTense, hanjaEnabled)
+        } else {
+            fallbackStates[handle]?.setKoConfig(doubleTapTense, hanjaEnabled)
+        }
+    }
+
+    fun suggestHanja(
+        handle: Long,
+        hangul: String,
+        limit: Int = 3
+    ): List<String> {
+        if (handle == 0L || hangul.isBlank() || limit <= 0) return emptyList()
+        if (isNativeLoaded) {
+            return nativeSuggestHanja(handle, hangul, limit).toList()
+        }
+        return fallbackStates[handle]?.suggestHanja(hangul, limit) ?: emptyList()
     }
 
     fun koPush(handle: Long, ch: Char): KoPushResult {
@@ -716,6 +870,24 @@ object JboardCore {
         return fallbackStates[handle]?.decodeGlide(langCode, safeXs, safeYs, maxItems) ?: emptyList()
     }
 
+    fun decodeGlideInContext(
+        handle: Long,
+        langCode: Int,
+        prev1: String,
+        xs: FloatArray,
+        ys: FloatArray,
+        maxItems: Int = 3
+    ): List<String> {
+        if (handle == 0L || xs.size < 2 || ys.size < 2 || maxItems <= 0) return emptyList()
+        val n = minOf(xs.size, ys.size)
+        val safeXs = if (xs.size == n) xs else xs.copyOf(n)
+        val safeYs = if (ys.size == n) ys else ys.copyOf(n)
+        if (isNativeLoaded) {
+            return nativeDecodeGlideInContext(handle, langCode, prev1, safeXs, safeYs, maxItems).toList()
+        }
+        return fallbackStates[handle]?.decodeGlideInContext(langCode, prev1, safeXs, safeYs, maxItems) ?: emptyList()
+    }
+
     // =========================================================================
     // Graceful JVM fallback for host unit tests (when arm64 .so is not loaded)
     // =========================================================================
@@ -757,6 +929,8 @@ object JboardCore {
 
         private val koWord = StringBuilder()
         private var koComposing: String = ""
+        private var koDoubleTapTense: Boolean = false
+        private var koHanjaEnabled: Boolean = true
 
         private var globalInstantExpand: Boolean = false
         private val shortcuts = HashMap<String, FallbackShortcut>()
@@ -914,6 +1088,21 @@ object JboardCore {
         fun viReset() {
             viRaw.clear()
             viComposed.clear()
+        }
+
+        @Synchronized
+        fun setKoConfig(doubleTapTense: Boolean, hanjaEnabled: Boolean) {
+            koDoubleTapTense = doubleTapTense
+            koHanjaEnabled = hanjaEnabled
+        }
+
+        @Synchronized
+        fun suggestHanja(hangul: String, limit: Int): List<String> {
+            if (!koHanjaEnabled || limit <= 0) return emptyList()
+            val key = hangul.trim()
+            if (key.isEmpty()) return emptyList()
+            val list = FALLBACK_KO_HANJA[key] ?: return emptyList()
+            return list.filterNot { isBlocked(LANG_KO, it) }.take(limit)
         }
 
         @Synchronized
@@ -1232,13 +1421,40 @@ object JboardCore {
             return candidates
         }
 
+        @Synchronized
+        fun decodeGlideInContext(
+            langCode: Int,
+            prev1: String,
+            xs: FloatArray,
+            ys: FloatArray,
+            maxItems: Int
+        ): List<String> {
+            val base = decodeGlide(langCode, xs, ys, maxItems * 2)
+            if (base.isEmpty() || prev1.isBlank()) return base.take(maxItems)
+            val prevNorm = prev1.trim().lowercase(Locale.ROOT)
+            val bigramCounts = personalBigrams[langCode]?.get(prevNorm)
+            if (bigramCounts.isNullOrEmpty()) return base.take(maxItems)
+            return base.sortedByDescending { w -> bigramCounts[w.lowercase(Locale.ROOT)] ?: 0 }
+                .take(maxItems)
+        }
+
         private fun isSubsequence(needle: String, haystack: String): Boolean {
             var ni = 0
             var hi = 0
+            var prevNeedle = '\u0000'
             while (ni < needle.length && hi < haystack.length) {
-                if (needle[ni] == haystack[hi]) ni++
+                val nc = needle[ni]
+                if (nc == prevNeedle) {
+                    ni++
+                    continue
+                }
+                if (nc == haystack[hi]) {
+                    prevNeedle = nc
+                    ni++
+                }
                 hi++
             }
+            while (ni < needle.length && needle[ni] == prevNeedle) ni++
             return ni == needle.length
         }
     }
@@ -1291,5 +1507,18 @@ object JboardCore {
         "감사하니다" to "감사합니다",
         "하교" to "학교",
         "사라해" to "사랑해"
+    )
+
+    private val FALLBACK_KO_HANJA = mapOf(
+        "한국" to listOf("韓國"),
+        "학교" to listOf("學校"),
+        "사랑" to listOf("愛"),
+        "대한민국" to listOf("大韓民國"),
+        "경제" to listOf("經濟"),
+        "시간" to listOf("時間"),
+        "사람" to listOf("人"),
+        "감사" to listOf("感謝"),
+        "서울" to listOf("首爾"),
+        "문제" to listOf("問題")
     )
 }

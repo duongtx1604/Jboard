@@ -171,7 +171,9 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
             clearCoreTouches()
             touchOffsetResetCountForTest++
         }
-        if (key == "vi_input_method" || key == "bilingual_en_vi_enabled" || key == "vi_modern_ios_tone") {
+        if (key == "vi_input_method" || key == "bilingual_en_vi_enabled" || key == "vi_modern_ios_tone" ||
+            key == "korean_double_tap_tense" || key == "ko_hanja_suggestions"
+        ) {
             applyCoreConfig()
         }
         if (key == "ko_layout_style") {
@@ -258,6 +260,11 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
         )
         JboardCore.viInputMethod(coreHandle, isVni)
         JboardCore.setBilingualEnVi(coreHandle, preferences.bilingualEnViEnabled)
+        JboardCore.setKoConfig(
+            handle = coreHandle,
+            doubleTapTense = preferences.koDoubleTapTense,
+            hanjaEnabled = preferences.koHanjaSuggestions
+        )
         syncCoreShortcuts()
     }
 
@@ -507,6 +514,10 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
                 "JboardCore native library unavailable; running JVM fallback (handle=$coreHandle)",
                 JboardCore.nativeLoadError
             )
+        }
+        if (coreHandle != 0L) {
+            JboardCore.registerActiveHandle(coreHandle)
+            dictionaryEngine.externalCoreHandle = coreHandle
         }
         applyCoreConfig()
         // A language that just finished loading (e.g. right after its download): the bar was
@@ -3365,10 +3376,20 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
 
     override fun decodeNativeGlide(xs: FloatArray, ys: FloatArray, maxItems: Int): List<String> {
         if (coreHandle == 0L || isCheonjiinActive()) return emptyList()
-        if (currentLanguage != LanguageLayout.VIETNAMESE && currentLanguage != LanguageLayout.KOREAN) {
+        val useNativeEn = currentLanguage == LanguageLayout.QWERTY && JboardCore.isNativeLoaded
+        if (currentLanguage != LanguageLayout.VIETNAMESE &&
+            currentLanguage != LanguageLayout.KOREAN &&
+            !useNativeEn
+        ) {
             return emptyList()
         }
-        return JboardCore.decodeGlide(coreHandle, coreLangCode(), xs, ys, maxItems)
+        val textBefore = try { currentInputConnection?.getTextBeforeCursor(100, 0)?.toString().orEmpty() } catch (_: Throwable) { "" }
+        val prev1 = if (textBefore.isNotEmpty() && !textBefore.last().isWhitespace()) {
+            ""
+        } else {
+            extractPreviousWords(textBefore).lastOrNull().orEmpty()
+        }
+        return JboardCore.decodeGlideInContext(coreHandle, coreLangCode(), prev1, xs, ys, maxItems)
     }
 
     override fun getGlideContext(): ((String) -> Long)? {
@@ -4177,6 +4198,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
         val manualLocked = manualEditNoAutocorrect
         val suppressedOrIgnored = dictionaryEngine.undoManager.isIgnored(word) ||
             dictionaryEngine.undoManager.isSuppressedOnce(word)
+        val hanjaEnabled = preferences.koHanjaSuggestions
         val (tx, ty) = snapshotCoreTouchCoords()
         val activeLang = when (currentLanguage) {
             LanguageLayout.VIETNAMESE -> "vi"
@@ -4186,7 +4208,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
         val gen = suggestionGeneration.incrementAndGet()
 
         val compute: () -> com.jboard.keyboard.dictionary.AutocorrectResult? = {
-            val candidates = ArrayList<String>(4)
+            val candidates = ArrayList<String>(5)
             if (!shortcut.isNullOrBlank()) {
                 candidates.add(shortcut)
             }
@@ -4208,7 +4230,18 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
                         candidates.add(spatialFix)
                     }
                 }
-                for (s in JboardCore.suggestInContext(handle, JboardCore.LANG_KO, prev2, prev1, word, 3)) {
+                val contextSuggestions = JboardCore.suggestInContext(handle, JboardCore.LANG_KO, prev2, prev1, word, 3)
+                if (candidates.isEmpty()) {
+                    contextSuggestions.firstOrNull()?.takeIf { it.isNotBlank() }?.let { candidates.add(it) }
+                }
+                if (hanjaEnabled) {
+                    for (h in JboardCore.suggestHanja(handle, word, 2)) {
+                        if (h.isNotBlank() && candidates.none { it.equals(h, ignoreCase = true) }) {
+                            candidates.add(h)
+                        }
+                    }
+                }
+                for (s in contextSuggestions) {
                     if (s.isNotBlank() && candidates.none { it.equals(s, ignoreCase = true) }) {
                         candidates.add(s)
                     }
@@ -5399,9 +5432,13 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
             Thread.currentThread().interrupt()
         }
         translateScope.cancel()
-        if (::dictionaryEngine.isInitialized) dictionaryEngine.close()
+        if (::dictionaryEngine.isInitialized) {
+            dictionaryEngine.externalCoreHandle = 0L
+            dictionaryEngine.close()
+        }
         translator.close()
         if (coreHandle != 0L) {
+            JboardCore.unregisterActiveHandle(coreHandle)
             JboardCore.destroy(coreHandle)
             coreHandle = 0L
         }

@@ -97,8 +97,12 @@ android {
 
     // Keep the 34 MB emoji font and binary FST dictionaries uncompressed so they are
     // memory-mapped directly via AssetFileDescriptor instead of inflated into RAM.
+    // Exclude legacy plain-text EN n-grams (4.8 MB) and EN glide list (1.3 MB) from
+    // packaged APK assets; on-device Android uses mmap'd fst/en_ngrams.fst & Rust glide.
+    // The files remain on disk in src/main/assets/dictionaries/ so host JVM tests stay green.
     androidResources {
         noCompress += listOf("ttf", "fst")
+        ignoreAssetsPattern = "!.svn:!.git:!.ds_store:!*.scc:.*:<dir>_*:!CVS:!thumbs.db:!picasa.ini:!*~:!*en_ngrams.txt:!*en_glide.txt"
     }
 
     // Single arm64-v8a personal build configured via defaultConfig.ndk.abiFilters.
@@ -127,6 +131,8 @@ android {
             it.systemProperty("screenshots.dir", rootProject.file("docs/screenshots").absolutePath)
             // Optional downloads (not in the APK) are read straight from the repo in tests.
             it.systemProperty("packs.dir", rootProject.file("packs").absolutePath)
+            // Excluded APK plain-text EN assets remain on disk for host JVM unit tests.
+            it.systemProperty("assets.dir", file("src/main/assets").absolutePath)
             for (k in listOf("glide.tune", "glide.report", "ac.report", "ac.tune", "pred.report", "pred.tune", "showcase.dir", "ml.report")) System.getProperty(k)?.let { v -> it.systemProperty(k, v) }
             it.maxHeapSize = System.getProperty("test.maxHeapSize", "2g")
             // A fresh test JVM every 30 test classes: Robolectric keeps memory across classes,
