@@ -735,3 +735,91 @@ fn test_state_list_blocked_and_unblock_suggestions() {
         Some("không")
     );
 }
+
+#[test]
+fn test_spatial_autocorrect_lq01_vi_trailing_slips_anti_split_en_freq_and_ko_jamo_dl() {
+    let state = load_real_state();
+
+    // (1) VI trailing_extra_char fast-path: accidental trailing chars on valid accented VI words
+    // must fix cleanly without corrupting the initial consonant or tone (both with raw Telex and empty raw).
+    let vi_trailing_cases: &[(&str, &str, &str)] = &[
+        ("điệnt", "ddieentjt", "điện"),
+        ("điệnt", "", "điện"),
+        ("máyf", "maysf", "máy"),
+        ("máyf", "", "máy"),
+        ("nhắnz", "nhawnsz", "nhắn"),
+        ("nhắnz", "", "nhắn"),
+        ("ngàya", "ngayfa", "ngày"),
+        ("ngàya", "", "ngày"),
+        ("quảa", "quara", "quả"),
+        ("quảa", "", "quả"),
+    ];
+    for &(typed, raw, expected) in vi_trailing_cases {
+        let got = state.autocorrect_word(LANG_VI, "", "", typed, raw, &[], &[]);
+        assert_eq!(
+            got.as_deref(),
+            Some(expected),
+            "LQ-01 (1) VI trailing_extra_char failed for '{typed}' [raw='{raw}']: expected Some('{expected}'), got {got:?}"
+        );
+    }
+
+    // (2) VI tone / adjacent-vowel slips.
+    let vi_slip_cases: &[(&str, &str, &str, &str)] = &[
+        ("", "hiên", "hieen", "hiện"),
+        ("", "hiên", "", "hiện"),
+        ("", "phảu", "phair", "phải"),
+        ("", "phảu", "", "phải"),
+        ("hôm", "nau", "nau", "nay"),
+    ];
+    for &(prev1, typed, raw, expected) in vi_slip_cases {
+        let got = state.autocorrect_word(LANG_VI, "", prev1, typed, raw, &[], &[]);
+        assert_eq!(
+            got.as_deref(),
+            Some(expected),
+            "LQ-01 (2) VI tone/adjacent-vowel slip failed for ({prev1}) '{typed}' [raw='{raw}']: expected Some('{expected}'), got {got:?}"
+        );
+    }
+
+    // (3) Anti-false-split: Space-Miss auto-split must NEVER override a valid high-freq 1-edit single-word candidate.
+    let anti_split_cases: &[(i32, &str, &str, &str)] = &[
+        (LANG_VI, "chưong", "chuwong", "chương"),
+        (LANG_VI, "thưòng", "thuwowngf", "thường"),
+        (LANG_EN, "diffrent", "diffrent", "different"),
+        (LANG_EN, "awesme", "awesme", "awesome"),
+    ];
+    for &(lang, typed, raw, expected) in anti_split_cases {
+        let got = state.autocorrect_word(lang, "", "", typed, raw, &[], &[]);
+        assert_eq!(
+            got.as_deref(),
+            Some(expected),
+            "LQ-01 (3) Anti-false-split failed for lang={lang} '{typed}': expected Some('{expected}'), got {got:?}"
+        );
+    }
+
+    // (4) Frequency weighting: common words must beat rare 1-edit words.
+    assert_eq!(
+        state.autocorrect_word(LANG_EN, "", "", "metting", "metting", &[], &[]).as_deref(),
+        Some("meeting"),
+        "LQ-01 (4) EN frequency weighting: 'metting' must autocorrect to 'meeting', not 'meting'"
+    );
+
+    // (5) Relaxed KO Jamo-DL for high-frequency missing-batchim / vowel+batchim typos,
+    // while keeping 2-syllable batchim-ending guardrail words untouched.
+    assert_eq!(
+        state.autocorrect_word(LANG_KO, "", "", "안녀", "", &[], &[]).as_deref(),
+        Some("안녕"),
+        "LQ-01 (5) KO missing-batchim: '안녀' must autocorrect to '안녕'"
+    );
+    assert_eq!(
+        state.autocorrect_word(LANG_KO, "", "", "화이탐", "", &[], &[]).as_deref(),
+        Some("화이팅"),
+        "LQ-01 (5) KO Jamo-DL: '화이탐' must autocorrect to '화이팅'"
+    );
+    for guarded in ["안녇", "한극", "오늗"] {
+        assert_eq!(
+            state.autocorrect_word(LANG_KO, "", "", guarded, "", &[], &[]),
+            None,
+            "LQ-01 (5) KO 2-syllable guardrail must still protect '{guarded}'"
+        );
+    }
+}
