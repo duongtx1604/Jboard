@@ -34,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -42,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.jboard.keyboard.layout.KeyType
+import com.jboard.keyboard.layout.KeyboardLayout
 import com.jboard.keyboard.layout.KeyboardLayoutFactory
 import com.jboard.keyboard.layout.KeyboardMode
 import com.jboard.keyboard.layout.LanguageLayout
@@ -67,6 +69,96 @@ val TintPalette = listOf(
 /** View tag key for the arrangement the preview last drew. */
 private val R_ROWS = "preview_rows".hashCode() or 0x7F000000
 
+internal fun buildPreviewLayoutSpec(
+    prefs: KeyboardPreferences,
+    rows: List<String>?,
+    previewLandscape: Boolean = false
+): List<Any?> {
+    val below = prefs.keysBelowKeyboard
+    val tools = prefs.toolsKey && !below
+    return listOf(
+        rows,
+        below,
+        tools,
+        prefs.emojiKeyInRow,
+        prefs.splitKeyboard,
+        prefs.splitGapPercent,
+        prefs.oneHandedWidthPercent,
+        prefs.spaceBelowPercent,
+        prefs.floatingKeyboard,
+        prefs.floatingWidthPercent,
+        prefs.landscapeFloatingWidthPercent,
+        prefs.floatingAlphaPercent,
+        previewLandscape,
+        prefs.landscapeHeightFactor,
+        prefs.landscapeWidthPercent,
+        prefs.landscapeHorizontalBias,
+        prefs.landscapeSidePaddingDp,
+        prefs.landscapeBottomSpacingDp,
+        prefs.landscapeTopSpacingDp
+    )
+}
+
+internal fun createPreviewLayout(
+    prefs: KeyboardPreferences,
+    rows: List<String>?,
+    previewLandscape: Boolean = false
+): KeyboardLayout {
+    val below = prefs.keysBelowKeyboard
+    val tools = prefs.toolsKey && !below
+    return KeyboardLayoutFactory.createLayout(
+        LanguageLayout.QWERTY,
+        KeyboardMode.LOWERCASE,
+        customRows = rows,
+        emojiInRow = !tools && (prefs.emojiKeyInRow || !below),
+        dictationInRow = tools || (!below && prefs.dictationEnabled),
+        split = prefs.splitKeyboard
+    ).also { layout ->
+        applyPreviewLayoutSettings(layout, prefs, previewLandscape)
+    }
+}
+
+internal fun applyPreviewLayoutSettings(
+    l: KeyboardLayout,
+    prefs: KeyboardPreferences,
+    previewLandscape: Boolean = false
+) {
+    val below = prefs.keysBelowKeyboard
+    val tools = prefs.toolsKey && !below
+    l.barLeftKey = if (!below) null else if (prefs.emojiKeyInRow) null else KeyType.EMOJI
+    l.micIsTools = tools
+    l.barShowsMic = prefs.dictationEnabled && below
+    l.barHeightDp = if (!below || (l.barLeftKey == null && !l.barShowsMic)) {
+        14f * prefs.spaceBelowPercent / 100f
+    } else {
+        32f + 14f * prefs.spaceBelowPercent / 100f
+    }
+    l.keysBottomPaddingDp = 2f + 4f * prefs.spaceBelowPercent / 100f
+    l.originalKeySize = prefs.originalKeySize
+    val effectiveWidthPct = when {
+        prefs.floatingKeyboard -> if (previewLandscape) prefs.landscapeFloatingWidthPercent else prefs.floatingWidthPercent
+        previewLandscape && prefs.landscapeWidthPercent > 0 -> prefs.landscapeWidthPercent
+        else -> prefs.keyboardWidthPercent
+    }
+    val effectiveBias = if (previewLandscape && prefs.landscapeHorizontalBias >= -100) {
+        prefs.landscapeHorizontalBias
+    } else {
+        prefs.keyboardHorizontalBias
+    }
+    val effectiveSideDp = if (previewLandscape && prefs.landscapeSidePaddingDp >= 0) {
+        prefs.landscapeSidePaddingDp
+    } else {
+        prefs.sidePaddingDp
+    }
+    l.widthFraction = effectiveWidthPct / 100f
+    l.horizontalBias = effectiveBias / 100f
+    l.oneHandedMode = prefs.oneHandedMode
+    l.oneHandedWidthFraction = prefs.oneHandedWidthPercent / 100f
+    l.splitGapFraction = prefs.splitGapPercent / 100f
+    l.spaceText = prefs.spaceBarText.takeIf { it.isNotBlank() }
+    l.extraSideDp = effectiveSideDp.toFloat()
+}
+
 @Composable
 fun KeyboardPreview(
     prefs: KeyboardPreferences,
@@ -75,6 +167,7 @@ fun KeyboardPreview(
     pickMode: Boolean = false,
     /** Changes whenever a size / position setting changes, so the preview redraws. */
     sizeKey: Any? = null,
+    previewLandscape: Boolean = false,
     onKeyPicked: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -86,7 +179,8 @@ fun KeyboardPreview(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
-            .clip(RoundedCornerShape(26.dp)),
+            .clip(RoundedCornerShape(26.dp))
+            .alpha(if (prefs.floatingKeyboard) prefs.floatingAlphaPercent / 100f else 1f),
         factory = { ctx ->
             val d = ctx.resources.displayMetrics.density
             val panel = FrostedGlassPanelDrawable(d)
@@ -108,9 +202,9 @@ fun KeyboardPreview(
             val panel = frame.tag as FrostedGlassPanelDrawable
             panel.fillColor = theme.keyboardBackground
             panel.highlightColor = theme.panelHighlight
-            // Background picture and dimming, as the keyboard draws them (portrait).
+            // Background picture and dimming, as the keyboard draws them.
             tick.hashCode()
-            panel.image = com.jboard.keyboard.theme.KeyboardBackgrounds.bitmap(frame.context, false)
+            panel.image = com.jboard.keyboard.theme.KeyboardBackgrounds.bitmap(frame.context, previewLandscape)
             panel.imageScrim = com.jboard.keyboard.theme.ColorMath.withAlpha(
                 if (theme.isDark) 0xFF000000.toInt() else 0xFFFFFFFF.toInt(), prefs.backgroundDim * 255 / 100)
             val kv = frame.getChildAt(0) as JboardKeyboardView
@@ -127,27 +221,13 @@ fun KeyboardPreview(
             kv.invalidate()
             // Your own arrangement from the Layout Editor (English keyboard), as the keyboard shows it.
             val rows = prefs.customLetterRows(LanguageLayout.QWERTY)?.takeIf { KeyboardLayoutFactory.isValidArrangement(LanguageLayout.QWERTY, it) }
-            // The bottom row as the keyboard builds it: keys below or in the row, or the ⋮ Tools key.
-            val below = prefs.keysBelowKeyboard
-            val tools = prefs.toolsKey && !below
-            val spec = listOf(rows, below, tools, prefs.emojiKeyInRow)
+            val spec = buildPreviewLayoutSpec(prefs, rows, previewLandscape)
             if (frame.getTag(R_ROWS) != spec) {
                 frame.setTag(R_ROWS, spec)
-                kv.layout = KeyboardLayoutFactory.createLayout(LanguageLayout.QWERTY, KeyboardMode.LOWERCASE, customRows = rows,
-                    emojiInRow = !tools && (prefs.emojiKeyInRow || !below), dictationInRow = tools || (!below && prefs.dictationEnabled)).apply {
-                    barLeftKey = if (!below) null else if (prefs.emojiKeyInRow) null else KeyType.EMOJI
-                    micIsTools = tools
-                    if (!below) barHeightDp = 0f
-                    originalKeySize = prefs.originalKeySize
-                }
+                kv.layout = createPreviewLayout(prefs, rows, previewLandscape)
             }
             kv.layout?.let { l ->
-                l.widthFraction = prefs.keyboardWidthPercent / 100f
-                l.horizontalBias = prefs.keyboardHorizontalBias / 100f
-                l.oneHandedMode = prefs.oneHandedMode
-                l.barShowsMic = prefs.dictationEnabled && prefs.keysBelowKeyboard
-                l.spaceText = prefs.spaceBarText.takeIf { it.isNotBlank() }
-                l.extraSideDp = prefs.sidePaddingDp.toFloat()
+                applyPreviewLayoutSettings(l, prefs, previewLandscape)
                 kv.layout = l
             }
             kv.refreshSize()
