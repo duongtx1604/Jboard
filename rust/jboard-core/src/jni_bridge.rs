@@ -26,6 +26,10 @@ pub const LANG_KO: i32 = 2;
 const OFFSETS_FILE_NAME: &str = "touch_offsets.json";
 const MAX_SUGGEST_LIMIT: i32 = 128;
 const MAX_GLIDE_TOUCH_POINTS: usize = 256;
+/// Hard bound on how many raw trajectory points are copied out of the JVM arrays (memory guard).
+/// Anything above `MAX_GLIDE_TOUCH_POINTS` is uniformly resampled, never truncated, so the
+/// end key of a long swipe is always preserved.
+const MAX_GLIDE_INPUT_POINTS: usize = 16_384;
 const PERSIST_DEBOUNCE_OPS: u32 = 16;
 const PERSIST_DEBOUNCE_INTERVAL: Duration = Duration::from_secs(5);
 
@@ -1159,6 +1163,7 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeInit(
     ko_len: jlong,
     state_dir: JString,
 ) -> jlong {
+    ffi_guard(move || {
     let dir_str = read_jstring(&mut env, &state_dir);
     let dir_path = PathBuf::from(dir_str);
 
@@ -1193,6 +1198,7 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeInit(
     };
 
     register_handle(state)
+})
 }
 
 #[no_mangle]
@@ -1214,6 +1220,7 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeInitExtraF
     ko_ngram_off: jlong,
     ko_ngram_len: jlong,
 ) {
+    ffi_guard(move || {
     let Some(arc) = get_handle(handle) else {
         return;
     };
@@ -1226,6 +1233,7 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeInitExtraF
     state.ko_jamo_fst = ko_jamo_fst;
     state.vi_ngram_fst = vi_ngram_fst;
     state.ko_ngram_fst = ko_ngram_fst;
+})
 }
 
 #[no_mangle]
@@ -1247,6 +1255,7 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeInitExtraF
     ko_hanja_off: jlong,
     ko_hanja_len: jlong,
 ) {
+    ffi_guard(move || {
     let Some(arc) = get_handle(handle) else {
         return;
     };
@@ -1260,6 +1269,7 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeInitExtraF
     state.en_misspellings_fst = en_misspellings_fst;
     state.ko_spacing_fst = ko_spacing_fst;
     state.ko_hanja_fst = ko_hanja_fst;
+})
 }
 
 #[no_mangle]
@@ -1268,10 +1278,12 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeDestroy(
     _class: JClass,
     handle: jlong,
 ) {
+    ffi_guard(move || {
     if let Some(arc) = remove_handle(handle) {
         let mut state = arc.write().unwrap_or_else(|e| e.into_inner());
         state.flush_persistence();
     }
+})
 }
 
 #[no_mangle]
@@ -1280,6 +1292,7 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeReloadPers
     _class: JClass,
     handle: jlong,
 ) -> jboolean {
+    ffi_guard(move || {
     let Some(arc) = get_handle(handle) else {
         return JNI_FALSE;
     };
@@ -1288,6 +1301,7 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeReloadPers
         Ok(()) => JNI_TRUE,
         Err(_) => JNI_FALSE,
     }
+})
 }
 
 // ============================================================================
@@ -1307,6 +1321,7 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeUpdateKeyG
     kw: f32,
     kh: f32,
 ) {
+    ffi_guard(move || {
     if chars.is_null() || cx.is_null() || cy.is_null() {
         return;
     }
@@ -1349,6 +1364,7 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeUpdateKeyG
     state
         .spatial
         .update_key_grid(lang_code, &rust_chars, &cx_vec, &cy_vec, kw, kh);
+})
 }
 
 #[no_mangle]
@@ -1363,6 +1379,7 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeResolveTou
     y: f32,
     dynamic_enabled: jboolean,
 ) -> jchar {
+    ffi_guard(move || {
     let Some(arc) = get_handle(handle) else {
         return 0;
     };
@@ -1378,6 +1395,7 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeResolveTou
         |ch| lexicon.next_char_probability(&prefix_str, ch),
     );
     resolved.map(|c| c as jchar).unwrap_or(0)
+})
 }
 
 #[no_mangle]
@@ -1390,6 +1408,7 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeRecordAcce
     tx: JFloatArray,
     ty: JFloatArray,
 ) {
+    ffi_guard(move || {
     if chars.is_null() || tx.is_null() || ty.is_null() {
         return;
     }
@@ -1434,6 +1453,7 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeRecordAcce
         .record_accepted_touches(lang_code, &rust_chars, &tx_vec, &ty_vec);
 
     state.maybe_schedule_offsets_save();
+})
 }
 
 #[no_mangle]
@@ -1442,6 +1462,7 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeResetTouch
     _class: JClass,
     handle: jlong,
 ) {
+    ffi_guard(move || {
     let Some(arc) = get_handle(handle) else {
         return;
     };
@@ -1452,6 +1473,7 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeResetTouch
         let _ = std::fs::remove_file(state.offsets_path());
     }
     state.spatial.mark_persisted();
+})
 }
 
 // ============================================================================
@@ -1467,6 +1489,7 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeViConfig(
     w_to_u: jboolean,
     en_passthrough: jboolean,
 ) {
+    ffi_guard(move || {
     let Some(arc) = get_handle(handle) else {
         return;
     };
@@ -1476,6 +1499,7 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeViConfig(
         w_to_u != JNI_FALSE,
         en_passthrough != JNI_FALSE,
     );
+})
 }
 
 #[no_mangle]
@@ -1485,6 +1509,7 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeViInputMet
     handle: jlong,
     is_vni: jboolean,
 ) {
+    ffi_guard(move || {
     let Some(arc) = get_handle(handle) else {
         return;
     };
@@ -1495,6 +1520,7 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeViInputMet
     };
     let mut state = arc.write().unwrap_or_else(|e| e.into_inner());
     state.vi_telex.set_input_method(method);
+})
 }
 
 #[no_mangle]
@@ -1504,6 +1530,9 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeViPush(
     handle: jlong,
     ch: jchar,
 ) -> jobjectArray {
+    // SAFETY: the clone is only used on the panic path, after the closure (and its env) is gone.
+    let mut guard_env = unsafe { env.unsafe_clone() };
+    ffi_guard_string_array(&mut guard_env, move || {
     let Some(arc) = get_handle(handle) else {
         return new_string_array(&mut env, &["", ""]);
     };
@@ -1514,6 +1543,7 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeViPush(
     let composed = state.vi_telex.composed_text();
     let raw = state.vi_telex.raw_buffer();
     new_string_array(&mut env, &[composed, raw])
+})
 }
 
 #[no_mangle]
@@ -1522,6 +1552,9 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeViBackspac
     _class: JClass,
     handle: jlong,
 ) -> jobjectArray {
+    // SAFETY: the clone is only used on the panic path, after the closure (and its env) is gone.
+    let mut guard_env = unsafe { env.unsafe_clone() };
+    ffi_guard_string_array(&mut guard_env, move || {
     let Some(arc) = get_handle(handle) else {
         return new_string_array(&mut env, &["", ""]);
     };
@@ -1530,6 +1563,7 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeViBackspac
     let composed = state.vi_telex.composed_text();
     let raw = state.vi_telex.raw_buffer();
     new_string_array(&mut env, &[composed, raw])
+})
 }
 
 #[no_mangle]
@@ -1539,6 +1573,9 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeViRebuild(
     handle: jlong,
     existing_word: JString,
 ) -> jobjectArray {
+    // SAFETY: the clone is only used on the panic path, after the closure (and its env) is gone.
+    let mut guard_env = unsafe { env.unsafe_clone() };
+    ffi_guard_string_array(&mut guard_env, move || {
     let Some(arc) = get_handle(handle) else {
         return new_string_array(&mut env, &["", ""]);
     };
@@ -1548,6 +1585,7 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeViRebuild(
         state.vi_telex.rebuild_from_text(&word)
     };
     new_string_array(&mut env, &[&res.composed, &res.raw])
+})
 }
 
 #[no_mangle]
@@ -1556,6 +1594,9 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeViCommitWo
     _class: JClass,
     handle: jlong,
 ) -> jstring {
+    // SAFETY: the clone is only used on the panic path, after the closure (and its env) is gone.
+    let mut guard_env = unsafe { env.unsafe_clone() };
+    ffi_guard_empty_string(&mut guard_env, move || {
     let Some(arc) = get_handle(handle) else {
         return new_jstring_or_null(&env, "");
     };
@@ -1565,6 +1606,7 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeViCommitWo
         state.vi_telex.commit_word_with_en_fst(Some(&state.en_fst))
     };
     new_jstring_or_null(&env, &committed)
+})
 }
 
 #[no_mangle]
@@ -1573,10 +1615,12 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeViReset(
     _class: JClass,
     handle: jlong,
 ) {
+    ffi_guard(move || {
     if let Some(arc) = get_handle(handle) {
         let mut state = arc.write().unwrap_or_else(|e| e.into_inner());
         state.vi_telex.reset();
     }
+})
 }
 
 // ============================================================================
@@ -1591,11 +1635,13 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeKoConfig(
     double_tap_tense: jboolean,
     hanja_enabled: jboolean,
 ) {
+    ffi_guard(move || {
     let Some(arc) = get_handle(handle) else {
         return;
     };
     let mut state = arc.write().unwrap_or_else(|e| e.into_inner());
     state.set_ko_config(double_tap_tense != JNI_FALSE, hanja_enabled != JNI_FALSE);
+})
 }
 
 #[no_mangle]
@@ -1606,6 +1652,9 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeSuggestHan
     hangul: JString,
     limit: jint,
 ) -> jobjectArray {
+    // SAFETY: the clone is only used on the panic path, after the closure (and its env) is gone.
+    let mut guard_env = unsafe { env.unsafe_clone() };
+    ffi_guard_string_array(&mut guard_env, move || {
     let Some(arc) = get_handle(handle) else {
         return new_string_array(&mut env, &[]);
     };
@@ -1617,6 +1666,7 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeSuggestHan
     };
     let refs: Vec<&str> = results.iter().map(String::as_str).collect();
     new_string_array(&mut env, &refs)
+})
 }
 
 #[no_mangle]
@@ -1626,6 +1676,9 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeKoPush(
     handle: jlong,
     ch: jchar,
 ) -> jobjectArray {
+    // SAFETY: the clone is only used on the panic path, after the closure (and its env) is gone.
+    let mut guard_env = unsafe { env.unsafe_clone() };
+    ffi_guard_string_array(&mut guard_env, move || {
     let Some(arc) = get_handle(handle) else {
         return new_string_array(&mut env, &["", "", ""]);
     };
@@ -1637,6 +1690,7 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeKoPush(
     let composing = state.ko_hangul.composing();
     let full = state.ko_hangul.full_word();
     new_string_array(&mut env, &[delta, composing, full])
+})
 }
 
 #[no_mangle]
@@ -1645,6 +1699,9 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeKoBackspac
     _class: JClass,
     handle: jlong,
 ) -> jobjectArray {
+    // SAFETY: the clone is only used on the panic path, after the closure (and its env) is gone.
+    let mut guard_env = unsafe { env.unsafe_clone() };
+    ffi_guard_string_array(&mut guard_env, move || {
     let Some(arc) = get_handle(handle) else {
         return new_string_array(&mut env, &["", "", "0"]);
     };
@@ -1654,6 +1711,7 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeKoBackspac
     let full = state.ko_hangul.full_word();
     let flag = if handled { "1" } else { "0" };
     new_string_array(&mut env, &[composing, full, flag])
+})
 }
 
 #[no_mangle]
@@ -1662,6 +1720,9 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeKoFlush(
     _class: JClass,
     handle: jlong,
 ) -> jobjectArray {
+    // SAFETY: the clone is only used on the panic path, after the closure (and its env) is gone.
+    let mut guard_env = unsafe { env.unsafe_clone() };
+    ffi_guard_string_array(&mut guard_env, move || {
     let Some(arc) = get_handle(handle) else {
         return new_string_array(&mut env, &["", ""]);
     };
@@ -1670,6 +1731,7 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeKoFlush(
         state.ko_hangul.flush()
     };
     new_string_array(&mut env, &[&res.flushed_tail, &res.full_word])
+})
 }
 
 #[no_mangle]
@@ -1678,10 +1740,12 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeKoReset(
     _class: JClass,
     handle: jlong,
 ) {
+    ffi_guard(move || {
     if let Some(arc) = get_handle(handle) {
         let mut state = arc.write().unwrap_or_else(|e| e.into_inner());
         state.ko_hangul.reset();
     }
+})
 }
 
 // ============================================================================
@@ -1697,6 +1761,9 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeSuggest(
     prefix: JString,
     limit: jint,
 ) -> jobjectArray {
+    // SAFETY: the clone is only used on the panic path, after the closure (and its env) is gone.
+    let mut guard_env = unsafe { env.unsafe_clone() };
+    ffi_guard_string_array(&mut guard_env, move || {
     let Some(arc) = get_handle(handle) else {
         return new_string_array(&mut env, &[]);
     };
@@ -1708,6 +1775,7 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeSuggest(
     };
     let refs: Vec<&str> = merged.iter().map(String::as_str).collect();
     new_string_array(&mut env, &refs)
+})
 }
 
 #[no_mangle]
@@ -1721,6 +1789,9 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeSuggestInC
     prefix: JString,
     limit: jint,
 ) -> jobjectArray {
+    // SAFETY: the clone is only used on the panic path, after the closure (and its env) is gone.
+    let mut guard_env = unsafe { env.unsafe_clone() };
+    ffi_guard_string_array(&mut guard_env, move || {
     let Some(arc) = get_handle(handle) else {
         return new_string_array(&mut env, &[]);
     };
@@ -1734,6 +1805,7 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeSuggestInC
     };
     let refs: Vec<&str> = merged.iter().map(String::as_str).collect();
     new_string_array(&mut env, &refs)
+})
 }
 
 #[no_mangle]
@@ -1746,6 +1818,7 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeRecordComm
     prev1: JString,
     word: JString,
 ) {
+    ffi_guard(move || {
     let Some(arc) = get_handle(handle) else {
         return;
     };
@@ -1754,6 +1827,7 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeRecordComm
     let word_str = read_jstring(&mut env, &word);
     let mut state = arc.write().unwrap_or_else(|e| e.into_inner());
     state.record_committed_context(lang_code, &prev2_str, &prev1_str, &word_str);
+})
 }
 
 #[no_mangle]
@@ -1764,12 +1838,14 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeBlockSugge
     lang_code: jint,
     word: JString,
 ) {
+    ffi_guard(move || {
     let Some(arc) = get_handle(handle) else {
         return;
     };
     let word_str = read_jstring(&mut env, &word);
     let mut state = arc.write().unwrap_or_else(|e| e.into_inner());
     state.block_suggestion(lang_code, &word_str);
+})
 }
 
 #[no_mangle]
@@ -1779,6 +1855,9 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeListBlocke
     handle: jlong,
     lang_code: jint,
 ) -> jobjectArray {
+    // SAFETY: the clone is only used on the panic path, after the closure (and its env) is gone.
+    let mut guard_env = unsafe { env.unsafe_clone() };
+    ffi_guard_string_array(&mut guard_env, move || {
     let Some(arc) = get_handle(handle) else {
         return new_string_array(&mut env, &[]);
     };
@@ -1788,6 +1867,7 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeListBlocke
     };
     let refs: Vec<&str> = blocked.iter().map(String::as_str).collect();
     new_string_array(&mut env, &refs)
+})
 }
 
 #[no_mangle]
@@ -1798,6 +1878,7 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeUnblockSug
     lang_code: jint,
     word: JString,
 ) -> jboolean {
+    ffi_guard(move || {
     let Some(arc) = get_handle(handle) else {
         return JNI_FALSE;
     };
@@ -1808,6 +1889,7 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeUnblockSug
     } else {
         JNI_FALSE
     }
+})
 }
 
 #[no_mangle]
@@ -1817,11 +1899,13 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeSetBilingu
     handle: jlong,
     enabled: jboolean,
 ) {
+    ffi_guard(move || {
     let Some(arc) = get_handle(handle) else {
         return;
     };
     let mut state = arc.write().unwrap_or_else(|e| e.into_inner());
     state.set_bilingual_en_vi(enabled != JNI_FALSE);
+})
 }
 
 #[no_mangle]
@@ -1834,6 +1918,9 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativePredictNex
     prev1: JString,
     limit: jint,
 ) -> jobjectArray {
+    // SAFETY: the clone is only used on the panic path, after the closure (and its env) is gone.
+    let mut guard_env = unsafe { env.unsafe_clone() };
+    ffi_guard_string_array(&mut guard_env, move || {
     let Some(arc) = get_handle(handle) else {
         return new_string_array(&mut env, &[]);
     };
@@ -1846,6 +1933,7 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativePredictNex
     };
     let refs: Vec<&str> = predicted.iter().map(String::as_str).collect();
     new_string_array(&mut env, &refs)
+})
 }
 
 #[no_mangle]
@@ -1857,6 +1945,7 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeRecordComm
     prev_word: JString,
     word: JString,
 ) {
+    ffi_guard(move || {
     let Some(arc) = get_handle(handle) else {
         return;
     };
@@ -1864,6 +1953,7 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeRecordComm
     let word_str = read_jstring(&mut env, &word);
     let mut state = arc.write().unwrap_or_else(|e| e.into_inner());
     state.record_committed_word(lang_code, &prev_str, &word_str);
+})
 }
 
 #[no_mangle]
@@ -1873,12 +1963,14 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeSyncShortc
     handle: jlong,
     json: JString,
 ) {
+    ffi_guard(move || {
     let Some(arc) = get_handle(handle) else {
         return;
     };
     let json_str = read_jstring(&mut env, &json);
     let mut state = arc.write().unwrap_or_else(|e| e.into_inner());
     let _ = state.text_replacement.sync_from_json(&json_str);
+})
 }
 
 #[no_mangle]
@@ -1889,6 +1981,7 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeIsKnownWor
     lang_code: jint,
     word: JString,
 ) -> jboolean {
+    ffi_guard(move || {
     let Some(arc) = get_handle(handle) else {
         return JNI_FALSE;
     };
@@ -1899,6 +1992,7 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeIsKnownWor
     } else {
         JNI_FALSE
     }
+})
 }
 
 #[no_mangle]
@@ -1911,6 +2005,7 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeMatchShort
     trigger_is_boundary: jboolean,
     active_lang: JString,
 ) -> jstring {
+    ffi_guard_null(move || {
     let Some(arc) = get_handle(handle) else {
         return JObject::null().into_raw();
     };
@@ -1927,6 +2022,7 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeMatchShort
         Some(phrase) => new_jstring_or_null(&env, phrase),
         None => JObject::null().into_raw(),
     }
+})
 }
 
 #[no_mangle]
@@ -1942,6 +2038,7 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeMatchShort
     after_cursor: JString,
     trigger_is_boundary: jboolean,
 ) -> jstring {
+    ffi_guard_null(move || {
     let Some(arc) = get_handle(handle) else {
         return JObject::null().into_raw();
     };
@@ -1961,6 +2058,7 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeMatchShort
         Some(phrase) => new_jstring_or_null(&env, phrase),
         None => JObject::null().into_raw(),
     }
+})
 }
 
 #[no_mangle]
@@ -1977,6 +2075,7 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeAutocorrec
     touch_x: JFloatArray,
     touch_y: JFloatArray,
 ) -> jstring {
+    ffi_guard_null(move || {
     let Some(arc) = get_handle(handle) else {
         return JObject::null().into_raw();
     };
@@ -2030,6 +2129,27 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeAutocorrec
         Some(corrected) => new_jstring_or_null(&env, &corrected),
         None => JObject::null().into_raw(),
     }
+})
+}
+
+/// Uniformly resamples a touch trajectory down to at most `max_points`, always keeping the first
+/// and the last point (start/end key anchors). Shorter trajectories are returned unchanged.
+fn resample_glide_points(xs: &[f32], ys: &[f32], max_points: usize) -> (Vec<f32>, Vec<f32>) {
+    let n = xs.len().min(ys.len());
+    if n <= max_points || max_points < 2 {
+        return (xs[..n].to_vec(), ys[..n].to_vec());
+    }
+    let mut out_x = Vec::with_capacity(max_points);
+    let mut out_y = Vec::with_capacity(max_points);
+    let span = (n - 1) as f64;
+    let steps = (max_points - 1) as f64;
+    for k in 0..max_points {
+        let idx = ((k as f64) * span / steps).round() as usize;
+        let idx = idx.min(n - 1);
+        out_x.push(xs[idx]);
+        out_y.push(ys[idx]);
+    }
+    (out_x, out_y)
 }
 
 fn decode_glide_jni(
@@ -2056,18 +2176,35 @@ fn decode_glide_jni(
         let _ = env.exception_clear();
         return new_string_array(&mut env, &[]);
     };
-    let n = lx.min(ly).clamp(0, MAX_GLIDE_TOUCH_POINTS as i32) as usize;
-    if n < 2 {
+    let total = lx.min(ly).max(0) as usize;
+    if total < 2 {
         return new_string_array(&mut env, &[]);
     }
-    let mut xs_vec = vec![0f32; n];
-    let mut ys_vec = vec![0f32; n];
+    // Copy the trajectory (bounded); if the JVM sent more than the memory guard, keep the
+    // head and always the true final point so the end key survives.
+    let read_n = total.min(MAX_GLIDE_INPUT_POINTS);
+    let mut xs_vec = vec![0f32; read_n];
+    let mut ys_vec = vec![0f32; read_n];
     if env.get_float_array_region(&xs, 0, &mut xs_vec).is_err()
         || env.get_float_array_region(&ys, 0, &mut ys_vec).is_err()
     {
         let _ = env.exception_clear();
         return new_string_array(&mut env, &[]);
     }
+    if total > read_n {
+        let mut last_x = [0f32; 1];
+        let mut last_y = [0f32; 1];
+        let last = (total - 1) as i32;
+        if env.get_float_array_region(&xs, last, &mut last_x).is_err()
+            || env.get_float_array_region(&ys, last, &mut last_y).is_err()
+        {
+            let _ = env.exception_clear();
+            return new_string_array(&mut env, &[]);
+        }
+        xs_vec[read_n - 1] = last_x[0];
+        ys_vec[read_n - 1] = last_y[0];
+    }
+    let (xs_vec, ys_vec) = resample_glide_points(&xs_vec, &ys_vec, MAX_GLIDE_TOUCH_POINTS);
 
     let decoded = {
         let state = arc.read().unwrap_or_else(|e| e.into_inner());
@@ -2087,7 +2224,11 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeDecodeGlid
     ys: JFloatArray,
     max_items: jint,
 ) -> jobjectArray {
+    // SAFETY: the clone is only used on the panic path, after the closure (and its env) is gone.
+    let mut guard_env = unsafe { env.unsafe_clone() };
+    ffi_guard_string_array(&mut guard_env, move || {
     decode_glide_jni(env, handle, lang_code, "", xs, ys, max_items)
+})
 }
 
 #[no_mangle]
@@ -2101,13 +2242,93 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeDecodeGlid
     ys: JFloatArray,
     max_items: jint,
 ) -> jobjectArray {
+    // SAFETY: the clone is only used on the panic path, after the closure (and its env) is gone.
+    let mut guard_env = unsafe { env.unsafe_clone() };
+    ffi_guard_string_array(&mut guard_env, move || {
     let prev1_str = read_jstring(&mut env, &prev1);
     decode_glide_jni(env, handle, lang_code, &prev1_str, xs, ys, max_items)
+})
+}
+
+// ---------------------------------------------------------------------------------------------
+// FFI panic guard: a panic must never unwind into the JVM (UB) nor abort the whole IME process.
+// Every exported `Java_*` entry point runs its body inside `catch_unwind` and returns a safe
+// fallback (0 / false / void / empty String[] / "" / null) instead. Requires `panic = "unwind"`.
+// ---------------------------------------------------------------------------------------------
+
+fn ffi_guard<R: Default>(f: impl FnOnce() -> R) -> R {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).unwrap_or_default()
+}
+
+fn ffi_guard_null(f: impl FnOnce() -> jni::sys::jobject) -> jni::sys::jobject {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).unwrap_or(std::ptr::null_mut())
+}
+
+fn ffi_guard_string_array(
+    env: &mut JNIEnv,
+    f: impl FnOnce() -> jobjectArray,
+) -> jobjectArray {
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)) {
+        Ok(v) => v,
+        Err(_) => {
+            let _ = env.exception_clear();
+            new_string_array(env, &[])
+        }
+    }
+}
+
+fn ffi_guard_empty_string(env: &mut JNIEnv, f: impl FnOnce() -> jstring) -> jstring {
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)) {
+        Ok(v) => v,
+        Err(_) => {
+            let _ = env.exception_clear();
+            new_jstring_or_null(env, "")
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ffi_guard_returns_default_instead_of_propagating_panic() {
+        let v: jlong = ffi_guard(|| -> jlong { panic!("simulated core panic") });
+        assert_eq!(v, 0);
+        let b: jboolean = ffi_guard(|| -> jboolean { panic!("simulated core panic") });
+        assert_eq!(b, 0);
+        let unit: () = ffi_guard(|| panic!("simulated core panic"));
+        assert_eq!(unit, ());
+        let p = ffi_guard_null(|| -> jni::sys::jobject { panic!("simulated core panic") });
+        assert!(p.is_null());
+        // Normal path is untouched.
+        assert_eq!(ffi_guard(|| 42i64), 42);
+    }
+
+    #[test]
+    fn resample_glide_points_keeps_short_paths_unchanged() {
+        let xs: Vec<f32> = (0..10).map(|i| i as f32).collect();
+        let ys: Vec<f32> = (0..10).map(|i| (i * 2) as f32).collect();
+        let (rx, ry) = resample_glide_points(&xs, &ys, MAX_GLIDE_TOUCH_POINTS);
+        assert_eq!(rx, xs);
+        assert_eq!(ry, ys);
+    }
+
+    #[test]
+    fn resample_glide_points_preserves_end_key_of_long_swipe() {
+        // 1000-point swipe: the old JNI clamp kept only points 0..255 and dropped the end key.
+        let xs: Vec<f32> = (0..1000).map(|i| i as f32).collect();
+        let ys: Vec<f32> = (0..1000).map(|i| 1000.0 - i as f32).collect();
+        let (rx, ry) = resample_glide_points(&xs, &ys, MAX_GLIDE_TOUCH_POINTS);
+        assert_eq!(rx.len(), MAX_GLIDE_TOUCH_POINTS);
+        assert_eq!(ry.len(), MAX_GLIDE_TOUCH_POINTS);
+        assert_eq!(rx[0], 0.0);
+        assert_eq!(*rx.last().unwrap(), 999.0);
+        assert_eq!(*ry.last().unwrap(), 1.0);
+        assert!(rx.windows(2).all(|w| w[0] <= w[1]), "resampling must stay monotonic");
+        // Points are spread over the whole path, not bunched at the start.
+        assert!(rx[MAX_GLIDE_TOUCH_POINTS / 2] > 400.0 && rx[MAX_GLIDE_TOUCH_POINTS / 2] < 600.0);
+    }
     use std::sync::Barrier;
     use std::thread;
     use std::time::{SystemTime, UNIX_EPOCH};
