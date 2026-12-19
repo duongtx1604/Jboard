@@ -122,7 +122,12 @@ pub fn decode_glide(
         }
 
         let align_cost = align_candidate_to_runs(ctx.spatial, ctx.lang_code, cand_keys, &runs);
-        if align_cost > 2.60 {
+        let max_align = if key_len > 10 {
+            2.60 + (key_len - 10) as f64 * 0.25
+        } else {
+            2.60
+        };
+        if align_cost > max_align {
             continue;
         }
 
@@ -350,6 +355,30 @@ fn collect_glide_candidates(
         p1.push(sk);
         if !prefixes.contains(&p1) {
             prefixes.push(p1);
+        }
+    }
+    // For long swipes (>8 runs), also query 3-char prefixes from early pivot/run keys
+    // so long words (e.g. "congratulations", "recommendation") aren't crowded out of 2-char top-K.
+    if runs.len() >= 8 {
+        let mut third_chars: Vec<char> = Vec::with_capacity(5);
+        for r in runs.iter().skip(2) {
+            if !third_chars.contains(&r.ch) {
+                third_chars.push(r.ch);
+                if third_chars.len() >= 5 {
+                    break;
+                }
+            }
+        }
+        for &sc in second_chars.iter().take(3) {
+            for &tc in &third_chars {
+                let mut p3 = String::with_capacity(12);
+                p3.push(start_key);
+                p3.push(sc);
+                p3.push(tc);
+                if !prefixes.contains(&p3) {
+                    prefixes.push(p3);
+                }
+            }
         }
     }
 
