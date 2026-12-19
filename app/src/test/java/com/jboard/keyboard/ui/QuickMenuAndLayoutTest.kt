@@ -129,6 +129,7 @@ class TranslateKeyTest {
 
     @Test fun translateKey_replacesMic_andOpensTranslate() {
         val h = TypingHarness { translationEnabled = true; translateKey = true; dictationEnabled = false; keysBelowKeyboard = false }
+        h.service.translator = FakeTranslator() // Translate is only offered with an engine
         h.service.onModeChange(KeyboardMode.LOWERCASE); h.settle()
         val l = h.keyboard.layout!!
         assertTrue(l.micIsTranslate)

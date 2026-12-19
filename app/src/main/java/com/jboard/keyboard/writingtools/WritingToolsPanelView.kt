@@ -3,9 +3,7 @@ package com.jboard.keyboard.writingtools
 import android.animation.ValueAnimator
 import android.content.ClipboardManager
 import android.content.Context
-import android.content.Intent
 import android.graphics.Color
-import android.net.Uri
 import android.text.TextUtils
 import android.util.AttributeSet
 import android.view.Gravity
@@ -22,7 +20,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import com.jboard.keyboard.settings.KeyboardPreferences
 import com.jboard.keyboard.theme.ThemeColors
 import com.jboard.keyboard.view.GlassUi
 import com.jboard.keyboard.view.AssistantOrbView
@@ -31,9 +28,10 @@ import com.jboard.keyboard.view.AssistantOrbView
  * Writing Tools as its own page inside the keyboard (replaces the keys, like the
  * clipboard). Layout follows iOS: a "Describe your change" field, big Proofread /
  * Rewrite tiles, then tone and format lists. Results show in a card with Try Again,
- * Copy and Replace. Without a Gemini key it offers setup or basic on-device tools.
+ * Copy and Replace.
  *
- * Network work only runs on a tap; the spinner animation runs only while waiting.
+ * 100% offline: every tool runs on the device through the rule-based [WritingToolsEngine]
+ * (no network client, no API keys). The spinner animation runs only while working.
  */
 class WritingToolsPanelView @JvmOverloads constructor(
     context: Context,
@@ -60,8 +58,6 @@ class WritingToolsPanelView @JvmOverloads constructor(
     /** The describe field was tapped: the host shows the keys and routes typing here. */
     var onDescribeRequested: (() -> Unit)? = null
 
-    private val prefs = KeyboardPreferences(context)
-    private val client = GeminiWritingToolsClient(context)
     /** The keyboard's spell checker, used by offline Proofread. */
     var speller: ((String, List<String>) -> String?)? = null
     private val local by lazy { WritingToolsEngine(speller) }
@@ -77,7 +73,6 @@ class WritingToolsPanelView @JvmOverloads constructor(
     private var sourceText = ""
     private var lastTool: Tool? = null
     private var lastResult = ""
-    private var offline = false
 
     /** Text typed into "Describe your change". */
     var instruction = ""
@@ -107,8 +102,7 @@ class WritingToolsPanelView @JvmOverloads constructor(
         instruction = ""
         isDescribing = false
         lastTool = null
-        offline = !prefs.aiConfigured && prefs.writingToolsSetupDeclined
-        if (!prefs.aiConfigured && !offline) showSetup() else showMenu()
+        showMenu()
     }
 
     fun close() {
@@ -227,12 +221,9 @@ class WritingToolsPanelView @JvmOverloads constructor(
             content.addView(group(listOf(Tool.FRIENDLY, Tool.PROFESSIONAL, Tool.CONCISE)), groupLp())
             content.addView(group(listOf(Tool.SUMMARY, Tool.KEY_POINTS, Tool.LIST, Tool.TABLE)), groupLp())
         }
-        if (offline) {
-            content.addView(ui.text("Basic on-device mode · set up an AI service for full results", 12.5f, theme.textSecondary).apply {
-                gravity = Gravity.CENTER; setPadding(0, ui.dp(12f), 0, 0)
-                setOnClickListener { showSetup() }
-            })
-        }
+        content.addView(ui.text("On-device · nothing leaves your phone", 12.5f, theme.textSecondary).apply {
+            gravity = Gravity.CENTER; setPadding(0, ui.dp(12f), 0, 0)
+        })
         body.addView(ScrollView(context).apply {
             isVerticalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
@@ -287,13 +278,8 @@ class WritingToolsPanelView @JvmOverloads constructor(
         val text = sourceText
         val instr = instruction
         job = scope.launch {
-            val result: Result<String> = if (offline || !prefs.aiConfigured) {
+            val result: Result<String> =
                 withContext(Dispatchers.Default) { runCatching { runLocal(tool, text, instr) } }
-            } else {
-                val task = if (tool == Tool.CUSTOM && text.isBlank()) WritingToolsTask.COMPOSE else tool.task
-                if (prefs.aiProvider == "custom") client.executeCustom(prefs.customAiBaseUrl, prefs.customAiKey, prefs.customAiModel, task, text, instr)
-                else client.executeTask(prefs.geminiApiKey, prefs.geminiModel, task, text, instr)
-            }
             spin?.cancel()
             result.fold(
                 onSuccess = { if (it.isBlank()) showError(RuntimeException("No text came back — try again.")) else showResult(tool, it) },
@@ -357,7 +343,6 @@ class WritingToolsPanelView @JvmOverloads constructor(
     }
 
     private fun showError(e: Throwable) {
-        val missingKey = e is GeminiWritingToolsClient.MissingApiKeyException
         buildHeader(lastTool?.title ?: "Writing Tools", back = true)
         body.removeAllViews()
         val box = LinearLayout(context).apply {
@@ -369,9 +354,8 @@ class WritingToolsPanelView @JvmOverloads constructor(
             gravity = Gravity.CENTER; setPadding(0, ui.dp(6f), 0, ui.dp(16f))
         })
         val row = LinearLayout(context).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER }
-        if (missingKey) row.addView(ui.pill("Set Up", filled = true) { showSetup() }, LayoutParams(LayoutParams.WRAP_CONTENT, ui.dp(40f)))
-        else lastTool?.let { t -> row.addView(ui.pill("Try Again", "ic_retry", filled = true) { run(t) }, LayoutParams(LayoutParams.WRAP_CONTENT, ui.dp(40f))) }
-        row.addView(ui.pill("Use On-Device") { offline = true; lastTool?.let { run(it) } ?: showMenu() },
+        lastTool?.let { t -> row.addView(ui.pill("Try Again", "ic_retry", filled = true) { run(t) }, LayoutParams(LayoutParams.WRAP_CONTENT, ui.dp(40f))) }
+        row.addView(ui.pill("Back") { showMenu() },
             LayoutParams(LayoutParams.WRAP_CONTENT, ui.dp(40f)).apply { marginStart = ui.dp(8f) })
         box.addView(row)
         body.addView(box, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
@@ -387,98 +371,9 @@ class WritingToolsPanelView @JvmOverloads constructor(
         walk(this); return out
     }
 
-    /** Never a raw HTTP body: every AI error becomes a short message (AiErrors). */
-    private fun friendly(e: Throwable): String = AiErrors.message(e)
-
-    // ---------------------------------------------------------------- setup
-
-    fun showSetup() {
-        cancelWork()
-        buildHeader("Writing Tools")
-        body.removeAllViews()
-        val col = LinearLayout(context).apply {
-            orientation = VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(ui.dp(24f), ui.dp(6f), ui.dp(24f), ui.dp(10f))
-        }
-        col.addView(AssistantOrbView(context).apply { setTheme(theme.isDark) }, LayoutParams(ui.dp(48f), ui.dp(48f)))
-        col.addView(ui.text("Set Up Writing Tools", 18f, bold = true).apply { gravity = Gravity.CENTER; setPadding(0, ui.dp(10f), 0, ui.dp(4f)) })
-        col.addView(ui.text("Proofread, rewrite and summarize with AI. Get a free Gemini key, copy it, then tap Paste Key. Keys from OpenAI, Groq and OpenRouter work too.",
-            14f, theme.textSecondary).apply { gravity = Gravity.CENTER })
-        val status = ui.text("", 13f, theme.accentBlue).apply { setPadding(0, ui.dp(6f), 0, 0); gravity = Gravity.CENTER }
-        col.addView(status)
-        val row = LinearLayout(context).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER; setPadding(0, ui.dp(12f), 0, 0) }
-        row.addView(ui.pill("Get Free Key") {
-            try {
-                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://aistudio.google.com/app/apikey"))
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            } catch (_: Exception) {}
-        }, LayoutParams(LayoutParams.WRAP_CONTENT, ui.dp(40f)))
-        row.addView(ui.pill("Paste Key", filled = true) {
-            val key = pastedKey()
-            if (key == null) {
-                status.text = com.jboard.keyboard.i18n.tr("Copy your API key first (Gemini, OpenAI, Groq or OpenRouter).")
-            } else {
-                useKey(key)
-                prefs.writingToolsSetupDeclined = false
-                offline = false
-                showMenu()
-            }
-        }, LayoutParams(LayoutParams.WRAP_CONTENT, ui.dp(40f)).apply { marginStart = ui.dp(8f) })
-        col.addView(row)
-        col.addView(ui.text("More services (Ollama, LM Studio, Mistral…)", 14f, theme.accentBlue).apply {
-            gravity = Gravity.CENTER
-            setPadding(0, ui.dp(14f), 0, 0)
-            setOnClickListener {
-                try {
-                    context.startActivity(Intent(context, com.jboard.keyboard.settings.SettingsActivity::class.java)
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                } catch (_: Exception) {}
-            }
-        })
-        col.addView(ui.text("Use basic on-device tools instead", 14f, theme.accentBlue).apply {
-            gravity = Gravity.CENTER
-            setPadding(0, ui.dp(14f), 0, 0)
-            setOnClickListener { offline = true; prefs.writingToolsSetupDeclined = true; showMenu() }
-        })
-        body.addView(ScrollView(context).apply { isVerticalScrollBarEnabled = false; addView(col) })
-    }
-
-    private fun pastedKey(): String? {
-        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return null
-        val txt = cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString()?.trim() ?: return null
-        return txt.takeIf { keyService(it) != null }
-    }
-
-    /** Sets Writing Tools up for whichever service the pasted key belongs to. */
-    private fun useKey(key: String) {
-        val service = keyService(key) ?: return
-        if (service == "gemini") {
-            prefs.geminiApiKey = key
-            prefs.aiProvider = "gemini"
-        } else {
-            val p = AiPresets.byId(service)
-            prefs.customAiBaseUrl = p.baseUrl
-            prefs.customAiModel = p.model
-            prefs.customAiKey = key
-            prefs.aiPreset = p.id
-            prefs.aiProvider = "custom"
-        }
-    }
-
-    companion object {
-        /** Which service a pasted API key is for, from its well-known prefix. */
-        fun keyService(key: String): String? {
-            if (key.length !in 30..200 || key.any { it.isWhitespace() }) return null
-            return when {
-                key.startsWith("AIza") && key.length <= 64 -> "gemini"
-                key.startsWith("sk-ant-") -> null
-                key.startsWith("sk-or-") -> "openrouter"
-                key.startsWith("gsk_") -> "groq"
-                key.startsWith("sk-") -> "openai"
-                else -> null
-            }
-        }
-    }
+    /** A short, user-facing message for an on-device failure (never internal exception text). */
+    @Suppress("UNUSED_PARAMETER")
+    private fun friendly(e: Throwable): String = "Something went wrong on this device. Try again."
 
     private fun copy(text: String) {
         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return

@@ -1,35 +1,27 @@
 package com.jboard.keyboard.settings
 
 import android.content.Context
-import android.net.ConnectivityManager
-import android.net.NetworkCapabilities
 import android.util.Log
 import java.io.File
 import java.io.InputStream
-import java.net.HttpURLConnection
-import java.net.URL
 import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 
 /**
- * Optional downloads (1.6.0, "tiny APK"): word lists for languages other than English,
- * the Chinese / Japanese converters and the iOS emoji font are not in the APK. They are
- * downloaded from this app's own GitHub repository (packs/ folder, public files, nothing
- * about the user is sent), checked against the SHA-256 in the bundled packs_index.json,
- * and kept in the app's private storage.
+ * Optional data packs (word lists for extra languages, CJK converters, emoji font).
+ *
+ * Jboard is 100% offline (no INTERNET permission), so packs are never downloaded: a pack is
+ * available only if it is bundled in the APK assets or already present in the app's private
+ * `files/packs` folder. [download] therefore completes with `false` for anything missing.
+ * The SHA-256 index (packs_index.json) is still used to validate any pack supplied through
+ * [fetchForTest] (unit tests / a future local sideload path).
  *
  * Paths look like "dictionaries/de_words.txt" or "fonts/AppleColorEmoji.ttf".
  */
 object Packs {
     private const val TAG = "Packs"
     const val EMOJI_FONT = "fonts/AppleColorEmoji.ttf"
-
-    /** Where packs come from: the repository's packs/ folder (main first, then the test branch). */
-    private val SOURCES = listOf(
-        "https://raw.githubusercontent.com/qxmcu/ios-keyboard-android/main/packs/",
-        "https://raw.githubusercontent.com/qxmcu/ios-keyboard-android/temp/packs/"
-    )
 
     data class Entry(val size: Long, val sha256: String)
 
@@ -38,7 +30,7 @@ object Packs {
     private val listeners = ConcurrentHashMap<String, MutableList<(Boolean) -> Unit>>()
     private val pool = Executors.newSingleThreadExecutor { r -> Thread(r, "packs").apply { isDaemon = true; priority = Thread.MIN_PRIORITY } }
 
-    /** Tests: download stand-in (path → bytes, or null to fail). */
+    /** Local pack source (tests): path → bytes, or null when not available. No network is ever used. */
     @Volatile var fetchForTest: ((String) -> ByteArray?)? = null
 
     fun index(context: Context): Map<String, Entry> {
@@ -77,16 +69,10 @@ object Packs {
 
     fun isDownloading(path: String) = running[path] == true
 
-    /** True on Wi-Fi / Ethernet (no mobile data used for downloads nobody asked for). */
-    fun unmetered(context: Context): Boolean = try {
-        val cm = context.getSystemService(ConnectivityManager::class.java)
-        val caps = cm?.getNetworkCapabilities(cm.activeNetwork)
-        caps != null && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
-    } catch (_: Exception) { false }
-
     /**
-     * Downloads [path] in the background (once at a time) and calls [done] on the main
-     * thread with the result. Already on the phone: [done](true) straight away.
+     * Makes [path] available in the background (once at a time) and calls [done] on the main
+     * thread with the result. Already on the phone: [done](true) straight away. Offline build:
+     * a pack that is not bundled can only come from [fetchForTest], otherwise [done](false).
      */
     fun download(context: Context, path: String, done: (Boolean) -> Unit = {}) {
         val app = context.applicationContext
@@ -110,36 +96,11 @@ object Packs {
         val target = local(context, path)
         target.parentFile?.mkdirs()
         val tmp = File(target.parentFile, target.name + ".part")
-        fetchForTest?.let { f ->
-            val bytes = f(path) ?: return false
-            if (sha256(bytes) != entry.sha256) return false
-            tmp.writeBytes(bytes)
-            return tmp.renameTo(target)
-        }
-        for (base in SOURCES) {
-            try {
-                val conn = URL(base + path).openConnection() as HttpURLConnection
-                conn.connectTimeout = 15_000; conn.readTimeout = 30_000
-                conn.setRequestProperty("User-Agent", "ios-keyboard-android")
-                if (conn.responseCode != 200) { conn.disconnect(); continue }
-                val md = MessageDigest.getInstance("SHA-256")
-                conn.inputStream.use { input ->
-                    tmp.outputStream().use { out ->
-                        val buf = ByteArray(64 * 1024)
-                        while (true) {
-                            val n = input.read(buf); if (n < 0) break
-                            md.update(buf, 0, n); out.write(buf, 0, n)
-                        }
-                    }
-                }
-                conn.disconnect()
-                if (md.digest().joinToString("") { "%02x".format(it) } == entry.sha256 && tmp.renameTo(target)) return true
-                tmp.delete()
-            } catch (e: Exception) {
-                Log.w(TAG, "$base$path", e); tmp.delete()
-            }
-        }
-        return false
+        val source = fetchForTest ?: return false // offline build: nothing to fetch from
+        val bytes = source(path) ?: return false
+        if (sha256(bytes) != entry.sha256) return false
+        tmp.writeBytes(bytes)
+        return tmp.renameTo(target)
     }
 
     fun delete(context: Context, path: String) { local(context, path).delete(); File(dir(context), "$path.part").delete() }

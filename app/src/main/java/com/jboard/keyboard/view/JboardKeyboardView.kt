@@ -424,6 +424,8 @@ class JboardKeyboardView @JvmOverloads constructor(
     private fun letterPreviewOn() = preferences.keyPopupsEnabled && (previewMode || preferences.keyPressAnimation == "ios")
 
     companion object {
+        /** Upper bound on buffered swipe points (thinned 2:1 when reached; Rust resamples to 256). */
+        const val MAX_GLIDE_POINTS = 2048
         /** How far a key dips with the Bounce animation (subtle: 7%). */
         const val BOUNCE_DOWN = 0.93f
     }
@@ -1340,7 +1342,7 @@ class JboardKeyboardView @JvmOverloads constructor(
                 }
 
                 if (isGliding) {
-                    gestureStrokePoints.add(com.jboard.keyboard.gesture.GesturePoint(x, y, System.currentTimeMillis()))
+                    addGlidePoint(com.jboard.keyboard.gesture.GesturePoint(x, y, System.currentTimeMillis()))
                     gestureTrailRenderer.addPoint(x, y)
                     invalidate()
                     return true
@@ -1502,6 +1504,24 @@ class JboardKeyboardView @JvmOverloads constructor(
         }
         return super.onTouchEvent(event)
     }
+
+    /**
+     * Keeps a swipe's point list bounded (very long / slow swipes on 120 Hz screens): when it
+     * reaches [MAX_GLIDE_POINTS], every other point is dropped (first and newest kept), so the
+     * whole path stays represented and the end key is never lost. The Rust core resamples further.
+     */
+    private fun addGlidePoint(p: com.jboard.keyboard.gesture.GesturePoint) {
+        if (gestureStrokePoints.size >= MAX_GLIDE_POINTS) {
+            val thinned = gestureStrokePoints.filterIndexed { i, _ -> i % 2 == 0 }
+            gestureStrokePoints.clear()
+            gestureStrokePoints.addAll(thinned)
+        }
+        gestureStrokePoints.add(p)
+    }
+
+    /** Tests: bounded-glide helper. */
+    internal fun addGlidePointForTest(x: Float, y: Float) = addGlidePoint(com.jboard.keyboard.gesture.GesturePoint(x, y, 0L))
+    internal fun glidePointsForTest(): List<com.jboard.keyboard.gesture.GesturePoint> = gestureStrokePoints.toList()
 
     /** Shape decoder on letter pages; the simple key-sequence matcher for numbers/symbols. */
     private fun decodeGlide(l: KeyboardLayout): List<String> {

@@ -37,7 +37,7 @@ object FullBackupManager {
     const val PERSONAL_BIGRAMS_FILE = "personal_bigrams.json"
 
     /** Secret keys that must never be exported into portable backup files. */
-    val EXCLUDED_PREF_KEYS: Set<String> = setOf("gemini_api_key", "custom_ai_key")
+    val EXCLUDED_PREF_KEYS: Set<String> = KeyboardPreferences.LEGACY_NETWORK_PREF_KEYS
 
     private val VALID_PREF_TYPES = setOf("boolean", "int", "long", "float", "string", "string_set")
 
@@ -79,7 +79,8 @@ object FullBackupManager {
         val prefsJson = JSONObject()
         val kbPrefs = appContext.getSharedPreferences(KEYBOARD_PREFS_NAME, Context.MODE_PRIVATE)
         for ((key, value) in kbPrefs.all) {
-            if (key in EXCLUDED_PREF_KEYS) continue
+            // Same allowlist as restore: user settings only, never secrets or internal state.
+            if (key in EXCLUDED_PREF_KEYS || !BackupPrefPolicy.isRestorable(key)) continue
             val entry = JSONObject()
             when (value) {
                 is Boolean -> {
@@ -415,18 +416,24 @@ object FullBackupManager {
         var settingsRestored = 0
         val kbPrefs = appContext.getSharedPreferences(KEYBOARD_PREFS_NAME, Context.MODE_PRIVATE)
         val prefsJson = root.optJSONObject("preferences")
+        // Snapshot so a failure in any later stage rolls the settings back (no half-restored prefs).
+        val prefsSnapshot: Map<String, *> = HashMap(kbPrefs.all)
         if (prefsJson != null) {
             val existingPrefs = kbPrefs.all
             val editor = kbPrefs.edit()
             if (replaceExisting) {
+                // Only user-facing settings are replaced; internal state is left alone.
                 for (existingKey in existingPrefs.keys) {
-                    if (existingKey !in EXCLUDED_PREF_KEYS) {
+                    if (BackupPrefPolicy.isRestorable(existingKey)) {
                         editor.remove(existingKey)
                     }
                 }
             }
             for (key in prefsJson.keys()) {
-                if (key in EXCLUDED_PREF_KEYS) continue
+                if (!BackupPrefPolicy.isRestorable(key)) {
+                    Log.w(TAG, "Skipping preference '$key': not an allowed backup key")
+                    continue
+                }
                 val entry = prefsJson.optJSONObject(key) ?: continue
                 val declaredType = entry.optString("type")
                 val existing = existingPrefs[key]
@@ -475,6 +482,7 @@ object FullBackupManager {
             editor.commit()
         }
 
+        try {
         // 2. Restore Text Replacement shortcuts & Personal Dictionary words
         val trManager = TextReplacementManager(appContext)
         var shortcutsRestored = 0
@@ -642,6 +650,27 @@ object FullBackupManager {
             userBigramsRestored = userBigramsRestored,
             personalBigramsRestored = personalBigramsRestored
         )
+        } catch (e: Exception) {
+            rollbackPrefs(kbPrefs, prefsSnapshot)
+            throw e
+        }
+    }
+
+    /** Puts `jboard_prefs` back exactly as [snapshot] (used when a later restore stage fails). */
+    private fun rollbackPrefs(prefs: android.content.SharedPreferences, snapshot: Map<String, *>) {
+        val editor = prefs.edit().clear()
+        for ((k, v) in snapshot) {
+            when (v) {
+                is Boolean -> editor.putBoolean(k, v)
+                is Int -> editor.putInt(k, v)
+                is Long -> editor.putLong(k, v)
+                is Float -> editor.putFloat(k, v)
+                is String -> editor.putString(k, v)
+                is Set<*> -> editor.putStringSet(k, v.filterIsInstance<String>().toSet())
+            }
+        }
+        editor.commit()
+        Log.w(TAG, "Restore failed; settings rolled back to their previous values")
     }
 
     /**

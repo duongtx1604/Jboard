@@ -11,7 +11,6 @@ import com.jboard.keyboard.clipboard.ClipboardManagerHelper
 import com.jboard.keyboard.layout.CustomLayouts
 import com.jboard.keyboard.layout.LanguageLayout
 import com.jboard.keyboard.settings.CustomFonts
-import com.jboard.keyboard.settings.FullBackup
 import com.jboard.keyboard.settings.FullBackupManager
 import com.jboard.keyboard.settings.KeyboardPreferences
 import com.jboard.keyboard.theme.AppearanceConfig
@@ -20,6 +19,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -76,7 +76,7 @@ class FullBackupAndViKoEmojiTest {
         kbPrefs.keyboardHeightFactor = 1.15f
         kbPrefs.soundVolume = 42
         kbPrefs.topCornerRadiusDp = 18
-        kbPrefs.lastUpdateCheckAt = 1765432100000L
+        kbPrefs.backgroundStamp = 1765432100000L
 
         val rawPrefs = context.getSharedPreferences(FullBackupManager.KEYBOARD_PREFS_NAME, Context.MODE_PRIVATE)
         rawPrefs.edit()
@@ -177,10 +177,12 @@ class FullBackupAndViKoEmojiTest {
         assertEquals(1.15f, restoredKbPrefs.keyboardHeightFactor, 0.001f)
         assertEquals(42, restoredKbPrefs.soundVolume)
         assertEquals(18, restoredKbPrefs.topCornerRadiusDp)
-        assertEquals(1765432100000L, restoredKbPrefs.lastUpdateCheckAt)
-        val restoredSet = context.getSharedPreferences(FullBackupManager.KEYBOARD_PREFS_NAME, Context.MODE_PRIVATE)
-            .getStringSet("custom_test_set", emptySet())
-        assertEquals(setOf("alpha", "beta"), restoredSet)
+        assertEquals(1765432100000L, restoredKbPrefs.backgroundStamp)
+        // Restore is an allowlist: a key this build never reads is not written back.
+        val restoredRaw = context.getSharedPreferences(FullBackupManager.KEYBOARD_PREFS_NAME, Context.MODE_PRIVATE)
+        assertFalse(restoredRaw.contains("custom_test_set"))
+        assertFalse(restoredRaw.contains("gemini_api_key"))
+        assertFalse(restoredRaw.contains("custom_ai_key"))
 
         // Verify TextReplacement shortcuts & Personal Dictionary words
         val restoredTr = TextReplacementManager(context)
@@ -696,22 +698,23 @@ class FullBackupAndViKoEmojiTest {
             // Expected
         }
 
-        // Legacy FullBackup.restore skips SECRETS and rejects '.', '..', '' image names
+        // A crafted backup can't plant secrets / internal state: denied keys are skipped.
         val rawPrefs = context.getSharedPreferences(FullBackupManager.KEYBOARD_PREFS_NAME, Context.MODE_PRIVATE)
-        rawPrefs.edit().putString("gemini_api_key", "LOCAL_KEY").commit()
-        val legacyPayload = JSONObject()
-            .put("format", 1)
-            .put("prefs", JSONObject().put("jboard_prefs", JSONObject()
-                .put("gemini_api_key", JSONObject().put("s", "EVIL_KEY"))
-                .put("theme_mode", JSONObject().put("s", "LIGHT"))))
-            .put("keyImages", JSONObject()
-                .put(".", "")
-                .put("..", "")
-                .put("", ""))
+        rawPrefs.edit().clear().commit()
+        val crafted = JSONObject()
+            .put("schema", FullBackupManager.SCHEMA_ID)
+            .put("version", FullBackupManager.SCHEMA_VERSION)
+            .put("preferences", JSONObject()
+                .put("gemini_api_key", JSONObject().put("type", "string").put("value", "EVIL_KEY"))
+                .put("full_backup_restored_at", JSONObject().put("type", "long").put("value", 1L))
+                .put("totally_unknown_flag", JSONObject().put("type", "boolean").put("value", true))
+                .put("theme_mode", JSONObject().put("type", "string").put("value", "LIGHT")))
             .toString()
-        val summary = FullBackup.restore(context, legacyPayload)
-        assertTrue(summary.contains("0 key images"))
-        assertEquals("LOCAL_KEY", rawPrefs.getString("gemini_api_key", null))
+        FullBackupManager.importFromJson(context, crafted, replaceExisting = false)
+        assertFalse(rawPrefs.contains("gemini_api_key"))
+        assertFalse(rawPrefs.contains("totally_unknown_flag"))
+        assertNotEquals(1L, rawPrefs.getLong("full_backup_restored_at", 0L))
+        assertEquals("LIGHT", rawPrefs.getString("theme_mode", null))
 
         // CustomLayouts > 100 KB rejected
         assertNull(CustomLayouts.parse("a ".repeat(CustomLayouts.MAX_INPUT_BYTES / 2 + 10)))

@@ -3,9 +3,10 @@ package com.jboard.keyboard.writingtools
 import com.jboard.keyboard.dictionary.TypoCorrectionCorpus
 
 /**
- * On-device Apple Intelligence Writing Tools engine for iOS 27 Keyboard.
- * Provides advanced neural-grade proofreading, semantic tone rewriting (Friendly, Professional, Concise),
- * TextRank/TF-IDF text summarization, and Genmoji generation with zero cloud dependency and zero battery drain.
+ * On-device Writing Tools engine (offline, rule-based).
+ * Proofreading uses the keyboard's spell checker plus a typo corpus; tone rewriting
+ * (Friendly, Professional, Concise) is phrase/rule substitution; summaries use extractive
+ * TF-IDF/TextRank-style sentence scoring. No neural model and no network.
  */
 class WritingToolsEngine(
     /** Spell checker with sentence context (the keyboard's autocorrect); null = built-in list only. */

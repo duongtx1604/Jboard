@@ -117,7 +117,7 @@ class V160Shots {
         h.service.onModeChange(KeyboardMode.LOWERCASE); h.settle()
         val theme = com.jboard.keyboard.theme.ThemeEngine.apply(com.jboard.keyboard.theme.ThemeColors.Dark, com.jboard.keyboard.theme.AppearanceConfig())
         val panel = WritingToolsPanelView(ctx).apply { applyTheme(theme); open("i has went to the store") }
-        panel.showErrorForTest(WritingToolsPanelView.Tool.PROOFREAD, Exception("The AI service answered 429: {\"error\":\"rate_limited\"}"))
+        panel.showErrorForTest(WritingToolsPanelView.Tool.PROOFREAD, IllegalStateException("internal: index 7 out of bounds for length 3"))
         val root = android.widget.FrameLayout(ctx).apply {
             setBackgroundColor(theme.keyboardBackground or 0xFF000000.toInt())
             addView(panel, android.widget.FrameLayout.LayoutParams(-1, -1))
@@ -129,7 +129,9 @@ class V160Shots {
         root.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(hh, View.MeasureSpec.EXACTLY))
         root.layout(0, 0, w, hh)
         val texts = panel.textsForTest()
-        assertTrue(texts.toString(), texts.any { it.startsWith("The AI service is busy") } && texts.none { "rate_limited" in it })
+        // On-device failure: a plain message, never internal exception text; retry and back offered.
+        assertTrue(texts.toString(), texts.any { it.startsWith("Something went wrong on this device") } && texts.none { "out of bounds" in it })
+        assertTrue(texts.toString(), "Try Again" in texts && "Back" in texts)
         save("writing_tools_error_fallback", Bitmap.createBitmap(w, hh, Bitmap.Config.ARGB_8888).also { root.draw(Canvas(it)) })
     }
 
@@ -281,6 +283,7 @@ class V160Shots {
 
         resetPrefs()
         val t = TypingHarness { themeMode = dark; translationEnabled = true; translateKey = true; dictationEnabled = false; keysBelowKeyboard = false }
+        t.service.translator = FakeTranslator() // Translate is only offered with an engine
         t.service.onModeChange(KeyboardMode.LOWERCASE); t.settle()
         assertTrue(t.keyboard.layout!!.micIsTranslate)
         save("translate_key", shot(t))

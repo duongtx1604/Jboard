@@ -28,7 +28,6 @@ import com.jboard.keyboard.settings.ui.BannerAutoplay
 import com.jboard.keyboard.settings.ui.JboardSettingsScreen
 import com.jboard.keyboard.settings.ui.IOSSettingsTheme
 import com.jboard.keyboard.settings.ui.SettingsTab
-import com.jboard.keyboard.settings.ui.WEBSITE_URL
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -61,7 +60,7 @@ class SettingsEveryControlTest {
         prefs = KeyboardPreferences(ctx)
         BannerAutoplay.enabled = false
     }
-    @org.junit.After fun off() { BannerAutoplay.enabled = false; com.jboard.keyboard.settings.AppUpdateChecker.checkForTest = null }
+    @org.junit.After fun off() { BannerAutoplay.enabled = false }
 
     /** Banners move by themselves; the test clock is stepped by hand so Compose can go idle. */
     private fun autoplay() { BannerAutoplay.enabled = true; compose.mainClock.autoAdvance = false }
@@ -139,11 +138,10 @@ class SettingsEveryControlTest {
 
     @Test fun everyRowInEveryTabDoesSomething() {
         show()
-        // Software Update and Offline Voice Model go to the network (a running download would
-        // outlive the test; both have their own tests); Version and
+        // Offline Voice Model starts a long job (a running one would outlive the test); Version and
         // License only show text; Choose opens the system keyboard picker (nothing to see in a test);
         // the Setup steps' numbers and the try-it field are not rows.
-        val skip = setOf("Software Update", "Offline Voice Model", "Version", "Open Source License", "Choose", "Try the keyboard here…", "1", "2", "3")
+        val skip = setOf("Offline Voice Model", "Version", "Open Source License", "Choose", "Try the keyboard here…", "1", "2", "3")
         val dead = ArrayList<String>()
         var tapped = 0
         for (tab in SettingsTab.entries) {
@@ -189,7 +187,7 @@ class SettingsEveryControlTest {
             "Appearance" to SettingsTab.KEYBOARD, "Keyboard Style" to SettingsTab.KEYBOARD, "Size & Position" to SettingsTab.KEYBOARD,
             "Key Sounds & Haptics" to SettingsTab.KEYBOARD, "Typing & Autocorrect" to SettingsTab.TYPING, "Dictation" to SettingsTab.TYPING,
             "Languages & Layouts" to SettingsTab.LANGUAGES, "Translate" to SettingsTab.LANGUAGES, "Clipboard Manager" to SettingsTab.TOOLS,
-            "Share Setup" to SettingsTab.TOOLS, "Software Update" to SettingsTab.ABOUT, "About & Privacy" to SettingsTab.ABOUT,
+            "Share Setup" to SettingsTab.TOOLS, "About & Privacy" to SettingsTab.ABOUT,
             "Data Management & Uninstall" to SettingsTab.ABOUT
         )
         for ((section, tab) in where) {
@@ -200,67 +198,17 @@ class SettingsEveryControlTest {
         compose.onNodeWithText("iOS 26.4 Emojis", substring = true).performScrollTo().assertIsDisplayed()
     }
 
-    @Test fun bannersMoveByThemselvesAndOpenTheirPlaces() {
-        autoplay()
+    @Test fun noOnlineBannersOrUpdateEntries() {
+        // Offline build: no website / "update available" banners and no Software Update section.
         show()
         step(100)
-        compose.onNodeWithTag("banners").assertIsDisplayed()
-        compose.onNodeWithTag("banner_website").assertIsDisplayed()
-        // Website banner opens the site.
-        compose.onNodeWithTag("banner_website").performClick()
-        val intent = shadowOf(RuntimeEnvironment.getApplication()).nextStartedActivity
-        assertNotNull(intent)
-        assertEquals(WEBSITE_URL, intent.dataString)
-        assertEquals("https://qxmcu.github.io/ios-keyboard-android/", intent.dataString)
-        // After a few seconds the next banner slides in by itself.
-        step(BannerAutoplay.intervalMs + 1500)
-        compose.onNodeWithTag("banner_customize").assertIsDisplayed()
-        compose.onNodeWithTag("banner_customize").performClick()
-        step(1500)
-        compose.onNodeWithTag("page_KEYBOARD").assertIsDisplayed()
-        compose.onNodeWithText("Keyboard Style").assertIsDisplayed()
-        // Third banner: up to date (nothing newer known) → Software Update in About.
-        generation++; step(500)
-        step(2 * (BannerAutoplay.intervalMs + 1500))
-        compose.onNodeWithTag("banner_uptodate").assertIsDisplayed().performClick()
-        step(1500)
-        compose.onNodeWithTag("page_ABOUT").assertIsDisplayed()
-        compose.onNodeWithText("Automatic Updates").assertIsDisplayed()
-        // Then it loops back to the first.
-        generation++; step(500)
-        step(3 * (BannerAutoplay.intervalMs + 1500))
-        compose.onNodeWithTag("banner_website").assertIsDisplayed()
-    }
-
-    @Test fun updateBannerOpensSoftwareUpdateAndChecks() {
-        prefs.lastKnownLatestVersion = "v99.0.0"
-        com.jboard.keyboard.settings.AppUpdateChecker.checkForTest = { cur ->
-            com.jboard.keyboard.settings.AppUpdateChecker.UpdateInfo(hasUpdate = false, latestVersion = "v$cur", releaseNotes = "", apkDownloadUrl = null, apkSizeBytes = 0L)
-        }
-        autoplay()
-        show()
-        step(100)
-        compose.onAllNodes(hasTestTag("banner_uptodate")).fetchSemanticsNodes().let { assertTrue(it.isEmpty()) }
-        step(2 * (BannerAutoplay.intervalMs + 1500))
-        compose.onNodeWithTag("banner_update").assertIsDisplayed().performClick()
-        step(400)
-        compose.onNodeWithTag("page_ABOUT").assertIsDisplayed()
-        // The check started (the row says so) without a tap on the row.
-        assertTrue(compose.onAllNodesWithText("Checking", substring = true).fetchSemanticsNodes().isNotEmpty() ||
-            compose.onAllNodesWithText("Check failed", substring = true).fetchSemanticsNodes().isNotEmpty() ||
-            compose.onAllNodesWithText("Update available", substring = true).fetchSemanticsNodes().isNotEmpty() ||
-            compose.onAllNodesWithText("Latest Version Installed", substring = true).fetchSemanticsNodes().isNotEmpty())
-    }
-
-    @Test fun anOlderOrSameKnownVersionShowsUpToDate() {
-        prefs.lastKnownLatestVersion = "v1.0.0"
-        autoplay()
-        show()
-        step(100)
-        step(2 * (BannerAutoplay.intervalMs + 1500))
-        compose.onNodeWithTag("banner_uptodate").assertIsDisplayed()
         assertTrue(compose.onAllNodes(hasTestTag("banner_update")).fetchSemanticsNodes().isEmpty())
-        compose.onRoot()
+        assertTrue(compose.onAllNodes(hasTestTag("banner_website")).fetchSemanticsNodes().isEmpty())
+        for (tab in SettingsTab.entries) {
+            compose.openTab(tab)
+            assertTrue(compose.onAllNodesWithText("Software Update").fetchSemanticsNodes().isEmpty())
+            assertTrue(compose.onAllNodesWithText("Automatic Updates").fetchSemanticsNodes().isEmpty())
+        }
     }
 
     @Test fun tappingTheCurrentTabScrollsToTheTop() {

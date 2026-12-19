@@ -39,7 +39,7 @@ object FirstRun {
         if (prefs.setupV160 != UPGRADE) return
         // Language data is not restored here: it downloads when the user switches to the
         // language (the keyboard shows "Downloading…" then).
-        if (prefs.iosEmojiFont && !Packs.isAvailable(context, Packs.EMOJI_FONT) && Packs.unmetered(context))
+        if (prefs.iosEmojiFont && !Packs.isAvailable(context, Packs.EMOJI_FONT))
             Packs.download(context, Packs.EMOJI_FONT) { ok -> if (ok) com.jboard.keyboard.emoji.EmojiTextView.reset() }
     }
 
