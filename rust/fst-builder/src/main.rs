@@ -6,14 +6,20 @@ use std::io::{BufRead, BufReader, BufWriter};
 use std::path::{Path, PathBuf};
 use std::process;
 
-/// Hard budget for all 7 uncompressed FST assets combined (< 6.5 MB).
-const MAX_TOTAL_BYTES: u64 = 6_500 * 1024;
+/// Hard budget for all 11 uncompressed FST v2 assets combined (<= 9.5 MB).
+const MAX_TOTAL_BYTES: u64 = 9_500_000;
 const PROPER_NOUN_DEFAULT_FREQ: u64 = 250;
 const VI_COMPOUND_SINGLE_FALLBACK_FREQ: u64 = 12_000;
 
 const DEFAULT_VI_WORDS_PATH: &str = "/mnt/hdd/jboard-workspace/corpora/vi_50k.txt";
 const DEFAULT_VI_COMPOUNDS_PATH: &str = "/mnt/hdd/jboard-workspace/corpora/vi_compounds.txt";
 const DEFAULT_KO_WORDS_PATH: &str = "/mnt/hdd/jboard-workspace/corpora/ko_50k.txt";
+const DEFAULT_EN_NGRAMS_PATH: &str = "/mnt/hdd/jboard-workspace/corpora/en_chat_ngrams.txt";
+const DEFAULT_EN_MISSPELLINGS_PATH: &str = "/mnt/hdd/jboard-workspace/corpora/en_misspellings.txt";
+const DEFAULT_VI_NGRAMS_PATH: &str = "/mnt/hdd/jboard-workspace/corpora/vi_chat_ngrams.txt";
+const DEFAULT_KO_NGRAMS_PATH: &str = "/mnt/hdd/jboard-workspace/corpora/ko_chat_ngrams.txt";
+const DEFAULT_KO_SPACING_PATH: &str = "/mnt/hdd/jboard-workspace/corpora/ko_spacing_counts.txt";
+const DEFAULT_KO_HANJA_PATH: &str = "/mnt/hdd/jboard-workspace/corpora/ko_hanja.txt";
 
 const HANGUL_BASE: u32 = 0xAC00;
 const HANGUL_END: u32 = 0xD7A3;
@@ -46,10 +52,21 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let mut vi_words_path = PathBuf::from(DEFAULT_VI_WORDS_PATH);
     let mut vi_compounds_path = PathBuf::from(DEFAULT_VI_COMPOUNDS_PATH);
     let mut ko_words_path = PathBuf::from(DEFAULT_KO_WORDS_PATH);
+    let mut en_ngrams_path = PathBuf::from(DEFAULT_EN_NGRAMS_PATH);
+    let mut en_misspellings_path = PathBuf::from(DEFAULT_EN_MISSPELLINGS_PATH);
+    let mut vi_ngrams_path = PathBuf::from(DEFAULT_VI_NGRAMS_PATH);
+    let mut ko_ngrams_path = PathBuf::from(DEFAULT_KO_NGRAMS_PATH);
+    let mut ko_spacing_path = PathBuf::from(DEFAULT_KO_SPACING_PATH);
+    let mut ko_hanja_path = PathBuf::from(DEFAULT_KO_HANJA_PATH);
     let mut out_dir = PathBuf::from("app/src/main/assets/fst");
     let mut max_en_entries: usize = 120_000;
     let mut max_vi_entries: usize = 45_000;
     let mut max_ko_entries: usize = 48_000;
+    let mut max_en_ngrams: usize = 120_000;
+    let mut max_vi_ngrams: usize = 115_000;
+    let mut max_ko_ngrams: usize = 90_000;
+    let mut max_ko_spacing: usize = 42_000;
+    let mut max_ko_hanja: usize = 7_500;
 
     let mut args = env::args().skip(1);
     while let Some(arg) = args.next() {
@@ -70,6 +87,25 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             "--ko-words" => {
                 ko_words_path = PathBuf::from(args.next().ok_or("missing --ko-words value")?);
             }
+            "--en-ngrams" => {
+                en_ngrams_path = PathBuf::from(args.next().ok_or("missing --en-ngrams value")?);
+            }
+            "--en-misspellings" => {
+                en_misspellings_path =
+                    PathBuf::from(args.next().ok_or("missing --en-misspellings value")?);
+            }
+            "--vi-ngrams" => {
+                vi_ngrams_path = PathBuf::from(args.next().ok_or("missing --vi-ngrams value")?);
+            }
+            "--ko-ngrams" => {
+                ko_ngrams_path = PathBuf::from(args.next().ok_or("missing --ko-ngrams value")?);
+            }
+            "--ko-spacing" => {
+                ko_spacing_path = PathBuf::from(args.next().ok_or("missing --ko-spacing value")?);
+            }
+            "--ko-hanja" => {
+                ko_hanja_path = PathBuf::from(args.next().ok_or("missing --ko-hanja value")?);
+            }
             "--out-dir" => {
                 out_dir = PathBuf::from(args.next().ok_or("missing --out-dir value")?);
             }
@@ -89,6 +125,36 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 max_ko_entries = args
                     .next()
                     .ok_or("missing --max-ko value")?
+                    .parse::<usize>()?;
+            }
+            "--max-en-ngrams" => {
+                max_en_ngrams = args
+                    .next()
+                    .ok_or("missing --max-en-ngrams value")?
+                    .parse::<usize>()?;
+            }
+            "--max-vi-ngrams" => {
+                max_vi_ngrams = args
+                    .next()
+                    .ok_or("missing --max-vi-ngrams value")?
+                    .parse::<usize>()?;
+            }
+            "--max-ko-ngrams" => {
+                max_ko_ngrams = args
+                    .next()
+                    .ok_or("missing --max-ko-ngrams value")?
+                    .parse::<usize>()?;
+            }
+            "--max-ko-spacing" => {
+                max_ko_spacing = args
+                    .next()
+                    .ok_or("missing --max-ko-spacing value")?
+                    .parse::<usize>()?;
+            }
+            "--max-ko-hanja" => {
+                max_ko_hanja = args
+                    .next()
+                    .ok_or("missing --max-ko-hanja value")?
                     .parse::<usize>()?;
             }
             other => {
@@ -113,36 +179,57 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     // 3. Vietnamese tone-folded FST: "<ascii_folded_vi>\t<utf8_vi_word>" -> freq
     let vi_folded_map = build_vi_folded_entries(&vi_map);
 
-    // 4. Korean FST (ko_50k + curated core KO words)
+    // 4. Korean FST (ko_50k + curated core KO words + conversational compounds)
     let ko_map = build_korean_entries(&ko_words_path, max_ko_entries)?;
 
     // 5. Korean Jamo-NFD compat FST: "<jamo_nfd_compat>\t<hangul_word>" -> freq
     let ko_jamo_map = build_ko_jamo_entries(&ko_map);
 
-    // 6. Vietnamese n-gram FST: "<w1>\t<w2>" and "<w1> <w2>\t<w3>" -> weight
-    let vi_ngrams_map = build_vi_ngrams(&vi_compounds_path, &vi_corpus_freqs)?;
+    // 6. English conversational n-gram FST: "<w1>\t<w2>" and "<w1> <w2>\t<w3>" -> weight
+    let en_ngrams_map = build_en_ngrams(&en_ngrams_path, max_en_ngrams)?;
 
-    // 7. Korean n-gram FST: "<w1>\t<w2>" and "<w1> <w2>\t<w3>" -> weight
-    let ko_ngrams_map = build_ko_ngrams(&ko_map);
+    // 7. English common misspellings FST: "<typo>\t<correction>" -> weight
+    let en_misspellings_map = build_en_misspellings(&en_misspellings_path)?;
 
-    let outputs: [(&str, &BTreeMap<String, u64>); 7] = [
+    // 8. Vietnamese conversational n-gram FST: "<w1>\t<w2>" and "<w1> <w2>\t<w3>" -> weight
+    let vi_ngrams_map = build_vi_ngrams(
+        &vi_ngrams_path,
+        &vi_compounds_path,
+        &vi_corpus_freqs,
+        max_vi_ngrams,
+    )?;
+
+    // 9. Korean conversational n-gram FST: "<w1>\t<w2>" and "<w1> <w2>\t<w3>" -> weight
+    let ko_ngrams_map = build_ko_ngrams(&ko_ngrams_path, &ko_map, max_ko_ngrams)?;
+
+    // 10. Korean soyspacing cohesion FST
+    let ko_spacing_map = build_ko_spacing(&ko_spacing_path, max_ko_spacing)?;
+
+    // 11. Korean Hangul -> Hanja FST: "<hangul>\t<hanja>" -> weight
+    let ko_hanja_map = build_ko_hanja(&ko_hanja_path, max_ko_hanja)?;
+
+    let outputs: [(&str, &BTreeMap<String, u64>); 11] = [
         ("en.fst", &en_map),
         ("vi.fst", &vi_map),
         ("vi_folded.fst", &vi_folded_map),
         ("ko.fst", &ko_map),
         ("ko_jamo.fst", &ko_jamo_map),
+        ("en_ngrams.fst", &en_ngrams_map),
+        ("en_misspellings.fst", &en_misspellings_map),
         ("vi_ngrams.fst", &vi_ngrams_map),
         ("ko_ngrams.fst", &ko_ngrams_map),
+        ("ko_spacing.fst", &ko_spacing_map),
+        ("ko_hanja.fst", &ko_hanja_map),
     ];
 
     let mut total_bytes: u64 = 0;
-    println!("Built FST dictionaries in {}:", out_dir.display());
+    println!("Built FST v2 dictionaries in {}:", out_dir.display());
     for (filename, map) in &outputs {
         let path = out_dir.join(filename);
         let bytes = write_and_verify_fst(&path, map)?;
         total_bytes += bytes;
         println!(
-            "  {:<15} {:>7} entries, {:>9} bytes ({:.2} KB)",
+            "  {:<20} {:>7} entries, {:>9} bytes ({:.2} KB)",
             filename,
             map.len(),
             bytes,
@@ -151,16 +238,16 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     println!(
-        "  {:<15} {:>9} bytes ({:.2} MB / budget {:.2} MB)",
+        "  {:<20} {:>9} bytes ({:.2} MB / budget {:.2} MB)",
         "TOTAL:",
         total_bytes,
-        total_bytes as f64 / (1024.0 * 1024.0),
-        MAX_TOTAL_BYTES as f64 / (1024.0 * 1024.0)
+        total_bytes as f64 / 1_000_000.0,
+        MAX_TOTAL_BYTES as f64 / 1_000_000.0
     );
 
-    if total_bytes >= MAX_TOTAL_BYTES {
+    if total_bytes > MAX_TOTAL_BYTES {
         return Err(format!(
-            "total FST size ({total_bytes} bytes) exceeds 6.5MB budget ({MAX_TOTAL_BYTES} bytes)"
+            "total FST size ({total_bytes} bytes) exceeds 9.5MB budget ({MAX_TOTAL_BYTES} bytes)"
         )
         .into());
     }
@@ -577,14 +664,255 @@ fn vi_compound_weight(syllables: &[&str], vi_corpus_freqs: &HashMap<String, u64>
     weight.clamp(500, 450_000)
 }
 
-/// Builds `vi_ngrams.fst` mapping `'<w1>\t<w2>'` and `'<w1> <w2>\t<w3>'` -> weight.
-fn build_vi_ngrams(
-    vi_compounds_path: &Path,
-    vi_corpus_freqs: &HashMap<String, u64>,
+/// Validates a plain lowercase English token (allowing internal apostrophes).
+fn is_valid_en_token(tok: &str) -> bool {
+    let len = tok.len();
+    len >= 1
+        && len <= 24
+        && !tok.starts_with('\'')
+        && !tok.ends_with('\'')
+        && tok.bytes().all(|b| b.is_ascii_lowercase() || b == b'\'')
+}
+
+/// Validates a Hanja string (CJK Unified Ideographs / Compatibility Ideographs).
+fn is_valid_hanja(s: &str) -> bool {
+    !s.is_empty()
+        && s.chars().count() <= 8
+        && s.chars().all(|c| {
+            let cp = c as u32;
+            (0x4E00..=0x9FFF).contains(&cp)
+                || (0x3400..=0x4DBF).contains(&cp)
+                || (0xF900..=0xFAFF).contains(&cp)
+        })
+}
+
+/// Computes Damerau-Levenshtein edit distance between two ASCII strings.
+#[cfg(test)]
+fn damerau_levenshtein_ascii(a: &str, b: &str) -> usize {
+    let ab = a.as_bytes();
+    let bb = b.as_bytes();
+    let la = ab.len();
+    let lb = bb.len();
+    let mut d = vec![vec![0usize; lb + 1]; la + 1];
+    for (i, row) in d.iter_mut().enumerate().take(la + 1) {
+        row[0] = i;
+    }
+    for j in 0..=lb {
+        d[0][j] = j;
+    }
+    for i in 1..=la {
+        for j in 1..=lb {
+            let cost = usize::from(ab[i - 1] != bb[j - 1]);
+            let mut best = (d[i - 1][j] + 1)
+                .min(d[i][j - 1] + 1)
+                .min(d[i - 1][j - 1] + cost);
+            if i > 1 && j > 1 && ab[i - 1] == bb[j - 2] && ab[i - 2] == bb[j - 1] {
+                best = best.min(d[i - 2][j - 2] + 1);
+            }
+            d[i][j] = best;
+        }
+    }
+    d[la][lb]
+}
+
+/// Caps a candidate map to `max_entries` by descending weight while always preserving `curated`.
+fn cap_ngram_map(
+    ranked: HashMap<String, u64>,
+    curated: &BTreeMap<String, u64>,
+    max_entries: usize,
+) -> BTreeMap<String, u64> {
+    let mut pairs: Vec<(String, u64)> = ranked.into_iter().collect();
+    pairs.sort_unstable_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+
+    let mut map = BTreeMap::new();
+    for (k, v) in pairs.into_iter().take(max_entries) {
+        insert_max(&mut map, k, v);
+    }
+    for (k, &v) in curated {
+        insert_max(&mut map, k.clone(), v);
+    }
+    map
+}
+
+/// Builds `en_ngrams.fst` mapping `'<w1>\t<w2>'` and `'<w1> <w2>\t<w3>'` -> weight.
+/// Reserves dedicated bigram and trigram budgets so high-frequency bigrams never evict
+/// conversational corpus trigrams.
+fn build_en_ngrams(
+    en_ngrams_path: &Path,
+    max_entries: usize,
+) -> Result<BTreeMap<String, u64>, Box<dyn std::error::Error>> {
+    let max_trigrams = (max_entries / 5).min(25_000);
+    let max_bigrams = max_entries.saturating_sub(max_trigrams);
+    let mut ranked_bigrams: HashMap<String, u64> = HashMap::with_capacity(max_bigrams.min(120_000));
+    let mut ranked_trigrams: HashMap<String, u64> = HashMap::with_capacity(max_trigrams);
+
+    if en_ngrams_path.exists() {
+        let file = File::open(en_ngrams_path)?;
+        let reader = BufReader::new(file);
+        for line in reader.lines() {
+            let line = line?;
+            let trimmed = line.trim();
+            if trimmed.is_empty() || trimmed.starts_with('#') {
+                continue;
+            }
+            let mut parts = trimmed.split('\t');
+            let Some(ctx_raw) = parts.next() else {
+                continue;
+            };
+            let Some(next_raw) = parts.next() else {
+                continue;
+            };
+            let ctx = ctx_raw.trim().to_ascii_lowercase();
+            let next = next_raw.trim().to_ascii_lowercase();
+            if !is_valid_en_token(&next) {
+                continue;
+            }
+            let ctx_tokens: Vec<&str> = ctx.split_whitespace().collect();
+            let is_trigram = match ctx_tokens.as_slice() {
+                [w1] if is_valid_en_token(w1) => false,
+                [w1, w2] if is_valid_en_token(w1) && is_valid_en_token(w2) => true,
+                _ => continue,
+            };
+            let raw_cnt = parts
+                .next()
+                .and_then(|s| s.trim().parse::<u64>().ok())
+                .unwrap_or(1);
+            let weight = scale_corpus_freq(raw_cnt);
+            let key = format!("{}\t{}", ctx_tokens.join(" "), next);
+            let target = if is_trigram {
+                &mut ranked_trigrams
+            } else {
+                &mut ranked_bigrams
+            };
+            target
+                .entry(key)
+                .and_modify(|v| {
+                    if weight > *v {
+                        *v = weight;
+                    }
+                })
+                .or_insert(weight);
+        }
+    }
+
+    let mut curated = BTreeMap::new();
+    for &(key, weight) in CURATED_EN_NGRAMS {
+        insert_max(&mut curated, key.to_string(), weight);
+    }
+
+    let mut map = cap_ngram_map(ranked_bigrams, &BTreeMap::new(), max_bigrams);
+    let trigrams_map = cap_ngram_map(ranked_trigrams, &curated, max_trigrams);
+    for (k, v) in trigrams_map {
+        insert_max(&mut map, k, v);
+    }
+    Ok(map)
+}
+
+/// Builds `en_misspellings.fst` mapping `'<typo>\t<correction>'` -> weight.
+fn build_en_misspellings(
+    en_misspellings_path: &Path,
 ) -> Result<BTreeMap<String, u64>, Box<dyn std::error::Error>> {
     let mut map = BTreeMap::new();
 
-    // 1. Extract 2- and 3-syllable compounds from Viet74K (vi_compounds.txt)
+    if en_misspellings_path.exists() {
+        let file = File::open(en_misspellings_path)?;
+        let reader = BufReader::new(file);
+        for line in reader.lines() {
+            let line = line?;
+            let trimmed = line.trim();
+            if trimmed.is_empty() || trimmed.starts_with('#') {
+                continue;
+            }
+            let mut parts = trimmed.split('\t');
+            let Some(typo_raw) = parts.next() else {
+                continue;
+            };
+            let Some(corr_raw) = parts.next() else {
+                continue;
+            };
+            let typo = typo_raw.trim().to_ascii_lowercase();
+            let corr = corr_raw.trim();
+            if typo.len() < 2
+                || typo.len() > 28
+                || !typo.bytes().all(|b| b.is_ascii_lowercase())
+                || corr.is_empty()
+                || typo == corr.to_ascii_lowercase()
+            {
+                continue;
+            }
+            let weight = parts
+                .next()
+                .and_then(|s| s.trim().parse::<u64>().ok())
+                .unwrap_or(500_000);
+            insert_max(&mut map, format!("{typo}\t{corr}"), weight);
+        }
+    }
+
+    for &(typo, corr, weight) in CURATED_EN_MISSPELLINGS {
+        insert_max(&mut map, format!("{typo}\t{corr}"), weight);
+    }
+
+    Ok(map)
+}
+
+/// Builds `vi_ngrams.fst` mapping `'<w1>\t<w2>'` and `'<w1> <w2>\t<w3>'` -> weight.
+fn build_vi_ngrams(
+    vi_ngrams_path: &Path,
+    vi_compounds_path: &Path,
+    vi_corpus_freqs: &HashMap<String, u64>,
+    max_entries: usize,
+) -> Result<BTreeMap<String, u64>, Box<dyn std::error::Error>> {
+    let mut ranked: HashMap<String, u64> = HashMap::with_capacity(max_entries.min(150_000));
+
+    // 1. Load conversational VI chat bigrams/trigrams from vi_chat_ngrams.txt
+    if vi_ngrams_path.exists() {
+        let file = File::open(vi_ngrams_path)?;
+        let reader = BufReader::new(file);
+        for line in reader.lines() {
+            let line = line?;
+            let trimmed = line.trim();
+            if trimmed.is_empty() || trimmed.starts_with('#') {
+                continue;
+            }
+            let mut parts = trimmed.split('\t');
+            let Some(ctx_raw) = parts.next() else {
+                continue;
+            };
+            let Some(next_raw) = parts.next() else {
+                continue;
+            };
+            let ctx = ctx_raw.trim().to_lowercase();
+            let next = next_raw.trim().to_lowercase();
+            if !is_valid_vi_word(&next) {
+                continue;
+            }
+            let ctx_tokens: Vec<&str> = ctx.split_whitespace().collect();
+            let valid_ctx = match ctx_tokens.as_slice() {
+                [w1] => is_valid_vi_word(w1),
+                [w1, w2] => is_valid_vi_word(w1) && is_valid_vi_word(w2),
+                _ => false,
+            };
+            if !valid_ctx {
+                continue;
+            }
+            let raw_cnt = parts
+                .next()
+                .and_then(|s| s.trim().parse::<u64>().ok())
+                .unwrap_or(1);
+            let weight = scale_corpus_freq(raw_cnt);
+            let key = format!("{}\t{}", ctx_tokens.join(" "), next);
+            ranked
+                .entry(key)
+                .and_modify(|v| {
+                    if weight > *v {
+                        *v = weight;
+                    }
+                })
+                .or_insert(weight);
+        }
+    }
+
+    // 2. Extract 2- and 3-syllable compounds from Viet74K (vi_compounds.txt)
     if vi_compounds_path.exists() {
         let file = File::open(vi_compounds_path)?;
         let reader = BufReader::new(file);
@@ -598,7 +926,14 @@ fn build_vi_ngrams(
             match parts.as_slice() {
                 [w1, w2] if is_valid_vi_word(w1) && is_valid_vi_word(w2) => {
                     let weight = vi_compound_weight(&[w1, w2], vi_corpus_freqs);
-                    insert_max(&mut map, format!("{w1}\t{w2}"), weight);
+                    ranked
+                        .entry(format!("{w1}\t{w2}"))
+                        .and_modify(|v| {
+                            if weight > *v {
+                                *v = weight;
+                            }
+                        })
+                        .or_insert(weight);
                 }
                 [w1, w2, w3]
                     if is_valid_vi_word(w1)
@@ -606,46 +941,112 @@ fn build_vi_ngrams(
                         && is_valid_vi_word(w3) =>
                 {
                     let weight = vi_compound_weight(&[w1, w2, w3], vi_corpus_freqs);
-                    insert_max(&mut map, format!("{w1} {w2}\t{w3}"), weight);
-                    // Also seed the leading bigram with a modest weight if not already higher
-                    insert_max(&mut map, format!("{w1}\t{w2}"), (weight / 2).max(500));
+                    ranked
+                        .entry(format!("{w1} {w2}\t{w3}"))
+                        .and_modify(|v| {
+                            if weight > *v {
+                                *v = weight;
+                            }
+                        })
+                        .or_insert(weight);
+                    let lead = (weight / 2).max(500);
+                    ranked
+                        .entry(format!("{w1}\t{w2}"))
+                        .and_modify(|v| {
+                            if lead > *v {
+                                *v = lead;
+                            }
+                        })
+                        .or_insert(lead);
                 }
                 _ => {}
             }
         }
     }
 
-    // 2. Add curated everyday Vietnamese compounds as high-priority bigrams/trigrams
+    // 3. Curated everyday Vietnamese compounds & conversational n-grams (always preserved)
+    let mut curated = BTreeMap::new();
     for &(phrase, freq) in CURATED_VI_COMPOUNDS {
         let parts: Vec<&str> = phrase.split_whitespace().collect();
         match parts.as_slice() {
-            [w1, w2] => insert_max(&mut map, format!("{w1}\t{w2}"), freq),
+            [w1, w2] => insert_max(&mut curated, format!("{w1}\t{w2}"), freq),
             [w1, w2, w3] => {
-                insert_max(&mut map, format!("{w1} {w2}\t{w3}"), freq);
-                insert_max(&mut map, format!("{w1}\t{w2}"), (freq * 3) / 4);
+                insert_max(&mut curated, format!("{w1} {w2}\t{w3}"), freq);
+                insert_max(&mut curated, format!("{w1}\t{w2}"), (freq * 3) / 4);
             }
             _ => {}
         }
     }
-
-    // 3. Add curated everyday Vietnamese conversational bigrams & trigrams
     for &(key, weight) in CURATED_VI_NGRAMS {
-        insert_max(&mut map, key.to_string(), weight);
+        insert_max(&mut curated, key.to_string(), weight);
     }
 
-    Ok(map)
+    Ok(cap_ngram_map(ranked, &curated, max_entries))
 }
 
 /// Builds `ko_ngrams.fst` mapping `'<w1>\t<w2>'` and `'<w1> <w2>\t<w3>'` -> weight.
-fn build_ko_ngrams(ko_map: &BTreeMap<String, u64>) -> BTreeMap<String, u64> {
-    let mut map = BTreeMap::new();
+fn build_ko_ngrams(
+    ko_ngrams_path: &Path,
+    ko_map: &BTreeMap<String, u64>,
+    max_entries: usize,
+) -> Result<BTreeMap<String, u64>, Box<dyn std::error::Error>> {
+    let mut ranked: HashMap<String, u64> = HashMap::with_capacity(max_entries.min(120_000));
 
-    // 1. Curated everyday Korean conversational bigrams & trigrams
-    for &(key, weight) in CURATED_KO_NGRAMS {
-        insert_max(&mut map, key.to_string(), weight);
+    // 1. Load conversational KO chat bigrams/trigrams from ko_chat_ngrams.txt
+    if ko_ngrams_path.exists() {
+        let file = File::open(ko_ngrams_path)?;
+        let reader = BufReader::new(file);
+        for line in reader.lines() {
+            let line = line?;
+            let trimmed = line.trim();
+            if trimmed.is_empty() || trimmed.starts_with('#') {
+                continue;
+            }
+            let mut parts = trimmed.split('\t');
+            let Some(ctx_raw) = parts.next() else {
+                continue;
+            };
+            let Some(next_raw) = parts.next() else {
+                continue;
+            };
+            let ctx = ctx_raw.trim();
+            let next = next_raw.trim();
+            if !is_valid_ko_word(next) {
+                continue;
+            }
+            let ctx_tokens: Vec<&str> = ctx.split_whitespace().collect();
+            let valid_ctx = match ctx_tokens.as_slice() {
+                [w1] => is_valid_ko_word(w1),
+                [w1, w2] => is_valid_ko_word(w1) && is_valid_ko_word(w2),
+                _ => false,
+            };
+            if !valid_ctx {
+                continue;
+            }
+            let raw_cnt = parts
+                .next()
+                .and_then(|s| s.trim().parse::<u64>().ok())
+                .unwrap_or(1);
+            let weight = scale_corpus_freq(raw_cnt);
+            let key = format!("{}\t{}", ctx_tokens.join(" "), next);
+            ranked
+                .entry(key)
+                .and_modify(|v| {
+                    if weight > *v {
+                        *v = weight;
+                    }
+                })
+                .or_insert(weight);
+        }
     }
 
-    // 2. Productive Korean collocations (verified adverb/subject/time/noun + predicate pairs)
+    // 2. Curated everyday Korean conversational bigrams & trigrams
+    let mut curated = BTreeMap::new();
+    for &(key, weight) in CURATED_KO_NGRAMS {
+        insert_max(&mut curated, key.to_string(), weight);
+    }
+
+    // 3. Productive Korean collocations (verified adverb/subject/time/noun + predicate pairs)
     //    Weighted by component frequencies in ko_map when available.
     let collocation_groups: &[(&[&str], &[&str], u64)] = &[
         // Degree adverbs + common predicates
@@ -769,12 +1170,138 @@ fn build_ko_ngrams(ko_map: &BTreeMap<String, u64>) -> BTreeMap<String, u64> {
                 let weight = ((base_weight as f64) * 0.65
                     + ((f1 as f64).min(f2 as f64)) * 0.35)
                     .round() as u64;
-                insert_max(&mut map, format!("{w1}\t{w2}"), weight.clamp(10_000, 450_000));
+                let clamped = weight.clamp(10_000, 450_000);
+                ranked
+                    .entry(format!("{w1}\t{w2}"))
+                    .and_modify(|v| {
+                        if clamped > *v {
+                            *v = clamped;
+                        }
+                    })
+                    .or_insert(clamped);
             }
         }
     }
 
-    map
+    Ok(cap_ngram_map(ranked, &curated, max_entries))
+}
+
+/// Validates a Korean soyspacing cohesion key: either a pure 2..=3 char Hangul in-word
+/// substring (`먹고`, `싶어`) or a space-separated Hangul boundary (`다음 주`, `고 싶`).
+fn is_valid_ko_spacing_key(key: &str) -> bool {
+    if let Some((left, right)) = key.split_once(' ') {
+        !right.contains(' ')
+            && !left.is_empty()
+            && !right.is_empty()
+            && left.chars().count() <= 3
+            && right.chars().count() <= 3
+            && is_valid_ko_word(left)
+            && is_valid_ko_word(right)
+    } else {
+        let len = key.chars().count();
+        (2..=4).contains(&len) && is_valid_ko_word(key)
+    }
+}
+
+/// Builds `ko_spacing.fst` storing soyspacing cohesion counts (in-word substrings vs
+/// space-separated boundary windows).
+fn build_ko_spacing(
+    ko_spacing_path: &Path,
+    max_entries: usize,
+) -> Result<BTreeMap<String, u64>, Box<dyn std::error::Error>> {
+    let mut ranked: HashMap<String, u64> = HashMap::with_capacity(max_entries.min(60_000));
+
+    if ko_spacing_path.exists() {
+        let file = File::open(ko_spacing_path)?;
+        let reader = BufReader::new(file);
+        for line in reader.lines() {
+            let line = line?;
+            let trimmed = line.trim();
+            if trimmed.is_empty() || trimmed.starts_with('#') {
+                continue;
+            }
+            let mut parts = trimmed.split('\t');
+            let Some(key_raw) = parts.next() else {
+                continue;
+            };
+            let key = key_raw.trim();
+            if !is_valid_ko_spacing_key(key) {
+                continue;
+            }
+            let cnt = parts
+                .next()
+                .and_then(|s| s.trim().parse::<u64>().ok())
+                .unwrap_or(1)
+                .clamp(1, 10_000_000);
+            ranked
+                .entry(key.to_string())
+                .and_modify(|v| {
+                    if cnt > *v {
+                        *v = cnt;
+                    }
+                })
+                .or_insert(cnt);
+        }
+    }
+
+    let mut curated = BTreeMap::new();
+    for &(key, count) in CURATED_KO_SPACING {
+        insert_max(&mut curated, key.to_string(), count);
+    }
+
+    Ok(cap_ngram_map(ranked, &curated, max_entries))
+}
+
+/// Builds `ko_hanja.fst` mapping `'<hangul>\t<hanja>'` -> priority weight.
+fn build_ko_hanja(
+    ko_hanja_path: &Path,
+    max_entries: usize,
+) -> Result<BTreeMap<String, u64>, Box<dyn std::error::Error>> {
+    let mut ranked: HashMap<String, u64> = HashMap::with_capacity(max_entries.min(16_000));
+
+    if ko_hanja_path.exists() {
+        let file = File::open(ko_hanja_path)?;
+        let reader = BufReader::new(file);
+        for line in reader.lines() {
+            let line = line?;
+            let trimmed = line.trim();
+            if trimmed.is_empty() || trimmed.starts_with('#') {
+                continue;
+            }
+            let mut parts = trimmed.split('\t');
+            let Some(hangul_raw) = parts.next() else {
+                continue;
+            };
+            let Some(hanja_raw) = parts.next() else {
+                continue;
+            };
+            let hangul = hangul_raw.trim();
+            let hanja = hanja_raw.trim();
+            if !is_valid_ko_word(hangul) || !is_valid_hanja(hanja) {
+                continue;
+            }
+            let weight = parts
+                .next()
+                .and_then(|s| s.trim().parse::<u64>().ok())
+                .unwrap_or(10_000)
+                .clamp(1, 1_000_000);
+            ranked
+                .entry(format!("{hangul}\t{hanja}"))
+                .and_modify(|v| {
+                    if weight > *v {
+                        *v = weight;
+                    }
+                })
+                .or_insert(weight);
+        }
+    }
+
+    let mut curated = BTreeMap::new();
+    for &(hangul, hanja, weight) in CURATED_KO_HANJA {
+        insert_max(&mut curated, format!("{hangul}\t{hanja}"), weight);
+    }
+
+    Ok(cap_ngram_map(ranked, &curated, max_entries))
 }
 
 fn write_and_verify_fst(
@@ -1031,6 +1558,9 @@ const CURATED_KO_WORDS: &[(&str, u64)] = &[
     ("반가워요", 800_000), ("수고하세요", 790_000), ("수고하셨습니다", 785_000),
     ("축하합니다", 780_000), ("축하해요", 775_000), ("사랑해요", 770_000),
     ("사랑해", 765_000), ("좋아해요", 760_000), ("보고싶어요", 755_000),
+    ("먹고싶어", 752_000), ("자고싶어", 751_000), ("보고싶어", 754_000),
+    ("가고싶어", 750_000), ("하고싶어", 749_000), ("먹고싶어요", 748_000),
+    ("자고싶어요", 747_000), ("가고싶어요", 746_000), ("하고싶어요", 745_000),
     ("화이팅", 750_000), ("파이팅", 745_000), ("잘자요", 740_000),
     ("잘자", 735_000), ("다녀오세요", 730_000), ("다녀왔습니다", 725_000),
     // High-frequency pronouns, particles, adverbs & connectors
@@ -1132,6 +1662,8 @@ const CURATED_KO_WORDS: &[(&str, u64)] = &[
 
 const CURATED_KO_NGRAMS: &[(&str, u64)] = &[
     // High-frequency everyday Korean conversational bigrams
+    ("안녕\t하세요", 960_000), ("다음\t주", 955_000), ("이번\t주", 952_000),
+    ("오늘\t저녁", 948_000), ("너무\t좋아요", 946_000),
     ("안녕히\t가세요", 950_000), ("안녕히\t계세요", 945_000), ("안녕히\t주무세요", 930_000),
     ("정말\t감사합니다", 940_000), ("너무\t감사합니다", 935_000), ("정말\t고마워요", 920_000),
     ("너무\t고마워요", 915_000), ("정말\t죄송합니다", 910_000), ("너무\t죄송해요", 905_000),
@@ -1184,6 +1716,83 @@ const CURATED_KO_NGRAMS: &[(&str, u64)] = &[
     ("확인 후\t연락드릴게요", 870_000), ("확인 후\t회신드리겠습니다", 865_000),
     ("빠른 확인\t부탁드립니다", 860_000), ("조금 있다가\t연락할게요", 865_000),
     ("조금 있다가\t봐요", 860_000), ("다음에 또\t만나요", 870_000),
+];
+
+const CURATED_EN_NGRAMS: &[(&str, u64)] = &[
+    ("good\tmorning", 980_000), ("good\tnight", 970_000), ("good\tafternoon", 950_000),
+    ("good\tevening", 945_000), ("good\tluck", 940_000), ("good\tidea", 935_000),
+    ("how\tare", 980_000), ("how\tmuch", 955_000), ("how\tmany", 950_000),
+    ("how\tabout", 945_000), ("how\tlong", 940_000), ("how\twas", 935_000),
+    ("happy\tbirthday", 980_000), ("happy\tnew", 950_000), ("happy\tto", 940_000),
+    ("i\tam", 985_000), ("i\thave", 975_000), ("i\twill", 970_000),
+    ("i\twould", 965_000), ("i\tdon't", 960_000), ("i\tthink", 955_000),
+    ("i\tknow", 950_000), ("i\twant", 945_000), ("i\tneed", 940_000),
+    ("i\tlove", 935_000), ("would\tlike", 975_000), ("would\tbe", 965_000),
+    ("would\tyou", 960_000), ("thank\tyou", 980_000), ("thanks\ta", 950_000),
+    ("see\tyou", 965_000), ("let\tme", 960_000), ("let's\tgo", 950_000),
+    ("sounds\tgood", 955_000), ("no\tproblem", 950_000), ("of\tcourse", 945_000),
+    ("on\tmy", 940_000), ("be\tright", 935_000), ("what\tare", 960_000),
+    ("what\tdo", 955_000), ("where\tare", 950_000), ("when\tare", 940_000),
+    // Conversational EN trigrams
+    ("how are\tyou", 980_000), ("i would\tlike", 975_000), ("i am\tnot", 960_000),
+    ("i am\tgoing", 955_000), ("i don't\tknow", 970_000), ("i don't\tthink", 960_000),
+    ("thank you\tso", 965_000), ("you so\tmuch", 960_000), ("see you\tsoon", 955_000),
+    ("see you\ttomorrow", 950_000), ("on my\tway", 960_000), ("let me\tknow", 965_000),
+    ("happy new\tyear", 950_000), ("have a\tgood", 955_000), ("have a\tnice", 950_000),
+    ("have a\tgreat", 945_000), ("what are\tyou", 955_000), ("are you\tdoing", 950_000),
+    ("looking forward\tto", 945_000), ("as soon\tas", 940_000), ("talk to\tyou", 945_000),
+];
+
+const CURATED_EN_MISSPELLINGS: &[(&str, &str, u64)] = &[
+    ("tommorow", "tomorrow", 950_000),
+    ("tomorow", "tomorrow", 940_000),
+    ("definately", "definitely", 950_000),
+    ("definatly", "definitely", 940_000),
+    ("seperate", "separate", 950_000),
+    ("calender", "calendar", 950_000),
+    ("accomodate", "accommodate", 950_000),
+    ("occured", "occurred", 950_000),
+    ("recieve", "receive", 950_000),
+    ("beleive", "believe", 940_000),
+    ("wierd", "weird", 930_000),
+    ("untill", "until", 940_000),
+    ("becuase", "because", 940_000),
+    ("thier", "their", 940_000),
+    ("freind", "friend", 935_000),
+    ("goverment", "government", 930_000),
+    ("enviroment", "environment", 925_000),
+    ("neccessary", "necessary", 940_000),
+    ("recomend", "recommend", 935_000),
+    ("restaraunt", "restaurant", 935_000),
+    ("teh", "the", 950_000),
+];
+
+const CURATED_KO_SPACING: &[(&str, u64)] = &[
+    ("안녕", 250_000), ("하세", 240_000), ("세요", 240_000), ("감사", 230_000),
+    ("합니", 220_000), ("니다", 220_000), ("먹고", 180_000), ("싶어", 180_000),
+    ("오늘", 210_000), ("저녁", 190_000), ("다음", 200_000), ("이번", 195_000),
+    ("너무", 210_000), ("좋아", 205_000), ("아요", 200_000), ("있어", 200_000),
+    ("다음 주", 160_000), ("이번 주", 155_000), ("오늘 저", 140_000),
+    ("고 싶", 150_000), ("먹고 싶", 145_000), ("너무 좋", 150_000),
+    ("안녕 하", 120_000), ("할 수", 180_000), ("수 있", 175_000),
+];
+
+const CURATED_KO_HANJA: &[(&str, &str, u64)] = &[
+    ("한국", "韓國", 990_000),
+    ("시간", "時間", 985_000),
+    ("대한민국", "大韓民國", 980_000),
+    ("한자", "漢字", 975_000),
+    ("한국어", "韓國語", 970_000),
+    ("경제", "經濟", 960_000),
+    ("사회", "社會", 955_000),
+    ("문화", "文化", 950_000),
+    ("정치", "政治", 945_000),
+    ("교육", "敎育", 940_000),
+    ("과학", "科學", 935_000),
+    ("기술", "技術", 930_000),
+    ("역사", "歷史", 925_000),
+    ("세계", "世界", 920_000),
+    ("국가", "國家", 915_000),
 ];
 
 #[cfg(test)]
@@ -1321,18 +1930,75 @@ mod tests {
             .iter()
             .map(|&(w, f)| (w.to_string(), f))
             .collect();
-        let ko_ngrams = build_ko_ngrams(&ko_map);
+        let ko_ngrams = build_ko_ngrams(Path::new("/nonexistent"), &ko_map, 90_000).unwrap();
         assert!(ko_ngrams.len() > 500, "expected rich KO n-grams, got {}", ko_ngrams.len());
         assert!(ko_ngrams.contains_key("안녕히\t가세요"));
         assert!(ko_ngrams.contains_key("좋은 하루\t되세요"));
         assert!(ko_ngrams.contains_key("지금 가고\t있어요"));
+        assert!(ko_ngrams.contains_key("다음\t주"));
+        assert!(ko_ngrams.contains_key("이번\t주"));
+        assert!(ko_ngrams.contains_key("안녕\t하세요"));
+        assert!(ko_ngrams.contains_key("오늘\t저녁"));
+        assert!(ko_ngrams.contains_key("너무\t좋아요"));
 
         let vi_freqs = HashMap::new();
-        let vi_ngrams = build_vi_ngrams(Path::new("/nonexistent"), &vi_freqs).unwrap();
+        let vi_ngrams =
+            build_vi_ngrams(Path::new("/nonexistent"), Path::new("/nonexistent"), &vi_freqs, 115_000)
+                .unwrap();
         assert!(vi_ngrams.contains_key("cảm\tơn"));
         assert!(vi_ngrams.contains_key("cảm ơn\tbạn"));
         assert!(vi_ngrams.contains_key("không có\tgì"));
         assert!(vi_ngrams.contains_key("đang làm\tgì"));
+        assert!(vi_ngrams.contains_key("thời\tgian"));
+        assert!(vi_ngrams.contains_key("bàn\tphím"));
+        assert!(vi_ngrams.contains_key("không\tcó"));
+        assert!(vi_ngrams.contains_key("bao\tnhiêu"));
+        assert!(vi_ngrams.contains_key("đi\tlàm"));
+    }
+
+    #[test]
+    fn test_en_ngrams_and_misspellings_builders() {
+        let en_ng = build_en_ngrams(Path::new("/nonexistent"), 120_000).unwrap();
+        assert!(en_ng.contains_key("good\tmorning"));
+        assert!(en_ng.contains_key("how\tare"));
+        assert!(en_ng.contains_key("happy\tbirthday"));
+        assert!(en_ng.contains_key("i\tam"));
+        assert!(en_ng.contains_key("would\tlike"));
+        assert!(en_ng.contains_key("how are\tyou"));
+
+        let en_ms = build_en_misspellings(Path::new("/nonexistent")).unwrap();
+        assert!(en_ms.contains_key("tommorow\ttomorrow"));
+        assert!(en_ms.contains_key("definately\tdefinitely"));
+        assert!(en_ms.contains_key("seperate\tseparate"));
+        assert!(en_ms.contains_key("calender\tcalendar"));
+        assert!(en_ms.contains_key("accomodate\taccommodate"));
+        assert!(en_ms.contains_key("occured\toccurred"));
+
+        assert_eq!(damerau_levenshtein_ascii("tommorow", "tomorrow"), 2);
+        assert_eq!(damerau_levenshtein_ascii("definately", "definitely"), 1);
+    }
+
+    #[test]
+    fn test_ko_spacing_and_hanja_builders() {
+        assert!(is_valid_ko_spacing_key("먹고"));
+        assert!(is_valid_ko_spacing_key("다음 주"));
+        assert!(is_valid_ko_spacing_key("고 싶"));
+        assert!(!is_valid_ko_spacing_key("a b"));
+        assert!(!is_valid_ko_spacing_key("a"));
+        assert!(!is_valid_ko_spacing_key("다음 주 에"));
+
+        let spacing = build_ko_spacing(Path::new("/nonexistent"), 42_000).unwrap();
+        assert!(spacing.contains_key("먹고"));
+        assert!(spacing.contains_key("다음 주"));
+
+        assert!(is_valid_hanja("韓國"));
+        assert!(is_valid_hanja("時間"));
+        assert!(!is_valid_hanja("한국"));
+        assert!(!is_valid_hanja(""));
+
+        let hanja = build_ko_hanja(Path::new("/nonexistent"), 7_500).unwrap();
+        assert!(hanja.contains_key("한국\t韓國"));
+        assert!(hanja.contains_key("시간\t時間"));
     }
 
     #[test]
@@ -1344,8 +2010,12 @@ mod tests {
             "vi_folded.fst",
             "ko.fst",
             "ko_jamo.fst",
+            "en_ngrams.fst",
+            "en_misspellings.fst",
             "vi_ngrams.fst",
             "ko_ngrams.fst",
+            "ko_spacing.fst",
+            "ko_hanja.fst",
         ];
 
         let mut total_bytes: u64 = 0;
@@ -1357,8 +2027,8 @@ mod tests {
             total_bytes += sz;
         }
         assert!(
-            total_bytes < 6_500 * 1024,
-            "total FST size {total_bytes} exceeds 6.5 MB budget"
+            total_bytes <= MAX_TOTAL_BYTES,
+            "total FST size {total_bytes} exceeds 9.5 MB budget ({MAX_TOTAL_BYTES})"
         );
 
         let vi_bytes = fs::read(fst_dir.join("vi.fst")).unwrap();
@@ -1386,6 +2056,7 @@ mod tests {
         assert!(truong_hits.contains(&"trường".to_string()));
         assert!(truong_hits.contains(&"trưởng".to_string()));
 
+        // ko.fst & ko_jamo.fst + conversational compounds
         let ko_bytes = fs::read(fst_dir.join("ko.fst")).unwrap();
         let ko_map = Map::new(ko_bytes).unwrap();
         assert!(
@@ -1395,6 +2066,12 @@ mod tests {
         );
         assert!(ko_map.get("안녕").is_some());
         assert!(ko_map.get("안녕하세요").is_some());
+        for compound in ["먹고싶어", "자고싶어", "보고싶어", "가고싶어", "하고싶어"] {
+            assert!(
+                ko_map.get(compound).is_some(),
+                "ko.fst missing conversational compound: {compound}"
+            );
+        }
 
         let ko_jamo_bytes = fs::read(fst_dir.join("ko_jamo.fst")).unwrap();
         let ko_jamo_map = Map::new(ko_jamo_bytes).unwrap();
@@ -1410,17 +2087,168 @@ mod tests {
         }
         assert!(ko_hits.contains(&"안녕".to_string()));
         assert!(ko_hits.contains(&"안녕하세요".to_string()));
+        for compound in ["먹고싶어", "자고싶어", "보고싶어", "가고싶어", "하고싶어"] {
+            let jamo_key = format!("{}\t{}", decompose_hangul_to_compat_jamo(compound), compound);
+            assert!(
+                ko_jamo_map.get(&jamo_key).is_some(),
+                "ko_jamo.fst missing conversational compound: {compound}"
+            );
+        }
 
+        // en_ngrams.fst >= 100k, >= 10k corpus trigrams, OPUS contractions, distinct top weights
+        let en_ng_bytes = fs::read(fst_dir.join("en_ngrams.fst")).unwrap();
+        let en_ng_map = Map::new(en_ng_bytes).unwrap();
+        assert!(
+            en_ng_map.len() >= 100_000,
+            "en_ngrams.fst expected >= 100k entries, got {}",
+            en_ng_map.len()
+        );
+        for key in [
+            "good\tmorning",
+            "how\tare",
+            "happy\tbirthday",
+            "i\tam",
+            "would\tlike",
+            "i'm\tnot",
+            "don't\tknow",
+            "can't\tbelieve",
+            "what's\tgoing",
+        ] {
+            assert!(en_ng_map.get(key).is_some(), "en_ngrams.fst missing {key}");
+        }
+        let mut en_trigram_count = 0usize;
+        let mut en_contraction_count = 0usize;
+        let mut en_clamped_count = 0usize;
+        let mut en_stream = en_ng_map.stream();
+        while let Some((k, v)) = en_stream.next() {
+            let s = std::str::from_utf8(k).unwrap();
+            if let Some((ctx, _)) = s.split_once('\t') {
+                if ctx.contains(' ') {
+                    en_trigram_count += 1;
+                }
+            }
+            if s.contains('\'') {
+                en_contraction_count += 1;
+            }
+            if v == 600_000 {
+                en_clamped_count += 1;
+            }
+        }
+        assert!(
+            en_trigram_count >= 10_000,
+            "en_ngrams.fst expected >= 10,000 corpus trigrams, got {en_trigram_count}"
+        );
+        assert!(
+            en_contraction_count >= 1_000,
+            "en_ngrams.fst expected >= 1,000 OPUS contraction entries, got {en_contraction_count}"
+        );
+        assert!(
+            en_clamped_count < 100,
+            "en_ngrams.fst has too many clamped (600,000) weights: {en_clamped_count}"
+        );
+        // Verify top corpus bigrams retain distinct (non-clamped) weights
+        let top_weights: Vec<u64> = ["of\tthe", "in\tthe", "to\tthe", "on\tthe", "for\tthe"]
+            .iter()
+            .map(|k| en_ng_map.get(k).unwrap_or_else(|| panic!("missing {k}")))
+            .collect();
+        let unique_weights: std::collections::HashSet<u64> = top_weights.iter().copied().collect();
+        assert!(
+            unique_weights.len() >= 4,
+            "expected distinct weights for top EN bigrams, got {:?}",
+            top_weights
+        );
+
+        // en_misspellings.fst >= 1,200 2-edit pairs
+        let en_ms_bytes = fs::read(fst_dir.join("en_misspellings.fst")).unwrap();
+        let en_ms_map = Map::new(en_ms_bytes).unwrap();
+        let mut two_edit_count = 0usize;
+        let mut ms_stream = en_ms_map.stream();
+        while let Some((k, _)) = ms_stream.next() {
+            let s = std::str::from_utf8(k).unwrap();
+            if let Some((typo, corr)) = s.split_once('\t') {
+                if damerau_levenshtein_ascii(typo, &corr.to_ascii_lowercase()) == 2 {
+                    two_edit_count += 1;
+                }
+            }
+        }
+        assert!(
+            two_edit_count >= 1_200,
+            "en_misspellings.fst expected >= 1,200 2-edit pairs, got {two_edit_count}"
+        );
+        for key in [
+            "tommorow\ttomorrow",
+            "definately\tdefinitely",
+            "seperate\tseparate",
+            "calender\tcalendar",
+            "accomodate\taccommodate",
+            "occured\toccurred",
+        ] {
+            assert!(
+                en_ms_map.get(key).is_some(),
+                "en_misspellings.fst missing {key}"
+            );
+        }
+
+        // vi_ngrams.fst >= 100k
         let vi_ng_bytes = fs::read(fst_dir.join("vi_ngrams.fst")).unwrap();
         let vi_ng_map = Map::new(vi_ng_bytes).unwrap();
-        assert!(vi_ng_map.len() > 40_000);
-        assert!(vi_ng_map.get("cảm\tơn").is_some());
-        assert!(vi_ng_map.get("không có\tgì").is_some());
+        assert!(
+            vi_ng_map.len() >= 100_000,
+            "vi_ngrams.fst expected >= 100k entries, got {}",
+            vi_ng_map.len()
+        );
+        for key in [
+            "thời\tgian",
+            "bàn\tphím",
+            "không\tcó",
+            "bao\tnhiêu",
+            "đi\tlàm",
+            "cảm\tơn",
+            "không có\tgì",
+        ] {
+            assert!(vi_ng_map.get(key).is_some(), "vi_ngrams.fst missing {key}");
+        }
 
+        // ko_ngrams.fst >= 80k
         let ko_ng_bytes = fs::read(fst_dir.join("ko_ngrams.fst")).unwrap();
         let ko_ng_map = Map::new(ko_ng_bytes).unwrap();
-        assert!(ko_ng_map.len() > 1_000);
-        assert!(ko_ng_map.get("안녕히\t가세요").is_some());
-        assert!(ko_ng_map.get("좋은 하루\t되세요").is_some());
+        assert!(
+            ko_ng_map.len() >= 80_000,
+            "ko_ngrams.fst expected >= 80k entries, got {}",
+            ko_ng_map.len()
+        );
+        for key in [
+            "다음\t주",
+            "이번\t주",
+            "안녕\t하세요",
+            "오늘\t저녁",
+            "너무\t좋아요",
+            "안녕히\t가세요",
+            "좋은 하루\t되세요",
+        ] {
+            assert!(ko_ng_map.get(key).is_some(), "ko_ngrams.fst missing {key}");
+        }
+
+        // ko_spacing.fst
+        let ko_sp_bytes = fs::read(fst_dir.join("ko_spacing.fst")).unwrap();
+        let ko_sp_map = Map::new(ko_sp_bytes).unwrap();
+        assert!(
+            ko_sp_map.len() >= 20_000,
+            "ko_spacing.fst expected >= 20k cohesion entries, got {}",
+            ko_sp_map.len()
+        );
+        assert!(ko_sp_map.get("먹고").is_some());
+        assert!(ko_sp_map.get("다음 주").is_some());
+
+        // ko_hanja.fst >= 4,000
+        let ko_hj_bytes = fs::read(fst_dir.join("ko_hanja.fst")).unwrap();
+        let ko_hj_map = Map::new(ko_hj_bytes).unwrap();
+        assert!(
+            ko_hj_map.len() >= 4_000,
+            "ko_hanja.fst expected >= 4,000 entries, got {}",
+            ko_hj_map.len()
+        );
+        assert!(ko_hj_map.get("한국\t韓國").is_some());
+        assert!(ko_hj_map.get("시간\t時間").is_some());
     }
 }
