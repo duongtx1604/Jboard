@@ -443,6 +443,9 @@ class JboardKeyboardView @JvmOverloads constructor(
 
     // Key repeat
     private var backspaceRepeatCount = 0
+    /** True strictly while DELETE is actively held and firing key-repeat ticks (never on manual taps). */
+    val isBackspaceRepeating: Boolean
+        get() = pressedKey?.keyType == KeyType.DELETE && backspaceRepeatCount > 0
     private val backspaceRepeatRunnable = object : Runnable {
         override fun run() {
             if (pressedKey?.keyType == KeyType.DELETE) {
