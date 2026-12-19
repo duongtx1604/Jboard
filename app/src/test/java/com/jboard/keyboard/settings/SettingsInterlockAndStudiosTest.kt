@@ -1,6 +1,7 @@
 package com.jboard.keyboard.settings
 
 import android.content.Context
+import android.os.Build
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -20,37 +21,58 @@ import androidx.compose.ui.test.performScrollTo
 import com.jboard.keyboard.i18n.I18n
 import com.jboard.keyboard.layout.LanguageLayout
 import com.jboard.keyboard.layout.OneHandedMode
+import com.jboard.keyboard.settings.ui.BILINGUAL_EN_VI_SUBTITLE
 import com.jboard.keyboard.settings.ui.BottomBarMenusSheet
+import com.jboard.keyboard.settings.ui.CHEONJIIN_INFO_BANNER_TEXT
+import com.jboard.keyboard.settings.ui.EmojiToolsSheet
+import com.jboard.keyboard.settings.ui.GesturesSheet
 import com.jboard.keyboard.settings.ui.IOSAlertDialog
 import com.jboard.keyboard.settings.ui.IOSAlertSpec
 import com.jboard.keyboard.settings.ui.IOSSettingsTheme
 import com.jboard.keyboard.settings.ui.JboardActionSheet
 import com.jboard.keyboard.settings.ui.JboardActionSheetSpec
 import com.jboard.keyboard.settings.ui.KeysContentSheet
+import com.jboard.keyboard.settings.ui.KoreanSettingsSheet
 import com.jboard.keyboard.settings.ui.SPLIT_NARROW_CHEONJIIN_NOTE
 import com.jboard.keyboard.settings.ui.SettingsDialogs
 import com.jboard.keyboard.settings.ui.SizePositionStudioSheet
 import com.jboard.keyboard.settings.ui.SizeStudioMode
 import com.jboard.keyboard.settings.ui.TopBarSlotWarningKind
 import com.jboard.keyboard.settings.ui.TopBarStudioSheet
+import com.jboard.keyboard.settings.ui.TouchAccuracySheet
+import com.jboard.keyboard.settings.ui.TouchOffsetResetter
+import com.jboard.keyboard.settings.ui.VietnameseSettingsSheet
 import com.jboard.keyboard.settings.ui.applyNumbersAndSymbolsPreset
 import com.jboard.keyboard.settings.ui.applySizeStudioMode
 import com.jboard.keyboard.settings.ui.computeTopBarSlotWarnings
 import com.jboard.keyboard.settings.ui.dockedWidthPositionInterlockSubtitle
+import com.jboard.keyboard.settings.ui.dragSelectedTextSubtitle
 import com.jboard.keyboard.settings.ui.effectiveEmojiKeyInKeyboardChecked
 import com.jboard.keyboard.settings.ui.effectiveToolsKeyChecked
 import com.jboard.keyboard.settings.ui.emojiKeyInKeyboardSubtitle
+import com.jboard.keyboard.settings.ui.enableNumberRowForVni
+import com.jboard.keyboard.settings.ui.isCheonjiinLayout
 import com.jboard.keyboard.settings.ui.isDockedWidthPositionEnabled
+import com.jboard.keyboard.settings.ui.isDragSelectedTextEnabled
 import com.jboard.keyboard.settings.ui.isEmojiKeyInKeyboardEnabled
+import com.jboard.keyboard.settings.ui.isKoreanTenseShortcutsEnabled
+import com.jboard.keyboard.settings.ui.isSwipeUndoRedoEnabled
 import com.jboard.keyboard.settings.ui.isToolsKeyEnabled
 import com.jboard.keyboard.settings.ui.isTopPaddingEnabled
+import com.jboard.keyboard.settings.ui.koreanDoubleTapTenseSubtitle
+import com.jboard.keyboard.settings.ui.koreanLongPressTenseSubtitle
 import com.jboard.keyboard.settings.ui.linkAndEmailKeysSubtitle
 import com.jboard.keyboard.settings.ui.longPressNumbersSubtitle
 import com.jboard.keyboard.settings.ui.quickEnableTopBarSlotRequirement
 import com.jboard.keyboard.settings.ui.resetSizePositionPrefs
 import com.jboard.keyboard.settings.ui.resolveSizeStudioMode
 import com.jboard.keyboard.settings.ui.shouldShowCornerClipWarning
+import com.jboard.keyboard.settings.ui.shouldShowSpaceSwipeSingleLanguageWarning
+import com.jboard.keyboard.settings.ui.shouldShowVniNumberRowBanner
+import com.jboard.keyboard.settings.ui.spaceSwipeActionSubtitle
+import com.jboard.keyboard.settings.ui.swipeUndoRedoSubtitle
 import com.jboard.keyboard.settings.ui.toolsKeySubtitle
+import com.jboard.keyboard.settings.ui.vietnameseToneStyleSubtitle
 import com.jboard.keyboard.theme.AppearanceConfig
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -64,6 +86,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.util.ReflectionHelpers
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w393dp-h852dp-xxhdpi")
@@ -584,5 +607,294 @@ class SettingsInterlockAndStudiosTest {
         assertTrue(prefs.symbolHints)
         assertEquals(200, prefs.longPressDelayMs)
         assertNotNull(prefs.customSymbols)
+    }
+
+    // ------------------------------------------------------------------ 5. Vietnamese Settings Sheet
+
+    @Test
+    fun vietnameseSheetVniNumberRowBannerAndOneTapEnablePlusToneAndBilingualControls() {
+        // Pure interlock truth table
+        assertFalse(shouldShowVniNumberRowBanner(KeyboardPreferences.VI_INPUT_TELEX, showNumberRow = false, longPressNumbers = false))
+        assertTrue(shouldShowVniNumberRowBanner(KeyboardPreferences.VI_INPUT_VNI, showNumberRow = false, longPressNumbers = false))
+        assertFalse(shouldShowVniNumberRowBanner(KeyboardPreferences.VI_INPUT_VNI, showNumberRow = true, longPressNumbers = false))
+        assertFalse(shouldShowVniNumberRowBanner(KeyboardPreferences.VI_INPUT_VNI, showNumberRow = false, longPressNumbers = true))
+
+        assertTrue(vietnameseToneStyleSubtitle(true).contains("Telex & VNI"))
+        assertTrue(vietnameseToneStyleSubtitle(true).contains("hoà"))
+        assertTrue(vietnameseToneStyleSubtitle(false).contains("Telex & VNI"))
+        assertTrue(vietnameseToneStyleSubtitle(false).contains("hòa"))
+        assertTrue(BILINGUAL_EN_VI_SUBTITLE.contains("Latin Multilingual"))
+
+        prefs.viInputMethod = KeyboardPreferences.VI_INPUT_TELEX
+        prefs.showNumberRow = false
+        prefs.longPressNumbers = false
+
+        compose.setContent {
+            StudioTestHost { dialogs ->
+                VietnameseSettingsSheet(prefs = prefs, dialogs = dialogs, onDone = {})
+            }
+        }
+        compose.waitForIdle()
+
+        // Default Telex: VNI Number Row banner is hidden.
+        compose.onNodeWithTag("vietnamese_settings_sheet").assertExists()
+        compose.onNodeWithTag("vni_number_row_banner").assertDoesNotExist()
+
+        // Switch Vietnamese Input Method to VNI -> Number Row interlock banner & 1-tap button appear!
+        scrollAndClickText("Vietnamese Input Method")
+        scrollAndClickText("VNI")
+        assertEquals(KeyboardPreferences.VI_INPUT_VNI, prefs.viInputMethod)
+        compose.onNodeWithTag("vni_number_row_banner").assertExists()
+        compose.onNodeWithText("Turn on Number Row (1–0)").assertExists()
+
+        // 1-tap button enables Dedicated Number Row and clears the banner.
+        scrollAndClickTag("vni_enable_number_row_btn")
+        assertTrue("1-tap VNI button must enable showNumberRow", prefs.showNumberRow)
+        compose.onNodeWithTag("vni_number_row_banner").assertDoesNotExist()
+
+        // Toggle Vietnamese Tone Style (Modern Jboard) and Bilingual EN + VI
+        scrollAndClickText("Vietnamese Tone Style (Modern Jboard)")
+        assertFalse(prefs.viModernIosTone)
+        scrollAndClickText("Bilingual EN + VI")
+        assertTrue(prefs.bilingualEnViEnabled)
+
+        // Pure helper sanity check
+        prefs.showNumberRow = false
+        enableNumberRowForVni(prefs)
+        assertTrue(prefs.showNumberRow)
+    }
+
+    // ------------------------------------------------------------------ 6. Korean Settings Sheet
+
+    @Test
+    fun koreanSheetCheonjiinDisablesBothTenseTogglesAndShowsInfoBanner() {
+        // Pure interlock truth table
+        assertFalse(isCheonjiinLayout(KeyboardPreferences.KO_LAYOUT_2BEOLSIK))
+        assertTrue(isKoreanTenseShortcutsEnabled(KeyboardPreferences.KO_LAYOUT_2BEOLSIK))
+        assertTrue(isCheonjiinLayout(KeyboardPreferences.KO_LAYOUT_CHEONJIIN))
+        assertFalse(isKoreanTenseShortcutsEnabled(KeyboardPreferences.KO_LAYOUT_CHEONJIIN))
+        assertTrue(koreanLongPressTenseSubtitle(KeyboardPreferences.KO_LAYOUT_CHEONJIIN).contains("Cheonjiin"))
+        assertTrue(koreanDoubleTapTenseSubtitle(KeyboardPreferences.KO_LAYOUT_CHEONJIIN).contains("Cheonjiin"))
+        assertTrue(CHEONJIIN_INFO_BANNER_TEXT.contains("3×4"))
+        assertTrue(CHEONJIIN_INFO_BANNER_TEXT.contains("Number Row"))
+        assertTrue(CHEONJIIN_INFO_BANNER_TEXT.contains("Glide"))
+        assertTrue(CHEONJIIN_INFO_BANNER_TEXT.contains("Split"))
+
+        prefs.koLayoutStyle = KeyboardPreferences.KO_LAYOUT_2BEOLSIK
+        prefs.koHanjaSuggestions = true
+        prefs.koreanLongPressTense = true
+        prefs.koDoubleTapTense = false
+
+        compose.setContent {
+            StudioTestHost { dialogs ->
+                KoreanSettingsSheet(prefs = prefs, dialogs = dialogs, onDone = {})
+            }
+        }
+        compose.waitForIdle()
+
+        // In 2-Beolsik: BOTH tense toggles are enabled and Cheonjiin banner is hidden.
+        compose.onNodeWithTag("korean_settings_sheet").assertExists()
+        compose.onNodeWithTag("cheonjiin_info_banner").assertDoesNotExist()
+        compose.onNodeWithText("Long-Press for Tense Consonants").assertIsEnabled()
+        compose.onNodeWithText("Double-Tap for Tense Consonants").assertIsEnabled()
+
+        scrollAndClickText("Korean Hanja Suggestions")
+        assertFalse(prefs.koHanjaSuggestions)
+        scrollAndClickText("Double-Tap for Tense Consonants")
+        assertTrue(prefs.koDoubleTapTense)
+
+        // Switch Korean Layout to Cheonjiin -> BOTH tense toggles disable/dim + info banner shows!
+        scrollAndClickText("Korean Layout")
+        scrollAndClickText("Cheonjiin")
+        assertEquals(KeyboardPreferences.KO_LAYOUT_CHEONJIIN, prefs.koLayoutStyle)
+        compose.onNodeWithTag("cheonjiin_info_banner").assertExists()
+        compose.onNodeWithText("Long-Press for Tense Consonants").assertIsNotEnabled()
+        compose.onNodeWithText("Double-Tap for Tense Consonants").assertIsNotEnabled()
+
+        // Switch back to 2-Beolsik -> BOTH tense toggles re-enable and banner hides.
+        scrollAndClickText("Korean Layout")
+        scrollAndClickText("2-Beolsik")
+        assertEquals(KeyboardPreferences.KO_LAYOUT_2BEOLSIK, prefs.koLayoutStyle)
+        compose.onNodeWithTag("cheonjiin_info_banner").assertDoesNotExist()
+        compose.onNodeWithText("Long-Press for Tense Consonants").assertIsEnabled()
+        compose.onNodeWithText("Double-Tap for Tense Consonants").assertIsEnabled()
+    }
+
+    // ------------------------------------------------------------------ 7. Gestures Sheet
+
+    @Test
+    fun gesturesSheetDragSelectedTextLocksWithoutTrackpadOrCursorAndSingleLangWarningShows() {
+        // Pure interlock truth table
+        assertTrue(isDragSelectedTextEnabled(spacebarTrackpadEnabled = true, spaceSwipeAction = KeyboardPreferences.SPACE_SWIPE_OFF))
+        assertTrue(isDragSelectedTextEnabled(spacebarTrackpadEnabled = false, spaceSwipeAction = KeyboardPreferences.SPACE_SWIPE_CURSOR))
+        assertFalse(isDragSelectedTextEnabled(spacebarTrackpadEnabled = false, spaceSwipeAction = KeyboardPreferences.SPACE_SWIPE_LANGUAGE))
+        assertFalse(isDragSelectedTextEnabled(spacebarTrackpadEnabled = false, spaceSwipeAction = KeyboardPreferences.SPACE_SWIPE_OFF))
+        assertTrue(dragSelectedTextSubtitle(false, KeyboardPreferences.SPACE_SWIPE_OFF).contains("Spacebar Cursor Trackpad"))
+        assertTrue(shouldShowSpaceSwipeSingleLanguageWarning(KeyboardPreferences.SPACE_SWIPE_LANGUAGE, 1))
+        assertFalse(shouldShowSpaceSwipeSingleLanguageWarning(KeyboardPreferences.SPACE_SWIPE_LANGUAGE, 2))
+        assertFalse(shouldShowSpaceSwipeSingleLanguageWarning(KeyboardPreferences.SPACE_SWIPE_CURSOR, 1))
+        assertTrue(spaceSwipeActionSubtitle(KeyboardPreferences.SPACE_SWIPE_LANGUAGE, 1).contains("2+"))
+
+        prefs.showTopBar = true
+        prefs.gestureTypingEnabled = true
+        prefs.spacebarTrackpadEnabled = true
+        prefs.spaceSwipeAction = KeyboardPreferences.SPACE_SWIPE_CURSOR
+        prefs.enabledLanguages = listOf(LanguageLayout.QWERTY)
+
+        compose.setContent {
+            StudioTestHost { dialogs ->
+                GesturesSheet(prefs = prefs, dialogs = dialogs, onDone = {})
+            }
+        }
+        compose.waitForIdle()
+
+        // Glide ON shows Show Swipe Trail; toggling Glide OFF hides Show Swipe Trail.
+        compose.onNodeWithText("Show Swipe Trail").assertExists()
+        scrollAndClickText("Glide / Gesture Typing")
+        assertFalse(prefs.gestureTypingEnabled)
+        compose.onNodeWithText("Show Swipe Trail").assertDoesNotExist()
+
+        // Drag Selected Text & Swipe Top Bar to Undo and Redo start enabled.
+        compose.onNodeWithText("Drag Selected Text").assertIsEnabled()
+        compose.onNodeWithText("Swipe Top Bar to Undo and Redo").assertIsEnabled()
+
+        // Switch Spacebar Swipe Action to Switch Language (with 1 language) -> single-lang warning appears.
+        scrollAndClickText("Spacebar Swipe Action")
+        scrollAndClickText("Switch Language")
+        assertEquals(KeyboardPreferences.SPACE_SWIPE_LANGUAGE, prefs.spaceSwipeAction)
+        compose.onNodeWithTag("space_swipe_single_lang_warning").assertExists()
+        // Trackpad is still ON, so Drag Selected Text stays enabled.
+        compose.onNodeWithText("Drag Selected Text").assertIsEnabled()
+
+        // Turn Spacebar Cursor Trackpad OFF -> both trackpad and space-swipe-cursor are off -> Drag Selected Text LOCKS!
+        scrollAndClickText("Spacebar Cursor Trackpad")
+        assertFalse(prefs.spacebarTrackpadEnabled)
+        compose.onNodeWithText("Drag Selected Text").assertIsNotEnabled()
+
+        // Switch Spacebar Swipe Action to Off -> Drag Selected Text remains locked; single-lang warning hides.
+        scrollAndClickText("Spacebar Swipe Action")
+        scrollAndClickText("Off")
+        assertEquals(KeyboardPreferences.SPACE_SWIPE_OFF, prefs.spaceSwipeAction)
+        compose.onNodeWithTag("space_swipe_single_lang_warning").assertDoesNotExist()
+        compose.onNodeWithText("Drag Selected Text").assertIsNotEnabled()
+
+        // Switch Spacebar Swipe Action back to Move Cursor -> Drag Selected Text unlocks!
+        scrollAndClickText("Spacebar Swipe Action")
+        scrollAndClickText("Move Cursor")
+        assertEquals(KeyboardPreferences.SPACE_SWIPE_CURSOR, prefs.spaceSwipeAction)
+        compose.onNodeWithText("Drag Selected Text").assertIsEnabled()
+
+        // Swipe Left on ⌫ to Delete Words persists.
+        scrollAndClickText("Swipe Left on ⌫ to Delete Words")
+        assertFalse(prefs.swipeToDeleteWords)
+    }
+
+    @Test
+    fun gesturesSheetSwipeUndoRedoLocksWhenTopBarHidden() {
+        assertFalse(isSwipeUndoRedoEnabled(showTopBar = false))
+        assertTrue(isSwipeUndoRedoEnabled(showTopBar = true))
+        assertTrue(swipeUndoRedoSubtitle(showTopBar = false).contains("Show Top Bar"))
+
+        prefs.showTopBar = false
+
+        compose.setContent {
+            StudioTestHost { dialogs ->
+                GesturesSheet(prefs = prefs, dialogs = dialogs, onDone = {})
+            }
+        }
+        compose.waitForIdle()
+
+        compose.onNodeWithText("Swipe Top Bar to Undo and Redo").assertExists().assertIsNotEnabled()
+    }
+
+    // ------------------------------------------------------------------ 8. Touch Accuracy Sheet
+
+    @Test
+    fun touchAccuracySheetTogglesAndResetConfirmAlert() {
+        prefs.dynamicHitTarget = true
+        prefs.adaptiveTouchOffset = true
+
+        compose.setContent {
+            StudioTestHost { dialogs ->
+                TouchAccuracySheet(prefs = prefs, dialogs = dialogs, onDone = {})
+            }
+        }
+        compose.waitForIdle()
+
+        compose.onNodeWithTag("touch_accuracy_sheet").assertExists()
+        scrollAndClickText("Dynamic Hit-Target Resizing")
+        assertFalse(prefs.dynamicHitTarget)
+        scrollAndClickText("Adaptive Touch Offset")
+        assertFalse(prefs.adaptiveTouchOffset)
+
+        // Tap Reset Learned Touch Offsets -> confirm alert -> Reset clears offsets and records timestamp
+        scrollAndClickText("Reset Learned Touch Offsets")
+        compose.onNodeWithText("Reset Learned Touch Offsets?").assertExists()
+        scrollAndClickText("Reset")
+
+        val resetAt = appContext.getSharedPreferences("jboard_prefs", Context.MODE_PRIVATE)
+            .getLong(TouchOffsetResetter.PREF_RESET_AT, 0L)
+        assertTrue("Confirming reset must bump touch_offsets_reset_at timestamp", resetAt > 0L)
+    }
+
+    // ------------------------------------------------------------------ 9. Emoji Tools Sheet
+
+    @Test
+    fun emojiToolsSheetPreservesOemAndNothingOsGuidesAndEmojiToggle() {
+        val prevManufacturer = Build.MANUFACTURER
+        val prevBrand = Build.BRAND
+        val prevModel = Build.MODEL
+        try {
+            ReflectionHelpers.setStaticField(Build::class.java, "MANUFACTURER", "Samsung")
+            ReflectionHelpers.setStaticField(Build::class.java, "BRAND", "samsung")
+            ReflectionHelpers.setStaticField(Build::class.java, "MODEL", "SM-G986N")
+
+            var showNothing by mutableStateOf(false)
+            prefs.iosEmojiFont = true
+
+            compose.setContent {
+                StudioTestHost { dialogs ->
+                    if (!showNothing) {
+                        EmojiToolsSheet(prefs = prefs, dialogs = dialogs, onDone = {})
+                    } else {
+                        EmojiToolsSheet(prefs = prefs, dialogs = dialogs, onDone = {})
+                    }
+                }
+            }
+            compose.waitForIdle()
+
+            // Non-Nothing OEM mode: toggle, Auto-Apply, OEM guide, Export
+            compose.onNodeWithTag("emoji_tools_sheet").assertExists()
+            compose.onNodeWithText("Jboard Emoji in Keyboard").assertExists()
+            compose.onNodeWithText("🚀 Auto-Apply Jboard Emojis on Samsung").assertExists()
+            compose.onNodeWithText("How 1-Tap Jboard Emoji Apply Works on Samsung").assertExists()
+            compose.onNodeWithText("Export Jboard Emoji Font").assertExists()
+
+            // Open OEM guide alert
+            scrollAndClickText("How 1-Tap Jboard Emoji Apply Works on Samsung")
+            compose.onNodeWithText("Samsung Galaxy (One UI) Jboard Emoji Guide").assertExists()
+            scrollAndClickText("Got It")
+
+            // Toggle Jboard Emoji in Keyboard OFF
+            scrollAndClickText("Jboard Emoji in Keyboard")
+            assertFalse(prefs.iosEmojiFont)
+
+            // Switch simulated device to Nothing Phone and verify Nothing OS 3-step guide
+            ReflectionHelpers.setStaticField(Build::class.java, "MANUFACTURER", "Nothing")
+            ReflectionHelpers.setStaticField(Build::class.java, "BRAND", "Nothing")
+            ReflectionHelpers.setStaticField(Build::class.java, "MODEL", "A065")
+            showNothing = true
+            compose.waitForIdle()
+
+            compose.onNodeWithText("How to Apply Jboard Emojis on Nothing Phone").assertExists()
+            compose.onNodeWithText("Export Jboard Emoji Font").assertExists()
+            scrollAndClickText("How to Apply Jboard Emojis on Nothing Phone")
+            compose.onNodeWithText("Nothing Phone Jboard Emoji Guide (No Root)").assertExists()
+            scrollAndClickText("Got It")
+        } finally {
+            ReflectionHelpers.setStaticField(Build::class.java, "MANUFACTURER", prevManufacturer)
+            ReflectionHelpers.setStaticField(Build::class.java, "BRAND", prevBrand)
+            ReflectionHelpers.setStaticField(Build::class.java, "MODEL", prevModel)
+        }
     }
 }
