@@ -67,8 +67,10 @@ class SettingsNewFeaturesTest {
         tapInSheet("Emoji")          // take one away
         tapInSheet("Done")
         assertEquals(KeyboardPreferences.DEFAULT_TOOLS - "emoji" + listOf("cut", "select_all"), prefs.toolbarTools)
-        tap("⋮ in the Prediction Bar")
+        compose.openTab(SettingsTab.LANGUAGES)
+        tap("Tools Button (⋮) in Top Bar")
         assertTrue(prefs.toolsButtonInBar)
+        compose.openTab(SettingsTab.TOOLS)
         tap("Delete Old Clipboard Items")
         tapInSheet("After 1 Hour")
         assertEquals(60, prefs.clipboardExpiryMinutes)

@@ -43,12 +43,12 @@ class SettingsGlassTest {
         compose.waitForIdle()
         compose.onNodeWithTag("tabBar").assertIsDisplayed()
         for ((tab, rowInside) in listOf(
-            com.jboard.keyboard.settings.ui.SettingsTab.LANGUAGES to "Translate Button",
-            com.jboard.keyboard.settings.ui.SettingsTab.ABOUT to "Automatic Updates",
+            com.jboard.keyboard.settings.ui.SettingsTab.LANGUAGES to "Keyboards",
+            com.jboard.keyboard.settings.ui.SettingsTab.ABOUT to "Privacy",
             com.jboard.keyboard.settings.ui.SettingsTab.KEYBOARD to "Theme",
-            com.jboard.keyboard.settings.ui.SettingsTab.TOOLS to "iOS Emoji in Keyboard",
+            com.jboard.keyboard.settings.ui.SettingsTab.TOOLS to "Jboard Emoji in Keyboard",
             com.jboard.keyboard.settings.ui.SettingsTab.TYPING to "Auto-Correction",
-            com.jboard.keyboard.settings.ui.SettingsTab.LANGUAGES to "Downloaded Languages"
+            com.jboard.keyboard.settings.ui.SettingsTab.LANGUAGES to "Layout Editor"
         )) {
             compose.openTab(tab)
             compose.onNodeWithTag("page_" + tab.name).assertIsDisplayed()
