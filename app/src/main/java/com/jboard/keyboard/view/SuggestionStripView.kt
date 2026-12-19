@@ -14,6 +14,7 @@ import android.view.View
 import androidx.core.content.ContextCompat
 import com.jboard.keyboard.dictionary.AutocorrectResult
 import com.jboard.keyboard.emoji.EmojiTextView
+import com.jboard.keyboard.settings.TopBarSlotCatalog
 import com.jboard.keyboard.theme.ThemeColors
 
 /**
@@ -42,6 +43,10 @@ class SuggestionStripView @JvmOverloads constructor(
     var onClipboardRequested: (() -> Unit)? = null
     var onMicRequested: (() -> Unit)? = null
     var onStatusTapped: (() -> Unit)? = null
+    /** Unified callback when any of the 4 configurable corner slots is tapped (receives action id). */
+    var onSlotTapped: ((String) -> Unit)? = null
+    /** Long-press (420ms) callback on a configurable corner slot (e.g., language menu). */
+    var onSlotLongPressed: ((String, RectF) -> Unit)? = null
     /** Settings › Swipe Gestures: -1 = swiped left (undo), 1 = right (redo). Null = off. */
     var onSwipe: ((Int) -> Unit)? = null
     private var swipeDownX = 0f
@@ -49,7 +54,7 @@ class SuggestionStripView @JvmOverloads constructor(
     private var swiped = false
     private var longPressConsumed = false
     private val longPressHandler = android.os.Handler(android.os.Looper.getMainLooper())
-    private val candidateLongPressRunnable = Runnable {
+    private val longPressRunnable = Runnable {
         val p = pressed
         if (p in 0..2) {
             val word = slots[p]
@@ -60,24 +65,85 @@ class SuggestionStripView @JvmOverloads constructor(
                 invalidate()
                 onCandidateLongPressed?.invoke(word, RectF(slotRects[p]))
             }
+        } else if (p in CORNER_SLOT_BASE until CORNER_SLOT_BASE + TopBarSlotCatalog.SLOT_COUNT) {
+            val idx = p - CORNER_SLOT_BASE
+            val actionId = cornerSlots[idx]
+            if (actionId != TopBarSlotCatalog.ACTION_NONE && onSlotLongPressed != null) {
+                longPressConsumed = true
+                pressed = NONE
+                performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+                invalidate()
+                onSlotLongPressed?.invoke(actionId, RectF(cornerSlotRects[idx]))
+            }
         }
     }
 
     var showOrb = false
         set(v) { field = v; invalidate() }
-    var showMicButton = true
-        set(v) { field = v; invalidate() }
+
+    private var _showMicButton = true
+    var showMicButton: Boolean
+        get() = _showMicButton
+        set(v) {
+            _showMicButton = v
+            cornerSlots[TopBarSlotCatalog.LEFT_OUTER] = if (v) {
+                TopBarSlotCatalog.ACTION_DICTATION
+            } else if (cornerSlots[TopBarSlotCatalog.LEFT_OUTER] == TopBarSlotCatalog.ACTION_DICTATION) {
+                TopBarSlotCatalog.ACTION_NONE
+            } else {
+                cornerSlots[TopBarSlotCatalog.LEFT_OUTER]
+            }
+            invalidate()
+        }
+
     var micActive = false
         set(v) { if (field != v) { field = v; invalidate() } }
-    var showClipboardButton = true
-        set(v) { field = v; invalidate() }
+
+    private var _showClipboardButton = true
+    var showClipboardButton: Boolean
+        get() = _showClipboardButton
+        set(v) {
+            _showClipboardButton = v
+            cornerSlots[TopBarSlotCatalog.RIGHT_OUTER] = if (v) {
+                TopBarSlotCatalog.ACTION_CLIPBOARD
+            } else if (cornerSlots[TopBarSlotCatalog.RIGHT_OUTER] == TopBarSlotCatalog.ACTION_CLIPBOARD) {
+                TopBarSlotCatalog.ACTION_NONE
+            } else {
+                cornerSlots[TopBarSlotCatalog.RIGHT_OUTER]
+            }
+            invalidate()
+        }
+
     /** Settings › Toolbar › ⋮ in the Prediction Bar: opens the tools bar. */
-    var showToolsButton = false
-        set(v) { field = v; invalidate() }
+    private var _showToolsButton = false
+    var showToolsButton: Boolean
+        get() = _showToolsButton
+        set(v) {
+            _showToolsButton = v
+            cornerSlots[TopBarSlotCatalog.RIGHT_INNER] = if (v) {
+                TopBarSlotCatalog.ACTION_TOOLS
+            } else if (cornerSlots[TopBarSlotCatalog.RIGHT_INNER] == TopBarSlotCatalog.ACTION_TOOLS) {
+                TopBarSlotCatalog.ACTION_NONE
+            } else {
+                cornerSlots[TopBarSlotCatalog.RIGHT_INNER]
+            }
+            invalidate()
+        }
+
     var onToolsRequested: (() -> Unit)? = null
     /** Incognito: a small eye-slash at the left of the bar says nothing is learned. */
     var incognito = false
         set(v) { if (field != v) { field = v; invalidate() } }
+
+    private val cornerSlots = arrayOf(
+        TopBarSlotCatalog.ACTION_DICTATION,
+        TopBarSlotCatalog.ACTION_NONE,
+        TopBarSlotCatalog.ACTION_NONE,
+        TopBarSlotCatalog.ACTION_CLIPBOARD
+    )
+    private val cornerSlotRects = Array(TopBarSlotCatalog.SLOT_COUNT) { RectF() }
+    private var activeSlotActions: Set<String> = emptySet()
+    private val iconCache = HashMap<String, Drawable?>()
 
     private var theme: ThemeColors = ThemeColors.Light
     private val slots = arrayOf("", "", "")
@@ -100,17 +166,12 @@ class SuggestionStripView @JvmOverloads constructor(
     private val rect = RectF()
     private val slotRects = Array(3) { RectF() }
     private val orbRect = RectF()
-    private val micRect = RectF()
-    private val clipRect = RectF()
     private val pasteRect = RectF()
     private val pasteDismissRect = RectF()
-    private val toolsRect = RectF()
     private val incognitoRect = RectF()
-    private val toolsIcon: Drawable? by lazy { drawable("ic_more_vert") }
     private val incognitoIcon: Drawable? by lazy { drawable("ic_t_incognito") }
     private var pressed: Int = NONE
     private val clipboardIcon: Drawable? = drawable("ic_clipboard")
-    private val micIcon: Drawable? = drawable("ic_dictation")
     private val regular: Typeface = Typeface.create("sans-serif", Typeface.NORMAL)
     private val emojiTypeface: Typeface? get() = EmojiTextView.getBundledTypeface(context)
 
@@ -118,6 +179,78 @@ class SuggestionStripView @JvmOverloads constructor(
         val id = resources.getIdentifier(name, "drawable", context.packageName)
         return if (id != 0) ContextCompat.getDrawable(context, id)?.mutate() else null
     }
+
+    private fun iconForAction(actionId: String): Drawable? {
+        val name = TopBarSlotCatalog.drawableNameFor(actionId) ?: return null
+        return iconCache.getOrPut(name) { drawable(name) }
+    }
+
+    private fun syncLegacyFlagsFromSlots() {
+        _showMicButton = cornerSlots[TopBarSlotCatalog.LEFT_OUTER] == TopBarSlotCatalog.ACTION_DICTATION
+        _showToolsButton = cornerSlots[TopBarSlotCatalog.RIGHT_INNER] == TopBarSlotCatalog.ACTION_TOOLS
+        _showClipboardButton = cornerSlots[TopBarSlotCatalog.RIGHT_OUTER] == TopBarSlotCatalog.ACTION_CLIPBOARD
+    }
+
+    private fun isCornerSlotHighlighted(index: Int): Boolean {
+        val actionId = cornerSlots[index]
+        if (actionId == TopBarSlotCatalog.ACTION_NONE) return false
+        return pressed == CORNER_SLOT_BASE + index ||
+            (actionId == TopBarSlotCatalog.ACTION_DICTATION && micActive) ||
+            actionId in activeSlotActions
+    }
+
+    private fun cornerSlotTint(index: Int): Int =
+        if (isCornerSlotHighlighted(index)) theme.accentBlue else theme.textSecondary
+
+    fun setTopBarSlots(leftOuter: String, leftInner: String, rightInner: String, rightOuter: String) {
+        val n0 = TopBarSlotCatalog.normalizeAction(leftOuter)
+        val n1 = TopBarSlotCatalog.normalizeAction(leftInner)
+        val n2 = TopBarSlotCatalog.normalizeAction(rightInner)
+        val n3 = TopBarSlotCatalog.normalizeAction(rightOuter)
+        if (cornerSlots[0] == n0 && cornerSlots[1] == n1 &&
+            cornerSlots[2] == n2 && cornerSlots[3] == n3
+        ) return
+        cornerSlots[0] = n0
+        cornerSlots[1] = n1
+        cornerSlots[2] = n2
+        cornerSlots[3] = n3
+        syncLegacyFlagsFromSlots()
+        invalidate()
+    }
+
+    fun setTopBarSlots(slots: List<String>) {
+        setTopBarSlots(
+            slots.getOrElse(0) { TopBarSlotCatalog.ACTION_NONE },
+            slots.getOrElse(1) { TopBarSlotCatalog.ACTION_NONE },
+            slots.getOrElse(2) { TopBarSlotCatalog.ACTION_NONE },
+            slots.getOrElse(3) { TopBarSlotCatalog.ACTION_NONE }
+        )
+    }
+
+    fun setActiveSlotActions(active: Set<String>) {
+        val normalized = active.map { TopBarSlotCatalog.normalizeAction(it) }
+            .filter { it != TopBarSlotCatalog.ACTION_NONE }
+            .toSet()
+        if (activeSlotActions == normalized) return
+        activeSlotActions = normalized
+        invalidate()
+    }
+
+    fun topBarSlotsForTest(): List<String> = cornerSlots.toList()
+
+    fun cornerSlotRectForTest(index: Int): RectF {
+        computeRects()
+        return RectF(cornerSlotRects[index])
+    }
+
+    fun incognitoRectForTest(): RectF {
+        computeRects()
+        return RectF(incognitoRect)
+    }
+
+    fun isCornerSlotHighlightedForTest(index: Int): Boolean = isCornerSlotHighlighted(index)
+
+    fun cornerSlotTintForTest(index: Int): Int = cornerSlotTint(index)
 
     fun applyTheme(t: ThemeColors) {
         theme = t
@@ -219,15 +352,45 @@ class SuggestionStripView @JvmOverloads constructor(
     private fun computeRects() {
         val h = height.toFloat()
         val w = width.toFloat()
-        val btn = 44f * d
+        var activeSlots = 0
+        var hasIncognitoSlot = false
+        for (i in 0 until TopBarSlotCatalog.SLOT_COUNT) {
+            cornerSlotRects[i].setEmpty()
+            val action = cornerSlots[i]
+            if (action != TopBarSlotCatalog.ACTION_NONE) {
+                activeSlots++
+                if (action == TopBarSlotCatalog.ACTION_INCOGNITO) hasIncognitoSlot = true
+            }
+        }
+        val btnDp = when {
+            activeSlots >= 4 -> 36f
+            activeSlots == 3 -> 38f
+            else -> 44f
+        }
+        val btn = btnDp * d
         var left = 6f * d
         var right = w - 6f * d
-        orbRect.setEmpty(); micRect.setEmpty(); clipRect.setEmpty(); toolsRect.setEmpty(); incognitoRect.setEmpty()
-        if (showMicButton) { micRect.set(left, 0f, left + btn, h); left += btn }
+        orbRect.setEmpty(); incognitoRect.setEmpty()
+        // Left side in order: [leftOuter, leftInner]
+        if (cornerSlots[TopBarSlotCatalog.LEFT_OUTER] != TopBarSlotCatalog.ACTION_NONE) {
+            cornerSlotRects[TopBarSlotCatalog.LEFT_OUTER].set(left, 0f, left + btn, h)
+            left += btn
+        }
+        if (cornerSlots[TopBarSlotCatalog.LEFT_INNER] != TopBarSlotCatalog.ACTION_NONE) {
+            cornerSlotRects[TopBarSlotCatalog.LEFT_INNER].set(left, 0f, left + btn, h)
+            left += btn
+        }
         if (showOrb) { orbRect.set(left, 0f, left + btn, h); left += btn }
-        if (incognito) { incognitoRect.set(left, 0f, left + 28f * d, h); left += 28f * d }
-        if (showClipboardButton) { clipRect.set(right - btn, 0f, right, h); right -= btn }
-        if (showToolsButton) { toolsRect.set(right - btn * 0.8f, 0f, right, h); right -= btn * 0.8f }
+        if (incognito && !hasIncognitoSlot) { incognitoRect.set(left, 0f, left + 28f * d, h); left += 28f * d }
+        // Right side in left-to-right order: [rightInner, rightOuter]
+        if (cornerSlots[TopBarSlotCatalog.RIGHT_OUTER] != TopBarSlotCatalog.ACTION_NONE) {
+            cornerSlotRects[TopBarSlotCatalog.RIGHT_OUTER].set(right - btn, 0f, right, h)
+            right -= btn
+        }
+        if (cornerSlots[TopBarSlotCatalog.RIGHT_INNER] != TopBarSlotCatalog.ACTION_NONE) {
+            cornerSlotRects[TopBarSlotCatalog.RIGHT_INNER].set(right - btn, 0f, right, h)
+            right -= btn
+        }
         val availW = (right - left).coerceAtLeast(0f)
         val slotW = availW / 3f
         for (i in 0..2) slotRects[i].set(left + slotW * i, 0f, left + slotW * (i + 1), h)
@@ -295,12 +458,22 @@ class SuggestionStripView @JvmOverloads constructor(
         accentItems?.let { drawAccentBar(canvas, it); return }
         loupeBefore?.let { drawLoupe(canvas, it, loupeAfter); return }
 
-        if (showMicButton) {
-            micIcon?.let {
-                val s = (21f * d).toInt()
-                val cx = micRect.centerX().toInt(); val cy = micRect.centerY().toInt()
-                it.setBounds(cx - s / 2, cy - s / 2, cx + s / 2, cy + s / 2)
-                it.setTint(if (pressed == MIC || micActive) theme.accentBlue else theme.textSecondary)
+        var activeSlots = 0
+        for (i in 0 until TopBarSlotCatalog.SLOT_COUNT) {
+            if (cornerSlots[i] != TopBarSlotCatalog.ACTION_NONE) activeSlots++
+        }
+        val iconSize = (if (activeSlots >= 4) 20f else 21f) * d
+        val halfIcon = (iconSize / 2f).toInt()
+        for (i in 0 until TopBarSlotCatalog.SLOT_COUNT) {
+            val actionId = cornerSlots[i]
+            if (actionId == TopBarSlotCatalog.ACTION_NONE) continue
+            val r = cornerSlotRects[i]
+            if (r.isEmpty) continue
+            iconForAction(actionId)?.let {
+                val cx = r.centerX().toInt()
+                val cy = r.centerY().toInt()
+                it.setBounds(cx - halfIcon, cy - halfIcon, cx + halfIcon, cy + halfIcon)
+                it.setTint(cornerSlotTint(i))
                 it.draw(canvas)
             }
         }
@@ -309,24 +482,7 @@ class SuggestionStripView @JvmOverloads constructor(
             AssistantOrb.draw(canvas, orbRect.centerX(), orbRect.centerY(), if (pressed == ORB) r * 0.9f else r, theme.isDark,
                 if (pressed == ORB) theme.textSecondary else theme.suggestionStripText)
         }
-        if (showClipboardButton) {
-            clipboardIcon?.let {
-                val s = (21f * d).toInt()
-                val cx = clipRect.centerX().toInt(); val cy = clipRect.centerY().toInt()
-                it.setBounds(cx - s / 2, cy - s / 2, cx + s / 2, cy + s / 2)
-                it.setTint(if (pressed == CLIP) theme.accentBlue else theme.textSecondary)
-                it.draw(canvas)
-            }
-        }
-
-        if (showToolsButton) toolsIcon?.let {
-            val s = (22f * d).toInt()
-            val cx = toolsRect.centerX().toInt(); val cy = toolsRect.centerY().toInt()
-            it.setBounds(cx - s / 2, cy - s / 2, cx + s / 2, cy + s / 2)
-            it.setTint(if (pressed == TOOLS) theme.accentBlue else theme.textSecondary)
-            it.draw(canvas)
-        }
-        if (incognito) incognitoIcon?.let {
+        if (!incognitoRect.isEmpty) incognitoIcon?.let {
             val s = (18f * d).toInt()
             val cx = incognitoRect.centerX().toInt(); val cy = incognitoRect.centerY().toInt()
             it.setBounds(cx - s / 2, cy - s / 2, cx + s / 2, cy + s / 2)
@@ -504,11 +660,16 @@ class SuggestionStripView @JvmOverloads constructor(
 
     private fun hit(x: Float, y: Float): Int {
         if (accentItems != null) return NONE
-        if (!micRect.isEmpty && micRect.contains(x, y)) return MIC
+        for (i in 0 until TopBarSlotCatalog.SLOT_COUNT) {
+            if (cornerSlots[i] != TopBarSlotCatalog.ACTION_NONE &&
+                !cornerSlotRects[i].isEmpty &&
+                cornerSlotRects[i].contains(x, y)
+            ) {
+                return CORNER_SLOT_BASE + i
+            }
+        }
         if (status != null) return STATUS
         if (!orbRect.isEmpty && orbRect.contains(x, y)) return ORB
-        if (!clipRect.isEmpty && clipRect.contains(x, y)) return CLIP
-        if (!toolsRect.isEmpty && toolsRect.contains(x, y)) return TOOLS
         if (!pasteDismissRect.isEmpty && pasteDismissRect.contains(x, y)) return PASTE_DISMISS
         if (!pasteRect.isEmpty && pasteRect.contains(x, y)) return PASTE
         if (quickPasteFullWidth) return NONE
@@ -519,15 +680,23 @@ class SuggestionStripView @JvmOverloads constructor(
         return NONE
     }
 
+    override fun onDetachedFromWindow() {
+        longPressHandler.removeCallbacks(longPressRunnable)
+        super.onDetachedFromWindow()
+    }
+
     override fun onTouchEvent(e: MotionEvent): Boolean {
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                longPressHandler.removeCallbacks(candidateLongPressRunnable)
+                longPressHandler.removeCallbacks(longPressRunnable)
                 computeRects()
                 pressed = hit(e.x, e.y)
                 swipeDownX = e.x; swipeDownY = e.y; swiped = false; longPressConsumed = false
-                if (pressed in 0..2 && onCandidateLongPressed != null) {
-                    longPressHandler.postDelayed(candidateLongPressRunnable, 420L)
+                if ((pressed in 0..2 && onCandidateLongPressed != null) ||
+                    (pressed in CORNER_SLOT_BASE until CORNER_SLOT_BASE + TopBarSlotCatalog.SLOT_COUNT &&
+                        onSlotLongPressed != null)
+                ) {
+                    longPressHandler.postDelayed(longPressRunnable, LONG_PRESS_DELAY_MS)
                 }
                 invalidate()
                 return pressed != NONE || (onSwipe != null && accentItems == null)
@@ -537,7 +706,7 @@ class SuggestionStripView @JvmOverloads constructor(
                 val dx = e.x - swipeDownX
                 val dy = e.y - swipeDownY
                 if (kotlin.math.hypot(dx, dy) > 14f * d) {
-                    longPressHandler.removeCallbacks(candidateLongPressRunnable)
+                    longPressHandler.removeCallbacks(longPressRunnable)
                 }
                 if (onSwipe != null && !swiped && kotlin.math.abs(dx) > 56 * resources.displayMetrics.density &&
                     kotlin.math.abs(dx) > 2 * kotlin.math.abs(dy)) {
@@ -548,7 +717,7 @@ class SuggestionStripView @JvmOverloads constructor(
                 return true
             }
             MotionEvent.ACTION_UP -> {
-                longPressHandler.removeCallbacks(candidateLongPressRunnable)
+                longPressHandler.removeCallbacks(longPressRunnable)
                 if (longPressConsumed) {
                     longPressConsumed = false
                     pressed = NONE
@@ -566,30 +735,42 @@ class SuggestionStripView @JvmOverloads constructor(
                 invalidate()
                 if (p != NONE && hit(e.x, e.y) == p) {
                     performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
-                    when (p) {
-                        MIC -> onMicRequested?.invoke()
-                        ORB -> onWritingToolsRequested?.invoke()
-                        CLIP -> onClipboardRequested?.invoke()
-                        TOOLS -> onToolsRequested?.invoke()
-                        PASTE -> {
+                    when {
+                        p in CORNER_SLOT_BASE until CORNER_SLOT_BASE + TopBarSlotCatalog.SLOT_COUNT -> {
+                            val actionId = cornerSlots[p - CORNER_SLOT_BASE]
+                            if (actionId != TopBarSlotCatalog.ACTION_NONE) {
+                                val slotCallback = onSlotTapped
+                                if (slotCallback != null) {
+                                    slotCallback.invoke(actionId)
+                                } else {
+                                    when (actionId) {
+                                        TopBarSlotCatalog.ACTION_DICTATION -> onMicRequested?.invoke()
+                                        TopBarSlotCatalog.ACTION_CLIPBOARD -> onClipboardRequested?.invoke()
+                                        TopBarSlotCatalog.ACTION_TOOLS -> onToolsRequested?.invoke()
+                                    }
+                                }
+                            }
+                        }
+                        p == ORB -> onWritingToolsRequested?.invoke()
+                        p == PASTE -> {
                             val media = quickPasteMedia
                             if (media != null) onQuickPasteMediaSelected?.invoke(media)
                             else quickPaste?.let { onQuickPasteSelected?.invoke(it) }
                         }
-                        PASTE_DISMISS -> {
+                        p == PASTE_DISMISS -> {
                             quickPaste = null
                             quickPasteMedia = null
                             invalidate()
                             onQuickPasteDismissed?.invoke()
                         }
-                        STATUS -> onStatusTapped?.invoke()
-                        else -> slots[p].takeIf { it.isNotBlank() }?.let { onCandidateSelected?.invoke(it) }
+                        p == STATUS -> onStatusTapped?.invoke()
+                        p in 0..2 -> slots[p].takeIf { it.isNotBlank() }?.let { onCandidateSelected?.invoke(it) }
                     }
                 }
                 return true
             }
             MotionEvent.ACTION_CANCEL -> {
-                longPressHandler.removeCallbacks(candidateLongPressRunnable)
+                longPressHandler.removeCallbacks(longPressRunnable)
                 longPressConsumed = false
                 pressed = NONE
                 invalidate()
@@ -603,13 +784,12 @@ class SuggestionStripView @JvmOverloads constructor(
         private val WHITESPACE_REGEX = Regex("\\s+")
         private const val MIN_QUICK_PASTE_SLOT_WIDTH_DP = 115f
         private const val MIN_SIDE_SLOT_WIDTH_DP = 48f
+        private const val LONG_PRESS_DELAY_MS = 420L
         private const val NONE = -1
         private const val ORB = 10
-        private const val CLIP = 11
         private const val PASTE = 12
         private const val STATUS = 13
-        private const val TOOLS = 14
-        private const val MIC = 15
         private const val PASTE_DISMISS = 16
+        private const val CORNER_SLOT_BASE = 20
     }
 }

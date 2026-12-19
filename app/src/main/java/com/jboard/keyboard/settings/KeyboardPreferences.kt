@@ -356,7 +356,11 @@ class KeyboardPreferences(context: Context) {
     /** Microphone key in the bar under the keys (dictation stays available from the menu when hidden). */
     var showMicKey: Boolean
         get() = prefs.getBoolean("show_mic_key", true)
-        set(value) = prefs.edit().putBoolean("show_mic_key", value).apply()
+        set(value) {
+            ensureTopBarSlotsMigrated()
+            prefs.edit().putBoolean("show_mic_key", value).apply()
+            syncSlotFromLegacyToggle(TopBarSlotCatalog.LEFT_OUTER, TopBarSlotCatalog.ACTION_DICTATION, value)
+        }
 
     /**
      * Emoji key next to 123 in the bottom row instead of the bar under the keys. Until the user
@@ -535,7 +539,11 @@ class KeyboardPreferences(context: Context) {
     /** Show the clipboard button at the right end of the prediction bar. */
     var showClipboardButton: Boolean
         get() = prefs.getBoolean("show_clipboard_button", true)
-        set(value) = prefs.edit().putBoolean("show_clipboard_button", value).apply()
+        set(value) {
+            ensureTopBarSlotsMigrated()
+            prefs.edit().putBoolean("show_clipboard_button", value).apply()
+            syncSlotFromLegacyToggle(TopBarSlotCatalog.RIGHT_OUTER, TopBarSlotCatalog.ACTION_CLIPBOARD, value)
+        }
 
     /**
      * Keyboards the user has added (like iOS Settings > Keyboards). With more than one,
@@ -670,7 +678,11 @@ class KeyboardPreferences(context: Context) {
     /** A ⋮ button in the prediction bar that opens the tools bar. */
     var toolsButtonInBar: Boolean
         get() = prefs.getBoolean("tools_button_in_bar", false)
-        set(value) = prefs.edit().putBoolean("tools_button_in_bar", value).apply()
+        set(value) {
+            ensureTopBarSlotsMigrated()
+            prefs.edit().putBoolean("tools_button_in_bar", value).apply()
+            syncSlotFromLegacyToggle(TopBarSlotCatalog.RIGHT_INNER, TopBarSlotCatalog.ACTION_TOOLS, value)
+        }
 
     /** Clipboard items older than this many minutes are removed (pinned stay). 0 = never. */
     var clipboardExpiryMinutes: Int
@@ -821,6 +833,162 @@ class KeyboardPreferences(context: Context) {
     var showTopBar: Boolean
         get() = prefs.getBoolean("show_top_bar", true)
         set(value) = prefs.edit().putBoolean("show_top_bar", value).apply()
+
+    // ---- Top Bar 4-Corner Configurable Slots ----
+
+    private fun ensureTopBarSlotsMigrated() {
+        val hasAnySlot =
+            prefs.contains("top_bar_slot_left_outer") ||
+            prefs.contains("top_bar_slot_left_inner") ||
+            prefs.contains("top_bar_slot_right_inner") ||
+            prefs.contains("top_bar_slot_right_outer")
+        if (prefs.getBoolean("top_bar_slots_v1", false) && hasAnySlot) return
+        val leftOuter = if (prefs.contains("top_bar_slot_left_outer")) {
+            TopBarSlotCatalog.normalizeAction(prefs.getString("top_bar_slot_left_outer", TopBarSlotCatalog.ACTION_NONE))
+        } else if (prefs.getBoolean("show_mic_key", true)) {
+            TopBarSlotCatalog.ACTION_DICTATION
+        } else {
+            TopBarSlotCatalog.ACTION_NONE
+        }
+        val leftInner = if (prefs.contains("top_bar_slot_left_inner")) {
+            TopBarSlotCatalog.normalizeAction(prefs.getString("top_bar_slot_left_inner", TopBarSlotCatalog.ACTION_NONE))
+        } else {
+            TopBarSlotCatalog.ACTION_NONE
+        }
+        val rightInner = if (prefs.contains("top_bar_slot_right_inner")) {
+            TopBarSlotCatalog.normalizeAction(prefs.getString("top_bar_slot_right_inner", TopBarSlotCatalog.ACTION_NONE))
+        } else if (prefs.getBoolean("tools_button_in_bar", false)) {
+            TopBarSlotCatalog.ACTION_TOOLS
+        } else {
+            TopBarSlotCatalog.ACTION_NONE
+        }
+        val rightOuter = if (prefs.contains("top_bar_slot_right_outer")) {
+            TopBarSlotCatalog.normalizeAction(prefs.getString("top_bar_slot_right_outer", TopBarSlotCatalog.ACTION_NONE))
+        } else if (prefs.getBoolean("show_clipboard_button", true)) {
+            TopBarSlotCatalog.ACTION_CLIPBOARD
+        } else {
+            TopBarSlotCatalog.ACTION_NONE
+        }
+        val migrated = listOf(leftOuter, leftInner, rightInner, rightOuter)
+        val editor = prefs.edit()
+            .putString("top_bar_slot_left_outer", leftOuter)
+            .putString("top_bar_slot_left_inner", leftInner)
+            .putString("top_bar_slot_right_inner", rightInner)
+            .putString("top_bar_slot_right_outer", rightOuter)
+            .putBoolean("top_bar_slots_v1", true)
+        if (hasAnySlot) {
+            syncLegacyTopBarPrefsFromSlots(migrated, editor)
+        }
+        editor.apply()
+    }
+
+    private fun syncLegacyTopBarPrefsFromSlots(slots: List<String>, editor: SharedPreferences.Editor) {
+        editor
+            .putBoolean("show_mic_key", TopBarSlotCatalog.ACTION_DICTATION in slots)
+            .putBoolean("tools_button_in_bar", TopBarSlotCatalog.ACTION_TOOLS in slots)
+            .putBoolean("show_clipboard_button", TopBarSlotCatalog.ACTION_CLIPBOARD in slots)
+    }
+
+    private fun writeTopBarSlots(slots: List<String>) {
+        val normalized = List(TopBarSlotCatalog.SLOT_COUNT) { i ->
+            TopBarSlotCatalog.normalizeAction(slots.getOrNull(i))
+        }
+        val editor = prefs.edit()
+            .putString("top_bar_slot_left_outer", normalized[TopBarSlotCatalog.LEFT_OUTER])
+            .putString("top_bar_slot_left_inner", normalized[TopBarSlotCatalog.LEFT_INNER])
+            .putString("top_bar_slot_right_inner", normalized[TopBarSlotCatalog.RIGHT_INNER])
+            .putString("top_bar_slot_right_outer", normalized[TopBarSlotCatalog.RIGHT_OUTER])
+            .putBoolean("top_bar_slots_v1", true)
+        syncLegacyTopBarPrefsFromSlots(normalized, editor)
+        editor.apply()
+    }
+
+    private fun syncSlotFromLegacyToggle(defaultSlotIndex: Int, actionId: String, enabled: Boolean) {
+        val current = topBarSlots.toMutableList()
+        if (enabled) {
+            if (actionId !in current) {
+                val updated = TopBarSlotCatalog.assignSlotWithSwap(current, defaultSlotIndex, actionId)
+                writeTopBarSlots(updated)
+            }
+        } else {
+            var changed = false
+            for (i in current.indices) {
+                if (current[i] == actionId) {
+                    current[i] = TopBarSlotCatalog.ACTION_NONE
+                    changed = true
+                }
+            }
+            if (changed) {
+                writeTopBarSlots(current)
+            }
+        }
+    }
+
+    var topBarSlotLeftOuter: String
+        get() {
+            ensureTopBarSlotsMigrated()
+            return TopBarSlotCatalog.normalizeAction(prefs.getString("top_bar_slot_left_outer", TopBarSlotCatalog.ACTION_NONE))
+        }
+        set(value) {
+            val updated = topBarSlots.toMutableList()
+            updated[TopBarSlotCatalog.LEFT_OUTER] = TopBarSlotCatalog.normalizeAction(value)
+            writeTopBarSlots(updated)
+        }
+
+    var topBarSlotLeftInner: String
+        get() {
+            ensureTopBarSlotsMigrated()
+            return TopBarSlotCatalog.normalizeAction(prefs.getString("top_bar_slot_left_inner", TopBarSlotCatalog.ACTION_NONE))
+        }
+        set(value) {
+            val updated = topBarSlots.toMutableList()
+            updated[TopBarSlotCatalog.LEFT_INNER] = TopBarSlotCatalog.normalizeAction(value)
+            writeTopBarSlots(updated)
+        }
+
+    var topBarSlotRightInner: String
+        get() {
+            ensureTopBarSlotsMigrated()
+            return TopBarSlotCatalog.normalizeAction(prefs.getString("top_bar_slot_right_inner", TopBarSlotCatalog.ACTION_NONE))
+        }
+        set(value) {
+            val updated = topBarSlots.toMutableList()
+            updated[TopBarSlotCatalog.RIGHT_INNER] = TopBarSlotCatalog.normalizeAction(value)
+            writeTopBarSlots(updated)
+        }
+
+    var topBarSlotRightOuter: String
+        get() {
+            ensureTopBarSlotsMigrated()
+            return TopBarSlotCatalog.normalizeAction(prefs.getString("top_bar_slot_right_outer", TopBarSlotCatalog.ACTION_NONE))
+        }
+        set(value) {
+            val updated = topBarSlots.toMutableList()
+            updated[TopBarSlotCatalog.RIGHT_OUTER] = TopBarSlotCatalog.normalizeAction(value)
+            writeTopBarSlots(updated)
+        }
+
+    /** All 4 corner top-bar slots in order `[leftOuter, leftInner, rightInner, rightOuter]`. */
+    var topBarSlots: List<String>
+        get() {
+            ensureTopBarSlotsMigrated()
+            return listOf(
+                TopBarSlotCatalog.normalizeAction(prefs.getString("top_bar_slot_left_outer", TopBarSlotCatalog.ACTION_NONE)),
+                TopBarSlotCatalog.normalizeAction(prefs.getString("top_bar_slot_left_inner", TopBarSlotCatalog.ACTION_NONE)),
+                TopBarSlotCatalog.normalizeAction(prefs.getString("top_bar_slot_right_inner", TopBarSlotCatalog.ACTION_NONE)),
+                TopBarSlotCatalog.normalizeAction(prefs.getString("top_bar_slot_right_outer", TopBarSlotCatalog.ACTION_NONE))
+            )
+        }
+        set(value) {
+            writeTopBarSlots(value)
+        }
+
+    /** Assigns [actionId] to [slotIndex], swapping if [actionId] is already placed in another slot. */
+    fun setTopBarSlotWithSwap(slotIndex: Int, actionId: String): List<String> {
+        val updated = TopBarSlotCatalog.assignSlotWithSwap(topBarSlots, slotIndex, actionId)
+        writeTopBarSlots(updated)
+        return updated
+    }
 
     /** Expand Text Replacement shortcuts immediately without waiting for Space/punctuation. */
     var globalInstantExpand: Boolean
