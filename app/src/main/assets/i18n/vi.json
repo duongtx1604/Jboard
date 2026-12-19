@@ -66,7 +66,7 @@
   "New Shortcut": "Phím tắt mới",
   "Type it as  shortcut = phrase  (e.g. omw = On my way!)": "Nhập theo dạng  từ viết tắt = cụm từ  (VD: omw = On my way!)",
   "omw = On my way!": "omw = On my way!",
-  "Shortcut saved": "Đã lưu phím tắt",
+  "Shortcut saved": "Đã lưu gõ tắt",
   "Use: shortcut = phrase": "Dùng dạng: từ viết tắt = cụm từ",
   "Delete “{0}”?": "Xóa “{0}”?",
   "Delete": "Xóa",
@@ -877,5 +877,12 @@
   "Landscape Floating Width": "Chiều rộng bàn phím nổi (ngang)",
   "Floating Opacity": "Độ mờ bàn phím nổi",
   "Adjust Keyboard Size & Position": "Điều chỉnh kích thước & vị trí",
-  "Keyboard Modes": "Chế độ bàn phím"
+  "Keyboard Modes": "Chế độ bàn phím",
+  "Shortcut": "Phím tắt",
+  "Phrase": "Cụm từ thay thế",
+  "Apply for language": "Áp dụng cho ngôn ngữ",
+  "All": "Tất cả",
+  "e.g. h or omw": "VD: h hoặc omw",
+  "e.g. giờ or On my way!": "VD: giờ hoặc On my way!",
+  "Enter both shortcut and phrase": "Nhập đủ phím tắt và cụm từ"
 }

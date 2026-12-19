@@ -1475,7 +1475,7 @@ fun TextReplacementSection(
     }
 }
 
-/** Full-screen overlay to add/remove shortcuts and toggle per-shortcut Instant Expand. */
+/** Full-screen overlay to add/remove shortcuts with Language scope and Instant Expand. */
 @Composable
 fun TextReplacementSheet(
     replacements: com.jboard.keyboard.dictionary.TextReplacementManager,
@@ -1487,8 +1487,31 @@ fun TextReplacementSheet(
     val dark = isSystemInDarkTheme()
     val text = if (dark) IOSDarkText else IOSLightText
     val sub = if (dark) IOSDarkTextSecondary else IOSLightTextSecondary
+    val activeBg = if (dark) Color(0xFF0A84FF) else Color(0xFF007AFF)
+    val inactiveBg = if (dark) Color(0xFF2C2C2E) else Color(0xFFE9E9EE)
+
     var tick by remember { mutableIntStateOf(0) }
     val entries = remember(tick) { replacements.getAllEntries().sortedBy { it.shortcut } }
+
+    // Inline Add Shortcut form state (replaces single-field alert so user can choose Language cleanly!)
+    var showAddForm by remember { mutableStateOf(false) }
+    var newShortcut by remember { mutableStateOf("") }
+    var newPhrase by remember { mutableStateOf("") }
+    var newLang by remember { mutableStateOf("vi") }
+    var newInstant by remember { mutableStateOf(false) }
+
+    val langChoices = listOf(
+        com.jboard.keyboard.dictionary.TextReplacementManager.LANG_ALL to "All",
+        "vi" to "Tiếng Việt",
+        "en" to "English",
+        "ko" to "한국어"
+    )
+    fun langBadge(lang: String): String = when (lang) {
+        "vi" -> "VI"
+        "en" -> "EN"
+        "ko" -> "KO"
+        else -> "ALL"
+    }
 
     Box(
         Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)).tapOutsideToClose(onDone),
@@ -1500,47 +1523,160 @@ fun TextReplacementSheet(
                 .keepTapsInside().testTag("text_replacement_sheet")
         ) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Text Replacement", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = text, modifier = Modifier.weight(1f))
+                Text(tr("Text Replacement"), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = text, modifier = Modifier.weight(1f))
                 Text(
-                    "Add",
+                    tr(if (showAddForm) "Cancel" else "Add"),
                     fontSize = 16.sp,
-                    color = glassAccent(dark),
+                    color = activeBg,
                     modifier = Modifier.clickable {
-                        dialogs.alert(
-                            IOSAlertSpec(
-                                title = "New Shortcut",
-                                message = "Type it as  shortcut = phrase  (e.g. omw = On my way!)",
-                                inputHint = "omw = On my way!",
-                                inputInitial = "",
-                                confirmText = "Save",
-                                dismissText = "Cancel",
-                                onConfirm = { raw ->
-                                    val parts = raw.split("=", limit = 2).map { it.trim() }
-                                    if (parts.size == 2 && parts[0].isNotEmpty() && parts[1].isNotEmpty()) {
-                                        replacements.addOrUpdateShortcut(parts[0], parts[1])
-                                        tick++
-                                        onChanged()
-                                        toast(context, "Shortcut saved")
-                                    } else {
-                                        toast(context, "Use: shortcut = phrase")
-                                    }
-                                }
-                            )
-                        )
+                        showAddForm = !showAddForm
+                        if (!showAddForm) { newShortcut = ""; newPhrase = ""; newInstant = false }
                     }.padding(end = 16.dp)
                 )
-                Text("Done", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = glassAccent(dark), modifier = Modifier.clickable { onDone() })
+                Text(tr("Done"), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = activeBg, modifier = Modifier.clickable { onDone() })
             }
+
+            if (showAddForm) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 6.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (dark) Color(0xFF1C1C1E) else Color(0xFFF2F2F7))
+                        .padding(12.dp)
+                ) {
+                    Text(tr("Shortcut"), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = sub)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 4.dp, bottom = 8.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (dark) Color(0xFF2C2C2E) else Color.White)
+                            .padding(horizontal = 12.dp, vertical = 10.dp)
+                    ) {
+                        BasicTextField(
+                            value = newShortcut,
+                            onValueChange = { newShortcut = it },
+                            singleLine = true,
+                            textStyle = androidx.compose.ui.text.TextStyle(color = text, fontSize = 15.sp),
+                            cursorBrush = androidx.compose.ui.graphics.SolidColor(activeBg),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        if (newShortcut.isEmpty()) Text(tr("e.g. h or omw"), fontSize = 15.sp, color = sub)
+                    }
+
+                    Text(tr("Phrase"), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = sub)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 4.dp, bottom = 10.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (dark) Color(0xFF2C2C2E) else Color.White)
+                            .padding(horizontal = 12.dp, vertical = 10.dp)
+                    ) {
+                        BasicTextField(
+                            value = newPhrase,
+                            onValueChange = { newPhrase = it },
+                            singleLine = false,
+                            maxLines = 3,
+                            textStyle = androidx.compose.ui.text.TextStyle(color = text, fontSize = 15.sp),
+                            cursorBrush = androidx.compose.ui.graphics.SolidColor(activeBg),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        if (newPhrase.isEmpty()) Text(tr("e.g. giờ or On my way!"), fontSize = 15.sp, color = sub)
+                    }
+
+                    Text(tr("Apply for language"), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = sub)
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        for ((code, label) in langChoices) {
+                            val selected = newLang == code
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(if (selected) activeBg else inactiveBg)
+                                    .clickable { newLang = code }
+                                    .padding(vertical = 7.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = tr(label),
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                    color = if (selected) Color.White else text
+                                )
+                            }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(if (newInstant) activeBg else inactiveBg)
+                                .clickable { newInstant = !newInstant }
+                                .padding(horizontal = 12.dp, vertical = 7.dp)
+                        ) {
+                            Text(
+                                tr("Instant"),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (newInstant) Color.White else sub
+                            )
+                        }
+                        Spacer(Modifier.weight(1f))
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(activeBg)
+                                .clickable {
+                                    // Support both separate fields AND "h = giờ" pasted into the first field!
+                                    val (s, p) = if (newPhrase.isBlank() && newShortcut.contains('=')) {
+                                        val parts = newShortcut.split("=", limit = 2).map { it.trim() }
+                                        parts[0] to parts.getOrElse(1) { "" }
+                                    } else {
+                                        newShortcut.trim() to newPhrase.trim()
+                                    }
+                                    if (s.isNotEmpty() && p.isNotEmpty()) {
+                                        replacements.addOrUpdateShortcut(s, p, instant = newInstant, lang = newLang)
+                                        tick++
+                                        onChanged()
+                                        newShortcut = ""
+                                        newPhrase = ""
+                                        newInstant = false
+                                        showAddForm = false
+                                        toast(context, tr("Shortcut saved"))
+                                    } else {
+                                        toast(context, tr("Enter both shortcut and phrase"))
+                                    }
+                                }
+                                .padding(horizontal = 18.dp, vertical = 8.dp)
+                        ) {
+                            Text(tr("Save"), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                        }
+                    }
+                }
+            }
+
             Text(
-                "Tap Instant on any shortcut to expand it immediately without pressing Space. Tap a shortcut to delete it.",
+                tr("Tap Instant on any shortcut to expand it immediately without pressing Space. Tap a shortcut to delete it."),
                 fontSize = 12.sp,
                 color = sub,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
             )
-            Column(Modifier.heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.55f).dp).verticalScroll(rememberScrollState())) {
+            Column(Modifier.heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.50f).dp).verticalScroll(rememberScrollState())) {
                 if (entries.isEmpty()) {
                     Text(
-                        "No shortcuts yet. Tap Add to create one.",
+                        tr("No shortcuts yet. Tap Add to create one."),
                         fontSize = 14.sp,
                         color = sub,
                         modifier = Modifier.padding(16.dp)
@@ -1570,24 +1706,37 @@ fun TextReplacementSheet(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(Modifier.weight(1f).padding(end = 10.dp)) {
-                                Text(entry.shortcut, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = text)
-                                Text(entry.phrase, fontSize = 13.sp, color = sub)
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(entry.shortcut, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = text)
+                                    Box(
+                                        Modifier
+                                            .padding(start = 6.dp)
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .background(inactiveBg)
+                                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                                    ) {
+                                        Text(langBadge(entry.lang), fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = sub)
+                                    }
+                                }
+                                Text(entry.phrase, fontSize = 13.sp, color = sub, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                             }
                             Box(
                                 Modifier.clip(RoundedCornerShape(14.dp))
-                                    .background(
-                                        if (isInstant) glassAccent(dark)
-                                        else if (dark) Color(0xFF2C2C2E) else Color(0xFFE9E9EE)
-                                    )
+                                    .background(if (isInstant) activeBg else inactiveBg)
                                     .clickable {
-                                        replacements.addOrUpdateShortcut(entry.shortcut, entry.phrase, instant = !entry.instant)
+                                        replacements.addOrUpdateShortcut(
+                                            entry.shortcut,
+                                            entry.phrase,
+                                            instant = !entry.instant,
+                                            lang = entry.lang
+                                        )
                                         tick++
                                         onChanged()
                                     }
                                     .padding(horizontal = 10.dp, vertical = 5.dp)
                             ) {
                                 Text(
-                                    "Instant",
+                                    tr("Instant"),
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     color = if (isInstant) Color.White else sub
