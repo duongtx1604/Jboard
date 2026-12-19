@@ -2067,4 +2067,148 @@ class JboardImeIntegrationTest {
             assertEquals("", h.service.viStateForTest().first)
         }
     }
+
+    @Test
+    fun topBarFourSlotActionDispatchAndActiveStateSync() {
+        val clipboard = appContext.getSystemService(android.content.ClipboardManager::class.java)
+        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("test", "PASTED"))
+
+        withHarness(configure = {
+            enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.VIETNAMESE, LanguageLayout.KOREAN)
+            activeLanguage = LanguageLayout.QWERTY
+            autoCapitalizationEnabled = false
+            topBarSlots = listOf("numpad", "incognito", "one_handed", "floating")
+        }) { h ->
+            h.forceCase = true
+            assertEquals(listOf("numpad", "incognito", "one_handed", "floating"), h.strip.topBarSlotsForTest())
+
+            fun tapCornerSlot(index: Int) {
+                val rect = h.strip.cornerSlotRectForTest(index)
+                assertFalse("Slot $index rect must not be empty", rect.isEmpty)
+                val t = SystemClock.uptimeMillis()
+                val down = MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, rect.centerX(), rect.centerY(), 0)
+                val up = MotionEvent.obtain(t, t + 25, MotionEvent.ACTION_UP, rect.centerX(), rect.centerY(), 0)
+                h.strip.onTouchEvent(down)
+                h.strip.onTouchEvent(up)
+                down.recycle()
+                up.recycle()
+                h.idle(30)
+            }
+
+            // 1) numpad toggle + active highlight
+            assertEquals(KeyboardMode.LOWERCASE, h.service.currentModeForTest())
+            assertFalse(h.strip.isCornerSlotHighlightedForTest(0))
+            tapCornerSlot(0)
+            assertEquals(KeyboardMode.NUMPAD, h.service.currentModeForTest())
+            assertTrue("Numpad slot must highlight when in NUMPAD mode", h.strip.isCornerSlotHighlightedForTest(0))
+            tapCornerSlot(0)
+            assertEquals(KeyboardMode.LOWERCASE, h.service.currentModeForTest())
+            assertFalse(h.strip.isCornerSlotHighlightedForTest(0))
+
+            // 2) incognito toggle + active highlight + dedup
+            assertFalse(h.service.isIncognito())
+            assertTrue("Incognito corner slot must suppress duplicate indicator", h.strip.incognitoRectForTest().isEmpty)
+            tapCornerSlot(1)
+            assertTrue(h.service.isIncognito())
+            assertTrue(h.prefs.incognitoMode)
+            assertTrue("Incognito slot must highlight when incognito is active", h.strip.isCornerSlotHighlightedForTest(1))
+            assertTrue("Duplicate non-interactive incognito indicator must stay suppressed", h.strip.incognitoRectForTest().isEmpty)
+            tapCornerSlot(1)
+            assertFalse(h.service.isIncognito())
+            assertFalse(h.strip.isCornerSlotHighlightedForTest(1))
+
+            // 3) floating & one_handed toggles + mutual interlock
+            assertFalse(h.service.isFloating())
+            tapCornerSlot(3)
+            assertTrue("Floating slot tap must enable floating mode", h.service.isFloating())
+            assertTrue("Floating slot must highlight when floating", h.strip.isCornerSlotHighlightedForTest(3))
+
+            // Tapping one_handed while floating exits floating and enters RIGHT_DOCKED cleanly
+            tapCornerSlot(2)
+            assertFalse("One-handed interlock must exit floating mode", h.service.isFloating())
+            assertEquals(com.jboard.keyboard.layout.OneHandedMode.RIGHT_DOCKED, h.prefs.oneHandedMode)
+            assertTrue("One-handed slot must highlight when RIGHT_DOCKED", h.strip.isCornerSlotHighlightedForTest(2))
+            assertFalse(h.strip.isCornerSlotHighlightedForTest(3))
+            tapCornerSlot(2)
+            assertEquals(com.jboard.keyboard.layout.OneHandedMode.NORMAL, h.prefs.oneHandedMode)
+            assertFalse(h.strip.isCornerSlotHighlightedForTest(2))
+
+            // 4) Switch slots to test language, paste, undo, text_edit, hide
+            h.prefs.topBarSlots = listOf("language", "paste", "undo", "hide")
+            h.idle(200)
+            h.settle()
+            assertEquals(listOf("language", "paste", "undo", "hide"), h.strip.topBarSlotsForTest())
+
+            // language tap switches EN -> VI
+            assertEquals(LanguageLayout.QWERTY, h.service.activeLanguageForTest())
+            tapCornerSlot(0)
+            assertEquals(LanguageLayout.VIETNAMESE, h.service.activeLanguageForTest())
+            h.service.onLanguageSelected(LanguageLayout.QWERTY)
+            h.idle(20)
+
+            // paste + undo via top bar slots (with system selection updates enabled)
+            h.reportSelectionChanges()
+            h.idle(20)
+            h.raw("hi")
+            h.space()
+            h.idle(50)
+            assertEquals("hi ", h.text)
+            tapCornerSlot(1)
+            h.idle(60)
+            assertEquals("hi PASTED", h.text)
+
+            tapCornerSlot(2)
+            h.idle(60)
+            assertEquals("Undo slot must restore text before paste", "hi ", h.text)
+
+            // hide slot calls requestHideSelf(0)
+            val hideBefore = h.service.hideSelfRequestCountForTest
+            tapCornerSlot(3)
+            assertEquals("Hide slot must call requestHideSelf(0)", hideBefore + 1, h.service.hideSelfRequestCountForTest)
+
+            // text_edit slot opens TextEditPanelView
+            h.service.handleTopBarSlotTap("text_edit")
+            h.idle(40)
+            val editPanel = h.find(TextEditPanelView::class.java)
+            assertNotNull("text_edit slot must show TextEditPanelView", editPanel)
+            assertEquals(View.VISIBLE, editPanel!!.visibility)
+        }
+    }
+
+    @Test
+    fun floatingModeIgnoresDockedWidthPercentAndWritingToolsNeverEnablesShowOrb() {
+        withHarness(configure = {
+            keyboardWidthPercent = 70
+            keyboardHorizontalBias = -45
+            floatingKeyboard = false
+            writingToolsEnabled = true
+            showTopBar = false
+        }) { h ->
+            // Offline build invariant: writingToolsEnabled=true must NEVER enable showOrb
+            assertFalse("showOrb must stay false in offline build even when writingToolsEnabled=true", h.strip.showOrb)
+
+            // Docked mode applies keyboardWidthPercent and keyboardHorizontalBias
+            val dockedLayout = h.keyboard.layout!!
+            assertEquals(0.70f, dockedLayout.widthFraction, 0.001f)
+            assertEquals(-0.45f, dockedLayout.horizontalBias, 0.001f)
+
+            // Floating mode must force widthFraction=1f and horizontalBias=0f (no double-shrink)
+            h.service.handleTopBarSlotTap("floating")
+            h.idle(60)
+            assertTrue(h.service.isFloating())
+            val floatingLayout = h.keyboard.layout!!
+            assertEquals("Floating mode must force widthFraction=1f", 1f, floatingLayout.widthFraction, 0.001f)
+            assertEquals("Floating mode must force horizontalBias=0f", 0f, floatingLayout.horizontalBias, 0.001f)
+            assertFalse("showOrb must remain false after applyCurrentTheme()", h.strip.showOrb)
+
+            // Spacebar cursor loupe temporarily reveals SuggestionStripView even when showTopBar=false
+            assertEquals(View.GONE, h.service.topBarVisibilityForTest())
+            h.service.onTrackpadStateChanged(true)
+            h.idle(20)
+            assertEquals("Cursor loupe must temporarily reveal SuggestionStripView", View.VISIBLE, h.service.topBarVisibilityForTest())
+            h.service.onTrackpadStateChanged(false)
+            h.idle(20)
+            assertEquals("Ending trackpad must hide SuggestionStripView again when showTopBar=false", View.GONE, h.service.topBarVisibilityForTest())
+        }
+    }
 }

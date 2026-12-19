@@ -50,6 +50,7 @@ import com.jboard.keyboard.layout.LanguageLayout
 import com.jboard.keyboard.layout.OneHandedMode
 import com.jboard.keyboard.settings.KeyboardPreferences
 import com.jboard.keyboard.settings.SettingsActivity
+import com.jboard.keyboard.settings.TopBarSlotCatalog
 import com.jboard.keyboard.settings.ui.TouchOffsetResetter
 import com.jboard.keyboard.theme.KeyboardTheme
 import com.jboard.keyboard.theme.ThemeColors
@@ -428,6 +429,16 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
 
     private var accentBarActive = false
     private var quickPasteActive = false
+    private var loupeActive = false
+    private var trackEditHistory = false
+
+    internal var hideSelfRequestCountForTest = 0
+        private set
+
+    override fun requestHideSelf(flags: Int) {
+        hideSelfRequestCountForTest++
+        super.requestHideSelf(flags)
+    }
 
     private fun isLandscape(): Boolean =
         resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -440,7 +451,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
 
     private fun updateTopBarVisibility() {
         val mainShowing = keyboardView?.visibility == View.VISIBLE
-        val showBar = !translateActive && mainShowing && (preferences.showTopBar || accentBarActive || quickPasteActive)
+        val showBar = !translateActive && mainShowing && (preferences.showTopBar || accentBarActive || quickPasteActive || loupeActive)
         suggestionStripView?.visibility = if (showBar) View.VISIBLE else View.GONE
         // When Top Bar is hidden, add customizable topSpacingDp padding above the keys
         // so the rounded Liquid Glass / keyboard top corners never clip Q/P.
@@ -452,11 +463,106 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
 
     fun topBarVisibilityForTest(): Int = suggestionStripView?.visibility ?: View.GONE
 
+    private fun syncTopBarSlots() {
+        val strip = suggestionStripView ?: return
+        val effective = preferences.topBarSlots.map { action ->
+            if (action == TopBarSlotCatalog.ACTION_DICTATION && !preferences.dictationEnabled) {
+                TopBarSlotCatalog.ACTION_NONE
+            } else {
+                action
+            }
+        }
+        strip.setTopBarSlots(
+            effective.getOrElse(TopBarSlotCatalog.LEFT_OUTER) { TopBarSlotCatalog.ACTION_NONE },
+            effective.getOrElse(TopBarSlotCatalog.LEFT_INNER) { TopBarSlotCatalog.ACTION_NONE },
+            effective.getOrElse(TopBarSlotCatalog.RIGHT_INNER) { TopBarSlotCatalog.ACTION_NONE },
+            effective.getOrElse(TopBarSlotCatalog.RIGHT_OUTER) { TopBarSlotCatalog.ACTION_NONE }
+        )
+        trackEditHistory = preferences.swipeUndoRedo ||
+            TopBarSlotCatalog.ACTION_UNDO in effective ||
+            TopBarSlotCatalog.ACTION_REDO in effective
+        syncTopBarActiveStates()
+    }
+
+    private fun syncTopBarActiveStates() {
+        val strip = suggestionStripView ?: return
+        val active = HashSet<String>(5)
+        if (voiceDictationEngine.isDictationActive || strip.micActive) active.add(TopBarSlotCatalog.ACTION_DICTATION)
+        if (currentMode == KeyboardMode.NUMPAD) active.add(TopBarSlotCatalog.ACTION_NUMPAD)
+        if (isIncognito()) active.add(TopBarSlotCatalog.ACTION_INCOGNITO)
+        if (preferences.oneHandedMode != OneHandedMode.NORMAL) active.add(TopBarSlotCatalog.ACTION_ONE_HANDED)
+        if (isFloating()) active.add(TopBarSlotCatalog.ACTION_FLOATING)
+        strip.setActiveSlotActions(active)
+    }
+
+    private fun toggleOneHandedFromTopBar() {
+        val next = if (preferences.oneHandedMode == OneHandedMode.NORMAL) {
+            OneHandedMode.RIGHT_DOCKED
+        } else {
+            OneHandedMode.NORMAL
+        }
+        if (next != OneHandedMode.NORMAL) {
+            var exitedFloating = false
+            if (preferences.floatingKeyboard) {
+                preferences.floatingKeyboard = false
+                exitedFloating = true
+            }
+            if (preferences.splitKeyboard) {
+                preferences.splitKeyboard = false
+            }
+            if (exitedFloating) {
+                configureWindowTranslucency(window?.window)
+                expandSoftInputWindow(rootFrame)
+            }
+            onOneHandedModeChange(next)
+            if (exitedFloating) {
+                applyCurrentTheme()
+            }
+        } else {
+            onOneHandedModeChange(OneHandedMode.NORMAL)
+        }
+    }
+
+    fun handleTopBarSlotTap(actionId: String) {
+        when (TopBarSlotCatalog.normalizeAction(actionId)) {
+            TopBarSlotCatalog.ACTION_DICTATION -> suggestionStripView?.onMicRequested?.invoke() ?: toggleDictation()
+            TopBarSlotCatalog.ACTION_CLIPBOARD -> suggestionStripView?.onClipboardRequested?.invoke() ?: showClipboardDrawer()
+            TopBarSlotCatalog.ACTION_TOOLS -> suggestionStripView?.onToolsRequested?.invoke() ?: showToolsBar(null)
+            TopBarSlotCatalog.ACTION_EMOJI -> showEmojiPicker()
+            TopBarSlotCatalog.ACTION_TEXT_EDIT -> showTextEditPanel()
+            TopBarSlotCatalog.ACTION_NUMPAD -> toggleNumpad()
+            TopBarSlotCatalog.ACTION_UNDO -> runEditTool("undo")
+            TopBarSlotCatalog.ACTION_REDO -> runEditTool("redo")
+            TopBarSlotCatalog.ACTION_INCOGNITO -> {
+                toggleIncognito()
+                applyCurrentTheme()
+            }
+            TopBarSlotCatalog.ACTION_ONE_HANDED -> toggleOneHandedFromTopBar()
+            TopBarSlotCatalog.ACTION_FLOATING -> toggleFloating()
+            TopBarSlotCatalog.ACTION_LANGUAGE -> onLanguageSwitch()
+            TopBarSlotCatalog.ACTION_SETTINGS -> openSettings()
+            TopBarSlotCatalog.ACTION_HIDE -> requestHideSelf(0)
+            TopBarSlotCatalog.ACTION_SELECT_ALL -> runEditTool("select_all")
+            TopBarSlotCatalog.ACTION_PASTE -> runEditTool("paste")
+            TopBarSlotCatalog.ACTION_COPY -> runEditTool("copy")
+        }
+    }
+
+    fun handleTopBarSlotLongPress(actionId: String, anchor: RectF) {
+        if (TopBarSlotCatalog.normalizeAction(actionId) == TopBarSlotCatalog.ACTION_LANGUAGE) {
+            val strip = suggestionStripView ?: return
+            openMenu?.dismiss()
+            val menu = buildGlobeContextMenu()
+            openMenu = menu
+            val alignRight = anchor.centerX() > strip.width / 2f
+            val x = if (alignRight) anchor.right else anchor.left
+            menu.show(strip, x, anchor.bottom, below = true, alignRight = alignRight)
+        }
+    }
+
     private fun applyNonVisualSettings() {
         suggestionStripView?.onSwipe = if (preferences.swipeUndoRedo) { dir -> undoRedo(redo = dir > 0) } else null
-        suggestionStripView?.showMicButton = preferences.dictationEnabled && preferences.showMicKey
-        suggestionStripView?.showClipboardButton = preferences.showClipboardButton
-        suggestionStripView?.showToolsButton = preferences.toolsButtonInBar
+        syncTopBarSlots()
         updateTopBarVisibility()
         syncVisiblePanelHeight()
         panelDrawable?.cornerRadius = preferences.topCornerRadiusDp * resources.displayMetrics.density
@@ -967,10 +1073,9 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
             onClipboardRequested = { showClipboardDrawer() }
             onMicRequested = { toggleDictation() }
             onToolsRequested = { showToolsBar(null) }
+            onSlotTapped = { actionId -> handleTopBarSlotTap(actionId) }
+            onSlotLongPressed = { actionId, anchor -> handleTopBarSlotLongPress(actionId, anchor) }
             showOrb = false
-            showMicButton = preferences.dictationEnabled && preferences.showMicKey
-            showClipboardButton = preferences.showClipboardButton
-            showToolsButton = preferences.toolsButtonInBar
             visibility = if (preferences.showTopBar) View.VISIBLE else View.GONE
             onStatusTapped = {
                 // tr("Download the offline voice model…") and similar hints open Settings.
@@ -979,6 +1084,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
             onWritingToolsRequested = { openWritingTools() }
             onSwipe = if (preferences.swipeUndoRedo) { dir -> undoRedo(redo = dir > 0) } else null
         }
+        syncTopBarSlots()
         rootLayout?.addView(suggestionStripView)
 
         // 3. Content: emoji / clipboard panels stacked above the key area
@@ -1276,7 +1382,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
         oldSelStart: Int, oldSelEnd: Int, newSelStart: Int, newSelEnd: Int, candidatesStart: Int, candidatesEnd: Int
     ) {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
-        if (preferences.swipeUndoRedo) recordHistory()
+        if (trackEditHistory || preferences.swipeUndoRedo) recordHistory()
         // "word ." → "word." leaves the cursor where it was; any other move ends the backspace undo.
         if (punctSpaceRemoved != null && (newSelStart != oldSelStart || newSelEnd != newSelStart)) punctSpaceRemoved = null
         // Don't wipe pendingShortcutUndo on the async selection callback triggered by the expansion itself!
@@ -1554,6 +1660,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
         floatHandle?.visibility = if (floating) View.VISIBLE else View.GONE
         floatHandle?.dark = currentTheme.isDark
         panelDrawable?.roundAllCorners = floating
+        syncTopBarActiveStates()
         rootFrame?.post { updateBottomGap() }
     }
 
@@ -1679,9 +1786,8 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
         keyboardView?.applyTheme(currentTheme)
         keyboardView?.appearance = appearance()
         suggestionStripView?.applyTheme(currentTheme)
-        suggestionStripView?.showOrb = preferences.writingToolsEnabled
-        suggestionStripView?.showClipboardButton = preferences.showClipboardButton
-        suggestionStripView?.showToolsButton = preferences.toolsButtonInBar
+        suggestionStripView?.showOrb = false
+        syncTopBarSlots()
         emojiPickerView?.applyTheme(currentTheme)
         syncEmojiPickerBottomBar()
         clipboardDrawerView?.historyEnabled = preferences.clipboardHistoryEnabled
@@ -1808,13 +1914,19 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
             barShowsLayoutMenu = wide
             // Nothing left in the bar under the keys (emoji key moved in, mic in top strip): collapse it.
             if (!shortLand && barLeftKey == null && !barShowsMic && !wide) barHeightDp = 14f * preferences.spaceBelowPercent / 100f
-            autoNarrow = wide && !preferences.keyboardWidthManual
+            val floating = isFloating()
+            autoNarrow = !floating && wide && !preferences.keyboardWidthManual
             originalKeySize = preferences.originalKeySize
             keysBottomPaddingDp = 2f + 4f * preferences.spaceBelowPercent / 100f
-            val effectiveWidthPct = if (land && preferences.landscapeWidthPercent > 0) preferences.landscapeWidthPercent else preferences.keyboardWidthPercent
-            val effectiveBias = if (land && preferences.landscapeHorizontalBias >= -100) preferences.landscapeHorizontalBias else preferences.keyboardHorizontalBias
-            widthFraction = effectiveWidthPct / 100f
-            horizontalBias = effectiveBias / 100f
+            if (floating) {
+                widthFraction = 1f
+                horizontalBias = 0f
+            } else {
+                val effectiveWidthPct = if (land && preferences.landscapeWidthPercent > 0) preferences.landscapeWidthPercent else preferences.keyboardWidthPercent
+                val effectiveBias = if (land && preferences.landscapeHorizontalBias >= -100) preferences.landscapeHorizontalBias else preferences.keyboardHorizontalBias
+                widthFraction = effectiveWidthPct / 100f
+                horizontalBias = effectiveBias / 100f
+            }
             splitGapFraction = preferences.splitGapPercent / 100f
             oneHandedWidthFraction = preferences.oneHandedWidthPercent / 100f
             spaceTag = if (multi) languageTag(currentLanguage) else null
@@ -3440,11 +3552,19 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
             // Only when the caret is above the keyboard (inside our full-height window).
             if (top >= 0f && top < (rootLayout?.top ?: 0)) {
                 overlay.showCursorLoupe(caret[0] - locationBuf[0], top, caret[2] - caret[1], before, after)
+                if (loupeActive) {
+                    loupeActive = false
+                    updateTopBarVisibility()
+                }
                 suggestionStripView?.showLoupe(null)
                 return
             }
         }
         overlay?.hideCursorLoupe()
+        if (!loupeActive) {
+            loupeActive = true
+            updateTopBarVisibility()
+        }
         suggestionStripView?.showLoupe(before, after)
     }
 
@@ -3481,7 +3601,16 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
         if (!active) finishTextDrag()
         dragText = if (active && preferences.dragSelectedText) currentInputConnection?.getSelectedText(0)?.toString()?.takeIf { it.isNotEmpty() } else null
         dragFrom = if (dragText != null) selectionNow()?.let { minOf(it.first, it.second) } ?: -1 else -1
-        if (active) updateLoupe() else { suggestionStripView?.showLoupe(null); keyPopupOverlayView?.hideCursorLoupe() }
+        if (active) {
+            updateLoupe()
+        } else {
+            if (loupeActive) {
+                loupeActive = false
+                updateTopBarVisibility()
+            }
+            suggestionStripView?.showLoupe(null)
+            keyPopupOverlayView?.hideCursorLoupe()
+        }
         if (!active) {
             wordBuffer.clear()
             currentWordTouches.clear()
@@ -5678,7 +5807,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
             "dictation" -> if (preferences.dictationEnabled) bar.tool(item.icon, tr("Dictation")) { toggleDictation() }
             "translate" -> if (preferences.translationEnabled) bar.tool(item.icon, tr("Translate")) { if (translateActive) endTranslate() else startTranslate() }
             "clipboard" -> if (preferences.clipboardHistoryEnabled) bar.tool(item.icon, tr("Clipboard")) { showClipboardDrawer() }
-            "float" -> if (!isWideScreen()) bar.tool(item.icon, tr(if (preferences.floatingKeyboard) "Dock Keyboard" else "Floating Keyboard")) { toggleFloating() }
+            "float" -> bar.tool(item.icon, tr(if (preferences.floatingKeyboard) "Dock Keyboard" else "Floating Keyboard")) { toggleFloating() }
             "settings" -> bar.tool(item.icon, tr("Keyboard Settings…")) { openSettings() }
             "autocorrect" -> bar.tool(item.icon, tr(item.label), keepOpen = true, active = { preferences.autocorrectEnabled }) {
                 preferences.autocorrectEnabled = !preferences.autocorrectEnabled
@@ -5743,6 +5872,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
     private fun applyIncognito() {
         dictionaryEngine.incognito = isIncognito() || isPasswordField
         suggestionStripView?.incognito = isIncognito()
+        syncTopBarActiveStates()
     }
 
     private fun toggleIncognito() {
@@ -5957,6 +6087,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
         voiceDictationEngine.startListening(voiceLocaleFor(currentLanguage))
         if (voiceDictationEngine.isDictationActive) {
             keyboardView?.dictationActive = true
+            syncTopBarActiveStates()
         }
     }
 
@@ -5965,6 +6096,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
         keyboardView?.dictationActive = active
         suggestionStripView?.micActive = active
         suggestionStripView?.setDictationStatus(if (active) "Listening…" else null)
+        syncTopBarActiveStates()
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
@@ -5982,6 +6114,8 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
         if (isComposing()) resetComposition(commit = true)
         wtDescribeActive = false
         writingToolsView?.close()
+        accentBarActive = false
+        loupeActive = false
         suggestionStripView?.showAccentBar(null, -1)
         suggestionStripView?.showLoupe(null)
         keyPopupOverlayView?.hideCursorLoupe()
