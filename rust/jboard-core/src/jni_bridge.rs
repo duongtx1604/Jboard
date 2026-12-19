@@ -797,18 +797,36 @@ impl JboardCoreState {
         ys: &[f32],
         max_items: usize,
     ) -> Vec<String> {
+        self.decode_glide_in_context(lang_code, "", xs, ys, max_items)
+    }
+
+    /// Context-aware glide decoding with `prev1` bigram rescoring against static n-gram FSTs
+    /// and `personal_ngrams`.
+    pub fn decode_glide_in_context(
+        &self,
+        lang_code: i32,
+        prev1: &str,
+        xs: &[f32],
+        ys: &[f32],
+        max_items: usize,
+    ) -> Vec<String> {
         let max_items = max_items.min(MAX_SUGGEST_LIMIT as usize);
         if max_items == 0 {
             return Vec::new();
         }
         let ctx = GlideContext {
             lang_code,
+            prev1,
             spatial: &self.spatial,
             en_fst: &self.en_fst,
             vi_fst: &self.vi_fst,
             ko_fst: &self.ko_fst,
             vi_folded_fst: &self.vi_folded_fst,
             ko_jamo_fst: &self.ko_jamo_fst,
+            en_ngram_fst: &self.en_ngram_fst,
+            vi_ngram_fst: &self.vi_ngram_fst,
+            ko_ngram_fst: &self.ko_ngram_fst,
+            personal_ngrams: &self.personal_ngrams,
         };
         let lang_tag = Self::lang_tag(lang_code);
         run_glide_decode(&ctx, xs, ys, max_items.saturating_add(4))
@@ -1800,12 +1818,11 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeAutocorrec
     }
 }
 
-#[no_mangle]
-pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeDecodeGlide(
+fn decode_glide_jni(
     mut env: JNIEnv,
-    _class: JClass,
     handle: jlong,
     lang_code: jint,
+    prev1: &str,
     xs: JFloatArray,
     ys: JFloatArray,
     max_items: jint,
@@ -1840,10 +1857,38 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeDecodeGlid
 
     let decoded = {
         let state = arc.read().unwrap_or_else(|e| e.into_inner());
-        state.decode_glide(lang_code, &xs_vec, &ys_vec, max_items)
+        state.decode_glide_in_context(lang_code, prev1, &xs_vec, &ys_vec, max_items)
     };
     let refs: Vec<&str> = decoded.iter().map(String::as_str).collect();
     new_string_array(&mut env, &refs)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeDecodeGlide(
+    env: JNIEnv,
+    _class: JClass,
+    handle: jlong,
+    lang_code: jint,
+    xs: JFloatArray,
+    ys: JFloatArray,
+    max_items: jint,
+) -> jobjectArray {
+    decode_glide_jni(env, handle, lang_code, "", xs, ys, max_items)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeDecodeGlideInContext(
+    mut env: JNIEnv,
+    _class: JClass,
+    handle: jlong,
+    lang_code: jint,
+    prev1: JString,
+    xs: JFloatArray,
+    ys: JFloatArray,
+    max_items: jint,
+) -> jobjectArray {
+    let prev1_str = read_jstring(&mut env, &prev1);
+    decode_glide_jni(env, handle, lang_code, &prev1_str, xs, ys, max_items)
 }
 
 #[cfg(test)]
