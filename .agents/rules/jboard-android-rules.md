@@ -8,7 +8,7 @@ description: Public-safe technical rules and invariants for Jboard (Android Kotl
 ## 1. Architecture & Performance
 - **Hybrid Stack:** Kotlin Direct Canvas UI (`IOSKeyboardView`, `<8.3ms` @ 120Hz) + Rust Native Core (`rust/jboard-core` -> `libjboard_core.so`, `arm64-v8a`, zero-GC, `mmap` FST `<2MB` RAM).
 - **Zero-Alloc Hot Path:** Never allocate 2D arrays or invoke `Normalizer.normalize()` per candidate in Java/Kotlin typing hot paths; keep spatial scoring, Telex DFA, Hangul FSM, and FST lookups inside Rust.
-- **APK Size Discipline:** Target `arm64-v8a` for personal builds, enable R8 shrinking, and compile Rust release with `opt-level = "z"`, `lto = true`, `codegen-units = 1`, `strip = true`, `panic = "abort"`.
+- **APK Size Discipline:** Target `arm64-v8a` for personal builds, enable R8 shrinking, and compile Rust release with `opt-level = "z"`, `lto = true`, `codegen-units = 1`, `strip = true`, `panic = "unwind"` (required so every JNI export can `catch_unwind` a Rust panic and return a safe fallback instead of killing the IME).
 
 ## 2. 100% Offline Privacy Invariant (Hard Gate)
 - `app/src/main/AndroidManifest.xml` MUST NOT declare `INTERNET`, `ACCESS_NETWORK_STATE`, `REQUEST_INSTALL_PACKAGES`, `UPDATE_PACKAGES_WITHOUT_USER_ACTION`, or `REQUEST_DELETE_PACKAGES`.
