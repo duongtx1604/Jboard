@@ -25,7 +25,7 @@ class EndToEndTypingTest {
             "whats up? " to "What's up? ",
             "i cant wait!" to "I can't wait!",
             "ill be there " to "I'll be there ",
-            "its fine " to "Its fine ",
+            "its fine " to "It's fine ",
             "ofthe " to "Of the ",
             "see you tmrw " to "See you tmrw ",
             "lol ok " to "Lol ok ",
