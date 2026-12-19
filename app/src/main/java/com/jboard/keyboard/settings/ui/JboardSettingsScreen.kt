@@ -190,6 +190,8 @@ private fun JboardSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdate
     var bilingualEnVi by remember { mutableStateOf(prefs.bilingualEnViEnabled) }
     var viInputMethod by remember { mutableStateOf(prefs.viInputMethod) }
     var koLayoutStyle by remember { mutableStateOf(prefs.koLayoutStyle) }
+    var koHanjaSuggestions by remember { mutableStateOf(prefs.koHanjaSuggestions) }
+    var koDoubleTapTense by remember { mutableStateOf(prefs.koDoubleTapTense) }
     var hiddenIgnoredTick by remember { mutableIntStateOf(0) }
     var hiddenIgnoredCount by remember { mutableIntStateOf(0) }
     LaunchedEffect(hiddenIgnoredTick) {
@@ -1049,6 +1051,24 @@ private fun JboardSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdate
                             koLayoutStyle = layouts[which].first
                             prefs.koLayoutStyle = koLayoutStyle
                         }
+                    }
+                )
+                JboardSettingsToggleRow(
+                    title = "Korean Hanja Suggestions",
+                    subtitle = "Suggest Hanja characters (漢字) for Korean words in the suggestion strip",
+                    checked = koHanjaSuggestions,
+                    onCheckedChange = {
+                        koHanjaSuggestions = it
+                        prefs.koHanjaSuggestions = it
+                    }
+                )
+                JboardSettingsToggleRow(
+                    title = "Double-Tap for Tense Consonants",
+                    subtitle = "Tap ㅂ ㅈ ㄷ ㄱ ㅅ twice quickly to type ㅃ ㅉ ㄸ ㄲ ㅆ",
+                    checked = koDoubleTapTense,
+                    onCheckedChange = {
+                        koDoubleTapTense = it
+                        prefs.koDoubleTapTense = it
                     }
                 )
                 JboardSettingsToggleRow(

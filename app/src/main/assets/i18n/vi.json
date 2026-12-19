@@ -888,5 +888,7 @@
   "Quick Menu (Hold Period .)": "Menu nhanh (Giữ dấu chấm .)",
   "Choose and reorder items shown when holding Period (.)": "Chọn và sắp xếp các mục hiện khi giữ phím dấu chấm (.)",
   "Quick Punctuation": "Ký tự dấu câu nhanh",
-  "Numpad": "Bàn phím số"
+  "Numpad": "Bàn phím số",
+  "Korean Hanja Suggestions": "Gợi ý chữ Hán (Hanja) tiếng Hàn",
+  "Suggest Hanja characters (漢字) for Korean words in the suggestion strip": "Gợi ý chữ Hán (漢字) cho từ tiếng Hàn trên thanh gợi ý"
 }
