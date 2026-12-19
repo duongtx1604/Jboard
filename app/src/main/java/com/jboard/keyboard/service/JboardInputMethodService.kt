@@ -3042,6 +3042,10 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
             userDictionaryDb.deleteWord(clean, currentLanguage.name)
             userDictionaryDb.addIgnoredWord(clean)
         }
+        if (::dictionaryEngine.isInitialized) {
+            dictionaryEngine.reloadPersonal()
+            dictionaryEngine.undoManager.reload()
+        }
         when {
             currentLanguage == LanguageLayout.VIETNAMESE && viComposing.isNotEmpty() -> updateVietnameseSuggestions()
             currentLanguage == LanguageLayout.KOREAN && koWordBuffer.isNotEmpty() -> updateKoreanSuggestions()
@@ -3965,6 +3969,19 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
         return false
     }
 
+    private fun reopenVietnameseWord(ic: android.view.inputmethod.InputConnection): Boolean {
+        if (coreHandle == 0L) return false
+        val selected = try { ic.getSelectedText(0) } catch (_: Exception) { null }
+        if (!selected.isNullOrEmpty()) return false
+        val before = try { ic.getTextBeforeCursor(32, 0)?.toString().orEmpty() } catch (_: Exception) { "" }
+        val after = try { ic.getTextAfterCursor(1, 0)?.toString().orEmpty() } catch (_: Exception) { "" }
+        val word = before.takeLastWhile { it.isLetter() }
+        if (word.isNotEmpty() && word.length <= 24 && (after.isEmpty() || !after[0].isLetter())) {
+            reopenVietnameseWord(ic, word)
+        }
+        return viComposing.isNotEmpty()
+    }
+
     private fun reopenVietnameseWord(ic: android.view.inputmethod.InputConnection, word: String) {
         if (coreHandle == 0L || word.isEmpty()) return
         val res = JboardCore.viRebuild(coreHandle, word)
@@ -4366,10 +4383,13 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
                 if (viComposing.isNotEmpty()) resetComposition(commit = true)
                 return false
             }
-            val isVniToneDigit = currentMode != KeyboardMode.NUMPAD &&
+            val isVniDigitCandidate = currentMode != KeyboardMode.NUMPAD &&
                 preferences.viInputMethod == KeyboardPreferences.VI_INPUT_VNI &&
-                viComposing.isNotEmpty() &&
                 c in '0'..'9'
+            if (isVniDigitCandidate && viComposing.isEmpty() && !isNonTelexInlineToken(ic)) {
+                reopenVietnameseWord(ic)
+            }
+            val isVniToneDigit = isVniDigitCandidate && viComposing.isNotEmpty()
             if (!c.isLetter() && !isVniToneDigit) {
                 if (viComposing.isNotEmpty()) {
                     val phrase = if (c in ".,!?;:") matchTextReplacement(raw = viRaw, composed = viComposing, triggerIsBoundary = true) else null
@@ -4433,15 +4453,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
             // Vietnamese word (e.g. "sữa|") and the user types a tone/modifier letter ('r', 'z', etc.),
             // re-attach that word into the Telex engine first so "sữa" + 'r' -> "sửa".
             if (viComposing.isEmpty() && coreHandle != 0L) {
-                val selected = try { ic.getSelectedText(0) } catch (_: Exception) { null }
-                if (selected.isNullOrEmpty()) {
-                    val before = try { ic.getTextBeforeCursor(32, 0)?.toString().orEmpty() } catch (_: Exception) { "" }
-                    val after = try { ic.getTextAfterCursor(1, 0)?.toString().orEmpty() } catch (_: Exception) { "" }
-                    val word = before.takeLastWhile { it.isLetter() }
-                    if (word.isNotEmpty() && word.length <= 24 && (after.isEmpty() || !after[0].isLetter())) {
-                        reopenVietnameseWord(ic, word)
-                    }
-                }
+                reopenVietnameseWord(ic)
             }
             recordCoreTouch(c, touchX, touchY)
             val res = if (coreHandle != 0L) JboardCore.viPush(coreHandle, c) else JboardCore.ViResult(viComposing + c, viRaw + c)
