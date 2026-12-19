@@ -87,14 +87,28 @@ class ClipboardDrawerView @JvmOverloads constructor(
     private var editingClip: ClipboardEntry? = null
     private val editBuffer = StringBuilder()
     private var editTextView: android.widget.TextView? = null
+    private val expandedClipIds = mutableSetOf<Long>()
+    private val renderedSectionTitles = mutableListOf<String>()
+
+    companion object {
+        const val DEFAULT_CARD_HEIGHT_DP = 88f
+        const val EXPANDED_CARD_HEIGHT_DP = 172f
+        const val LONG_CLIP_CHAR_THRESHOLD = 48
+
+        fun isLongClip(clip: ClipboardEntry): Boolean {
+            if (clip.isImage) return false
+            val t = clip.text.trim()
+            return t.length > LONG_CLIP_CHAR_THRESHOLD || t.count { it == '\n' } >= 2
+        }
+    }
 
     init {
         orientation = VERTICAL
         setBackgroundColor(Color.TRANSPARENT)
         header.orientation = HORIZONTAL
         header.gravity = Gravity.CENTER_VERTICAL
-        header.setPadding(ui.dp(18f), ui.dp(10f), ui.dp(12f), ui.dp(6f))
-        addView(header, LayoutParams(LayoutParams.MATCH_PARENT, ui.dp(56f)))
+        header.setPadding(ui.dp(16f), ui.dp(6f), ui.dp(10f), ui.dp(4f))
+        addView(header, LayoutParams(LayoutParams.MATCH_PARENT, ui.dp(46f)))
 
         val body = FrameLayout(context)
         list.orientation = VERTICAL
@@ -224,6 +238,8 @@ class ClipboardDrawerView @JvmOverloads constructor(
 
     fun refreshClips() {
         val clips = helper?.getRecentClips().orEmpty()
+        expandedClipIds.retainAll(clips.map { it.id }.toSet())
+        renderedSectionTitles.clear()
         buildHeader(clips.any { !it.isPinned })
         list.removeAllViews()
         empty.removeAllViews()
@@ -253,11 +269,21 @@ class ClipboardDrawerView @JvmOverloads constructor(
         }
         scroll.visibility = View.VISIBLE
         empty.visibility = View.GONE
-        val pinned = clips.filter { it.isPinned }
         val recent = clips.filter { !it.isPinned }
-        if (pinned.isNotEmpty()) section("Pinned", pinned)
+        val pinned = clips.filter { it.isPinned }
+        // Recent clips appear first; Pinned clips are placed at the bottom as requested.
         if (recent.isNotEmpty()) section("Recent", recent)
+        if (pinned.isNotEmpty()) section("Pinned", pinned)
     }
+
+    private fun columnCount(): Int {
+        val cfg = resources.configuration
+        return if (cfg.smallestScreenWidthDp >= 600 || cfg.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE) 3 else 2
+    }
+
+    fun columnCountForTest(): Int = columnCount()
+    fun isClipExpandedForTest(id: Long): Boolean = id in expandedClipIds
+    fun sectionTitlesForTest(): List<String> = renderedSectionTitles.toList()
 
     /** Small glass capsule with an icon: a hint on the empty page. */
     private fun tip(icon: String, label: String, tint: Int) = LinearLayout(context).apply {
@@ -273,118 +299,190 @@ class ClipboardDrawerView @JvmOverloads constructor(
         layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)
     }
 
-    /** iOS-Settings-style icon tile: a vertical gradient square with a white glyph. */
-    private fun tile(kind: ClipKind, sizeDp: Float = 34f) = ImageView(context).apply {
-        setImageDrawable(ui.icon(kind.icon)); setColorFilter(Color.WHITE)
-        val p = ui.dp(sizeDp * 0.24f); setPadding(p, p, p, p)
-        background = android.graphics.drawable.GradientDrawable(
-            android.graphics.drawable.GradientDrawable.Orientation.TL_BR, intArrayOf(kind.tint2, kind.tint)
-        ).apply { cornerRadius = ui.dp(sizeDp * 0.27f).toFloat() }
-        elevation = ui.dp(1f).toFloat()
-        layoutParams = LayoutParams(ui.dp(sizeDp), ui.dp(sizeDp))
-    }
-
     private fun section(title: String, clips: List<ClipboardEntry>) {
+        renderedSectionTitles.add(title)
         list.addView(ui.caption(title))
-        val group = LinearLayout(context).apply {
-            orientation = VERTICAL
-            background = ui.rounded(ui.cardColor(), 18f, ui.hairline())
-            clipToOutline = true
-        }
-        clips.forEachIndexed { i, clip ->
-            group.addView(row(clip))
-            if (i < clips.lastIndex) group.addView(ui.separator(64f))
-        }
-        list.addView(group, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
-            setMargins(ui.dp(12f), 0, ui.dp(12f), ui.dp(4f))
-        })
-    }
-
-    private fun imageThumb(path: String): View {
-        val sizePx = ui.dp(44f)
-        val bmp = try {
-            val opts = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            android.graphics.BitmapFactory.decodeFile(path, opts)
-            var sample = 1
-            while (opts.outWidth / sample > sizePx * 2 || opts.outHeight / sample > sizePx * 2) sample *= 2
-            android.graphics.BitmapFactory.decodeFile(path, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample })
-        } catch (_: Exception) { null }
-        return ImageView(context).apply {
-            scaleType = ImageView.ScaleType.CENTER_CROP
-            if (bmp != null) setImageBitmap(bmp) else setImageDrawable(ui.icon("ic_text_doc"))
-            background = ui.rounded(ui.cardColor(), 8f, ui.hairline())
-            clipToOutline = true
-            layoutParams = LayoutParams(sizePx, sizePx)
+        val cols = columnCount()
+        val gap = ui.dp(8f)
+        val sidePad = ui.dp(10f)
+        clips.chunked(cols).forEach { rowClips ->
+            val rowLayout = LinearLayout(context).apply {
+                orientation = HORIZONTAL
+                gravity = Gravity.TOP
+                setPadding(sidePad, 0, sidePad, gap)
+            }
+            rowClips.forEachIndexed { idx, clip ->
+                val expanded = !clip.isImage && clip.id in expandedClipIds
+                val cardHeight = ui.dp(if (expanded) EXPANDED_CARD_HEIGHT_DP else DEFAULT_CARD_HEIGHT_DP)
+                val card = if (clip.isImage && clip.mediaPath != null) imageCard(clip) else textCard(clip, expanded)
+                rowLayout.addView(card, LayoutParams(0, cardHeight, 1f).apply {
+                    if (idx > 0) marginStart = gap
+                })
+            }
+            repeat(cols - rowClips.size) {
+                rowLayout.addView(View(context), LayoutParams(0, 1, 1f).apply {
+                    marginStart = gap
+                })
+            }
+            list.addView(rowLayout, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         }
     }
 
-    private fun row(clip: ClipboardEntry): View {
-        val kind = if (clip.isImage) ClipKind.IMAGE else ClipKind.of(clip.text)
-        return LinearLayout(context).apply {
-            orientation = HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(ui.dp(14f), ui.dp(10f), ui.dp(14f), ui.dp(10f))
-            minimumHeight = ui.dp(58f)
-            background = android.graphics.drawable.RippleDrawable(
-                android.content.res.ColorStateList.valueOf(ui.pressColor()), null,
-                android.graphics.drawable.ColorDrawable(Color.WHITE)
-            )
-            if (clip.isImage && clip.mediaPath != null) addView(imageThumb(clip.mediaPath)) else addView(tile(kind))
-            val texts = LinearLayout(context).apply {
-                orientation = VERTICAL
-                setPadding(ui.dp(14f), 0, ui.dp(8f), 0)
+    private fun decodeThumbBitmap(path: String, targetW: Int, targetH: Int): android.graphics.Bitmap? = try {
+        val opts = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        android.graphics.BitmapFactory.decodeFile(path, opts)
+        var sample = 1
+        while (opts.outWidth / sample > targetW * 2 || opts.outHeight / sample > targetH * 2) sample *= 2
+        android.graphics.BitmapFactory.decodeFile(path, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample })
+    } catch (_: Exception) { null }
+
+    private fun imageCard(clip: ClipboardEntry): View {
+        val path = clip.mediaPath!!
+        val bmp = decodeThumbBitmap(path, ui.dp(180f), ui.dp(DEFAULT_CARD_HEIGHT_DP))
+        return FrameLayout(context).apply {
+            tag = "clip_card_${clip.id}"
+            background = ui.rounded(ui.cardColor(), 14f, ui.hairline())
+            clipToOutline = true
+            isClickable = true
+
+            val iv = ImageView(context).apply {
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                if (bmp != null) setImageBitmap(bmp) else {
+                    setImageDrawable(ui.icon("ic_text_doc"))
+                    setColorFilter(theme.textSecondary)
+                    scaleType = ImageView.ScaleType.CENTER_INSIDE
+                }
             }
-            // Only the start is shown (two lines), so a huge copy doesn't slow the list down.
-            val oneLine = clip.text.take(600).trim().replace(Regex("\\s+"), " ")
-            if (kind == ClipKind.LINK) {
-                val (host, path) = ClipKind.splitLink(oneLine)
-                texts.addView(ui.text(host, 15.5f, bold = true).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
-                if (path.isNotEmpty()) texts.addView(ui.text(path, 13.5f, theme.textSecondary).apply {
-                    maxLines = 1; ellipsize = TextUtils.TruncateAt.MIDDLE; setPadding(0, ui.dp(1f), 0, 0)
-                })
-            } else {
-                texts.addView(ui.text(oneLine, 15.5f).apply {
-                    maxLines = 2; ellipsize = TextUtils.TruncateAt.END
-                    setLineSpacing(0f, 1.1f)
-                    if (kind == ClipKind.CODE) { letterSpacing = 0.12f; typeface = android.graphics.Typeface.create(typeface, android.graphics.Typeface.BOLD) }
-                })
-            }
-            texts.addView(ui.text("${tr(kind.label)} · ${tr(ago(clip.timestamp))}", 12.5f, theme.textSecondary).apply {
-                setPadding(0, ui.dp(4f), 0, 0)
-            })
-            addView(texts, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
-            // Quick 1-tap Samsung-style actions: Pin, Edit (for text), Delete
-            val actions = LinearLayout(context).apply {
+            addView(iv, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+
+            val scrim = LinearLayout(context).apply {
                 orientation = HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
+                setBackgroundColor(0x99000000.toInt())
+                setPadding(ui.dp(8f), 0, ui.dp(4f), 0)
             }
-            actions.addView(rowAction("ic_pin", if (clip.isPinned) theme.accentBlue else theme.textSecondary, tr(if (clip.isPinned) "Unpin" else "Pin")) {
+            scrim.addView(ui.text(tr("Image") + " · " + ago(clip.timestamp), 11f, Color.WHITE).apply {
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+            }, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+            scrim.addView(cardAction("ic_pin", if (clip.isPinned) theme.accentBlue else Color.WHITE, tr(if (clip.isPinned) "Unpin" else "Pin")) {
                 helper?.pinClip(clip.id, !clip.isPinned)
                 refreshClips()
             })
-            if (!clip.isImage) {
-                actions.addView(rowAction("ic_text_doc", theme.textSecondary, tr("Edit")) {
-                    onEditClipRequested?.invoke(clip)
-                })
-            }
-            actions.addView(rowAction("ic_trash", theme.textSecondary, tr("Delete")) {
+            scrim.addView(cardAction("ic_trash", Color.WHITE, tr("Delete")) {
                 helper?.deleteClip(clip.id)
                 refreshClips()
             })
-            addView(actions, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
-            isClickable = true
-            setOnClickListener {
-                if (clip.isImage) onMediaClipSelected?.invoke(clip) else onClipSelected?.invoke(clip.text)
-            }
+            addView(scrim, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, ui.dp(28f), Gravity.BOTTOM))
+
+            setOnClickListener { onMediaClipSelected?.invoke(clip) }
             setOnLongClickListener { showClipMenu(it, clip); true }
         }
     }
 
-    private fun rowAction(icon: String, tint: Int, desc: String, onClick: () -> Unit): View = ImageView(context).apply {
+    private fun textCard(clip: ClipboardEntry, expanded: Boolean): View {
+        val kind = ClipKind.of(clip.text)
+        val isLong = isLongClip(clip)
+        return LinearLayout(context).apply {
+            tag = "clip_card_${clip.id}"
+            orientation = VERTICAL
+            setPadding(ui.dp(10f), ui.dp(8f), ui.dp(6f), ui.dp(4f))
+            background = ui.rounded(ui.cardColor(), 14f, ui.hairline())
+            clipToOutline = true
+            foreground = android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(ui.pressColor()), null,
+                android.graphics.drawable.ColorDrawable(Color.WHITE)
+            )
+
+            val topRow = LinearLayout(context).apply {
+                orientation = HORIZONTAL
+                gravity = Gravity.TOP
+            }
+            val textBody = LinearLayout(context).apply {
+                orientation = VERTICAL
+                setPadding(0, 0, ui.dp(2f), 0)
+            }
+            val preview = if (expanded) {
+                clip.text.take(1200).trim()
+            } else {
+                clip.text.take(400).trim().replace(Regex("\\s+"), " ")
+            }
+            if (kind == ClipKind.LINK && !expanded) {
+                val (host, path) = ClipKind.splitLink(preview)
+                textBody.addView(ui.text(host, 13.5f, bold = true).apply {
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                })
+                if (path.isNotEmpty()) {
+                    textBody.addView(ui.text(path, 12f, theme.textSecondary).apply {
+                        maxLines = 1
+                        ellipsize = TextUtils.TruncateAt.MIDDLE
+                        setPadding(0, ui.dp(1f), 0, 0)
+                    })
+                }
+            } else {
+                textBody.addView(ui.text(preview, if (expanded) 13f else 13.5f).apply {
+                    maxLines = if (expanded) 7 else 2
+                    ellipsize = TextUtils.TruncateAt.END
+                    setLineSpacing(0f, 1.12f)
+                    if (kind == ClipKind.CODE) {
+                        letterSpacing = 0.1f
+                        typeface = android.graphics.Typeface.create(typeface, android.graphics.Typeface.BOLD)
+                    }
+                })
+            }
+            topRow.addView(textBody, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
+
+            if (isLong) {
+                val chevron = android.widget.TextView(context).apply {
+                    tag = "clip_expand_${clip.id}"
+                    text = if (expanded) "▴" else "▾"
+                    textSize = 16f
+                    gravity = Gravity.CENTER
+                    setTextColor(if (expanded) theme.accentBlue else theme.textSecondary)
+                    contentDescription = tr(if (expanded) "Collapse" else "Expand")
+                    isClickable = true
+                    setOnClickListener {
+                        if (clip.id in expandedClipIds) expandedClipIds.remove(clip.id) else expandedClipIds.add(clip.id)
+                        refreshClips()
+                    }
+                }
+                topRow.addView(chevron, LayoutParams(ui.dp(26f), ui.dp(26f)))
+            }
+            addView(topRow, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
+
+            val footer = LinearLayout(context).apply {
+                orientation = HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            footer.addView(ui.text(ago(clip.timestamp), 11f, theme.textSecondary).apply {
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+            }, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+            footer.addView(cardAction("ic_pin", if (clip.isPinned) theme.accentBlue else theme.textSecondary, tr(if (clip.isPinned) "Unpin" else "Pin")) {
+                helper?.pinClip(clip.id, !clip.isPinned)
+                refreshClips()
+            })
+            footer.addView(cardAction("ic_text_doc", theme.textSecondary, tr("Edit")) {
+                onEditClipRequested?.invoke(clip)
+            })
+            footer.addView(cardAction("ic_trash", theme.textSecondary, tr("Delete")) {
+                helper?.deleteClip(clip.id)
+                refreshClips()
+            })
+            addView(footer, LayoutParams(LayoutParams.MATCH_PARENT, ui.dp(24f)))
+
+            isClickable = true
+            setOnClickListener { onClipSelected?.invoke(clip.text) }
+            setOnLongClickListener { showClipMenu(it, clip); true }
+        }
+    }
+
+    private fun cardAction(icon: String, tint: Int, desc: String, onClick: () -> Unit): View = ImageView(context).apply {
         setImageDrawable(ui.icon(icon))
         setColorFilter(tint)
         contentDescription = desc
-        val p = ui.dp(7f)
+        val p = ui.dp(5f)
         setPadding(p, p, p, p)
         background = android.graphics.drawable.RippleDrawable(
             android.content.res.ColorStateList.valueOf(ui.pressColor()), null,
@@ -392,7 +490,7 @@ class ClipboardDrawerView @JvmOverloads constructor(
         )
         isClickable = true
         setOnClickListener { onClick() }
-        layoutParams = LayoutParams(ui.dp(32f), ui.dp(32f)).apply { marginStart = ui.dp(2f) }
+        layoutParams = LayoutParams(ui.dp(24f), ui.dp(24f)).apply { marginStart = ui.dp(1f) }
     }
 
     private fun ago(ts: Long): String {
