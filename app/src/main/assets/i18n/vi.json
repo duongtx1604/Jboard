@@ -884,5 +884,9 @@
   "All": "Tất cả",
   "e.g. h or omw": "VD: h hoặc omw",
   "e.g. giờ or On my way!": "VD: giờ hoặc On my way!",
-  "Enter both shortcut and phrase": "Nhập đủ phím tắt và cụm từ"
+  "Enter both shortcut and phrase": "Nhập đủ phím tắt và cụm từ",
+  "Quick Menu (Hold Period .)": "Menu nhanh (Giữ dấu chấm .)",
+  "Choose and reorder items shown when holding Period (.)": "Chọn và sắp xếp các mục hiện khi giữ phím dấu chấm (.)",
+  "Quick Punctuation": "Ký tự dấu câu nhanh",
+  "Numpad": "Bàn phím số"
 }
