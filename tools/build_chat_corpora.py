@@ -214,6 +214,65 @@ CURATED_EN_MISSPELLINGS: list[tuple[str, str, int]] = [
     ("im", "I'm", 910_000),
 ]
 
+# Offensive / taboo Sino-Korean Hanja compounds that must never be suggested
+TABOO_HANJA_WORDS: frozenset[str] = frozenset(
+    {
+        "屍姦",
+        "強姦",
+        "强姦",
+        "輪姦",
+        "姦通",
+        "姦淫",
+        "倒錯",
+        "屍諫",
+        "亂交",
+        "性交",
+        "賣春",
+        "賣淫",
+        "淫亂",
+        "淫行",
+        "淫慾",
+        "淫欲",
+        "獸姦",
+        "近親姦",
+        "和姦",
+        "私通",
+        "凌辱",
+        "縊死",
+    }
+)
+TABOO_HANJA_CHARS: frozenset[str] = frozenset({"姦"})
+
+# High-frequency native Korean words whose obscure Hanja homophones (e.g. 사랑 -> 舍廊)
+# are noise in everyday mobile typing
+PURE_KOREAN_SKIP_HANJA: frozenset[str] = frozenset(
+    {
+        "사랑",
+        "우리",
+        "정말",
+        "혼자",
+        "다시",
+        "나무",
+        "노래",
+        "생각",
+        "아기",
+        "어제",
+        "조금",
+        "소리",
+    }
+)
+
+
+def is_taboo_or_obscure_hanja(hangul: str, hanja: str) -> bool:
+    if hangul in PURE_KOREAN_SKIP_HANJA:
+        return True
+    if hanja in TABOO_HANJA_WORDS:
+        return True
+    if any(ch in TABOO_HANJA_CHARS for ch in hanja):
+        return True
+    return False
+
+
 # Curated high-frequency Sino-Korean Hangul -> Hanja mappings
 CURATED_KO_HANJA: list[tuple[str, str, int]] = [
     ("한국", "韓國", 990_000),
@@ -759,18 +818,98 @@ def build_ko_hanja(
                     except ValueError:
                         pass
 
-    mappings: dict[tuple[str, str], int] = {}
+    # 1. Load Unihan metadata (kFrequency, kGradeLevel, kKoreanEducationHanja, kHangul)
+    unihan_zip = download_file(
+        UNIHAN_ZIP_URL, raw_dir / "Unihan.zip", force=force
+    )
+    unihan_kfreq: dict[str, int] = {}
+    unihan_grade: dict[str, int] = {}
+    unihan_edu: set[str] = set()
+    unihan_hangul: defaultdict[str, list[tuple[str, bool, bool]]] = defaultdict(list)
 
-    # 1. Curated core Sino-Korean words
-    for hangul, hanja, weight in CURATED_KO_HANJA:
-        mappings[(hangul, hanja)] = weight
+    with zipfile.ZipFile(unihan_zip, "r") as zf:
+        names = zf.namelist()
+        dict_like_name = next(
+            (n for n in names if n.endswith("Unihan_DictionaryLikeData.txt")), None
+        )
+        if dict_like_name:
+            with zf.open(dict_like_name) as df:
+                for line in io.TextIOWrapper(df, encoding="utf-8", errors="ignore"):
+                    if not line.startswith("U+"):
+                        continue
+                    if "\tkFrequency\t" not in line and "\tkGradeLevel\t" not in line:
+                        continue
+                    parts = line.strip().split("\t")
+                    if len(parts) < 3:
+                        continue
+                    try:
+                        ch = chr(int(parts[0][2:], 16))
+                        val = int(parts[2].split()[0])
+                    except ValueError:
+                        continue
+                    if not HANJA_RE.match(ch):
+                        continue
+                    if parts[1] == "kFrequency":
+                        unihan_kfreq[ch] = val
+                    elif parts[1] == "kGradeLevel":
+                        unihan_grade[ch] = val
 
-    # 2. libhangul hanja.txt (Sino-Korean multi-syllable words + single chars)
+        other_mappings_name = next(
+            (n for n in names if n.endswith("Unihan_OtherMappings.txt")), None
+        )
+        if other_mappings_name:
+            with zf.open(other_mappings_name) as omf:
+                for line in io.TextIOWrapper(omf, encoding="utf-8", errors="ignore"):
+                    if not line.startswith("U+") or "\tkKoreanEducationHanja\t" not in line:
+                        continue
+                    parts = line.strip().split("\t")
+                    if len(parts) < 3:
+                        continue
+                    try:
+                        ch = chr(int(parts[0][2:], 16))
+                    except ValueError:
+                        continue
+                    if HANJA_RE.match(ch):
+                        unihan_edu.add(ch)
+
+        readings_name = next(
+            (n for n in names if n.endswith("Unihan_Readings.txt")), None
+        )
+        if readings_name:
+            with zf.open(readings_name) as rf:
+                for line in io.TextIOWrapper(rf, encoding="utf-8", errors="ignore"):
+                    if not line.startswith("U+") or "\tkHangul\t" not in line:
+                        continue
+                    parts = line.strip().split("\t")
+                    if len(parts) < 3:
+                        continue
+                    try:
+                        hanja_ch = chr(int(parts[0][2:], 16))
+                    except ValueError:
+                        continue
+                    if not HANJA_RE.match(hanja_ch):
+                        continue
+                    # Format: "한:0E" or "가:0N 거:1N"
+                    for reading_tok in parts[2].split():
+                        tok_parts = reading_tok.split(":", 1)
+                        syl = tok_parts[0]
+                        flags = tok_parts[1] if len(tok_parts) > 1 else ""
+                        if len(syl) == 1 and HANGUL_RE.match(syl):
+                            is_edu = ("E" in flags) or (hanja_ch in unihan_edu)
+                            is_ksx0 = "0" in flags
+                            unihan_hangul[syl].append((hanja_ch, is_edu, is_ksx0))
+
+    # 2. Parse libhangul hanja.txt preserving exact file appearance order
+    #    (libhangul is frequency-ordered per Hangul key — never sort ties by Unicode codepoint!)
     hanja_path = download_file(
         LIBHANGUL_HANJA_URL, raw_dir / "hanja.txt", force=force
     )
-    per_hangul_count: defaultdict[str, int] = defaultdict(int)
-    word_candidates: list[tuple[int, str, str]] = []
+    multi_groups: defaultdict[str, list[str]] = defaultdict(list)
+    multi_seen: defaultdict[str, set[str]] = defaultdict(set)
+    single_glossed: defaultdict[str, list[str]] = defaultdict(list)
+    single_unglossed: defaultdict[str, list[str]] = defaultdict(list)
+    single_seen: defaultdict[str, set[str]] = defaultdict(set)
+
     with open(hanja_path, "r", encoding="utf-8", errors="ignore") as f:
         for line in f:
             line = line.strip()
@@ -781,79 +920,133 @@ def build_ko_hanja(
                 continue
             hangul = parts[0].strip()
             hanja = parts[1].strip()
+            gloss = parts[2].strip() if len(parts) > 2 else ""
             if not (1 <= len(hangul) <= 6 and len(hangul) == len(hanja)):
                 continue
             if not HANGUL_RE.match(hangul) or not HANJA_RE.match(hanja):
                 continue
-            base_freq = ko_freqs.get(hangul, 0)
-            # Prioritize multi-syllable Sino-Korean words present in ko_50k, then common 2-char words
-            if len(hangul) >= 2:
-                score = (base_freq * 10 + 50_000) if base_freq > 0 else 15_000
+            if is_taboo_or_obscure_hanja(hangul, hanja):
+                continue
+            if len(hangul) == 1:
+                if hanja not in single_seen[hangul]:
+                    single_seen[hangul].add(hanja)
+                    if gloss:
+                        single_glossed[hangul].append(hanja)
+                    else:
+                        single_unglossed[hangul].append(hanja)
             else:
-                score = 25_000 if base_freq > 0 else 10_000
-            word_candidates.append((score, hangul, hanja))
+                if hanja not in multi_seen[hangul]:
+                    multi_seen[hangul].add(hanja)
+                    multi_groups[hangul].append(hanja)
 
-    # Sort descending by priority score and keep up to 4 Hanja variants per Hangul key
-    word_candidates.sort(key=lambda x: (-x[0], x[1], x[2]))
-    for score, hangul, hanja in word_candidates:
-        if (hangul, hanja) in mappings:
-            continue
-        limit = 4 if len(hangul) >= 2 else 6
-        if per_hangul_count[hangul] >= limit:
-            continue
-        per_hangul_count[hangul] += 1
-        # Slightly decay subsequent homophone candidates so primary reading ranks #1
-        adj_score = max(1_000, score - (per_hangul_count[hangul] - 1) * 500)
-        mappings[(hangul, hanja)] = adj_score
+    # 3. Build multi-syllable mappings (curated first, then libhangul appearance order, max 4 per key)
+    multi_mappings: dict[tuple[str, str], tuple[int, int]] = {}
+    multi_per_hangul: defaultdict[str, int] = defaultdict(int)
+    seq_order = 0
 
-    # 3. Unicode Unihan.zip -> Unihan_Readings.txt -> kHangul
-    unihan_zip = download_file(
-        UNIHAN_ZIP_URL, raw_dir / "Unihan.zip", force=force
-    )
-    unihan_per_syl: defaultdict[str, int] = defaultdict(int)
-    with zipfile.ZipFile(unihan_zip, "r") as zf:
-        readings_name = next(
-            (n for n in zf.namelist() if n.endswith("Unihan_Readings.txt")), None
-        )
-        if readings_name:
-            with zf.open(readings_name) as rf:
-                text_stream = io.TextIOWrapper(rf, encoding="utf-8", errors="ignore")
-                for line in text_stream:
-                    if not line.startswith("U+") or "\tkHangul\t" not in line:
-                        continue
-                    parts = line.strip().split("\t")
-                    if len(parts) < 3:
-                        continue
-                    cp_hex = parts[0][2:]
-                    try:
-                        hanja_ch = chr(int(cp_hex, 16))
-                    except ValueError:
-                        continue
-                    if not HANJA_RE.match(hanja_ch):
-                        continue
-                    # Format: "한:0E" or "가:0N 거:1N"
-                    for reading_tok in parts[2].split():
-                        syl = reading_tok.split(":")[0]
-                        if len(syl) == 1 and HANGUL_RE.match(syl):
-                            if (syl, hanja_ch) in mappings:
-                                continue
-                            if unihan_per_syl[syl] < 6:
-                                unihan_per_syl[syl] += 1
-                                mappings[(syl, hanja_ch)] = 8_000 - unihan_per_syl[syl] * 200
-
-    # Keep top max_entries while preserving all curated entries
-    ranked = sorted(mappings.items(), key=lambda kv: (-kv[1], kv[0][0], kv[0][1]))
-    selected: dict[tuple[str, str], int] = {}
-    for (hangul, hanja), weight in ranked[:max_entries]:
-        selected[(hangul, hanja)] = weight
     for hangul, hanja, weight in CURATED_KO_HANJA:
-        selected[(hangul, hanja)] = max(selected.get((hangul, hanja), 0), weight)
+        if len(hangul) >= 2 and not is_taboo_or_obscure_hanja(hangul, hanja):
+            multi_mappings[(hangul, hanja)] = (weight, seq_order)
+            multi_per_hangul[hangul] += 1
+            seq_order += 1
+
+    for hangul, hanja_list in multi_groups.items():
+        base_freq = ko_freqs.get(hangul, 0)
+        base = min(850_000, base_freq * 10 + 50_000) if base_freq > 0 else 15_000
+        for hanja in hanja_list:
+            if (hangul, hanja) in multi_mappings:
+                continue
+            rank = multi_per_hangul[hangul]
+            if rank >= 4:
+                break
+            score = max(1_000, base - rank * 2_500)
+            multi_mappings[(hangul, hanja)] = (score, seq_order)
+            multi_per_hangul[hangul] += 1
+            seq_order += 1
+
+    # 4. Build single-syllable mappings with dedicated budget:
+    #    libhangul single-char entries (appearance order, glossed first) + Unihan kFrequency/kHangul
+    single_mappings: dict[tuple[str, str], tuple[int, int]] = {}
+    single_per_hangul: defaultdict[str, int] = defaultdict(int)
+
+    all_single_keys = list(dict.fromkeys(list(single_glossed.keys()) + list(single_unglossed.keys())))
+    for syl in all_single_keys:
+        ordered = single_glossed[syl] + single_unglossed[syl]
+        base_freq = ko_freqs.get(syl, 0)
+        base = min(350_000, base_freq * 10 + 60_000) if base_freq > 0 else 30_000
+        for hanja_ch in ordered:
+            if (syl, hanja_ch) in single_mappings:
+                continue
+            rank = single_per_hangul[syl]
+            if rank >= 4:
+                break
+            score = max(1_000, base - rank * 2_500)
+            single_mappings[(syl, hanja_ch)] = (score, seq_order)
+            single_per_hangul[syl] += 1
+            seq_order += 1
+
+    for syl, cands in unihan_hangul.items():
+        if single_per_hangul[syl] >= 4:
+            continue
+        # Rank Unihan single-char candidates by Korean education status, KS X 1001, kFrequency, kGradeLevel
+        scored_cands: list[tuple[int, int, str]] = []
+        seen_c: set[str] = set()
+        for idx, (hanja_ch, is_edu, is_ksx0) in enumerate(cands):
+            if hanja_ch in seen_c or is_taboo_or_obscure_hanja(syl, hanja_ch):
+                continue
+            seen_c.add(hanja_ch)
+            kfreq = unihan_kfreq.get(hanja_ch, 0)
+            kfreq_bonus = (6 - kfreq) * 40 if 1 <= kfreq <= 5 else 0
+            grade = unihan_grade.get(hanja_ch, 0)
+            grade_bonus = (7 - grade) * 15 if 1 <= grade <= 6 else 0
+            prio = (300 if is_edu else 0) + (120 if is_ksx0 else 0) + kfreq_bonus + grade_bonus
+            scored_cands.append((prio, idx, hanja_ch))
+        scored_cands.sort(key=lambda x: (-x[0], x[1]))
+
+        base_freq = ko_freqs.get(syl, 0)
+        unihan_base = min(250_000, base_freq * 5 + 35_000) if base_freq > 0 else 18_000
+        for prio, _, hanja_ch in scored_cands:
+            if (syl, hanja_ch) in single_mappings:
+                continue
+            rank = single_per_hangul[syl]
+            if rank >= 4:
+                break
+            score = max(1_000, unihan_base + prio * 10 - rank * 2_500)
+            single_mappings[(syl, hanja_ch)] = (score, seq_order)
+            single_per_hangul[syl] += 1
+            seq_order += 1
+
+    # 5. Reserve dedicated single-syllable budget (>= 2,000 entries) so single syllables
+    #    (한, 국, 대, 인, 일, 월, 화, 수, 목, 금, 토, 년, 시, 분, 중, 상, 하) are NEVER evicted!
+    single_budget = min(max_entries, max(2_000, (max_entries * 30) // 100))
+    ranked_single = sorted(
+        single_mappings.items(), key=lambda kv: (-kv[1][0], kv[1][1])
+    )
+    selected: dict[tuple[str, str], int] = {}
+    for (hangul, hanja), (weight, _) in ranked_single[:single_budget]:
+        selected[(hangul, hanja)] = weight
+
+    multi_budget = max(0, max_entries - len(selected))
+    ranked_multi = sorted(
+        multi_mappings.items(), key=lambda kv: (-kv[1][0], kv[1][1])
+    )
+    for (hangul, hanja), (weight, _) in ranked_multi[:multi_budget]:
+        selected[(hangul, hanja)] = weight
+
+    for hangul, hanja, weight in CURATED_KO_HANJA:
+        if not is_taboo_or_obscure_hanja(hangul, hanja):
+            selected[(hangul, hanja)] = max(selected.get((hangul, hanja), 0), weight)
 
     out_path = out_dir / "ko_hanja.txt"
     with open(out_path, "w", encoding="utf-8") as out:
-        for (hangul, hanja) in sorted(selected.keys()):
+        for (hangul, hanja) in sorted(selected.keys(), key=lambda k: (k[0], -selected[k], k[1])):
             out.write(f"{hangul}\t{hanja}\t{selected[(hangul, hanja)]}\n")
-    log(f"Wrote {out_path.name}: {len(selected):,} Hangul->Hanja mappings")
+    single_written = sum(1 for (h, _) in selected if len(h) == 1)
+    multi_written = len(selected) - single_written
+    log(
+        f"Wrote {out_path.name}: {len(selected):,} Hangul->Hanja mappings "
+        f"({single_written:,} single-char, {multi_written:,} multi-char)"
+    )
 
 
 def main() -> int:
@@ -877,6 +1070,11 @@ def main() -> int:
     parser.add_argument("--max-ko-trigrams", type=int, default=15_000)
     parser.add_argument("--max-ko-spacing", type=int, default=45_000)
     parser.add_argument("--max-ko-hanja", type=int, default=8_000)
+    parser.add_argument(
+        "--only-ko-hanja",
+        action="store_true",
+        help="Regenerate only ko_hanja.txt from cached raw sources",
+    )
     parser.add_argument("--force", action="store_true", help="Re-download cached files")
     args = parser.parse_args()
 
@@ -884,6 +1082,15 @@ def main() -> int:
     raw_dir = out_dir / "raw"
     out_dir.mkdir(parents=True, exist_ok=True)
     raw_dir.mkdir(parents=True, exist_ok=True)
+
+    if args.only_ko_hanja:
+        build_ko_hanja(
+            raw_dir,
+            out_dir,
+            max_entries=args.max_ko_hanja,
+            force=args.force,
+        )
+        return 0
 
     build_en_chat_ngrams(
         raw_dir,

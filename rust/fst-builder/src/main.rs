@@ -1,5 +1,5 @@
 use fst::{Map, MapBuilder};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::env;
 use std::fs::{self, File};
 use std::io::{BufRead, BufReader, BufWriter};
@@ -376,6 +376,43 @@ fn is_valid_vi_word(word: &str) -> bool {
     char_count >= 1 && char_count <= 24 && word.chars().all(is_vi_letter)
 }
 
+/// Non-Vietnamese ASCII consonant clusters and doubled letters common in English/foreign
+/// subtitle tokens (`vi_50k.txt`) that never occur in native Vietnamese orthography.
+const NON_VI_ASCII_CLUSTERS: &[&str] = &[
+    "dl", "bl", "pr", "cr", "dr", "fr", "gr", "pl", "sl", "sp", "st", "sc", "ck", "sh", "ee",
+    "oo", "ll", "ss", "tt", "br", "cl", "fl", "gl", "kl", "kr", "sk", "sm", "sn", "sq", "sw",
+    "tw", "wh", "wr", "bb", "cc", "dd", "gg", "kk", "mm", "nn", "pp", "rr", "vv",
+];
+
+/// Returns `true` when `word` looks like a non-Vietnamese foreign token (e.g. `deepak`,
+/// `omnicorp`, `mcmillan`, `hardscrabble`, `sulley`, `gotaland`) that should be excluded
+/// from `vi.fst` and `vi_folded.fst`.
+///
+/// Words present in Viet74K (`in_viet74k == true`) are preserved.
+fn is_non_vi_foreign_word(word: &str, in_viet74k: bool) -> bool {
+    if in_viet74k {
+        return false;
+    }
+    if word.chars().count() > 7 {
+        return true;
+    }
+    if NON_VI_ASCII_CLUSTERS.iter().any(|cl| word.contains(cl)) {
+        return true;
+    }
+    if let Some(last) = word.chars().last() {
+        if matches!(last, 'b' | 'd' | 'đ' | 'k' | 'l' | 'q' | 'r' | 's' | 'v' | 'x') {
+            return true;
+        }
+        if last == 'g' && !word.ends_with("ng") {
+            return true;
+        }
+        if last == 'h' && !(word.ends_with("ch") || word.ends_with("nh")) {
+            return true;
+        }
+    }
+    false
+}
+
 /// Validates a pure Hangul syllable word (`U+AC00..=U+D7A3`).
 fn is_valid_ko_word(word: &str) -> bool {
     let char_count = word.chars().count();
@@ -500,8 +537,35 @@ fn build_vietnamese_entries(
 ) -> Result<BTreeMap<String, u64>, Box<dyn std::error::Error>> {
     let mut ranked: HashMap<String, u64> = HashMap::with_capacity(45_000);
 
-    // 1. Add corpus frequency entries from vi_50k.txt
+    // 1. Load Viet74K syllable whitelist & single-syllable entries from vi_compounds.txt
+    let mut viet74k_syllables: HashSet<String> = HashSet::with_capacity(12_000);
+    let mut viet74k_singles: Vec<String> = Vec::with_capacity(8_000);
+    if vi_compounds_path.exists() {
+        let file = File::open(vi_compounds_path)?;
+        let reader = BufReader::new(file);
+        for line in reader.lines() {
+            let line = line?;
+            let trimmed = line.trim().to_lowercase();
+            if trimmed.is_empty() || trimmed.contains('-') {
+                continue;
+            }
+            let parts: Vec<&str> = trimmed.split_whitespace().collect();
+            for &part in &parts {
+                if is_valid_vi_word(part) {
+                    viet74k_syllables.insert(part.to_string());
+                }
+            }
+            if parts.len() == 1 && is_valid_vi_word(parts[0]) {
+                viet74k_singles.push(parts[0].to_string());
+            }
+        }
+    }
+
+    // 2. Add corpus frequency entries from vi_50k.txt, filtering out non-Vietnamese foreign noise
     for (word, &raw_freq) in vi_corpus_freqs {
+        if is_non_vi_foreign_word(word, viet74k_syllables.contains(word)) {
+            continue;
+        }
         let scaled = scale_corpus_freq(raw_freq);
         ranked
             .entry(word.clone())
@@ -513,29 +577,14 @@ fn build_vietnamese_entries(
             .or_insert(scaled);
     }
 
-    // 2. Add single-syllable entries from Viet74K (vi_compounds.txt)
-    if vi_compounds_path.exists() {
-        let file = File::open(vi_compounds_path)?;
-        let reader = BufReader::new(file);
-        for line in reader.lines() {
-            let line = line?;
-            let trimmed = line.trim().to_lowercase();
-            if trimmed.is_empty() || trimmed.contains('-') {
-                continue;
-            }
-            let mut parts = trimmed.split_whitespace();
-            let Some(first) = parts.next() else {
-                continue;
-            };
-            if parts.next().is_none() && is_valid_vi_word(first) {
-                ranked
-                    .entry(first.to_string())
-                    .or_insert(VI_COMPOUND_SINGLE_FALLBACK_FREQ);
-            }
-        }
+    // 3. Add single-syllable entries from Viet74K (vi_compounds.txt)
+    for word in viet74k_singles {
+        ranked
+            .entry(word)
+            .or_insert(VI_COMPOUND_SINGLE_FALLBACK_FREQ);
     }
 
-    // 3. Merge curated core VI syllables & compounds (always preserved at top priority)
+    // 4. Merge curated core VI syllables & compounds (always preserved at top priority)
     let mut curated = BTreeMap::new();
     insert_curated(&mut curated, CURATED_VI_SYLLABLES);
     insert_curated(&mut curated, CURATED_VI_COMPOUNDS);
@@ -1253,11 +1302,14 @@ fn build_ko_spacing(
 }
 
 /// Builds `ko_hanja.fst` mapping `'<hangul>\t<hanja>'` -> priority weight.
+/// Reserves a dedicated budget (>= 2,000 entries) for single-syllable Hanja so single
+/// syllables are never evicted by multi-syllable words.
 fn build_ko_hanja(
     ko_hanja_path: &Path,
     max_entries: usize,
 ) -> Result<BTreeMap<String, u64>, Box<dyn std::error::Error>> {
-    let mut ranked: HashMap<String, u64> = HashMap::with_capacity(max_entries.min(16_000));
+    let mut single_ranked: HashMap<String, u64> = HashMap::with_capacity(3_000);
+    let mut multi_ranked: HashMap<String, u64> = HashMap::with_capacity(max_entries.min(16_000));
 
     if ko_hanja_path.exists() {
         let file = File::open(ko_hanja_path)?;
@@ -1285,7 +1337,12 @@ fn build_ko_hanja(
                 .and_then(|s| s.trim().parse::<u64>().ok())
                 .unwrap_or(10_000)
                 .clamp(1, 1_000_000);
-            ranked
+            let target = if hangul.chars().count() == 1 {
+                &mut single_ranked
+            } else {
+                &mut multi_ranked
+            };
+            target
                 .entry(format!("{hangul}\t{hanja}"))
                 .and_modify(|v| {
                     if weight > *v {
@@ -1301,7 +1358,15 @@ fn build_ko_hanja(
         insert_max(&mut curated, format!("{hangul}\t{hanja}"), weight);
     }
 
-    Ok(cap_ngram_map(ranked, &curated, max_entries))
+    let single_budget = (max_entries * 30 / 100).max(2_000).min(max_entries);
+    let mut map = cap_ngram_map(single_ranked, &BTreeMap::new(), single_budget);
+    let multi_budget = max_entries.saturating_sub(map.len());
+    let multi_map = cap_ngram_map(multi_ranked, &curated, multi_budget);
+    for (k, v) in multi_map {
+        insert_max(&mut map, k, v);
+    }
+
+    Ok(map)
 }
 
 fn write_and_verify_fst(
@@ -1790,6 +1855,22 @@ const CURATED_EN_MISSPELLINGS: &[(&str, &str, u64)] = &[
     ("dissapoint", "disappoint", 940_000),
     ("dissapointed", "disappointed", 940_000),
     ("dissapointing", "disappointing", 935_000),
+    // Unambiguous everyday English contractions
+    ("youre", "you're", 930_000),
+    ("ive", "I've", 930_000),
+    ("thats", "that's", 930_000),
+    ("theres", "there's", 925_000),
+    ("heres", "here's", 920_000),
+    ("shes", "she's", 925_000),
+    ("weve", "we've", 920_000),
+    ("youve", "you've", 920_000),
+    ("youll", "you'll", 920_000),
+    ("theyve", "they've", 920_000),
+    ("arent", "aren't", 925_000),
+    ("itll", "it'll", 915_000),
+    ("aint", "ain't", 915_000),
+    ("yall", "y'all", 915_000),
+    ("whats", "what's", 925_000),
 ];
 
 const CURATED_KO_SPACING: &[(&str, u64)] = &[
@@ -1881,6 +1962,30 @@ mod tests {
         assert!(!is_valid_vi_word("ðu")); // Icelandic eth, not Vietnamese đ
         assert!(!is_valid_vi_word("cowboys")); // contains w
         assert!(!is_valid_vi_word("thă\u{0301}c")); // NFD combining mark rejected
+
+        // Foreign noise filter for vi.fst / vi_folded.fst
+        for bad in [
+            "deepak",
+            "omnicorp",
+            "mcmillan",
+            "hardscrabble",
+            "sulley",
+            "gotaland",
+            "sherlock",
+            "chandler",
+        ] {
+            assert!(
+                is_non_vi_foreign_word(bad, false),
+                "expected `{bad}` to be filtered as non-Vietnamese foreign noise"
+            );
+        }
+        for good in ["không", "được", "trường", "nghiêng", "nguyễn", "chuyển", "anh"] {
+            assert!(
+                !is_non_vi_foreign_word(good, false),
+                "genuine Vietnamese syllable `{good}` must not be filtered"
+            );
+        }
+        assert!(!is_non_vi_foreign_word("protein", true));
 
         assert!(is_valid_ko_word("안녕하세요"));
         assert!(is_valid_ko_word("닭고기"));
@@ -2010,6 +2115,28 @@ mod tests {
         assert!(en_ms.contains_key("calender\tcalendar"));
         assert!(en_ms.contains_key("accomodate\taccommodate"));
         assert!(en_ms.contains_key("occured\toccurred"));
+        for contraction in [
+            "youre\tyou're",
+            "ive\tI've",
+            "thats\tthat's",
+            "theres\tthere's",
+            "heres\there's",
+            "shes\tshe's",
+            "weve\twe've",
+            "youve\tyou've",
+            "youll\tyou'll",
+            "theyve\tthey've",
+            "arent\taren't",
+            "itll\tit'll",
+            "aint\tain't",
+            "yall\ty'all",
+            "whats\twhat's",
+        ] {
+            assert!(
+                en_ms.contains_key(contraction),
+                "missing curated English contraction: {contraction}"
+            );
+        }
 
         assert_eq!(damerau_levenshtein_ascii("tommorow", "tomorrow"), 2);
         assert_eq!(damerau_levenshtein_ascii("definately", "definitely"), 1);
@@ -2071,17 +2198,43 @@ mod tests {
         let vi_bytes = fs::read(fst_dir.join("vi.fst")).unwrap();
         let vi_map = Map::new(vi_bytes).unwrap();
         assert!(
-            (30_000..=55_000).contains(&vi_map.len()),
-            "vi.fst entry count out of 30k-50k range: {}",
+            (15_000..=45_000).contains(&vi_map.len()),
+            "vi.fst entry count out of 15k-45k cleaned range: {}",
             vi_map.len()
         );
         assert!(vi_map.get("trường").is_some());
         assert!(vi_map.get("trưởng").is_some());
         assert!(vi_map.get("không").is_some());
+        for noise in [
+            "deepak",
+            "omnicorp",
+            "mcmillan",
+            "hardscrabble",
+            "sulley",
+            "gotaland",
+        ] {
+            assert!(
+                vi_map.get(noise).is_none(),
+                "vi.fst must not contain foreign noise word `{noise}`"
+            );
+        }
 
         let vi_folded_bytes = fs::read(fst_dir.join("vi_folded.fst")).unwrap();
         let vi_folded_map = Map::new(vi_folded_bytes).unwrap();
         assert_eq!(vi_folded_map.len(), vi_map.len());
+        for noise in [
+            "deepak\tdeepak",
+            "omnicorp\tomnicorp",
+            "mcmillan\tmcmillan",
+            "hardscrabble\thardscrabble",
+            "sulley\tsulley",
+            "gotaland\tgotaland",
+        ] {
+            assert!(
+                vi_folded_map.get(noise).is_none(),
+                "vi_folded.fst must not contain foreign noise `{noise}`"
+            );
+        }
         let mut stream = vi_folded_map
             .search(Str::new("truong\t").starts_with())
             .into_stream();
@@ -2219,6 +2372,21 @@ mod tests {
             "calender\tcalendar",
             "accomodate\taccommodate",
             "occured\toccurred",
+            "youre\tyou're",
+            "ive\tI've",
+            "thats\tthat's",
+            "theres\tthere's",
+            "heres\there's",
+            "shes\tshe's",
+            "weve\twe've",
+            "youve\tyou've",
+            "youll\tyou'll",
+            "theyve\tthey've",
+            "arent\taren't",
+            "itll\tit'll",
+            "aint\tain't",
+            "yall\ty'all",
+            "whats\twhat's",
         ] {
             assert!(
                 en_ms_map.get(key).is_some(),
