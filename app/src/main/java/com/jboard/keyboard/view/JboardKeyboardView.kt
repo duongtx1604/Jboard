@@ -138,7 +138,20 @@ class JboardKeyboardView @JvmOverloads constructor(
 
     /** Settings preview: taps pick a key instead of typing. */
     var previewMode: Boolean = false
-        set(value) { if (field != value) { field = value; invalidateGridCache() } }
+        set(value) {
+            if (field != value) {
+                field = value
+                if (previewLandscape) refreshSize() else invalidateGridCache()
+            }
+        }
+    /** Settings preview: when true alongside [previewMode], use landscape height and bottom spacing. */
+    var previewLandscape: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                if (previewMode) refreshSize()
+            }
+        }
     var onKeyPicked: ((KeyDefinition) -> Unit)? = null
     var highlightedKeyId: String? = null
         set(value) { if (field != value) { field = value; invalidateGridCache(); invalidate() } }
@@ -254,11 +267,12 @@ class JboardKeyboardView @JvmOverloads constructor(
     private fun sizeKey(): String {
         val c = resources.configuration
         return "${fixedRowCount()}|${layout?.barHeightDp}|${layout?.keysBottomPaddingDp}|${heightFactor()}|${preferences.originalKeySize}|" +
-            "${effectiveBottomSpacingDp()}|$bottomInset|${c.screenWidthDp}x${c.screenHeightDp}|${c.orientation}"
+            "${effectiveBottomSpacingDp()}|$bottomInset|${c.screenWidthDp}x${c.screenHeightDp}|${c.orientation}|$previewMode|$previewLandscape"
     }
 
     /** Call after size settings change so the next frame uses them. */
     fun refreshSize() {
+        layout?.rowGapDp = rowGapDp()
         if (sizeKey() != measuredSizeKey) requestLayout()
         layout?.let { if (width > 0 && height > 0) measureAndPushKeyGrid(it, width.toFloat(), height.toFloat()) }
         invalidateGridCache()
@@ -512,10 +526,17 @@ class JboardKeyboardView @JvmOverloads constructor(
 
     // ---------------------------------------------------------------- measuring
 
+    private fun isLandscapeMode(): Boolean =
+        if (previewMode) previewLandscape
+        else resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+
     private fun isWide() = resources.configuration.smallestScreenWidthDp >= 600
-    private fun isShortLandscape() =
-        resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE &&
-            resources.configuration.screenHeightDp < 500
+    private fun isShortLandscape(): Boolean {
+        if (!isLandscapeMode()) return false
+        val c = resources.configuration
+        val landHeightDp = if (previewMode && previewLandscape) minOf(c.screenWidthDp, c.screenHeightDp) else c.screenHeightDp
+        return landHeightDp < 500
+    }
 
     /** Gap between rows: shrinks with Keyboard Height so a lower keyboard keeps its keys tall. */
     private fun rowGapDp(): Float = when {
@@ -526,9 +547,8 @@ class JboardKeyboardView @JvmOverloads constructor(
 
     /** Keyboard Height, or Landscape Height when the phone is sideways and one is set. */
     private fun heightFactor(): Float {
-        val land = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
         val l = preferences.landscapeHeightFactor
-        return if (land && l > 0f) l else preferences.keyboardHeightFactor
+        return if (isLandscapeMode() && l > 0f) l else preferences.keyboardHeightFactor
     }
 
     /** iOS key height for this device class, in dp. */
@@ -536,17 +556,16 @@ class JboardKeyboardView @JvmOverloads constructor(
         val hDp = resources.configuration.screenHeightDp
         return when {
             isShortLandscape() -> 34f
-            isWide() -> if (resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE) 50f else 54f
+            isWide() -> if (isLandscapeMode()) 50f else 54f
             hDp > 850 -> if (preferences.originalKeySize) 46f else 44f
             hDp > 740 -> if (preferences.originalKeySize) 44f else 43f
             else -> 41f
         }
     }
 
-    private fun effectiveBottomSpacingDp(): Int {
-        val land = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
-        return if (land && preferences.landscapeBottomSpacingDp >= 0) preferences.landscapeBottomSpacingDp else preferences.bottomSpacingDp
-    }
+    private fun effectiveBottomSpacingDp(): Int =
+        if (isLandscapeMode() && preferences.landscapeBottomSpacingDp >= 0) preferences.landscapeBottomSpacingDp
+        else preferences.bottomSpacingDp
 
     private fun effectiveBottomInset(): Float = bottomInset + effectiveBottomSpacingDp() * density
 
@@ -1251,7 +1270,11 @@ class JboardKeyboardView @JvmOverloads constructor(
                     // prediction bar, not centred on the key). Until the finger really moves,
                     // the pressed letter stays selected.
                     val moved = abs(x - accentStartX) > 10f * d
-                    val under = if (moved) (popupOverlay?.accentIndexAtScreenX(event.rawX) ?: actionListener?.accentIndexAt(event.rawX)) else null
+                    val under = if (moved) {
+                        getLocationOnScreen(viewScreenLoc)
+                        val screenX = viewScreenLoc[0] + event.x
+                        popupOverlay?.accentIndexAtScreenX(screenX) ?: actionListener?.accentIndexAt(screenX)
+                    } else null
                     val idx = under
                         ?: if (!moved) accentSelected
                         else (accentBaseIndex + ((x - accentStartX) / (30f * d)).roundToInt()).coerceIn(0, items.lastIndex)

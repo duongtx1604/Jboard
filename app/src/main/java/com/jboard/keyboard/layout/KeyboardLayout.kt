@@ -118,9 +118,18 @@ class KeyboardLayout(
         val widthDp = viewWidth / density
         val wide = widthDp >= 600f
 
+        val hasNumberRow = rows.size >= 5
+        val isWeightedGrid = mode == KeyboardMode.NUMPAD || (rows.isNotEmpty() && rows.maxOf { it.size } <= 5)
+        val effectiveSplit = split && !isWeightedGrid
+
         // Gaps follow the width the keys actually get (Keyboard Width / one-handed), so a
         // narrowed keyboard keeps its keys as wide as possible instead of keeping phone gaps.
-        val keyAreaDp = widthDp * (if (autoNarrow && wide) 1f else widthFraction.coerceIn(0.4f, 1f))
+        val keyAreaFraction = when {
+            !effectiveSplit && oneHandedMode != OneHandedMode.NORMAL -> oneHandedWidthFraction.coerceIn(0.70f, 0.92f)
+            autoNarrow && wide -> 1f
+            else -> widthFraction.coerceIn(0.4f, 1f)
+        }
+        val keyAreaDp = widthDp * keyAreaFraction
         val gap = when {
             keyAreaDp < 220f -> 3f
             keyAreaDp < 340f -> 4.5f
@@ -134,10 +143,10 @@ class KeyboardLayout(
         val barHeight = barHeightDp * density
 
         // Key area (width %, auto-narrowing on wide screens, horizontal position)
-        val autoFraction = if (autoNarrow && wide && !split && widthFraction >= 0.999f) {
+        val autoFraction = if (autoNarrow && wide && !effectiveSplit && widthFraction >= 0.999f) {
             (maxOf(600f * density, viewWidth * 0.78f) / viewWidth).coerceAtMost(1f)
         } else widthFraction.coerceIn(0.4f, 1f)
-        val areaWidth = if (split) viewWidth else viewWidth * autoFraction
+        val areaWidth = if (effectiveSplit) viewWidth else viewWidth * autoFraction
         val areaLeft = (viewWidth - areaWidth) * ((horizontalBias.coerceIn(-1f, 1f) + 1f) / 2f)
 
         val keysBottom = viewHeight - bottomInset - barHeight - keysBottomPadding
@@ -145,44 +154,47 @@ class KeyboardLayout(
         val available = keysBottom - topPadding - rowGap * (numRows - 1)
         rowHeight = (available / numRows).coerceAtLeast(24f * density)
 
-        // One-handed docking (split overrides it)
+        // One-handed docking (split overrides it; sized against viewWidth to avoid double-shrinking
+        // when keyboardWidthPercent < 100%)
         var effLeft = areaLeft
         var effWidth = areaWidth
         oneHandedSideButtonBounds.setEmpty()
         oneHandedSwapButtonBounds.setEmpty()
-        if (!split) {
-            val dockWidth = areaWidth * oneHandedWidthFraction.coerceIn(0.70f, 0.92f)
+        if (!effectiveSplit && oneHandedMode != OneHandedMode.NORMAL) {
+            val dockWidth = viewWidth * oneHandedWidthFraction.coerceIn(0.70f, 0.92f)
             val stripMidY = (topPadding + keysBottom) / 2f
             when (oneHandedMode) {
                 OneHandedMode.NORMAL -> Unit
                 OneHandedMode.LEFT_DOCKED -> {
+                    effLeft = 0f
                     effWidth = dockWidth
-                    oneHandedSideButtonBounds.set(areaLeft + dockWidth, topPadding, areaLeft + areaWidth, stripMidY)
-                    oneHandedSwapButtonBounds.set(areaLeft + dockWidth, stripMidY, areaLeft + areaWidth, keysBottom)
+                    oneHandedSideButtonBounds.set(dockWidth, topPadding, viewWidth, stripMidY)
+                    oneHandedSwapButtonBounds.set(dockWidth, stripMidY, viewWidth, keysBottom)
                 }
                 OneHandedMode.RIGHT_DOCKED -> {
-                    effLeft = areaLeft + areaWidth - dockWidth
+                    effLeft = viewWidth - dockWidth
                     effWidth = dockWidth
-                    oneHandedSideButtonBounds.set(areaLeft, topPadding, effLeft, stripMidY)
-                    oneHandedSwapButtonBounds.set(areaLeft, stripMidY, effLeft, keysBottom)
+                    oneHandedSideButtonBounds.set(0f, topPadding, effLeft, stripMidY)
+                    oneHandedSwapButtonBounds.set(0f, stripMidY, effLeft, keysBottom)
                 }
             }
         }
         keyArea.set(effLeft, topPadding, effLeft + effWidth, keysBottom)
 
         var y = topPadding
-        val hasNumberRow = rows.size >= 5
-        val isWeightedGrid = mode == KeyboardMode.NUMPAD || (rows.isNotEmpty() && rows.maxOf { it.size } <= 5)
         if (isWeightedGrid) {
             val rowWidth = effWidth - sideMargin * 2
             val x0 = effLeft + sideMargin
             measureWeightedGrid(x0, y, rowWidth, gap, rowGap)
-        } else if (split) {
+        } else if (effectiveSplit) {
             val usable = (viewWidth - sideMargin * 2).coerceAtLeast(120f * density)
             val gapW = usable * splitGapFraction.coerceIn(0.10f, 0.42f)
             val halfWidth = ((usable - gapW) / 2f).coerceAtMost(360f * density)
-            val leftX = sideMargin
-            val rightX = viewWidth - sideMargin - halfWidth
+            // On wide tablets (usable > 720dp) halfWidth hits the 360dp cap; inset the pair
+            // symmetrically so splitGapFraction still shifts the halves across the slider range.
+            val outerInset = ((usable - (halfWidth * 2f + gapW)) / 2f).coerceAtLeast(0f)
+            val leftX = sideMargin + outerInset
+            val rightX = viewWidth - sideMargin - outerInset - halfWidth
             for ((i, row) in rows.withIndex()) {
                 if (row.isEmpty()) continue
                 val type = logicalRowType(i, hasNumberRow)
@@ -211,8 +223,8 @@ class KeyboardLayout(
             val touchW = 52f * density
             val touchH = barHeight
             val inset = (if (wide) 34f else 28f) * density
-            val barLeft = if (split) 0f else areaLeft
-            val barRight = if (split) viewWidth else areaLeft + areaWidth
+            val barLeft = if (effectiveSplit) 0f else effLeft
+            val barRight = if (effectiveSplit) viewWidth else effLeft + effWidth
             if (barLeftKey != null) {
                 val cx = barLeft + inset
                 globeButtonBounds.set(cx - touchW / 2, cy - touchH / 2, cx + touchW / 2, cy + touchH / 2)

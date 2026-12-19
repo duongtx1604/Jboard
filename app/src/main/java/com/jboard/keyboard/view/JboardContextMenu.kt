@@ -3,11 +3,13 @@ package com.jboard.keyboard.view
 import com.jboard.keyboard.i18n.tr
 
 import android.content.Context
+import android.graphics.Outline
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewOutlineProvider
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.PopupWindow
@@ -29,9 +31,13 @@ class JboardContextMenu(
     data class IconItem(val icon: String, val selected: Boolean, val description: String, val action: () -> Unit)
     data class ChipItem(val label: String, val action: () -> Unit)
 
-    private val chipRows = mutableListOf<List<ChipItem>>()
-    private val items = mutableListOf<Item>()
-    private val iconItems = mutableListOf<IconItem>()
+    private sealed class MenuEntry {
+        data class ChipRowEntry(val chips: List<ChipItem>) : MenuEntry()
+        data class TextItemEntry(val item: Item) : MenuEntry()
+        data class IconRowEntry(val icons: MutableList<IconItem>) : MenuEntry()
+    }
+
+    private val entries = mutableListOf<MenuEntry>()
     private var popup: PopupWindow? = null
     private val d = context.resources.displayMetrics.density
 
@@ -48,14 +54,33 @@ class JboardContextMenu(
     private val scrollLoc = IntArray(2)
 
     fun chipRow(chips: List<Pair<String, () -> Unit>>) = apply {
-        if (chips.isNotEmpty()) chipRows += chips.map { ChipItem(it.first, it.second) }
+        if (chips.isNotEmpty()) {
+            entries += MenuEntry.ChipRowEntry(chips.map { ChipItem(it.first, it.second) })
+        }
     }
-    fun item(title: String, selected: Boolean = false, action: () -> Unit) = apply { items += Item(title, selected, action) }
-    fun iconItem(icon: String, selected: Boolean, description: String, action: () -> Unit) =
-        apply { iconItems += IconItem(icon, selected, description, action) }
+    fun item(title: String, selected: Boolean = false, action: () -> Unit) = apply {
+        entries += MenuEntry.TextItemEntry(Item(title, selected, action))
+    }
+    fun iconItem(icon: String, selected: Boolean, description: String, action: () -> Unit) = apply {
+        val ic = IconItem(icon, selected, description, action)
+        val last = entries.lastOrNull()
+        if (last is MenuEntry.IconRowEntry) {
+            last.icons += ic
+        } else {
+            entries += MenuEntry.IconRowEntry(mutableListOf(ic))
+        }
+    }
 
     val isShowing: Boolean get() = popup?.isShowing == true
     fun dismiss() = popup?.dismiss()
+
+    private fun divider(): View = View(context).apply {
+        setBackgroundColor(if (theme.isDark) 0x26FFFFFF else 0x16000000)
+        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, maxOf(1, (0.75f * d).toInt())).apply {
+            val mh = (10 * d).toInt()
+            setMargins(mh, (2 * d).toInt(), mh, (4 * d).toInt())
+        }
+    }
 
     /** Builds the card (also used directly by screenshot tests). */
     fun buildContent(): LinearLayout {
@@ -74,37 +99,39 @@ class JboardContextMenu(
             val p = (8 * d).toInt()
             setPadding(p, p, p, p)
         }
-        if (chipRows.isNotEmpty()) {
-            for (chips in chipRows) {
-                val bar = LinearLayout(context).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER_VERTICAL
-                    layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (42 * d).toInt()).apply {
-                        bottomMargin = (4 * d).toInt()
+        for ((index, entry) in entries.withIndex()) {
+            when (entry) {
+                is MenuEntry.ChipRowEntry -> {
+                    if (index > 0 && entries[index - 1] !is MenuEntry.ChipRowEntry) {
+                        root.addView(divider())
+                    }
+                    val bar = LinearLayout(context).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (42 * d).toInt()).apply {
+                            bottomMargin = (4 * d).toInt()
+                        }
+                    }
+                    for (chip in entry.chips) bar.addView(chipButton(chip))
+                    root.addView(bar)
+                    val next = entries.getOrNull(index + 1)
+                    if (next != null && next !is MenuEntry.ChipRowEntry) {
+                        root.addView(divider())
                     }
                 }
-                for (chip in chips) bar.addView(chipButton(chip))
-                root.addView(bar)
-            }
-            if (items.isNotEmpty() || iconItems.isNotEmpty()) {
-                root.addView(View(context).apply {
-                    setBackgroundColor(if (theme.isDark) 0x26FFFFFF else 0x16000000)
-                    layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, maxOf(1, (0.75f * d).toInt())).apply {
-                        val mh = (10 * d).toInt()
-                        setMargins(mh, (2 * d).toInt(), mh, (4 * d).toInt())
+                is MenuEntry.TextItemEntry -> {
+                    root.addView(row(entry.item))
+                }
+                is MenuEntry.IconRowEntry -> {
+                    val bar = LinearLayout(context).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (54 * d).toInt())
                     }
-                })
+                    for (ic in entry.icons) bar.addView(iconButton(ic))
+                    root.addView(bar)
+                }
             }
-        }
-        for (it in items) root.addView(row(it))
-        if (iconItems.isNotEmpty()) {
-            val bar = LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (54 * d).toInt())
-            }
-            for (ic in iconItems) bar.addView(iconButton(ic))
-            root.addView(bar)
         }
         return root
     }
@@ -266,6 +293,7 @@ class JboardContextMenu(
             View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
         )
+        val screenW = context.resources.displayMetrics.widthPixels
         val screenH = context.resources.displayMetrics.heightPixels
         val margin = (8 * d).toInt()
         val maxPopupH = (screenH - margin * 3).coerceAtLeast((140 * d).toInt())
@@ -276,6 +304,12 @@ class JboardContextMenu(
             val sv = ScrollView(context).apply {
                 isVerticalScrollBarEnabled = false
                 overScrollMode = View.OVER_SCROLL_NEVER
+                outlineProvider = object : ViewOutlineProvider() {
+                    override fun getOutline(view: View, outline: Outline) {
+                        outline.setRoundRect(0, 0, view.width, view.height, 26f * d)
+                    }
+                }
+                clipToOutline = true
                 addView(content, ViewGroup.LayoutParams(w, ViewGroup.LayoutParams.WRAP_CONTENT))
             }
             scrollContainer = sv
@@ -299,7 +333,11 @@ class JboardContextMenu(
         val loc = IntArray(2)
         anchorView.getLocationInWindow(loc)
         var x = loc[0] + anchorLeft.toInt() - (if (alignRight) w else 0)
-        x = x.coerceIn(loc[0] + margin, (loc[0] + anchorView.width - w - margin).coerceAtLeast(loc[0] + margin))
+        val screenMaxX = (screenW - w - margin).coerceAtLeast(margin)
+        val anchorMaxX = (loc[0] + anchorView.width - w - margin).coerceAtLeast(loc[0] + margin)
+        val maxX = minOf(anchorMaxX, screenMaxX).coerceAtLeast(margin)
+        val minX = (loc[0] + margin).coerceIn(margin, maxX)
+        x = x.coerceIn(minX, maxX)
         val rawY = if (below) loc[1] + anchorTop.toInt() + margin else loc[1] + anchorTop.toInt() - h - margin
         val y = rawY.coerceIn(margin, (screenH - h - margin).coerceAtLeast(margin))
         try {
@@ -311,8 +349,8 @@ class JboardContextMenu(
 
     /** The popup itself, for tests. */
     fun popupForTest(): PopupWindow? = popup
-    fun titlesForTest(): List<String> = items.map { it.title }
-    fun chipsForTest(): List<String> = chipRows.flatten().map { it.label }
+    fun titlesForTest(): List<String> = entries.filterIsInstance<MenuEntry.TextItemEntry>().map { it.item.title }
+    fun chipsForTest(): List<String> = entries.filterIsInstance<MenuEntry.ChipRowEntry>().flatMap { it.chips }.map { it.label }
 
     companion object {
         private val open = java.util.Collections.newSetFromMap(java.util.WeakHashMap<JboardContextMenu, Boolean>())
