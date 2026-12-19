@@ -93,6 +93,8 @@ class ClipboardDrawerView @JvmOverloads constructor(
     companion object {
         const val DEFAULT_CARD_HEIGHT_DP = 88f
         const val EXPANDED_CARD_HEIGHT_DP = 172f
+        const val LANDSCAPE_CARD_HEIGHT_DP = 70f
+        const val LANDSCAPE_EXPANDED_CARD_HEIGHT_DP = 124f
         const val LONG_CLIP_CHAR_THRESHOLD = 48
 
         fun isLongClip(clip: ClipboardEntry): Boolean {
@@ -101,6 +103,16 @@ class ClipboardDrawerView @JvmOverloads constructor(
             return t.length > LONG_CLIP_CHAR_THRESHOLD || t.count { it == '\n' } >= 2
         }
     }
+
+    private fun isShortLandscape(): Boolean =
+        resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE &&
+            resources.configuration.screenHeightDp < 500
+
+    private fun defaultCardHeightDp(): Float =
+        if (isShortLandscape()) LANDSCAPE_CARD_HEIGHT_DP else DEFAULT_CARD_HEIGHT_DP
+
+    private fun expandedCardHeightDp(): Float =
+        if (isShortLandscape()) LANDSCAPE_EXPANDED_CARD_HEIGHT_DP else EXPANDED_CARD_HEIGHT_DP
 
     init {
         orientation = VERTICAL
@@ -237,6 +249,11 @@ class ClipboardDrawerView @JvmOverloads constructor(
     }
 
     fun refreshClips() {
+        val shortLand = isShortLandscape()
+        (header.layoutParams as? LayoutParams)?.let { lp ->
+            val targetH = ui.dp(if (shortLand) 38f else 46f)
+            if (lp.height != targetH) { lp.height = targetH; header.layoutParams = lp }
+        }
         val clips = helper?.getRecentClips().orEmpty()
         expandedClipIds.retainAll(clips.map { it.id }.toSet())
         renderedSectionTitles.clear()
@@ -246,16 +263,18 @@ class ClipboardDrawerView @JvmOverloads constructor(
         if (clips.isEmpty()) {
             scroll.visibility = View.GONE
             empty.visibility = View.VISIBLE
-            empty.addView(ClipboardEmptyArt(context, theme), LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
-                bottomMargin = ui.dp(6f)
-            })
-            empty.addView(ui.text(if (historyEnabled) tr("Nothing Copied Yet") else tr("Clipboard History Is Off"), 19f, bold = true).apply {
+            if (!shortLand) {
+                empty.addView(ClipboardEmptyArt(context, theme), LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
+                    bottomMargin = ui.dp(6f)
+                })
+            }
+            empty.addView(ui.text(if (historyEnabled) tr("Nothing Copied Yet") else tr("Clipboard History Is Off"), if (shortLand) 16f else 19f, bold = true).apply {
                 gravity = Gravity.CENTER; letterSpacing = -0.01f
             }, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
             empty.addView(ui.text(
                 if (historyEnabled) tr("Copy text in any app and it’s here, ready to paste.") else tr("Turn it on in Keyboard Settings › Clipboard."),
-                14f, theme.textSecondary
-            ).apply { gravity = Gravity.CENTER; setPadding(ui.dp(36f), ui.dp(5f), ui.dp(36f), 0) },
+                if (shortLand) 13f else 14f, theme.textSecondary
+            ).apply { gravity = Gravity.CENTER; setPadding(ui.dp(24f), ui.dp(4f), ui.dp(24f), 0) },
                 LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
             if (historyEnabled) {
                 val tips = LinearLayout(context).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER }
@@ -263,7 +282,9 @@ class ClipboardDrawerView @JvmOverloads constructor(
                 tips.addView(tip("ic_link", tr("Links & codes"), ClipKind.LINK.tint).apply {
                     (layoutParams as LayoutParams).marginStart = ui.dp(8f)
                 })
-                empty.addView(tips, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { topMargin = ui.dp(16f) })
+                empty.addView(tips, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
+                    topMargin = ui.dp(if (shortLand) 8f else 16f)
+                })
             }
             return
         }
@@ -313,7 +334,7 @@ class ClipboardDrawerView @JvmOverloads constructor(
             }
             rowClips.forEachIndexed { idx, clip ->
                 val expanded = !clip.isImage && clip.id in expandedClipIds
-                val cardHeight = ui.dp(if (expanded) EXPANDED_CARD_HEIGHT_DP else DEFAULT_CARD_HEIGHT_DP)
+                val cardHeight = ui.dp(if (expanded) expandedCardHeightDp() else defaultCardHeightDp())
                 val card = if (clip.isImage && clip.mediaPath != null) imageCard(clip) else textCard(clip, expanded)
                 rowLayout.addView(card, LayoutParams(0, cardHeight, 1f).apply {
                     if (idx > 0) marginStart = gap

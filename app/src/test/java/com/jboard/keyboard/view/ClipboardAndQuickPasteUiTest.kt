@@ -142,4 +142,29 @@ class ClipboardAndQuickPasteUiTest {
         tap(paste.left + paste.width() * 0.35f, paste.centerY())
         assertEquals(copied, pastedText)
     }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w853dp-h384dp-land-450dpi")
+    fun landscapeS20UsesThreeColumnsCompactHeightsAndDisablesFullscreenExtract() {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        val db = ClipboardDatabase(ctx)
+        db.clearAll()
+        val shortId = db.addClip("Landscape clip")
+        val longId = db.addClip("Một đoạn nội dung rất dài trên màn hình ngang S20+ để kiểm tra mở rộng chiều cao giới hạn gọn gàng.")
+
+        val helper = ClipboardManagerHelper(ctx)
+        val drawer = ClipboardDrawerView(ctx)
+        drawer.bindHelper(helper)
+
+        assertEquals("Landscape S20+ must use 3 columns", 3, drawer.columnCountForTest())
+        val d = ctx.resources.displayMetrics.density
+        val landDefaultH = (ClipboardDrawerView.LANDSCAPE_CARD_HEIGHT_DP * d).toInt()
+        val landExpandedH = (ClipboardDrawerView.LANDSCAPE_EXPANDED_CARD_HEIGHT_DP * d).toInt()
+
+        assertEquals(landDefaultH, drawer.findViewWithTag<View>("clip_card_$shortId").layoutParams.height)
+        assertEquals(landDefaultH, drawer.findViewWithTag<View>("clip_card_$longId").layoutParams.height)
+
+        drawer.findViewWithTag<View>("clip_expand_$longId").performClick()
+        assertEquals(landExpandedH, drawer.findViewWithTag<View>("clip_card_$longId").layoutParams.height)
+    }
 }

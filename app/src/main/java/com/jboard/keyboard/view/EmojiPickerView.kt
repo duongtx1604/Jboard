@@ -50,6 +50,7 @@ class EmojiPickerView @JvmOverloads constructor(
     var onRecentsChanged: ((List<String>) -> Unit)? = null
 
     private val d = resources.displayMetrics.density
+    private val searchRow: LinearLayout
     private val searchPill: LinearLayout
     private val searchIcon: ImageView
     private val searchText: TextView
@@ -104,7 +105,7 @@ class EmojiPickerView @JvmOverloads constructor(
         setBackgroundColor(Color.TRANSPARENT)
 
         // 1. Search field
-        val searchRow = LinearLayout(context).apply {
+        searchRow = LinearLayout(context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             val ph = (10 * d).toInt()
@@ -255,6 +256,33 @@ class EmojiPickerView @JvmOverloads constructor(
         addView(bottomBar)
 
         rebuildBrowseList()
+        applyOrientationMetrics()
+    }
+
+    private fun isShortLandscape(): Boolean =
+        resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE &&
+            resources.configuration.screenHeightDp < 500
+
+    /** Compacts search & category bars in short landscape so the emoji grid has spacious rows. */
+    fun applyOrientationMetrics() {
+        val shortLand = isShortLandscape()
+        val searchH = ((if (shortLand) 36f else 48f) * d).toInt()
+        val catH = ((if (shortLand) 34f else 40f) * d).toInt()
+        val ph = (10 * d).toInt()
+        val pv = ((if (shortLand) 3f else 5f) * d).toInt()
+        searchRow.setPadding(ph, pv, ph, pv)
+        (searchRow.layoutParams as? LayoutParams)?.let { lp ->
+            if (lp.height != searchH) { lp.height = searchH; searchRow.layoutParams = lp }
+        }
+        (categoryBar.layoutParams as? LayoutParams)?.let { lp ->
+            if (lp.height != catH) { lp.height = catH; categoryBar.layoutParams = lp }
+        }
+        searchText.textSize = if (shortLand) 15f else 17f
+        searchClose.textSize = if (shortLand) 14.5f else 16f
+        searchClose.gravity = Gravity.CENTER_VERTICAL
+        searchClose.includeFontPadding = false
+        val closePv = ((if (shortLand) 2f else 8f) * d).toInt()
+        searchClose.setPadding((10 * d).toInt(), closePv, (4 * d).toInt(), closePv)
     }
 
     /** Number of emoji currently listed (grid or search results). */
