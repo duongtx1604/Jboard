@@ -330,15 +330,25 @@ impl LexiconFst {
         self.map.is_none()
     }
 
+    /// Exact byte-slice lookup of `key` without case folding or heap allocation.
+    /// Ideal for caseless scripts (e.g. Hangul) and pre-lowercased keys on hot paths.
+    #[inline]
+    pub fn get_exact(&self, key: &str) -> Option<u64> {
+        self.map.as_ref()?.get(key.as_bytes())
+    }
+
     /// Exact lookup of `word` (case-insensitive) returning its frequency weight.
     pub fn get(&self, word: &str) -> Option<u64> {
         let map = self.map.as_ref()?;
-        if word.is_ascii() && word.bytes().all(|b| !b.is_ascii_uppercase()) {
-            map.get(word.as_bytes())
-        } else {
-            let lower = word.to_lowercase();
-            map.get(lower.as_bytes())
+        if word.is_ascii() {
+            if word.bytes().all(|b| !b.is_ascii_uppercase()) {
+                return map.get(word.as_bytes());
+            }
+        } else if !word.chars().any(char::is_uppercase) {
+            return map.get(word.as_bytes());
         }
+        let lower = word.to_lowercase();
+        map.get(lower.as_bytes())
     }
 
     /// Returns up to `limit` prefix completions sorted by descending frequency.
