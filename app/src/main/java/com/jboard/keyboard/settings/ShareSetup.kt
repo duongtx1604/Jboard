@@ -50,6 +50,8 @@ object ShareSetup {
         "landscape_side_padding_dp" to 'i', "symbol_hints" to 'b', "custom_hints" to 's', "popup_order" to 's',
         // 2.1.0..2.2.0
         "top_spacing_dp" to 'i', "top_corner_radius_dp" to 'i', "show_top_bar" to 'b',
+        "top_bar_slot_left_outer" to 's', "top_bar_slot_left_inner" to 's',
+        "top_bar_slot_right_inner" to 's', "top_bar_slot_right_outer" to 's',
         "floating_keyboard" to 'b', "floating_width_percent" to 'i', "floating_alpha_percent" to 'i',
         "landscape_width_percent" to 'i', "landscape_horizontal_bias" to 'i',
         "landscape_bottom_spacing_dp" to 'i', "landscape_top_spacing_dp" to 'i',
@@ -247,6 +249,7 @@ object ShareSetup {
                                 val r = fo?.let { CustomFonts.importBytes(context, Base64.decode(it.getString("data"), Base64.NO_WRAP), it.optString("name")) }
                                 edit.putString(k, (r as? CustomFonts.Result.Ok)?.font?.id ?: "system")
                             }
+                            k.startsWith("top_bar_slot_") -> edit.putString(k, TopBarSlotCatalog.normalizeAction(v))
                             else -> edit.putString(k, v)
                         }
                     }
