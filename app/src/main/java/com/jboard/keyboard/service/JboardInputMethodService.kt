@@ -444,10 +444,26 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
     }
 
     private fun syncEmojiPickerBottomBar(picker: EmojiPickerView? = emojiPickerView) {
-        val showBottom = preferences.keysBelowKeyboard
+        val showBottom = preferences.keysBelowKeyboard && !isShortLandscape()
         picker?.showBottomBar = showBottom
         picker?.showGlobe = showBottom && preferences.enabledLanguages.size > 1
         picker?.showMic = showBottom && preferences.dictationEnabled && preferences.showMicKey
+        picker?.applyOrientationMetrics()
+    }
+
+    override fun onEvaluateFullscreenMode(): Boolean = false
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        JboardContextMenu.dismissAll()
+        syncSuggestionStripHeight()
+        keyboardView?.refreshSize()
+        updateKeyboardLayout()
+        syncEmojiPickerBottomBar()
+        clipboardDrawerView?.refreshClips()
+        textEditPanelView?.applyOrientationMetrics()
+        syncVisiblePanelHeight()
+        updateBottomGap()
     }
 
     override fun onCreate() {
@@ -1700,16 +1716,32 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
             extraSideDp = (if (land && preferences.landscapeSidePaddingDp >= 0) preferences.landscapeSidePaddingDp else preferences.sidePaddingDp).toFloat()
         }
         keyboardView?.layout = layout
+        syncSuggestionStripHeight()
         applyFloating()
         syncVisiblePanelHeight()
     }
 
     // ---------------------------------------------------------------- panels
 
+    private fun suggestionStripHeightPx(): Int {
+        val density = resources.displayMetrics.density
+        val dp = if (isShortLandscape()) 38f else 46f
+        return (dp * density).toInt()
+    }
+
+    private fun syncSuggestionStripHeight() {
+        val h = suggestionStripHeightPx()
+        val lp = suggestionStripView?.layoutParams
+        if (lp != null && lp.height != h) {
+            lp.height = h
+            suggestionStripView?.layoutParams = lp
+        }
+    }
+
     private fun configuredTopAreaHeightPx(): Int {
         val density = resources.displayMetrics.density
         return if (preferences.showTopBar) {
-            suggestionStripView?.height?.takeIf { it > 0 } ?: (46 * density).toInt()
+            suggestionStripHeightPx()
         } else {
             (preferences.topSpacingDp * density).toInt()
         }
@@ -1922,7 +1954,8 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
         wtDescribeActive = true
         v.beginDescribe()
         v.setPadding(0, 0, 0, 0)
-        setPanelHeight(v, (108 * resources.displayMetrics.density).toInt())
+        val hDp = if (isShortLandscape()) 82f else 108f
+        setPanelHeight(v, (hDp * resources.displayMetrics.density).toInt())
         currentMode = KeyboardMode.LOWERCASE
         updateKeyboardLayout()
         keyboardView?.visibility = View.VISIBLE
@@ -1976,6 +2009,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
     fun showTextEditPanel() {
         val panel = ensureTextEditPanel()
         panel.applyTheme(currentTheme)
+        panel.applyOrientationMetrics()
         panel.setSelecting(false)
         textEditSelectionAnchor = -1
         showPanel(panel)
@@ -2153,7 +2187,8 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
         emojiSearchActive = true
         ensureEmojiPicker().beginSearch()
         emojiPickerView?.setPadding(0, 0, 0, 0)
-        setPanelHeight(emojiPickerView, (104 * resources.displayMetrics.density).toInt())
+        val hDp = if (isShortLandscape()) 76f else 104f
+        setPanelHeight(emojiPickerView, (hDp * resources.displayMetrics.density).toInt())
         currentMode = KeyboardMode.LOWERCASE
         updateKeyboardLayout()
         keyboardView?.visibility = View.VISIBLE
@@ -2205,7 +2240,8 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
         clipboardEditActive = true
         val drawer = ensureClipboard()
         drawer.beginEdit(clip)
-        setPanelHeight(drawer, (124 * resources.displayMetrics.density).toInt())
+        val hDp = if (isShortLandscape()) 92f else 124f
+        setPanelHeight(drawer, (hDp * resources.displayMetrics.density).toInt())
         currentMode = KeyboardMode.LOWERCASE
         updateKeyboardLayout()
         keyboardView?.visibility = View.VISIBLE

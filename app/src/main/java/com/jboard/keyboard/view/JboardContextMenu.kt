@@ -243,10 +243,26 @@ class JboardContextMenu(
             View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
         )
-        val h = content.measuredHeight
+        val screenH = context.resources.displayMetrics.heightPixels
+        val margin = (8 * d).toInt()
+        val maxPopupH = (screenH - margin * 3).coerceAtLeast((140 * d).toInt())
+        val rawH = content.measuredHeight
+        val popupContent: View
+        val h: Int
+        if (rawH > maxPopupH) {
+            popupContent = android.widget.ScrollView(context).apply {
+                isVerticalScrollBarEnabled = false
+                overScrollMode = View.OVER_SCROLL_NEVER
+                addView(content, ViewGroup.LayoutParams(w, ViewGroup.LayoutParams.WRAP_CONTENT))
+            }
+            h = maxPopupH
+        } else {
+            popupContent = content
+            h = rawH
+        }
         // Never focusable: a focusable popup takes window focus from the app's text field, and
         // Android then hides the keyboard (and the menu with it), over and over.
-        popup = PopupWindow(content, w, h, false).apply {
+        popup = PopupWindow(popupContent, w, h, false).apply {
             isFocusable = false
             isOutsideTouchable = true
             inputMethodMode = PopupWindow.INPUT_METHOD_NOT_NEEDED
@@ -256,10 +272,10 @@ class JboardContextMenu(
         }
         val loc = IntArray(2)
         anchorView.getLocationInWindow(loc)
-        val margin = (8 * d).toInt()
         var x = loc[0] + anchorLeft.toInt() - (if (alignRight) w else 0)
-        x = x.coerceIn(loc[0] + margin, loc[0] + anchorView.width - w - margin)
-        val y = if (below) loc[1] + anchorTop.toInt() + margin else (loc[1] + anchorTop.toInt() - h - margin).coerceAtLeast(margin)
+        x = x.coerceIn(loc[0] + margin, (loc[0] + anchorView.width - w - margin).coerceAtLeast(loc[0] + margin))
+        val rawY = if (below) loc[1] + anchorTop.toInt() + margin else loc[1] + anchorTop.toInt() - h - margin
+        val y = rawY.coerceIn(margin, (screenH - h - margin).coerceAtLeast(margin))
         try {
             popup?.showAtLocation(anchorView, Gravity.NO_GRAVITY, x, y)
             open.add(this)

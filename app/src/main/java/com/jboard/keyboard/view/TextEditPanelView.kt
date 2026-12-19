@@ -75,6 +75,7 @@ class TextEditPanelView(
     }
 
     private val titleView = TextView(context)
+    private lateinit var headerBar: LinearLayout
     private lateinit var closeButton: View
 
     private val normalButtons = mutableListOf<TextView>()
@@ -104,7 +105,7 @@ class TextEditPanelView(
         setPadding(0, 0, 0, 0)
 
         // Header bar with title and Close button
-        val header = LinearLayout(context).apply {
+        headerBar = LinearLayout(context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
@@ -114,15 +115,16 @@ class TextEditPanelView(
             typeface = ui.semibold
             includeFontPadding = false
         }
-        header.addView(titleView, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply {
+        headerBar.addView(titleView, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply {
             marginStart = ui.dp(4f)
         })
 
         closeButton = buildCloseButton()
-        header.addView(closeButton)
-        addView(header, LayoutParams(LayoutParams.MATCH_PARENT, ui.dp(48f)).apply {
+        headerBar.addView(closeButton)
+        addView(headerBar, LayoutParams(LayoutParams.MATCH_PARENT, ui.dp(48f)).apply {
             bottomMargin = ui.dp(6f)
         })
+        applyOrientationMetrics()
 
         // Main horizontal body: D-pad grid (left) + Clipboard action stack (right)
         val body = LinearLayout(context).apply {
@@ -253,6 +255,21 @@ class TextEditPanelView(
 
         addView(body, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
         applyTheme(theme)
+    }
+
+    fun applyOrientationMetrics() {
+        val shortLand = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE &&
+            resources.configuration.screenHeightDp < 500
+        (headerBar.layoutParams as? LayoutParams)?.let { lp ->
+            val targetH = ui.dp(if (shortLand) 34f else 48f)
+            val targetMargin = ui.dp(if (shortLand) 2f else 6f)
+            if (lp.height != targetH || lp.bottomMargin != targetMargin) {
+                lp.height = targetH
+                lp.bottomMargin = targetMargin
+                headerBar.layoutParams = lp
+            }
+        }
+        titleView.textSize = if (shortLand) 13.5f else 15f
     }
 
     override fun setPadding(left: Int, top: Int, right: Int, bottom: Int) {
