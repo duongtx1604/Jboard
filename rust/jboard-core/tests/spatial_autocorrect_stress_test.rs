@@ -82,6 +82,10 @@ fn load_real_state() -> JboardCoreState {
         ko_jamo_fst: load_fst("ko_jamo.fst"),
         vi_ngram_fst: load_fst("vi_ngrams.fst"),
         ko_ngram_fst: load_fst("ko_ngrams.fst"),
+        en_ngram_fst: load_fst("en_ngrams.fst"),
+        en_misspellings_fst: load_fst("en_misspellings.fst"),
+        ko_spacing_fst: load_fst("ko_spacing.fst"),
+        ko_hanja_fst: load_fst("ko_hanja.fst"),
         personal_ngrams: PersonalNgramStore::new(),
         spatial,
         vi_telex: ViTelexEngine::new(),
@@ -89,6 +93,8 @@ fn load_real_state() -> JboardCoreState {
         text_replacement: TextReplacementEngine::new(),
         state_dir: PathBuf::new(),
         bilingual_en_vi: false,
+        ko_hanja_enabled: true,
+        ko_double_tap_tense: false,
     }
 }
 
@@ -822,4 +828,90 @@ fn test_spatial_autocorrect_lq01_vi_trailing_slips_anti_split_en_freq_and_ko_jam
             "LQ-01 (5) KO 2-syllable guardrail must still protect '{guarded}'"
         );
     }
+}
+
+#[test]
+fn test_spatial_autocorrect_lq02_en_misspellings_en_ngrams_ko_spacing_and_hanja() {
+    let mut state = load_real_state();
+
+    // 1. O(1) en_misspellings_fst lookup (including Title Case preservation).
+    let misspelling_cases: &[(&str, &str)] = &[
+        ("tommorow", "tomorrow"),
+        ("definately", "definitely"),
+        ("seperate", "separate"),
+        ("calender", "calendar"),
+        ("accomodate", "accommodate"),
+        ("occured", "occurred"),
+        ("Definately", "Definitely"),
+        ("Tommorow", "Tomorrow"),
+    ];
+    for &(typed, expected) in misspelling_cases {
+        let got = state.autocorrect_word(LANG_EN, "", "", typed, typed, &[], &[]);
+        assert_eq!(
+            got.as_deref(),
+            Some(expected),
+            "LQ-02 en_misspellings_fst failed for '{typed}': expected Some('{expected}'), got {got:?}"
+        );
+    }
+
+    // 2. en_misspellings_fst MUST respect ALL-CAPS, camelCase, and blocked guardrails.
+    for guarded in ["TOMMOROW", "DEFINATELY", "SEPERATE", "tomMorow", "deFinately", "sePerate"] {
+        assert_eq!(
+            state.autocorrect_word(LANG_EN, "", "", guarded, guarded, &[], &[]),
+            None,
+            "LQ-02 en_misspellings_fst must respect ALL-CAPS/camelCase guardrail for '{guarded}'"
+        );
+    }
+    state.block_suggestion(LANG_EN, "seperate");
+    assert_eq!(
+        state.autocorrect_word(LANG_EN, "", "", "seperate", "seperate", &[], &[]),
+        None,
+        "LQ-02 en_misspellings_fst must respect blocked input word"
+    );
+    state.block_suggestion(LANG_EN, "calendar");
+    assert_ne!(
+        state.autocorrect_word(LANG_EN, "", "", "calender", "calender", &[], &[]).as_deref(),
+        Some("calendar"),
+        "LQ-02 en_misspellings_fst must respect blocked correction target"
+    );
+
+    // 3. en_ngram_fst wired via ngram_for_lang(LANG_EN) drives EN next-word prediction.
+    let en_preds = state.predict_next(LANG_EN, "", "thank", 5);
+    assert!(
+        en_preds.iter().any(|w| w == "you"),
+        "LQ-02 EN predict_next('thank') must use en_ngrams.fst and include 'you', got {en_preds:?}"
+    );
+
+    // 4. ko_spacing_fst fallback for unspaced KO phrases.
+    let ko_spacing_cases: &[(&str, &str)] = &[
+        ("먹고싶어", "먹고 싶어"),
+        ("오늘뭐해", "오늘 뭐해"),
+    ];
+    for &(typed, expected) in ko_spacing_cases {
+        let got = state.autocorrect_word(LANG_KO, "", "", typed, "", &[], &[]);
+        assert_eq!(
+            got.as_deref(),
+            Some(expected),
+            "LQ-02 ko_spacing fallback failed for '{typed}': expected Some('{expected}'), got {got:?}"
+        );
+    }
+    // Single valid KO words must NOT be split.
+    assert_eq!(state.autocorrect_word(LANG_KO, "", "", "안녕하세요", "", &[], &[]), None);
+    assert_eq!(state.autocorrect_word(LANG_KO, "", "", "감사합니다", "", &[], &[]), None);
+
+    // 5. ko_hanja_fst + ko_hanja_enabled + ko_double_tap_tense config.
+    let hanja_kr = state.suggest_hanja("한국", 5);
+    assert!(
+        hanja_kr.iter().any(|h| h == "韓國"),
+        "LQ-02 suggest_hanja('한국') must include '韓國', got {hanja_kr:?}"
+    );
+    let hanja_time = state.suggest_hanja("시간", 5);
+    assert!(
+        hanja_time.iter().any(|h| h == "時間"),
+        "LQ-02 suggest_hanja('시간') must include '時間', got {hanja_time:?}"
+    );
+    state.set_ko_config(true, false);
+    assert!(state.ko_double_tap_tense);
+    assert!(state.ko_hangul.double_tap_tense());
+    assert!(state.suggest_hanja("한국", 5).is_empty());
 }

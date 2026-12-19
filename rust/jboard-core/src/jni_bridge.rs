@@ -105,6 +105,10 @@ pub struct JboardCoreState {
     pub ko_jamo_fst: LexiconFst,
     pub vi_ngram_fst: LexiconFst,
     pub ko_ngram_fst: LexiconFst,
+    pub en_ngram_fst: LexiconFst,
+    pub en_misspellings_fst: LexiconFst,
+    pub ko_spacing_fst: LexiconFst,
+    pub ko_hanja_fst: LexiconFst,
     pub personal_ngrams: PersonalNgramStore,
     pub spatial: SpatialModel,
     pub vi_telex: ViTelexEngine,
@@ -112,6 +116,8 @@ pub struct JboardCoreState {
     pub text_replacement: TextReplacementEngine,
     pub state_dir: PathBuf,
     pub bilingual_en_vi: bool,
+    pub ko_hanja_enabled: bool,
+    pub ko_double_tap_tense: bool,
 }
 
 impl JboardCoreState {
@@ -127,7 +133,7 @@ impl JboardCoreState {
         match lang_code {
             LANG_VI => Some(&self.vi_ngram_fst),
             LANG_KO => Some(&self.ko_ngram_fst),
-            _ => None,
+            _ => Some(&self.en_ngram_fst),
         }
     }
 
@@ -720,6 +726,23 @@ impl JboardCoreState {
         self.bilingual_en_vi = enabled;
     }
 
+    /// Configures Korean 2-beolsik double-tap tense consonant conversion and Hanja suggestions.
+    pub fn set_ko_config(&mut self, double_tap_tense: bool, hanja_enabled: bool) {
+        self.ko_double_tap_tense = double_tap_tense;
+        self.ko_hanja_enabled = hanja_enabled;
+        self.ko_hangul.set_double_tap_tense(double_tap_tense);
+    }
+
+    /// Returns ranked Sino-Korean Hanja candidates for `hangul` from `ko_hanja_fst`
+    /// when `ko_hanja_enabled` is true.
+    pub fn suggest_hanja(&self, hangul: &str, max_items: usize) -> Vec<String> {
+        if !self.ko_hanja_enabled || self.ko_hanja_fst.is_empty() || max_items == 0 {
+            return Vec::new();
+        }
+        let limit = max_items.min(MAX_SUGGEST_LIMIT as usize);
+        crate::ko_hanja::lookup_hanja_words(hangul, &self.ko_hanja_fst, limit)
+    }
+
     /// Runs zero-GC spatial autocorrection for `typed_word` in `(lang_code, prev2, prev1)` context,
     /// using physical key coordinates, learned EMA touch offsets, QWERTY/2-beolsik adjacency,
     /// Vietnamese Telex replay/folding, FST verification, and n-gram context re-ranking.
@@ -749,11 +772,17 @@ impl JboardCoreState {
             ko_jamo_fst: &self.ko_jamo_fst,
             vi_ngram_fst: &self.vi_ngram_fst,
             ko_ngram_fst: &self.ko_ngram_fst,
+            en_ngram_fst: &self.en_ngram_fst,
+            en_misspellings_fst: &self.en_misspellings_fst,
+            ko_spacing_fst: &self.ko_spacing_fst,
+            ko_hanja_fst: &self.ko_hanja_fst,
             personal_ngrams: &self.personal_ngrams,
             text_replacement: &self.text_replacement,
             spatial: &self.spatial,
             vi_telex_config: self.vi_telex.config(),
             bilingual_en_vi: self.bilingual_en_vi,
+            ko_hanja_enabled: self.ko_hanja_enabled,
+            ko_double_tap_tense: self.ko_double_tap_tense,
         };
         run_spatial_autocorrect(&ctx)
     }
@@ -970,6 +999,10 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeInit(
         ko_jamo_fst: LexiconFst::empty(),
         vi_ngram_fst: LexiconFst::empty(),
         ko_ngram_fst: LexiconFst::empty(),
+        en_ngram_fst: LexiconFst::empty(),
+        en_misspellings_fst: LexiconFst::empty(),
+        ko_spacing_fst: LexiconFst::empty(),
+        ko_hanja_fst: LexiconFst::empty(),
         personal_ngrams,
         spatial,
         vi_telex: ViTelexEngine::new(),
@@ -977,6 +1010,8 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeInit(
         text_replacement: TextReplacementEngine::new(),
         state_dir: dir_path,
         bilingual_en_vi: false,
+        ko_hanja_enabled: true,
+        ko_double_tap_tense: false,
     };
 
     register_handle(state)
@@ -1013,6 +1048,40 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeInitExtraF
     state.ko_jamo_fst = ko_jamo_fst;
     state.vi_ngram_fst = vi_ngram_fst;
     state.ko_ngram_fst = ko_ngram_fst;
+}
+
+#[no_mangle]
+#[allow(clippy::too_many_arguments)]
+pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeInitExtraFstsV2(
+    _env: JNIEnv,
+    _class: JClass,
+    handle: jlong,
+    en_ngram_fd: jint,
+    en_ngram_off: jlong,
+    en_ngram_len: jlong,
+    en_misspellings_fd: jint,
+    en_misspellings_off: jlong,
+    en_misspellings_len: jlong,
+    ko_spacing_fd: jint,
+    ko_spacing_off: jlong,
+    ko_spacing_len: jlong,
+    ko_hanja_fd: jint,
+    ko_hanja_off: jlong,
+    ko_hanja_len: jlong,
+) {
+    let Some(arc) = get_handle(handle) else {
+        return;
+    };
+    let en_ngram_fst = load_fst_from_fd(en_ngram_fd, en_ngram_off, en_ngram_len);
+    let en_misspellings_fst =
+        load_fst_from_fd(en_misspellings_fd, en_misspellings_off, en_misspellings_len);
+    let ko_spacing_fst = load_fst_from_fd(ko_spacing_fd, ko_spacing_off, ko_spacing_len);
+    let ko_hanja_fst = load_fst_from_fd(ko_hanja_fd, ko_hanja_off, ko_hanja_len);
+    let mut state = arc.write().unwrap_or_else(|e| e.into_inner());
+    state.en_ngram_fst = en_ngram_fst;
+    state.en_misspellings_fst = en_misspellings_fst;
+    state.ko_spacing_fst = ko_spacing_fst;
+    state.ko_hanja_fst = ko_hanja_fst;
 }
 
 #[no_mangle]
@@ -1335,6 +1404,42 @@ pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeViReset(
 // ============================================================================
 // Korean 2-beolsik Hangul
 // ============================================================================
+
+#[no_mangle]
+pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeKoConfig(
+    _env: JNIEnv,
+    _class: JClass,
+    handle: jlong,
+    double_tap_tense: jboolean,
+    hanja_enabled: jboolean,
+) {
+    let Some(arc) = get_handle(handle) else {
+        return;
+    };
+    let mut state = arc.write().unwrap_or_else(|e| e.into_inner());
+    state.set_ko_config(double_tap_tense != JNI_FALSE, hanja_enabled != JNI_FALSE);
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeSuggestHanja(
+    mut env: JNIEnv,
+    _class: JClass,
+    handle: jlong,
+    hangul: JString,
+    limit: jint,
+) -> jobjectArray {
+    let Some(arc) = get_handle(handle) else {
+        return new_string_array(&mut env, &[]);
+    };
+    let max_items = clamp_limit(limit);
+    let hangul_str = read_jstring(&mut env, &hangul);
+    let results = {
+        let state = arc.read().unwrap_or_else(|e| e.into_inner());
+        state.suggest_hanja(&hangul_str, max_items)
+    };
+    let refs: Vec<&str> = results.iter().map(String::as_str).collect();
+    new_string_array(&mut env, &refs)
+}
 
 #[no_mangle]
 pub extern "system" fn Java_com_jboard_keyboard_core_JboardCore_nativeKoPush(
@@ -1757,6 +1862,10 @@ mod tests {
             ko_jamo_fst: LexiconFst::empty(),
             vi_ngram_fst: LexiconFst::empty(),
             ko_ngram_fst: LexiconFst::empty(),
+            en_ngram_fst: LexiconFst::empty(),
+            en_misspellings_fst: LexiconFst::empty(),
+            ko_spacing_fst: LexiconFst::empty(),
+            ko_hanja_fst: LexiconFst::empty(),
             personal_ngrams: PersonalNgramStore::new(),
             spatial: SpatialModel::new(),
             vi_telex: ViTelexEngine::new(),
@@ -1764,6 +1873,8 @@ mod tests {
             text_replacement: TextReplacementEngine::new(),
             state_dir,
             bilingual_en_vi: false,
+            ko_hanja_enabled: true,
+            ko_double_tap_tense: false,
         }
     }
 
@@ -2007,5 +2118,47 @@ mod tests {
         assert_eq!(check.len(), (PERSIST_DEBOUNCE_OPS + 2) as usize);
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_lq02_en_ngram_ko_config_and_suggest_hanja() {
+        let mut state = make_empty_state(PathBuf::new());
+        state.en_ngram_fst = LexiconFst::build_from_pairs(&[
+            ("good\tmorning", 500_000),
+            ("thank\tyou", 600_000),
+        ])
+        .unwrap();
+        state.ko_hanja_fst = LexiconFst::build_from_pairs(&[
+            ("한국\t韓國", 900_000),
+            ("시간\t時間", 850_000),
+        ])
+        .unwrap();
+
+        // ngram_for_lang(LANG_EN) returns en_ngram_fst and drives predict_next.
+        assert!(state.ngram_for_lang(LANG_EN).is_some());
+        let preds = state.predict_next(LANG_EN, "", "good", 3);
+        assert!(
+            preds.iter().any(|w| w == "morning"),
+            "EN predict_next must use en_ngram_fst, got {preds:?}"
+        );
+
+        // Hanja suggestions enabled by default.
+        assert!(state.ko_hanja_enabled);
+        assert!(!state.ko_double_tap_tense);
+        assert_eq!(state.suggest_hanja("한국", 3), vec!["韓國".to_string()]);
+        assert_eq!(state.suggest_hanja("시간", 3), vec!["時間".to_string()]);
+
+        // set_ko_config updates both ko_double_tap_tense (propagated to ko_hangul) and ko_hanja_enabled.
+        state.set_ko_config(true, false);
+        assert!(state.ko_double_tap_tense);
+        assert!(state.ko_hangul.double_tap_tense());
+        assert!(!state.ko_hanja_enabled);
+        assert!(state.suggest_hanja("한국", 3).is_empty());
+
+        // Double-tap tense active on ko_hangul: ㄱ + ㄱ -> ㄲ.
+        state.ko_hangul.reset();
+        state.ko_hangul.push_char_in_place('ㄱ');
+        state.ko_hangul.push_char_in_place('ㄱ');
+        assert_eq!(state.ko_hangul.composing(), "ㄲ");
     }
 }
