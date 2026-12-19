@@ -69,6 +69,43 @@ const fn default_version() -> u32 {
     1
 }
 
+/// Returns `true` when `text_before_token` ends at a valid standalone left word boundary
+/// where a text-replacement shortcut or autocorrection may safely fire.
+///
+/// Rejects tokens glued directly to preceding digits (`200k`, `1.5m`, `2h`), letters,
+/// dots (`file.h`, `example.vn`), hyphens/underscores (`foo-k`, `foo_k`), slashes/paths
+/// (`https://x.com/k`), hashtags/mentions/currency (`#k`, `@k`, `$k`), or internal apostrophes (`a'k`).
+pub fn is_valid_shortcut_left_boundary(text_before_token: &str) -> bool {
+    let mut chars = text_before_token.chars().rev();
+    let Some(prev) = chars.next() else {
+        return true;
+    };
+    if prev.is_whitespace() || prev == '\u{00A0}' || prev == '\u{200B}' {
+        return true;
+    }
+    if matches!(
+        prev,
+        '(' | '[' | '{' | '“' | '‘' | '«' | '「' | '『' | '（' | '【' | '《'
+    ) {
+        return true;
+    }
+    if prev == '"' || prev == '\'' {
+        return match chars.next() {
+            None => true,
+            Some(before_quote) => {
+                before_quote.is_whitespace()
+                    || before_quote == '\u{00A0}'
+                    || before_quote == '\u{200B}'
+                    || matches!(
+                        before_quote,
+                        '(' | '[' | '{' | '“' | '‘' | '«' | '「' | '『' | '（' | '【' | '《'
+                    )
+            }
+        };
+    }
+    false
+}
+
 /// Manages text replacement shortcuts and personal dictionary entries synced from Kotlin JSON.
 #[derive(Debug, Default)]
 pub struct TextReplacementEngine {
@@ -152,6 +189,22 @@ impl TextReplacementEngine {
         } else {
             None
         }
+    }
+
+    /// Context-aware language-scoped dual `(raw, composed)` lookup that enforces a valid
+    /// standalone left boundary before expanding (preventing `200k` -> `200không`, `file.h` -> `file.giờ`).
+    pub fn match_shortcut_with_left_context(
+        &self,
+        text_before_token: &str,
+        raw: &str,
+        composed: &str,
+        trigger_is_boundary: bool,
+        active_lang: &str,
+    ) -> Option<&str> {
+        if !is_valid_shortcut_left_boundary(text_before_token) {
+            return None;
+        }
+        self.match_shortcut_for_lang(raw, composed, trigger_is_boundary, active_lang)
     }
 
     /// Previews a matching shortcut phrase for the suggestion strip regardless of trigger mode.
@@ -561,5 +614,83 @@ mod tests {
         assert!(engine.contains_personal_word("en", "a"));
         assert!(engine.contains_personal_word("en", "A"));
         assert!(!engine.contains_personal_word("en", "a9"));
+    }
+
+    #[test]
+    fn test_left_boundary_blocks_currency_units_paths_and_identifiers() {
+        let mut engine = TextReplacementEngine::new();
+        let json = r#"{
+            "version": 1,
+            "globalInstantExpand": false,
+            "shortcuts": [
+                { "key": "k", "phrase": "không", "lang": "vi" },
+                { "key": "kh", "phrase": "không", "lang": "vi" },
+                { "key": "h", "phrase": "giờ", "lang": "vi" },
+                { "key": "m", "phrase": "mình", "lang": "vi" },
+                { "key": "v", "phrase": "vậy", "lang": "vi" },
+                { "key": "p", "phrase": "phút", "lang": "vi" },
+                { "key": "vn", "phrase": "Việt Nam", "lang": "vi" }
+            ],
+            "personalWords": []
+        }"#;
+        engine.sync_from_json(json).unwrap();
+
+        // Must NOT expand when glued to digits, decimals, letters, dots, slashes, symbols, or apostrophes.
+        let blocked_cases = [
+            ("200", "k"),        // 200k (VND currency)
+            ("50", "k"),         // 50k
+            ("1.5", "m"),        // 1.5m
+            ("2", "h"),          // 2h
+            ("30", "p"),         // 30p
+            ("24", "v"),         // 24v
+            ("4", "k"),          // 4k resolution
+            ("1080", "p"),       // 1080p
+            ("file.", "h"),      // C header file.h
+            ("example.", "vn"),  // domain example.vn
+            ("foo_", "k"),       // snake_case identifier
+            ("foo-", "k"),       // kebab-case identifier
+            ("https://a.com/", "k"), // URL path
+            ("/home/", "k"),     // filesystem path
+            ("#", "k"),          // hashtag
+            ("@", "k"),          // mention
+            ("$", "k"),          // currency/var
+            ("a'", "k"),         // internal apostrophe
+            ("foo\"", "k"),      // closing quote before letter
+            ("abc", "k"),        // attached to letter
+            ("200", "kh"),       // 200kh
+        ];
+        for (before, key) in blocked_cases {
+            assert_eq!(
+                engine.match_shortcut_with_left_context(before, key, key, true, "vi"),
+                None,
+                "Expected NO expansion for '{before}{key}'"
+            );
+        }
+
+        // MUST expand on true standalone left boundaries.
+        let allowed_cases = [
+            ("", "k", "không"),
+            (" ", "k", "không"),
+            ("em ", "k", "không"),
+            ("giá 200k nhưng ", "k", "không"),
+            ("dòng 1\n", "k", "không"),
+            ("tab\t", "k", "không"),
+            ("(", "k", "không"),
+            ("em (", "k", "không"),
+            ("[", "h", "giờ"),
+            ("\"", "k", "không"),
+            ("nói \"", "k", "không"),
+            ("'", "k", "không"),
+            ("nói '", "k", "không"),
+            ("“", "k", "không"),
+            ("«", "v", "vậy"),
+        ];
+        for (before, key, expected) in allowed_cases {
+            assert_eq!(
+                engine.match_shortcut_with_left_context(before, key, key, true, "vi"),
+                Some(expected),
+                "Expected expansion for '{before}{key}' -> '{expected}'"
+            );
+        }
     }
 }

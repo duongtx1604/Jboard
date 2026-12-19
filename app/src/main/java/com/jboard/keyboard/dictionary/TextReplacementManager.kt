@@ -510,6 +510,47 @@ class TextReplacementManager(context: Context) {
             }
             return phrase
         }
+
+        private fun isOpeningQuoteContext(ch: Char): Boolean =
+            ch.isWhitespace() || ch == '\u00A0' || ch == '\u200B' || ch in "([{“‘«「『（【《"
+
+        /**
+         * First-principles left-boundary guard for Text Replacement and Autocorrect.
+         *
+         * A token may expand/autocorrect ONLY when it starts on a true standalone word boundary:
+         * start-of-input, whitespace, unambiguous opening bracket/quote, or ASCII quote `"` / `'`
+         * itself preceded by start-of-input / whitespace / opening bracket.
+         *
+         * Blocks tokens glued to digits (`200k`, `1.5m`, `2h`, `1000mah`), letters, dots
+         * (`file.h`, `example.vn`), hyphens/underscores (`foo-k`, `foo_k`), paths/URLs (`/k`),
+         * tags/mentions/currency (`#k`, `@k`, `$k`), or internal apostrophes (`a'k`).
+         */
+        fun isValidTokenLeftBoundary(textBeforeToken: String): Boolean {
+            if (textBeforeToken.isEmpty()) return true
+            val prev = textBeforeToken.last()
+            if (prev.isWhitespace() || prev == '\u00A0' || prev == '\u200B') return true
+            if (prev in "([{“‘«「『（【《") return true
+            if (prev == '"' || prev == '\'') {
+                return textBeforeToken.length == 1 ||
+                    isOpeningQuoteContext(textBeforeToken[textBeforeToken.length - 2])
+            }
+            return false
+        }
+
+        /**
+         * Inspects [textBeforeCursor] (which typically ends with [token]) and returns whether
+         * [token] begins on a valid standalone left boundary.
+         */
+        fun hasStandaloneLeftBoundary(textBeforeCursor: String, token: String): Boolean {
+            if (token.isEmpty()) return false
+            val prefix = if (textBeforeCursor.endsWith(token)) {
+                textBeforeCursor.substring(0, textBeforeCursor.length - token.length)
+            } else {
+                textBeforeCursor
+            }
+            return isValidTokenLeftBoundary(prefix)
+        }
+
         private const val PREFS_NAME = "jboard_text_replacements"
         private const val KEYBOARD_PREFS_NAME = "jboard_prefs"
         private const val KEY_SHORTCUTS_JSON = "shortcuts_json"
