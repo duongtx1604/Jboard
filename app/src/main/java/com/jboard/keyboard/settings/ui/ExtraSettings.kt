@@ -637,6 +637,7 @@ fun ColorEditorSheet(prefs: KeyboardPreferences, config: AppearanceConfig, onCha
     ) {
         Column(
             Modifier.systemBarsPadding().padding(8.dp).widthIn(max = 460.dp).fillMaxWidth()
+                .fillMaxHeight(0.92f, keepShort = true)
                 .clip(RoundedCornerShape(14.dp)).background(if (dark) IOSDarkCardBackground else IOSLightCardBackground)
                 .keepTapsInside().testTag("color_editor")
         ) {
@@ -655,11 +656,28 @@ fun ColorEditorSheet(prefs: KeyboardPreferences, config: AppearanceConfig, onCha
                     ) { Text(label, fontSize = 15.sp, color = if (on) Color.White else text) }
                 }
             }
+            val shortScreen = LocalConfiguration.current.screenHeightDp < 500
+            val previewBlock: @Composable () -> Unit = {
+                Spacer(Modifier.height(10.dp))
+                KeyboardPreview(
+                    prefs = prefs,
+                    config = cfg,
+                    sizeKey = listOf(editDark, cfg.customEnabled, cfg.colorsLight, cfg.colorsDark, prefs.blueAccents),
+                    themeModeOverride = if (editDark) ThemeMode.DARK else ThemeMode.LIGHT
+                )
+            }
+            if (!shortScreen) {
+                previewBlock()
+            }
             Text(
                 "Turns on Custom Look. Light colours show with a light keyboard, dark ones with a dark keyboard.",
                 fontSize = 12.sp, color = sub, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
             )
-            Column(Modifier.heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.55f).dp).verticalScroll(rememberScrollState())) {
+            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+                if (shortScreen) {
+                    previewBlock()
+                    Spacer(Modifier.height(6.dp))
+                }
                 for (el in ThemeElements.ALL) {
                     val mine = map[el.id]
                     val c = mine ?: ThemeElements.get(base, el.id)

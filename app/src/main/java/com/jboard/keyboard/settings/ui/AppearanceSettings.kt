@@ -1,8 +1,11 @@
 package com.jboard.keyboard.settings.ui
 
 import androidx.lifecycle.repeatOnLifecycle
+import android.content.Context
 import android.content.Intent
+import android.view.View
 import android.widget.FrameLayout
+import android.widget.LinearLayout
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -42,6 +45,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.jboard.keyboard.dictionary.AutocorrectResult
 import com.jboard.keyboard.layout.KeyType
 import com.jboard.keyboard.layout.KeyboardLayout
 import com.jboard.keyboard.layout.KeyboardLayoutFactory
@@ -51,11 +55,16 @@ import com.jboard.keyboard.layout.OneHandedMode
 import com.jboard.keyboard.service.FrostedGlassPanelDrawable
 import com.jboard.keyboard.settings.KeyboardPreferences
 import com.jboard.keyboard.settings.KeyCustomizationActivity
+import com.jboard.keyboard.settings.TopBarSlotCatalog
 import com.jboard.keyboard.theme.AppearanceConfig
+import com.jboard.keyboard.theme.AppearanceStore
 import com.jboard.keyboard.theme.KeyboardTheme
+import com.jboard.keyboard.theme.ThemeColors
 import com.jboard.keyboard.theme.ThemeEngine
+import com.jboard.keyboard.theme.ThemeMode
 import com.jboard.keyboard.theme.ThemePreset
 import com.jboard.keyboard.view.JboardKeyboardView
+import com.jboard.keyboard.view.SuggestionStripView
 
 /** Swatches offered for tints and label colours. */
 val TintPalette = listOf(
@@ -69,6 +78,34 @@ val TintPalette = listOf(
  */
 /** View tag key for the arrangement the preview last drew. */
 private val R_ROWS = "preview_rows".hashCode() or 0x7F000000
+
+internal fun previewCornerShape(prefs: KeyboardPreferences): RoundedCornerShape {
+    val radiusDp = prefs.topCornerRadiusDp.coerceAtLeast(0).dp
+    return if (prefs.floatingKeyboard) {
+        RoundedCornerShape(radiusDp)
+    } else {
+        RoundedCornerShape(topStart = radiusDp, topEnd = radiusDp, bottomStart = 0.dp, bottomEnd = 0.dp)
+    }
+}
+
+internal fun applyPreviewPanelStyle(
+    panel: FrostedGlassPanelDrawable,
+    prefs: KeyboardPreferences,
+    theme: ThemeColors,
+    context: Context,
+    previewLandscape: Boolean
+) {
+    val d = context.resources.displayMetrics.density
+    panel.cornerRadius = prefs.topCornerRadiusDp.coerceAtLeast(0) * d
+    panel.roundAllCorners = prefs.floatingKeyboard
+    panel.fillColor = theme.keyboardBackground
+    panel.highlightColor = theme.panelHighlight
+    panel.image = com.jboard.keyboard.theme.KeyboardBackgrounds.bitmap(context, previewLandscape)
+    panel.imageScrim = com.jboard.keyboard.theme.ColorMath.withAlpha(
+        if (theme.isDark) 0xFF000000.toInt() else 0xFFFFFFFF.toInt(),
+        prefs.backgroundDim * 255 / 100
+    )
+}
 
 internal fun effectivePreviewSplit(
     prefs: KeyboardPreferences,
@@ -122,6 +159,7 @@ internal fun buildPreviewLayoutSpec(
         prefs.keyboardHeightFactor,
         prefs.bottomSpacingDp,
         prefs.topSpacingDp,
+        prefs.topCornerRadiusDp,
         prefs.landscapeHeightFactor,
         prefs.landscapeWidthPercent,
         prefs.landscapeHorizontalBias,
@@ -161,9 +199,9 @@ internal fun applyPreviewLayoutSettings(
 ) {
     val below = prefs.keysBelowKeyboard
     val tools = prefs.toolsKey && !below
-    l.barLeftKey = if (!below) null else if (prefs.emojiKeyInRow) null else KeyType.EMOJI
+    l.barLeftKey = if (!below) null else if (prefs.emojiKeyInRow) KeyType.GLOBE else KeyType.EMOJI
     l.micIsTools = tools
-    l.barShowsMic = prefs.dictationEnabled && below
+    l.barShowsMic = false
     l.barHeightDp = if (!below || (l.barLeftKey == null && !l.barShowsMic)) {
         14f * prefs.spaceBelowPercent / 100f
     } else {
@@ -199,10 +237,13 @@ internal fun updatePreviewFrame(
     frame: FrameLayout,
     kv: JboardKeyboardView,
     prefs: KeyboardPreferences,
-    previewLandscape: Boolean
+    previewLandscape: Boolean,
+    applyTopSpacing: Boolean = true
 ) {
     val d = frame.resources.displayMetrics.density
-    val topPadPx = (effectivePreviewTopSpacingDp(prefs, previewLandscape) * d).toInt()
+    val topPadPx = if (applyTopSpacing) {
+        (effectivePreviewTopSpacingDp(prefs, previewLandscape) * d).toInt()
+    } else 0
     if (frame.paddingTop != topPadPx) {
         frame.setPadding(0, topPadPx, 0, 0)
     }
@@ -221,6 +262,64 @@ internal fun updatePreviewFrame(
     kv.refreshSize()
 }
 
+internal fun configureTopBarPreviewStrip(
+    strip: SuggestionStripView,
+    prefs: KeyboardPreferences,
+    theme: ThemeColors
+) {
+    strip.applyTheme(theme)
+    strip.setTopBarSlots(prefs.topBarSlots)
+    val active = HashSet<String>(3)
+    if (prefs.incognitoMode) active.add(TopBarSlotCatalog.ACTION_INCOGNITO)
+    if (prefs.oneHandedMode != OneHandedMode.NORMAL) active.add(TopBarSlotCatalog.ACTION_ONE_HANDED)
+    if (prefs.floatingKeyboard) active.add(TopBarSlotCatalog.ACTION_FLOATING)
+    strip.setActiveSlotActions(active)
+    strip.incognito = prefs.incognitoMode
+    if (prefs.predictiveTextEnabled) {
+        strip.setSuggestions(
+            AutocorrectResult(
+                centerCandidate = "Tiếng Việt",
+                leftCandidate = "Jboard",
+                rightCandidate = "한국어",
+                isExactMatch = false,
+                rawTypedWord = "",
+                isAutocorrectCandidate = false
+            )
+        )
+    } else {
+        strip.clearSuggestions()
+    }
+}
+
+internal fun updateTopBarPreviewContainer(
+    panel: FrostedGlassPanelDrawable,
+    strip: SuggestionStripView,
+    keyFrame: FrameLayout,
+    kv: JboardKeyboardView,
+    prefs: KeyboardPreferences,
+    config: AppearanceConfig,
+    theme: ThemeColors,
+    previewLandscape: Boolean,
+    showBar: Boolean
+) {
+    applyPreviewPanelStyle(panel, prefs, theme, keyFrame.context, previewLandscape)
+    configureTopBarPreviewStrip(strip, prefs, theme)
+    strip.visibility = if (showBar) View.VISIBLE else View.GONE
+    kv.applyTheme(theme)
+    kv.appearance = config
+    kv.layout?.let {
+        if (it.originalKeySize != prefs.originalKeySize) {
+            it.originalKeySize = prefs.originalKeySize
+            kv.requestLayout()
+            kv.invalidate()
+        }
+    }
+    com.jboard.keyboard.view.Motion.fontDir = com.jboard.keyboard.settings.CustomFonts.dir(keyFrame.context)
+    com.jboard.keyboard.view.Motion.apply(prefs.animationSpeed, prefs.keyFont)
+    kv.invalidate()
+    updatePreviewFrame(keyFrame, kv, prefs, previewLandscape, applyTopSpacing = !showBar)
+}
+
 @Composable
 fun KeyboardPreview(
     prefs: KeyboardPreferences,
@@ -230,22 +329,31 @@ fun KeyboardPreview(
     /** Changes whenever a size / position setting changes, so the preview redraws. */
     sizeKey: Any? = null,
     previewLandscape: Boolean = false,
+    /** Optional ThemeMode override (e.g., Light/Dark toggle inside ColorEditorSheet). */
+    themeModeOverride: ThemeMode? = null,
     onKeyPicked: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
     val themes = KeyboardTheme(context)
-    // Settings outside AppearanceConfig (background picture, space bar text, side padding).
+    // Settings outside AppearanceConfig (background picture, space bar text, side padding, corner radius).
     val tick = PreviewTick.value
-    val theme = ThemeEngine.finish(ThemeEngine.apply(themes.resolveBase(prefs.themeMode), config), config, prefs.blueAccents)
+    tick.hashCode()
+    sizeKey.hashCode()
+    val effectiveThemeMode = themeModeOverride ?: prefs.themeMode
+    val theme = ThemeEngine.finish(ThemeEngine.apply(themes.resolveBase(effectiveThemeMode), config), config, prefs.blueAccents)
+    val clipShape = previewCornerShape(prefs)
     AndroidView(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
-            .clip(RoundedCornerShape(26.dp))
+            .clip(clipShape)
             .alpha(if (prefs.floatingKeyboard) prefs.floatingAlphaPercent / 100f else 1f),
         factory = { ctx ->
             val d = ctx.resources.displayMetrics.density
-            val panel = FrostedGlassPanelDrawable(d)
+            val panel = FrostedGlassPanelDrawable(d).apply {
+                cornerRadius = prefs.topCornerRadiusDp.coerceAtLeast(0) * d
+                roundAllCorners = prefs.floatingKeyboard
+            }
             FrameLayout(ctx).apply {
                 background = panel
                 tag = panel
@@ -260,13 +368,9 @@ fun KeyboardPreview(
         },
         update = { frame ->
             val panel = frame.tag as FrostedGlassPanelDrawable
-            panel.fillColor = theme.keyboardBackground
-            panel.highlightColor = theme.panelHighlight
-            // Background picture and dimming, as the keyboard draws them.
+            // Background picture, corner radius, and dimming, as the keyboard draws them.
             tick.hashCode()
-            panel.image = com.jboard.keyboard.theme.KeyboardBackgrounds.bitmap(frame.context, previewLandscape)
-            panel.imageScrim = com.jboard.keyboard.theme.ColorMath.withAlpha(
-                if (theme.isDark) 0xFF000000.toInt() else 0xFFFFFFFF.toInt(), prefs.backgroundDim * 255 / 100)
+            applyPreviewPanelStyle(panel, prefs, theme, frame.context, previewLandscape)
             val kv = frame.getChildAt(0) as JboardKeyboardView
             kv.applyTheme(theme)
             kv.appearance = config
@@ -281,6 +385,90 @@ fun KeyboardPreview(
             kv.invalidate()
             // Your own arrangement from the Layout Editor (English keyboard), as the keyboard shows it.
             updatePreviewFrame(frame, kv, prefs, previewLandscape)
+        }
+    )
+}
+
+/**
+ * Live unified preview combining the real [SuggestionStripView] (with the user's 4 configured
+ * `topBarSlots`, active accent colors, and sample predictions) seamlessly stacked above the real
+ * [JboardKeyboardView] inside a single rounded card matching `prefs.topCornerRadiusDp`.
+ */
+@Composable
+fun TopBarKeyboardPreview(
+    prefs: KeyboardPreferences,
+    previewLandscape: Boolean = false,
+    showBarOverride: Boolean? = null,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val tick = PreviewTick.value
+    tick.hashCode()
+    val config = remember(context, tick) { AppearanceStore(context).load() }
+    val themes = remember(context) { KeyboardTheme(context) }
+    val theme = ThemeEngine.finish(ThemeEngine.apply(themes.resolveBase(prefs.themeMode), config), config, prefs.blueAccents)
+    val showBar = showBarOverride ?: prefs.showTopBar
+    val clipShape = previewCornerShape(prefs)
+
+    AndroidView(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .clip(clipShape)
+            .alpha(if (prefs.floatingKeyboard) prefs.floatingAlphaPercent / 100f else 1f),
+        factory = { ctx ->
+            val d = ctx.resources.displayMetrics.density
+            val panel = FrostedGlassPanelDrawable(d).apply {
+                cornerRadius = prefs.topCornerRadiusDp.coerceAtLeast(0) * d
+                roundAllCorners = prefs.floatingKeyboard
+            }
+            LinearLayout(ctx).apply {
+                orientation = LinearLayout.VERTICAL
+                background = panel
+                tag = panel
+                val strip = SuggestionStripView(ctx)
+                addView(
+                    strip,
+                    LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        (44f * d).toInt()
+                    )
+                )
+                val keyFrame = FrameLayout(ctx).apply {
+                    val kv = JboardKeyboardView(ctx).apply {
+                        previewMode = true
+                        this.previewLandscape = previewLandscape
+                        preferences = prefs
+                        layout = createPreviewLayout(prefs, null, previewLandscape)
+                    }
+                    addView(kv, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT))
+                }
+                addView(
+                    keyFrame,
+                    LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    )
+                )
+            }
+        },
+        update = { root ->
+            tick.hashCode()
+            val panel = root.tag as FrostedGlassPanelDrawable
+            val strip = root.getChildAt(0) as SuggestionStripView
+            val keyFrame = root.getChildAt(1) as FrameLayout
+            val kv = keyFrame.getChildAt(0) as JboardKeyboardView
+            updateTopBarPreviewContainer(
+                panel = panel,
+                strip = strip,
+                keyFrame = keyFrame,
+                kv = kv,
+                prefs = prefs,
+                config = config,
+                theme = theme,
+                previewLandscape = previewLandscape,
+                showBar = showBar
+            )
         }
     )
 }
@@ -509,7 +697,7 @@ fun IOSMultiSelectSheet(title: String, options: List<String>, selected: Set<Int>
  * keyboard is never a mystery: Android (or the phone maker) can switch window blur off.
  */
 @Composable
-private fun BlurStatusLine() {
+internal fun BlurStatusLine() {
     val context = LocalContext.current
     var status by remember { mutableStateOf(blurStatusNow(context)) }
     var detail by remember { mutableStateOf("") }

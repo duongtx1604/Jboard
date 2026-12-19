@@ -3,16 +3,32 @@ package com.jboard.keyboard.settings
 import android.content.Context
 import android.view.View
 import android.widget.FrameLayout
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.unit.Density
 import com.jboard.keyboard.dictionary.UserDictionaryDb
 import com.jboard.keyboard.layout.OneHandedMode
+import com.jboard.keyboard.service.FrostedGlassPanelDrawable
+import com.jboard.keyboard.settings.ui.FEEL_HAPTIC_PATTERNS
+import com.jboard.keyboard.settings.ui.FEEL_SOUND_PACKS
+import com.jboard.keyboard.settings.ui.applyPreviewPanelStyle
+import com.jboard.keyboard.settings.ui.backgroundOverGlassTintNote
+import com.jboard.keyboard.settings.ui.blueAccentsInterlockSubtitle
 import com.jboard.keyboard.settings.ui.buildPreviewLayoutSpec
+import com.jboard.keyboard.settings.ui.characterPreviewSubtitle
 import com.jboard.keyboard.settings.ui.clearAllHiddenAndIgnoredWords
 import com.jboard.keyboard.settings.ui.countHiddenAndIgnoredWords
 import com.jboard.keyboard.settings.ui.createPreviewLayout
+import com.jboard.keyboard.settings.ui.isCharacterPreviewEnabledForAnimation
+import com.jboard.keyboard.settings.ui.previewCornerShape
 import com.jboard.keyboard.settings.ui.unblockHiddenSuggestion
 import com.jboard.keyboard.settings.ui.unblockIgnoredAutocorrectWord
 import com.jboard.keyboard.settings.ui.updatePreviewFrame
+import com.jboard.keyboard.settings.ui.updateTopBarPreviewContainer
+import com.jboard.keyboard.theme.AppearanceConfig
+import com.jboard.keyboard.theme.ThemeColors
+import com.jboard.keyboard.theme.ThemePreset
 import com.jboard.keyboard.view.JboardKeyboardView
+import com.jboard.keyboard.view.SuggestionStripView
 import com.jboard.keyboard.view.ToolCatalog
 import org.json.JSONArray
 import org.json.JSONObject
@@ -303,5 +319,171 @@ class AuditFixesSettingsTest {
         val landNoSplit = createPreviewLayout(prefs, rows = null, previewLandscape = true)
         assertFalse("splitInLandscape = false must disable split in landscape preview", landNoSplit.split)
         assertEquals("With split inactive in landscape, one-handed mode applies", OneHandedMode.RIGHT_DOCKED, landNoSplit.oneHandedMode)
+    }
+
+    @Test
+    fun keyboardPreviewUsesTopCornerRadiusPrefAndDisablesBarShowsMic() {
+        val density1 = Density(1f)
+        val size = Size(400f, 200f)
+
+        // Live IME parity: barShowsMic must always be false even when dictation & bottom bar are enabled.
+        prefs.dictationEnabled = true
+        prefs.keysBelowKeyboard = true
+        val previewLayout = createPreviewLayout(prefs, rows = null, previewLandscape = false)
+        assertFalse("applyPreviewLayoutSettings must set barShowsMic = false matching live IME", previewLayout.barShowsMic)
+
+        // Docked mode: only topStart & topEnd use prefs.topCornerRadiusDp (not hardcoded 26dp); bottom stays 0dp.
+        prefs.floatingKeyboard = false
+        prefs.topCornerRadiusDp = 10
+        val docked10 = previewCornerShape(prefs)
+        assertEquals(10f, docked10.topStart.toPx(size, density1), 0.01f)
+        assertEquals(10f, docked10.topEnd.toPx(size, density1), 0.01f)
+        assertEquals(0f, docked10.bottomStart.toPx(size, density1), 0.01f)
+        assertEquals(0f, docked10.bottomEnd.toPx(size, density1), 0.01f)
+
+        prefs.topCornerRadiusDp = 0
+        val dockedSquare = previewCornerShape(prefs)
+        assertEquals(0f, dockedSquare.topStart.toPx(size, density1), 0.01f)
+        assertEquals(0f, dockedSquare.topEnd.toPx(size, density1), 0.01f)
+        assertEquals(0f, dockedSquare.bottomStart.toPx(size, density1), 0.01f)
+        assertEquals(0f, dockedSquare.bottomEnd.toPx(size, density1), 0.01f)
+
+        // Floating mode: all 4 corners use prefs.topCornerRadiusDp.
+        prefs.floatingKeyboard = true
+        prefs.topCornerRadiusDp = 18
+        val floating18 = previewCornerShape(prefs)
+        assertEquals(18f, floating18.topStart.toPx(size, density1), 0.01f)
+        assertEquals(18f, floating18.topEnd.toPx(size, density1), 0.01f)
+        assertEquals(18f, floating18.bottomStart.toPx(size, density1), 0.01f)
+        assertEquals(18f, floating18.bottomEnd.toPx(size, density1), 0.01f)
+
+        // FrostedGlassPanelDrawable mirrors topCornerRadiusDp and floatingKeyboard.
+        val d = appContext.resources.displayMetrics.density
+        val panel = FrostedGlassPanelDrawable(d)
+        applyPreviewPanelStyle(panel, prefs, ThemeColors.Light, appContext, previewLandscape = false)
+        assertEquals(18f * d, panel.cornerRadius, 0.01f)
+        assertTrue("Floating preview must round all 4 corners on FrostedGlassPanelDrawable", panel.roundAllCorners)
+
+        prefs.floatingKeyboard = false
+        prefs.topCornerRadiusDp = 6
+        applyPreviewPanelStyle(panel, prefs, ThemeColors.Dark, appContext, previewLandscape = false)
+        assertEquals(6f * d, panel.cornerRadius, 0.01f)
+        assertFalse("Docked preview must only round top corners on FrostedGlassPanelDrawable", panel.roundAllCorners)
+    }
+
+    @Test
+    fun topBarKeyboardPreviewRendersConfiguredFourSlotsSamplePredictionsAndHidesWithTopSpacing() {
+        val d = appContext.resources.displayMetrics.density
+        val customSlots = listOf(
+            TopBarSlotCatalog.ACTION_EMOJI,
+            TopBarSlotCatalog.ACTION_ONE_HANDED,
+            TopBarSlotCatalog.ACTION_TOOLS,
+            TopBarSlotCatalog.ACTION_CLIPBOARD
+        )
+        prefs.topBarSlots = customSlots
+        prefs.showTopBar = true
+        prefs.predictiveTextEnabled = true
+        prefs.oneHandedMode = OneHandedMode.LEFT_DOCKED
+        prefs.topCornerRadiusDp = 14
+        prefs.topSpacingDp = 18
+
+        val panel = FrostedGlassPanelDrawable(d)
+        val strip = SuggestionStripView(appContext)
+        val keyFrame = FrameLayout(appContext)
+        val kv = JboardKeyboardView(appContext).apply {
+            previewMode = true
+            preferences = prefs
+        }
+        keyFrame.addView(kv)
+
+        // With showTopBar = true: strip is VISIBLE, displays all 4 configured slots, highlights active toggle, and shows sample predictions.
+        updateTopBarPreviewContainer(
+            panel = panel,
+            strip = strip,
+            keyFrame = keyFrame,
+            kv = kv,
+            prefs = prefs,
+            config = AppearanceConfig(),
+            theme = ThemeColors.Light,
+            previewLandscape = false,
+            showBar = prefs.showTopBar
+        )
+
+        assertEquals("Top bar strip must be VISIBLE when showTopBar is true", View.VISIBLE, strip.visibility)
+        assertEquals("TopBarKeyboardPreview must render all 4 configured topBarSlots", customSlots, strip.topBarSlotsForTest())
+        assertEquals(
+            "TopBarKeyboardPreview must populate sample predictions [Jboard, Tiếng Việt, 한국어]",
+            listOf("Jboard", "Tiếng Việt", "한국어"),
+            strip.visibleSuggestionsForTest()
+        )
+        assertTrue(
+            "Active one-handed toggle slot must be highlighted with active accent color",
+            strip.isCornerSlotHighlightedForTest(TopBarSlotCatalog.LEFT_INNER)
+        )
+        assertEquals("Active slot must use theme accentBlue", ThemeColors.Light.accentBlue, strip.cornerSlotTintForTest(TopBarSlotCatalog.LEFT_INNER))
+        assertEquals("Key frame top padding must be 0 when top bar is shown", 0, keyFrame.paddingTop)
+        assertEquals("Unified panel corner radius must match topCornerRadiusDp", 14f * d, panel.cornerRadius, 0.01f)
+
+        // With showTopBar = false: strip is GONE and topSpacingDp padding is applied above the keys.
+        prefs.showTopBar = false
+        updateTopBarPreviewContainer(
+            panel = panel,
+            strip = strip,
+            keyFrame = keyFrame,
+            kv = kv,
+            prefs = prefs,
+            config = AppearanceConfig(),
+            theme = ThemeColors.Light,
+            previewLandscape = false,
+            showBar = prefs.showTopBar
+        )
+
+        assertEquals("Top bar strip must be GONE when showTopBar is false", View.GONE, strip.visibility)
+        assertEquals("Key frame must apply topSpacingDp padding when top bar is hidden", (18 * d).toInt(), keyFrame.paddingTop)
+    }
+
+    @Test
+    fun feelStudioInterlockDisablesCharacterPreviewWhenKeyPressAnimationIsNotIos() {
+        assertTrue("Character Preview must be enabled for Classic ('ios') animation", isCharacterPreviewEnabledForAnimation("ios"))
+        assertFalse("Character Preview must be disabled for 'bounce' animation", isCharacterPreviewEnabledForAnimation("bounce"))
+        assertFalse("Character Preview must be disabled for 'glow' animation", isCharacterPreviewEnabledForAnimation("glow"))
+        assertFalse("Character Preview must be disabled for 'classic' animation", isCharacterPreviewEnabledForAnimation("classic"))
+
+        assertTrue(
+            "Disabled subtitle must explain why Character Preview is locked",
+            characterPreviewSubtitle("bounce").contains("Classic (Letter Preview)")
+        )
+        assertFalse(
+            "Enabled subtitle must show normal description",
+            characterPreviewSubtitle("ios").contains("Only available")
+        )
+
+        // Verify Feel Studio exposes all 5 sound packs and all 6 haptic patterns.
+        assertEquals("FeelStudioSheet must offer 5 sound packs", 5, FEEL_SOUND_PACKS.size)
+        assertEquals("FeelStudioSheet must offer 6 haptic patterns", 6, FEEL_HAPTIC_PATTERNS.size)
+
+        // Verify Style Studio interlock explanations for Blue Accents & Background Picture over Glass Tint.
+        val presetConfig = AppearanceConfig(customEnabled = true, preset = ThemePreset.OCEAN)
+        assertTrue(
+            "Blue Accents interlock subtitle must mention Custom Preset interaction",
+            blueAccentsInterlockSubtitle(presetConfig, blueAccents = true).contains("Custom Preset")
+        )
+        val colorEditorConfig = AppearanceConfig(
+            customEnabled = true,
+            colorsLight = mapOf("returnKeyBlue" to 0xFFFF0000.toInt())
+        )
+        assertTrue(
+            "Blue Accents interlock subtitle must mention Colour Editor priority",
+            blueAccentsInterlockSubtitle(colorEditorConfig, blueAccents = true).contains("Colour Editor")
+        )
+        val glassTintConfig = AppearanceConfig(glassBackground = true, glassTint = 0xFF007AFF.toInt())
+        assertTrue(
+            "Background Picture interlock note must explain Glass Tint coverage",
+            backgroundOverGlassTintNote(hasBackgroundPicture = true, config = glassTintConfig)!!.contains("Glass Tint")
+        )
+        assertNull(
+            "No background interlock note when no picture is set",
+            backgroundOverGlassTintNote(hasBackgroundPicture = false, config = glassTintConfig)
+        )
     }
 }
