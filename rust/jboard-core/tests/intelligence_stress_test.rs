@@ -38,6 +38,10 @@ fn load_real_state(state_dir: PathBuf) -> JboardCoreState {
         ko_jamo_fst: load_fst("ko_jamo.fst"),
         vi_ngram_fst: load_fst("vi_ngrams.fst"),
         ko_ngram_fst: load_fst("ko_ngrams.fst"),
+        en_ngram_fst: load_fst("en_ngrams.fst"),
+        en_misspellings_fst: load_fst("en_misspellings.fst"),
+        ko_spacing_fst: load_fst("ko_spacing.fst"),
+        ko_hanja_fst: load_fst("ko_hanja.fst"),
         spatial: SpatialModel::new(),
         vi_telex: ViTelexEngine::new(),
         ko_hangul: KoHangulEngine::new(),
@@ -45,6 +49,8 @@ fn load_real_state(state_dir: PathBuf) -> JboardCoreState {
         personal_ngrams: PersonalNgramStore::new(),
         state_dir,
         bilingual_en_vi: false,
+        ko_hanja_enabled: true,
+        ko_double_tap_tense: false,
     }
 }
 

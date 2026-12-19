@@ -42,11 +42,17 @@ pub struct AutocorrectContext<'a> {
     pub ko_jamo_fst: &'a LexiconFst,
     pub vi_ngram_fst: &'a LexiconFst,
     pub ko_ngram_fst: &'a LexiconFst,
+    pub en_ngram_fst: &'a LexiconFst,
+    pub en_misspellings_fst: &'a LexiconFst,
+    pub ko_spacing_fst: &'a LexiconFst,
+    pub ko_hanja_fst: &'a LexiconFst,
     pub personal_ngrams: &'a PersonalNgramStore,
     pub text_replacement: &'a TextReplacementEngine,
     pub spatial: &'a SpatialModel,
     pub vi_telex_config: ViTelexConfig,
     pub bilingual_en_vi: bool,
+    pub ko_hanja_enabled: bool,
+    pub ko_double_tap_tense: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -161,6 +167,45 @@ pub fn autocorrect_word(ctx: &AutocorrectContext<'_>) -> Option<String> {
 
     let lower_typed = typed.to_lowercase();
 
+    // NEVER correct words already learned in personal_ngrams or personal dictionary.
+    if ctx.personal_ngrams.unigram_count(lang_tag, &lower_typed) > 0 {
+        return None;
+    }
+    if is_in_personal_dict(ctx.text_replacement, lang_tag, &lower_typed) {
+        return None;
+    }
+    if ctx.lang_code == LANG_VI && ctx.bilingual_en_vi {
+        if ctx.personal_ngrams.unigram_count("en", &lower_typed) > 0 {
+            return None;
+        }
+        if is_in_personal_dict(ctx.text_replacement, "en", &lower_typed) {
+            return None;
+        }
+    }
+
+    // O(1) curated English misspellings FST fast-path (`tommorow->tomorrow`, `definately->definitely`,
+    // `seperate->separate`, `calender->calendar`, `accomodate->accommodate`, `occured->occurred`).
+    // Runs after ALL-CAPS / camelCase / blocked / personal-dictionary guardrails.
+    if (ctx.lang_code == LANG_EN || (ctx.lang_code == LANG_VI && ctx.bilingual_en_vi))
+        && lower_typed.is_ascii()
+        && !ctx.en_misspellings_fst.is_empty()
+        && !ctx.personal_ngrams.is_blocked("en", typed)
+    {
+        if let Some((correction, _)) = ctx
+            .en_misspellings_fst
+            .lookup_mapped_exact(&lower_typed, 1)
+            .into_iter()
+            .next()
+        {
+            if correction != lower_typed
+                && !ctx.personal_ngrams.is_blocked("en", &correction)
+                && (lang_tag == "en" || !ctx.personal_ngrams.is_blocked(lang_tag, &correction))
+            {
+                return Some(apply_casing(&correction, casing));
+            }
+        }
+    }
+
     // NEVER correct valid words in active FST.
     // In VI mode, web-scraped FST corpora can contain low-frequency phonotactically invalid typos
     // (e.g. "khômg", "đưọc", "ngưòi", "viêt"). Valid Vietnamese syllables (`is_valid_vi_syllable`)
@@ -198,23 +243,29 @@ pub fn autocorrect_word(ctx: &AutocorrectContext<'_>) -> Option<String> {
             } else {
                 return None;
             }
+        } else if ctx.lang_code == LANG_KO
+            && !ctx.ko_spacing_fst.is_empty()
+            && char_count >= crate::ko_spacing::MIN_SPACING_SYLLABLES
+        {
+            // Unspaced Korean chat phrases (e.g. "먹고싶어", "오늘뭐해") can appear in web-scraped
+            // ko.fst; delegate to ko_spacing::split_ko_phrase which strictly protects canonical
+            // single words (e.g. 안녕하세요, 감사합니다) via WHOLE_WORD_PROTECTION & CORE_WORD_PROTECT_FREQ.
+            if let Some(res) = crate::ko_spacing::split_ko_phrase(
+                &lower_typed,
+                ctx.ko_fst,
+                ctx.ko_ngram_fst,
+                ctx.ko_spacing_fst,
+            ) {
+                let any_blocked = res
+                    .spaced
+                    .split_whitespace()
+                    .any(|tok| ctx.personal_ngrams.is_blocked("ko", tok));
+                if !any_blocked {
+                    return Some(res.spaced);
+                }
+            }
+            return None;
         } else {
-            return None;
-        }
-    }
-
-    // NEVER correct words already learned in personal_ngrams or personal dictionary.
-    if ctx.personal_ngrams.unigram_count(lang_tag, &lower_typed) > 0 {
-        return None;
-    }
-    if is_in_personal_dict(ctx.text_replacement, lang_tag, &lower_typed) {
-        return None;
-    }
-    if ctx.lang_code == LANG_VI && ctx.bilingual_en_vi {
-        if ctx.personal_ngrams.unigram_count("en", &lower_typed) > 0 {
-            return None;
-        }
-        if is_in_personal_dict(ctx.text_replacement, "en", &lower_typed) {
             return None;
         }
     }
@@ -248,7 +299,7 @@ pub fn autocorrect_word(ctx: &AutocorrectContext<'_>) -> Option<String> {
     let ngram_fst = match ctx.lang_code {
         LANG_VI => Some(ctx.vi_ngram_fst),
         LANG_KO => Some(ctx.ko_ngram_fst),
-        _ => None,
+        _ => Some(ctx.en_ngram_fst),
     };
 
     let mut candidates: Vec<Candidate> = Vec::with_capacity(24);
@@ -282,7 +333,33 @@ pub fn autocorrect_word(ctx: &AutocorrectContext<'_>) -> Option<String> {
                 }
             }
         }
-        LANG_KO => generate_ko_candidates(ctx, &lower_typed, &mut candidates),
+        LANG_KO => {
+            generate_ko_candidates(ctx, &lower_typed, &mut candidates);
+            // Unspaced Korean phrase fallback via ko_spacing.fst (e.g. 먹고싶어->먹고 싶어,
+            // 오늘뭐해->오늘 뭐해), only when no strong single-word KO typo candidate exists.
+            if !ctx.ko_spacing_fst.is_empty()
+                && !candidates.iter().any(|c| {
+                    !c.is_split
+                        && c.edit_cost <= 0.85
+                        && !ctx.personal_ngrams.is_blocked("ko", &c.word)
+                })
+            {
+                if let Some(res) = crate::ko_spacing::split_ko_phrase(
+                    &lower_typed,
+                    ctx.ko_fst,
+                    ctx.ko_ngram_fst,
+                    ctx.ko_spacing_fst,
+                ) {
+                    let any_blocked = res
+                        .spaced
+                        .split_whitespace()
+                        .any(|tok| ctx.personal_ngrams.is_blocked("ko", tok));
+                    if !any_blocked {
+                        push_candidate_ext(&mut candidates, &res.spaced, 800_000, 0.45, true, false);
+                    }
+                }
+            }
+        }
         _ => {
             generate_en_candidates_tagged(ctx, &lower_typed, &mut candidates, false);
             let best_single_en = best_strong_single_word_en_freq(ctx, &candidates);
@@ -424,7 +501,7 @@ pub fn autocorrect_word(ctx: &AutocorrectContext<'_>) -> Option<String> {
         };
         let ctx_bonus = if cand.from_en && ctx.lang_code == LANG_VI {
             context_score_bonus(
-                None,
+                Some(ctx.en_ngram_fst),
                 ctx.personal_ngrams,
                 "en",
                 &prev2_norm,
@@ -2246,11 +2323,17 @@ mod tests {
                 ko_jamo_fst: &empty,
                 vi_ngram_fst: &empty,
                 ko_ngram_fst: &empty,
+                en_ngram_fst: &empty,
+                en_misspellings_fst: &empty,
+                ko_spacing_fst: &empty,
+                ko_hanja_fst: &empty,
                 personal_ngrams: &personal,
                 text_replacement: &tr,
                 spatial: &spatial,
                 vi_telex_config: ViTelexConfig::default(),
                 bilingual_en_vi: false,
+                ko_hanja_enabled: true,
+                ko_double_tap_tense: false,
             })
         };
 
@@ -2289,11 +2372,17 @@ mod tests {
                 ko_jamo_fst: &empty,
                 vi_ngram_fst: &empty,
                 ko_ngram_fst: &empty,
+                en_ngram_fst: &empty,
+                en_misspellings_fst: &empty,
+                ko_spacing_fst: &empty,
+                ko_hanja_fst: &empty,
                 personal_ngrams: &personal,
                 text_replacement: &tr,
                 spatial: &spatial,
                 vi_telex_config: cfg,
                 bilingual_en_vi: false,
+                ko_hanja_enabled: true,
+                ko_double_tap_tense: false,
             })
         };
 
@@ -2368,11 +2457,17 @@ mod tests {
                 ko_jamo_fst: &empty,
                 vi_ngram_fst: &empty,
                 ko_ngram_fst: &empty,
+                en_ngram_fst: &empty,
+                en_misspellings_fst: &empty,
+                ko_spacing_fst: &empty,
+                ko_hanja_fst: &empty,
                 personal_ngrams: p,
                 text_replacement: t,
                 spatial: &spatial,
                 vi_telex_config: ViTelexConfig::default(),
                 bilingual_en_vi: true,
+                ko_hanja_enabled: true,
+                ko_double_tap_tense: false,
             })
         };
 
