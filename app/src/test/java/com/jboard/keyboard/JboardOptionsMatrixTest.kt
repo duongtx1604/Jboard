@@ -17,6 +17,7 @@ import com.jboard.keyboard.layout.LanguageLayout
 import com.jboard.keyboard.layout.OneHandedMode
 import com.jboard.keyboard.service.JboardInputMethodService
 import com.jboard.keyboard.settings.KeyboardPreferences
+import com.jboard.keyboard.settings.TopBarSlotCatalog
 import com.jboard.keyboard.ui.TypingHarness
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -763,6 +764,110 @@ class JboardOptionsMatrixTest {
         prefs.notifyPersonalNgramsChanged()
         val secondTs = rawPrefs.getLong("personal_ngrams_reload_at", 0L)
         assertTrue("second call updates timestamp beyond stale value ($secondTs >= $beforeSecond)", secondTs >= beforeSecond && secondTs > 1L)
+    }
+
+    @Test
+    fun topBarSlotPreferences_defaultsRoundTripNormalizationAndSwap() {
+        val rawPrefs = appContext.getSharedPreferences("jboard_prefs", Context.MODE_PRIVATE)
+        val prefs = KeyboardPreferences(appContext)
+
+        // 1) Defaults match TopBarSlotCatalog across all 4 properties and aggregate list
+        assertEquals(TopBarSlotCatalog.ACTION_DICTATION, prefs.topBarSlotLeftOuter)
+        assertEquals(TopBarSlotCatalog.ACTION_NONE, prefs.topBarSlotLeftInner)
+        assertEquals(TopBarSlotCatalog.ACTION_NONE, prefs.topBarSlotRightInner)
+        assertEquals(TopBarSlotCatalog.ACTION_CLIPBOARD, prefs.topBarSlotRightOuter)
+        assertEquals(TopBarSlotCatalog.DEFAULT_SLOTS, prefs.topBarSlots)
+
+        // 2) Round-trip all 4 individual topBarSlot* prefs and verify fresh instance persistence
+        prefs.topBarSlotLeftOuter = TopBarSlotCatalog.ACTION_EMOJI
+        prefs.topBarSlotLeftInner = TopBarSlotCatalog.ACTION_UNDO
+        prefs.topBarSlotRightInner = TopBarSlotCatalog.ACTION_REDO
+        prefs.topBarSlotRightOuter = TopBarSlotCatalog.ACTION_SETTINGS
+
+        assertEquals(TopBarSlotCatalog.ACTION_EMOJI, rawPrefs.getString("top_bar_slot_left_outer", null))
+        assertEquals(TopBarSlotCatalog.ACTION_UNDO, rawPrefs.getString("top_bar_slot_left_inner", null))
+        assertEquals(TopBarSlotCatalog.ACTION_REDO, rawPrefs.getString("top_bar_slot_right_inner", null))
+        assertEquals(TopBarSlotCatalog.ACTION_SETTINGS, rawPrefs.getString("top_bar_slot_right_outer", null))
+
+        val reloaded = KeyboardPreferences(appContext)
+        assertEquals(TopBarSlotCatalog.ACTION_EMOJI, reloaded.topBarSlotLeftOuter)
+        assertEquals(TopBarSlotCatalog.ACTION_UNDO, reloaded.topBarSlotLeftInner)
+        assertEquals(TopBarSlotCatalog.ACTION_REDO, reloaded.topBarSlotRightInner)
+        assertEquals(TopBarSlotCatalog.ACTION_SETTINGS, reloaded.topBarSlotRightOuter)
+        assertEquals(
+            listOf(
+                TopBarSlotCatalog.ACTION_EMOJI,
+                TopBarSlotCatalog.ACTION_UNDO,
+                TopBarSlotCatalog.ACTION_REDO,
+                TopBarSlotCatalog.ACTION_SETTINGS
+            ),
+            reloaded.topBarSlots
+        )
+
+        // 3) Unknown/invalid values normalize cleanly to "none"
+        reloaded.topBarSlotLeftInner = "not_a_real_action"
+        assertEquals(TopBarSlotCatalog.ACTION_NONE, reloaded.topBarSlotLeftInner)
+        assertEquals(TopBarSlotCatalog.ACTION_NONE, KeyboardPreferences(appContext).topBarSlotLeftInner)
+
+        // 4) Bulk setter persists & normalizes
+        reloaded.topBarSlots = listOf(
+            TopBarSlotCatalog.ACTION_COPY,
+            "bogus_id",
+            TopBarSlotCatalog.ACTION_PASTE,
+            TopBarSlotCatalog.ACTION_HIDE
+        )
+        assertEquals(
+            listOf(
+                TopBarSlotCatalog.ACTION_COPY,
+                TopBarSlotCatalog.ACTION_NONE,
+                TopBarSlotCatalog.ACTION_PASTE,
+                TopBarSlotCatalog.ACTION_HIDE
+            ),
+            KeyboardPreferences(appContext).topBarSlots
+        )
+
+        // 5) Swap semantics: placing an action already in another slot swaps the two slots cleanly
+        val afterSwap1 = reloaded.setTopBarSlotWithSwap(TopBarSlotCatalog.LEFT_OUTER, TopBarSlotCatalog.ACTION_PASTE)
+        assertEquals(
+            listOf(
+                TopBarSlotCatalog.ACTION_PASTE,
+                TopBarSlotCatalog.ACTION_NONE,
+                TopBarSlotCatalog.ACTION_COPY,
+                TopBarSlotCatalog.ACTION_HIDE
+            ),
+            afterSwap1
+        )
+        assertEquals(afterSwap1, KeyboardPreferences(appContext).topBarSlots)
+
+        // Moving an action into an empty ("none") slot swaps "none" back to the origin slot
+        val afterSwap2 = reloaded.setTopBarSlotWithSwap(TopBarSlotCatalog.LEFT_INNER, TopBarSlotCatalog.ACTION_HIDE)
+        assertEquals(
+            listOf(
+                TopBarSlotCatalog.ACTION_PASTE,
+                TopBarSlotCatalog.ACTION_HIDE,
+                TopBarSlotCatalog.ACTION_COPY,
+                TopBarSlotCatalog.ACTION_NONE
+            ),
+            afterSwap2
+        )
+
+        // Setting the same action is a no-op; out-of-range index leaves slots untouched; setting "none" clears only target slot
+        assertEquals(afterSwap2, reloaded.setTopBarSlotWithSwap(TopBarSlotCatalog.LEFT_OUTER, TopBarSlotCatalog.ACTION_PASTE))
+        assertEquals(afterSwap2, reloaded.setTopBarSlotWithSwap(-1, TopBarSlotCatalog.ACTION_SETTINGS))
+        assertEquals(afterSwap2, reloaded.setTopBarSlotWithSwap(4, TopBarSlotCatalog.ACTION_SETTINGS))
+        val afterClear = reloaded.setTopBarSlotWithSwap(TopBarSlotCatalog.LEFT_INNER, TopBarSlotCatalog.ACTION_NONE)
+        assertEquals(
+            listOf(
+                TopBarSlotCatalog.ACTION_PASTE,
+                TopBarSlotCatalog.ACTION_NONE,
+                TopBarSlotCatalog.ACTION_COPY,
+                TopBarSlotCatalog.ACTION_NONE
+            ),
+            afterClear
+        )
+        assertEquals(afterClear, KeyboardPreferences(appContext).topBarSlots)
+        val nonNone = afterClear.filter { it != TopBarSlotCatalog.ACTION_NONE }
+        assertEquals("non-none actions must remain unique after swaps", nonNone.toSet().size, nonNone.size)
     }
 
     // =========================================================================

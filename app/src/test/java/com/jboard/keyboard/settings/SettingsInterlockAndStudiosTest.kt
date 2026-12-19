@@ -10,14 +10,24 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import com.jboard.keyboard.i18n.I18n
 import com.jboard.keyboard.layout.LanguageLayout
 import com.jboard.keyboard.layout.OneHandedMode
@@ -31,10 +41,12 @@ import com.jboard.keyboard.settings.ui.IOSAlertSpec
 import com.jboard.keyboard.settings.ui.IOSSettingsTheme
 import com.jboard.keyboard.settings.ui.JboardActionSheet
 import com.jboard.keyboard.settings.ui.JboardActionSheetSpec
+import com.jboard.keyboard.settings.ui.JboardSettingsScreen
 import com.jboard.keyboard.settings.ui.KeysContentSheet
 import com.jboard.keyboard.settings.ui.KoreanSettingsSheet
 import com.jboard.keyboard.settings.ui.SPLIT_NARROW_CHEONJIIN_NOTE
 import com.jboard.keyboard.settings.ui.SettingsDialogs
+import com.jboard.keyboard.settings.ui.SettingsTab
 import com.jboard.keyboard.settings.ui.SizePositionStudioSheet
 import com.jboard.keyboard.settings.ui.SizeStudioMode
 import com.jboard.keyboard.settings.ui.TopBarSlotWarningKind
@@ -896,5 +908,221 @@ class SettingsInterlockAndStudiosTest {
             ReflectionHelpers.setStaticField(Build::class.java, "BRAND", prevBrand)
             ReflectionHelpers.setStaticField(Build::class.java, "MODEL", prevModel)
         }
+    }
+
+    // ------------------------------------------------------------------ 10. Settings v3 Completeness & Zero-Duplicate Audit
+
+    @Test
+    fun settingsV3CompletenessAndZeroDuplicateAudit() {
+        compose.setContent {
+            IOSSettingsTheme {
+                JboardSettingsScreen(prefs)
+            }
+        }
+        compose.waitForIdle()
+
+        fun openTab(tab: SettingsTab) {
+            compose.onNodeWithTag("tab_${tab.name}").performClick()
+            compose.waitForIdle()
+            compose.mainClock.advanceTimeBy(400)
+            compose.waitForIdle()
+            compose.onNodeWithTag("page_${tab.name}").assertIsDisplayed()
+        }
+
+        fun tapInContainer(containerTag: String, text: String) {
+            compose.onNode(
+                hasAnyAncestor(hasTestTag(containerTag))
+                    .and(hasText(text))
+                    .and(hasClickAction())
+            )
+                .performScrollTo()
+                .performSemanticsAction(SemanticsActions.OnClick)
+            compose.waitForIdle()
+        }
+
+        fun closeTopOverlay(overlayTag: String) {
+            compose.onNode(
+                hasAnyAncestor(hasTestTag(overlayTag))
+                    .and(hasText("Done"))
+                    .and(hasClickAction())
+            )
+                .performSemanticsAction(SemanticsActions.OnClick)
+            compose.waitForIdle()
+            compose.onNodeWithTag(overlayTag).assertDoesNotExist()
+        }
+
+        // (a) All 5 tabs render cleanly with zero crashes + (c) Zero duplicate preference titles across the 5 main tabs
+        val nonPrefLabels = setOf("Open Settings", "Choose", "Done", "1", "2", "3", "Try the keyboard here…")
+        val titleLocations = LinkedHashMap<String, MutableList<Pair<SettingsTab, String>>>()
+        for (tab in SettingsTab.entries) {
+            openTab(tab)
+            val nodes = compose.onAllNodes(hasAnyAncestor(hasTestTag("page_${tab.name}")), useUnmergedTree = false)
+                .fetchSemanticsNodes()
+            val tabTitles = ArrayList<String>()
+            for (n in nodes) {
+                val isInteractiveRow =
+                    n.config.getOrNull(SemanticsActions.OnClick) != null ||
+                        n.config.getOrNull(SemanticsProperties.Role) == Role.Switch
+                if (!isInteractiveRow) continue
+                val texts = n.config.getOrNull(SemanticsProperties.Text)?.map { it.text }.orEmpty()
+                val title = texts.firstOrNull()?.trim().orEmpty()
+                if (title.isEmpty() || title in nonPrefLabels) continue
+                val subtitle = texts.getOrNull(1)?.trim().orEmpty()
+                tabTitles += title
+                titleLocations.getOrPut(title) { mutableListOf() }.add(tab to subtitle)
+            }
+            val intraTabDups = tabTitles.groupingBy { it }.eachCount().filterValues { it > 1 }.keys
+            assertTrue("Duplicate preference titles inside ${tab.name}: $intraTabDups", intraTabDups.isEmpty())
+        }
+
+        val crossTabDups = titleLocations.filterValues { it.size > 1 }
+        // Only known intentional cross-tab homonym: Typing sentence auto-cap vs Dictation voice auto-cap
+        // (distinct prefs: autoCapitalizationEnabled vs dictationAutoPunctuation; JboardUxWave4Test asserts exact text).
+        val unexpectedCrossTabDups = crossTabDups.filterKeys { it != "Auto-Capitalization" }
+        assertTrue("Unexpected duplicate preference titles across the 5 main tabs: $unexpectedCrossTabDups", unexpectedCrossTabDups.isEmpty())
+        crossTabDups["Auto-Capitalization"]?.let { occ ->
+            assertEquals("Auto-Capitalization should appear only in TYPING and TOOLS (Dictation)", setOf(SettingsTab.TYPING, SettingsTab.TOOLS), occ.map { it.first }.toSet())
+            assertEquals("Auto-Capitalization rows must have distinct subtitles", occ.size, occ.map { it.second }.toSet().size)
+        }
+
+        // (b) Every Studio & sub-sheet (all 12) opens and closes cleanly + (d) Top Corner Radius placement audit
+        val openedSheets = mutableListOf<String>()
+
+        // 1. SizePositionStudioSheet (+ verify Top Corner Radius IS here)
+        openTab(SettingsTab.KEYBOARD)
+        tapInContainer("page_KEYBOARD", "Adjust Keyboard Size & Position")
+        compose.onNodeWithTag("size_position_studio").assertExists()
+        compose.onNodeWithTag("slider_top_corner_radius").assertExists()
+        assertTrue(
+            "Top Corner Radius must exist inside SizePositionStudioSheet",
+            compose.onAllNodesWithText("Top Corner Radius").fetchSemanticsNodes().isNotEmpty()
+        )
+        openedSheets += "SizePositionStudioSheet"
+        closeTopOverlay("size_position_studio")
+
+        // 2. StyleStudioSheet & 3. ColorEditorSheet (nested)
+        tapInContainer("page_KEYBOARD", "Keyboard Style & Colours")
+        compose.onNodeWithTag("style_studio").assertExists()
+        openedSheets += "StyleStudioSheet"
+        tapInContainer("style_studio", "Colour Editor")
+        compose.onNodeWithTag("color_editor").assertExists()
+        openedSheets += "ColorEditorSheet"
+        closeTopOverlay("color_editor")
+        closeTopOverlay("style_studio")
+
+        // 4. FeelStudioSheet & 5. EmojiToolsSheet (nested)
+        tapInContainer("page_KEYBOARD", "Fonts, Emoji, Sound & Haptics")
+        compose.onNodeWithTag("feel_studio").assertExists()
+        openedSheets += "FeelStudioSheet"
+        tapInContainer("feel_studio", "Jboard Emoji")
+        compose.onNodeWithTag("emoji_tools_sheet").assertExists()
+        openedSheets += "EmojiToolsSheet"
+        closeTopOverlay("emoji_tools_sheet")
+        closeTopOverlay("feel_studio")
+
+        // 6. TopBarStudioSheet (+ verify Top Corner Radius is NOT here)
+        openTab(SettingsTab.LANGUAGES)
+        tapInContainer("page_LANGUAGES", "Top Bar & 4 Corner Buttons")
+        compose.onNodeWithTag("top_bar_studio").assertExists()
+        compose.onNodeWithTag("slider_top_corner_radius").assertDoesNotExist()
+        assertTrue(
+            "Top Corner Radius must NOT appear inside TopBarStudioSheet",
+            compose.onAllNodesWithText("Top Corner Radius").fetchSemanticsNodes().isEmpty()
+        )
+        openedSheets += "TopBarStudioSheet"
+        closeTopOverlay("top_bar_studio")
+
+        // 7. BottomBarMenusSheet
+        tapInContainer("page_LANGUAGES", "Bottom Bar & Quick Menus")
+        compose.onNodeWithTag("bottom_bar_studio").assertExists()
+        openedSheets += "BottomBarMenusSheet"
+        closeTopOverlay("bottom_bar_studio")
+
+        // 8. KeysContentSheet
+        tapInContainer("page_LANGUAGES", "Keys, Symbols & Custom Layouts")
+        compose.onNodeWithTag("keys_content_studio").assertExists()
+        openedSheets += "KeysContentSheet"
+        closeTopOverlay("keys_content_studio")
+
+        // 9. VietnameseSettingsSheet
+        tapInContainer("page_LANGUAGES", "Vietnamese")
+        compose.onNodeWithTag("vietnamese_settings_sheet").assertExists()
+        openedSheets += "VietnameseSettingsSheet"
+        closeTopOverlay("vietnamese_settings_sheet")
+
+        // 10. KoreanSettingsSheet
+        tapInContainer("page_LANGUAGES", "Korean")
+        compose.onNodeWithTag("korean_settings_sheet").assertExists()
+        openedSheets += "KoreanSettingsSheet"
+        closeTopOverlay("korean_settings_sheet")
+
+        // 11. GesturesSheet
+        openTab(SettingsTab.TYPING)
+        tapInContainer("page_TYPING", "Swipe & Cursor Gestures")
+        compose.onNodeWithTag("gestures_sheet").assertExists()
+        openedSheets += "GesturesSheet"
+        closeTopOverlay("gestures_sheet")
+
+        // 12. TouchAccuracySheet
+        tapInContainer("page_TYPING", "Touch Accuracy")
+        compose.onNodeWithTag("touch_accuracy_sheet").assertExists()
+        openedSheets += "TouchAccuracySheet"
+        closeTopOverlay("touch_accuracy_sheet")
+
+        assertEquals(
+            setOf(
+                "SizePositionStudioSheet",
+                "StyleStudioSheet",
+                "ColorEditorSheet",
+                "FeelStudioSheet",
+                "TopBarStudioSheet",
+                "BottomBarMenusSheet",
+                "KeysContentSheet",
+                "VietnameseSettingsSheet",
+                "KoreanSettingsSheet",
+                "GesturesSheet",
+                "TouchAccuracySheet",
+                "EmojiToolsSheet"
+            ),
+            openedSheets.toSet()
+        )
+
+        // (e) vi.json covers every Top Bar slot/action & Studio string (present and non-blank)
+        val viJsonText = appContext.assets.open("i18n/vi.json").bufferedReader(Charsets.UTF_8).use { it.readText() }
+        val viJson = org.json.JSONObject(viJsonText)
+        val requiredViStrings = buildList {
+            for (slot in TopBarSlotCatalog.SLOTS) add(slot.label)
+            for (action in TopBarSlotCatalog.ACTIONS) {
+                add(action.label)
+                add(action.subtitle)
+            }
+            addAll(
+                listOf(
+                    "Look & Size", "Layout", "Typing", "Tools", "About",
+                    "Size & Position", "Adjust Keyboard Size & Position",
+                    "Appearance & Style", "Keyboard Style & Colours",
+                    "Fonts, Effects & Sound", "Fonts, Emoji, Sound & Haptics",
+                    "Top Bar", "Top Bar & 4 Corner Buttons",
+                    "Bottom Bar", "Bottom Bar & Quick Menus", "Bottom Bar & Menus",
+                    "Keys & Layouts", "Keys, Symbols & Custom Layouts", "Keys & Content",
+                    "Languages & Input Methods", "Vietnamese", "Korean",
+                    "Style Studio", "Feel Studio", "Corner Action Slots",
+                    "Show Top Bar", "Predictive Text", "Toolbar Tools (⋮)",
+                    "Top Corner Radius", "Top Padding (Hidden Bar)",
+                    "Left 1", "Left 2", "Right 2", "Right 1",
+                    "Left 1 (Outer)", "Left 2 (Inner)", "Right 2 (Inner)", "Right 1 (Outer)",
+                    "Vietnamese Input Method", "Vietnamese Tone Style (Modern Jboard)", "Bilingual EN + VI",
+                    "Korean Layout", "Korean Hanja Suggestions",
+                    "Long-Press for Tense Consonants", "Double-Tap for Tense Consonants",
+                    "Swipe & Cursor Gestures", "Gestures", "Touch Accuracy", "Emoji Tools",
+                    "Spacebar Swipe Action", "Drag Selected Text", "Swipe Top Bar to Undo and Redo",
+                    "Dynamic Hit-Target Resizing", "Adaptive Touch Offset", "Reset Learned Touch Offsets",
+                    "Hidden & Ignored Words", "Smart Fix for Vietnamese & Korean",
+                    "Incognito & Privacy", "Backup & Share"
+                )
+            )
+        }.distinct()
+        val missingVi = requiredViStrings.filter { key -> !viJson.has(key) || viJson.optString(key).isBlank() }
+        assertTrue("vi.json missing or blank Top Bar / Studio strings: $missingVi", missingVi.isEmpty())
     }
 }
