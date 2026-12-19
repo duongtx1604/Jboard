@@ -9,6 +9,7 @@
 
 use crate::jni_bridge::{LANG_KO, LANG_VI};
 use crate::lexicon_fst::{decompose_ko_jamo, fold_vi_ascii, LexiconFst};
+use crate::personal_ngram::PersonalNgramStore;
 use crate::spatial_model::SpatialModel;
 use std::collections::HashSet;
 
@@ -22,12 +23,17 @@ const MAX_CAND_KEYS: usize = 32;
 /// Immutable context for a single glide-typing decode query.
 pub struct GlideContext<'a> {
     pub lang_code: i32,
+    pub prev1: &'a str,
     pub spatial: &'a SpatialModel,
     pub en_fst: &'a LexiconFst,
     pub vi_fst: &'a LexiconFst,
     pub ko_fst: &'a LexiconFst,
     pub vi_folded_fst: &'a LexiconFst,
     pub ko_jamo_fst: &'a LexiconFst,
+    pub en_ngram_fst: &'a LexiconFst,
+    pub vi_ngram_fst: &'a LexiconFst,
+    pub ko_ngram_fst: &'a LexiconFst,
+    pub personal_ngrams: &'a PersonalNgramStore,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -70,11 +76,30 @@ pub fn decode_glide(
         return Vec::new();
     }
 
-    // 3. Score candidates with stack-allocated DP path alignment + start/end anchors + frequency.
+    // 3. Score candidates with stack-allocated DP path alignment + start/end anchors + frequency
+    //    + prev1 contextual bigram rescoring (static n-gram FST + personal n-grams).
     let start_key = runs[0].ch;
     let end_key = runs[runs.len() - 1].ch;
-    let mut scored: Vec<ScoredCandidate> = Vec::with_capacity(raw_candidates.len());
+    let prev1_norm = ctx.prev1.trim().to_lowercase();
+    let lang_tag = match ctx.lang_code {
+        LANG_VI => "vi",
+        LANG_KO => "ko",
+        _ => "en",
+    };
+    let ngram_fst = match ctx.lang_code {
+        LANG_VI => ctx.vi_ngram_fst,
+        LANG_KO => ctx.ko_ngram_fst,
+        _ => ctx.en_ngram_fst,
+    };
+    let personal_ctx = if !prev1_norm.is_empty() {
+        ctx.personal_ngrams
+            .predict_with_context(lang_tag, "", &prev1_norm, 24)
+    } else {
+        Vec::new()
+    };
 
+    let mut scored: Vec<ScoredCandidate> = Vec::with_capacity(raw_candidates.len());
+    let mut bi_key = String::with_capacity(prev1_norm.len() + 32);
     let mut dedup_buf = ['\0'; MAX_CAND_KEYS];
     for (word, freq) in raw_candidates {
         let key_len = extract_dedup_key_seq(ctx.lang_code, &word, &mut dedup_buf);
@@ -102,7 +127,31 @@ pub fn decode_glide(
         }
 
         let freq_term = ((freq as f64) + 1.0).ln();
-        let score = freq_term * 0.45 - align_cost * 3.2 - start_cost * 3.0 - end_cost * 3.0;
+        let word_lower = word.to_lowercase();
+        let mut ctx_bonus = 0.0f64;
+        if !prev1_norm.is_empty() {
+            if !ngram_fst.is_empty() {
+                bi_key.clear();
+                bi_key.push_str(&prev1_norm);
+                bi_key.push('\t');
+                bi_key.push_str(&word_lower);
+                if let Some(bi_weight) = ngram_fst.get(&bi_key) {
+                    if bi_weight > 0 {
+                        ctx_bonus += 2.2 + 0.35 * ((bi_weight as f64) + 1.0).ln();
+                    }
+                }
+            }
+            if let Some((_, cnt)) = personal_ctx.iter().find(|(w, _)| w == &word_lower) {
+                ctx_bonus += 2.6 + 0.45 * ((*cnt as f64) + 1.0).ln();
+            }
+        }
+        let uni_cnt = ctx.personal_ngrams.unigram_count(lang_tag, &word_lower);
+        if uni_cnt > 0 {
+            ctx_bonus += 0.45 + 0.15 * ((uni_cnt as f64) + 1.0).ln();
+        }
+
+        let score =
+            freq_term * 0.45 - align_cost * 3.2 - start_cost * 3.0 - end_cost * 3.0 + ctx_bonus;
         scored.push(ScoredCandidate { word, score });
     }
 
@@ -623,14 +672,20 @@ mod tests {
         ])
         .unwrap();
         let empty = LexiconFst::empty();
+        let personal = PersonalNgramStore::new();
         let ctx = GlideContext {
             lang_code: LANG_EN,
+            prev1: "",
             spatial: &spatial,
             en_fst: &en_fst,
             vi_fst: &empty,
             ko_fst: &empty,
             vi_folded_fst: &empty,
             ko_jamo_fst: &empty,
+            en_ngram_fst: &empty,
+            vi_ngram_fst: &empty,
+            ko_ngram_fst: &empty,
+            personal_ngrams: &personal,
         };
 
         let (xs, ys) = simulate_swipe(&['h', 'e', 'l', 'o'], &map);
@@ -664,14 +719,20 @@ mod tests {
         ])
         .unwrap();
         let empty = LexiconFst::empty();
+        let personal = PersonalNgramStore::new();
         let ctx = GlideContext {
             lang_code: LANG_VI,
+            prev1: "",
             spatial: &spatial,
             en_fst: &empty,
             vi_fst: &vi_fst,
             ko_fst: &empty,
             vi_folded_fst: &vi_folded_fst,
             ko_jamo_fst: &empty,
+            en_ngram_fst: &empty,
+            vi_ngram_fst: &empty,
+            ko_ngram_fst: &empty,
+            personal_ngrams: &personal,
         };
 
         let (xs, ys) = simulate_swipe(&['k', 'h', 'o', 'n', 'g'], &map);
@@ -707,14 +768,20 @@ mod tests {
         ])
         .unwrap();
         let empty = LexiconFst::empty();
+        let personal = PersonalNgramStore::new();
         let ctx = GlideContext {
             lang_code: LANG_KO,
+            prev1: "",
             spatial: &spatial,
             en_fst: &empty,
             vi_fst: &empty,
             ko_fst: &ko_fst,
             vi_folded_fst: &empty,
             ko_jamo_fst: &ko_jamo_fst,
+            en_ngram_fst: &empty,
+            vi_ngram_fst: &empty,
+            ko_ngram_fst: &empty,
+            personal_ngrams: &personal,
         };
 
         // Swipe "안녕": ㅇ -> ㅏ -> ㄴ -> ㅕ -> ㅇ (double ㄴ collapses cleanly on swipe).
@@ -738,14 +805,20 @@ mod tests {
         let (spatial, _) = build_qwerty_spatial(LANG_EN);
         let en_fst = LexiconFst::build_from_pairs(&[("hello", 10_000)]).unwrap();
         let empty = LexiconFst::empty();
+        let personal = PersonalNgramStore::new();
         let ctx = GlideContext {
             lang_code: LANG_EN,
+            prev1: "",
             spatial: &spatial,
             en_fst: &en_fst,
             vi_fst: &empty,
             ko_fst: &empty,
             vi_folded_fst: &empty,
             ko_jamo_fst: &empty,
+            en_ngram_fst: &empty,
+            vi_ngram_fst: &empty,
+            ko_ngram_fst: &empty,
+            personal_ngrams: &personal,
         };
 
         assert!(decode_glide(&ctx, &[], &[], 3).is_empty());
@@ -786,14 +859,20 @@ mod tests {
         // Start on 'g' (adjacent to 'h', cost ~0.55 <= 0.65) and swipe 'g' -> 'e' -> 'l' -> 'o'.
         let en_fst = LexiconFst::build_from_pairs(&[("hello", 50_000)]).unwrap();
         let empty = LexiconFst::empty();
+        let personal = PersonalNgramStore::new();
         let ctx = GlideContext {
             lang_code: LANG_EN,
+            prev1: "",
             spatial: &spatial,
             en_fst: &en_fst,
             vi_fst: &empty,
             ko_fst: &empty,
             vi_folded_fst: &empty,
             ko_jamo_fst: &empty,
+            en_ngram_fst: &empty,
+            vi_ngram_fst: &empty,
+            ko_ngram_fst: &empty,
+            personal_ngrams: &personal,
         };
         let (xs, ys) = simulate_swipe(&['g', 'e', 'l', 'o'], &map);
         let top = decode_glide(&ctx, &xs, &ys, 3);
@@ -823,12 +902,17 @@ mod tests {
         let (vi_spatial, vi_map) = build_qwerty_spatial(LANG_VI);
         let vi_ctx = GlideContext {
             lang_code: LANG_VI,
+            prev1: "",
             spatial: &vi_spatial,
             en_fst: &empty,
             vi_fst: &empty,
             ko_fst: &empty,
             vi_folded_fst: &vi_folded_fst,
             ko_jamo_fst: &empty,
+            en_ngram_fst: &empty,
+            vi_ngram_fst: &empty,
+            ko_ngram_fst: &empty,
+            personal_ngrams: &personal,
         };
         let (xs_v, ys_v) = simulate_swipe(&['g', 'e', 'l', 'o'], &vi_map);
         let runs_v = extract_key_runs(&vi_spatial, LANG_VI, &xs_v, &ys_v);
@@ -840,5 +924,93 @@ mod tests {
             "mixed-case values across overlapping prefixes must deduplicate: {raw_vi:?}"
         );
         assert!(raw_vi[0].0.eq_ignore_ascii_case("hello"));
+    }
+
+    #[test]
+    fn test_glide_decode_vi_contextual_bigram_rescoring_top1() {
+        let (spatial, map) = build_qwerty_spatial(LANG_VI);
+        // "viết" intentionally has HIGHER unigram freq than "việt" so without context
+        // swiping "viet" ranks "viết" #1, while prev1="tiếng" must promote "việt" to #1.
+        let vi_fst = LexiconFst::build_from_pairs(&[
+            ("viết", 95_000),
+            ("việt", 60_000),
+            ("tiếng", 80_000),
+            ("đang", 85_000),
+        ])
+        .unwrap();
+        let vi_folded_fst = LexiconFst::build_from_pairs(&[
+            ("viet\tviết", 95_000),
+            ("viet\tviệt", 60_000),
+        ])
+        .unwrap();
+        let vi_ngram_fst = LexiconFst::build_from_pairs(&[
+            ("tiếng\tviệt", 500_000),
+            ("đang\tviết", 500_000),
+        ])
+        .unwrap();
+        let empty = LexiconFst::empty();
+        let mut personal = PersonalNgramStore::new();
+        let (xs, ys) = simulate_swipe(&['v', 'i', 'e', 't'], &map);
+
+        // 1. No context -> higher unigram freq "viết" is Top-1.
+        let ctx_no_prev = GlideContext {
+            lang_code: LANG_VI,
+            prev1: "",
+            spatial: &spatial,
+            en_fst: &empty,
+            vi_fst: &vi_fst,
+            ko_fst: &empty,
+            vi_folded_fst: &vi_folded_fst,
+            ko_jamo_fst: &empty,
+            en_ngram_fst: &empty,
+            vi_ngram_fst: &vi_ngram_fst,
+            ko_ngram_fst: &empty,
+            personal_ngrams: &personal,
+        };
+        assert_eq!(
+            decode_glide(&ctx_no_prev, &xs, &ys, 3).first().map(String::as_str),
+            Some("viết")
+        );
+
+        // 2. prev1 = "tiếng" -> vi_ngram_fst boosts "việt" to Top-1 over "viết".
+        let ctx_tieng = GlideContext {
+            prev1: "tiếng",
+            ..ctx_no_prev
+        };
+        assert_eq!(
+            decode_glide(&ctx_tieng, &xs, &ys, 3).first().map(String::as_str),
+            Some("việt")
+        );
+
+        // 3. prev1 = "đang" -> vi_ngram_fst keeps "viết" at Top-1.
+        let ctx_dang = GlideContext {
+            prev1: "đang",
+            ..ctx_no_prev
+        };
+        assert_eq!(
+            decode_glide(&ctx_dang, &xs, &ys, 3).first().map(String::as_str),
+            Some("viết")
+        );
+
+        // 4. Personal bigram ("học" -> "việt") promotes "việt" to Top-1 even with empty static n-grams.
+        personal.record("vi", "học", "việt");
+        let ctx_personal = GlideContext {
+            lang_code: LANG_VI,
+            prev1: "học",
+            spatial: &spatial,
+            en_fst: &empty,
+            vi_fst: &vi_fst,
+            ko_fst: &empty,
+            vi_folded_fst: &vi_folded_fst,
+            ko_jamo_fst: &empty,
+            en_ngram_fst: &empty,
+            vi_ngram_fst: &empty,
+            ko_ngram_fst: &empty,
+            personal_ngrams: &personal,
+        };
+        assert_eq!(
+            decode_glide(&ctx_personal, &xs, &ys, 3).first().map(String::as_str),
+            Some("việt")
+        );
     }
 }
