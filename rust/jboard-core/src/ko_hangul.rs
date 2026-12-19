@@ -10,7 +10,14 @@
 //! - Multi-syllable `committed_word_prefix` tracking so `full_word()` yields complete
 //!   Korean words (e.g. `안녕`) for Text Replacement and prediction strip lookups.
 
+use std::time::Instant;
+
 const HANGUL_BASE: u32 = 0xAC00;
+
+/// Maximum tap interval (ms) for double-tap tense consonant conversion (`ㄱㄱ->ㄲ`, etc.)
+/// when `double_tap_tense` is enabled. Slower taps (>320ms) preserve Korean chat slang
+/// (`ㄱㄱ`, `ㄷㄷ`, `ㅂㅂ`, `ㅅㅅ`, `ㅈㅈ`) and normal batchim+onset words (`국기`, `밥배`).
+pub const DOUBLE_TAP_TENSE_WINDOW_MS: u64 = 320;
 
 const CHOSEONG: [char; 19] = [
     'ㄱ', 'ㄲ', 'ㄴ', 'ㄷ', 'ㄸ', 'ㄹ', 'ㅁ', 'ㅂ', 'ㅃ', 'ㅅ', 'ㅆ', 'ㅇ', 'ㅈ', 'ㅉ', 'ㅊ', 'ㅋ',
@@ -169,6 +176,12 @@ const fn split_jongseong(jong: u8) -> Option<(u8, u8)> {
     }
 }
 
+/// Returns `true` if `ch` is one of the 5 plain consonants eligible for double-tap tense.
+#[inline]
+const fn is_double_tap_tense_consonant(ch: char) -> bool {
+    matches!(ch, 'ㄱ' | 'ㄷ' | 'ㅂ' | 'ㅅ' | 'ㅈ')
+}
+
 /// Combines a standalone plain choseong with a consecutive identical consonant into
 /// its tense counterpart when `double_tap_tense` is enabled (`ㄱㄱ->ㄲ`, `ㄷㄷ->ㄸ`,
 /// `ㅂㅂ->ㅃ`, `ㅅㅅ->ㅆ`, `ㅈㅈ->ㅉ`).
@@ -180,6 +193,21 @@ const fn double_tense_choseong(cho: u8, incoming: char) -> Option<u8> {
         (7, 'ㅂ') => Some(8),   // ㅂ + ㅂ -> ㅃ
         (9, 'ㅅ') => Some(10),  // ㅅ + ㅅ -> ㅆ
         (12, 'ㅈ') => Some(13), // ㅈ + ㅈ -> ㅉ
+        _ => None,
+    }
+}
+
+/// Maps a single plain jongseong index plus an identical incoming consonant to the
+/// corresponding tense choseong index for fast double-tap tense after an open CV syllable
+/// (e.g. `ㅇㅏㅂ + ㅂ` within 320ms commits `아` and starts `ㅃ` so `아빠` composes cleanly).
+#[inline]
+const fn double_tense_from_jongseong(jong: u8, incoming: char) -> Option<u8> {
+    match (jong, incoming) {
+        (1, 'ㄱ') => Some(1),   // ㄱ + ㄱ -> ㄲ
+        (7, 'ㄷ') => Some(4),   // ㄷ + ㄷ -> ㄸ
+        (17, 'ㅂ') => Some(8),  // ㅂ + ㅂ -> ㅃ
+        (19, 'ㅅ') => Some(10), // ㅅ + ㅅ -> ㅆ
+        (22, 'ㅈ') => Some(13), // ㅈ + ㅈ -> ㅉ
         _ => None,
     }
 }
@@ -246,10 +274,13 @@ pub struct KoHangulEngine {
     cho: Option<u8>,
     jung: Option<u8>,
     jong: Option<u8>,
-    /// When `true`, consecutive identical plain initial consonants (`ㄱㄱ`, `ㄷㄷ`, `ㅂㅂ`,
-    /// `ㅅㅅ`, `ㅈㅈ`) compose into their tense counterparts (`ㄲ`, `ㄸ`, `ㅃ`, `ㅆ`, `ㅉ`).
+    /// When `true`, consecutive identical plain consonants (`ㄱㄱ`, `ㄷㄷ`, `ㅂㅂ`,
+    /// `ㅅㅅ`, `ㅈㅈ`) tapped within [`DOUBLE_TAP_TENSE_WINDOW_MS`] (320ms) compose into
+    /// their tense counterparts (`ㄲ`, `ㄸ`, `ㅃ`, `ㅆ`, `ㅉ`).
     /// Defaults to `false` (standard 2-Beolsik Shift-based tense consonants).
     pub double_tap_tense: bool,
+    epoch: Instant,
+    last_tense_tap_ms: Option<u64>,
     committed_word_prefix: String,
     committed_delta_buf: String,
     composing_buf: String,
@@ -270,11 +301,25 @@ impl KoHangulEngine {
             jung: None,
             jong: None,
             double_tap_tense: false,
+            epoch: Instant::now(),
+            last_tense_tap_ms: None,
             committed_word_prefix: String::with_capacity(64),
             committed_delta_buf: String::with_capacity(8),
             composing_buf: String::with_capacity(8),
             full_word_buf: String::with_capacity(64),
         }
+    }
+
+    #[inline]
+    fn now_ms(&self) -> u64 {
+        self.epoch.elapsed().as_millis() as u64
+    }
+
+    #[inline]
+    fn within_tense_window(&self, now_ms: u64) -> bool {
+        self.last_tense_tap_ms
+            .and_then(|prev| now_ms.checked_sub(prev))
+            .is_some_and(|dt| dt <= DOUBLE_TAP_TENSE_WINDOW_MS)
     }
 
     /// Builder-style setter for `double_tap_tense`.
@@ -287,6 +332,9 @@ impl KoHangulEngine {
     #[inline]
     pub fn set_double_tap_tense(&mut self, enabled: bool) {
         self.double_tap_tense = enabled;
+        if !enabled {
+            self.last_tense_tap_ms = None;
+        }
     }
 
     /// Returns whether double-tap tense consonant composition is enabled.
@@ -295,16 +343,19 @@ impl KoHangulEngine {
         self.double_tap_tense
     }
 
-    /// Processes a single character in-place without heap allocation on the hot path.
-    pub fn push_char_in_place(&mut self, ch: char) {
+    /// Processes a single character in-place at monotonic timestamp `now_ms` without heap
+    /// allocation on the hot path.
+    pub fn push_char_in_place_at(&mut self, ch: char, now_ms: u64) {
         self.committed_delta_buf.clear();
 
         if let Some(c_idx) = choseong_index(ch) {
-            self.push_consonant(ch, c_idx);
+            self.push_consonant_at(ch, c_idx, now_ms);
         } else if let Some(v_idx) = jungseong_index(ch) {
+            self.last_tense_tap_ms = None;
             self.push_vowel(v_idx);
         } else {
             // Non-jamo character: flush any composing syllable and emit the character.
+            self.last_tense_tap_ms = None;
             self.commit_current_syllable();
             self.committed_delta_buf.push(ch);
             self.committed_word_prefix.clear();
@@ -313,14 +364,40 @@ impl KoHangulEngine {
         self.sync_buffers();
     }
 
-    /// Processes a single character and returns `(committed_delta, composing, full_word)`.
-    pub fn push_char(&mut self, ch: char) -> KoPushResult {
-        self.push_char_in_place(ch);
+    /// Processes a single character in-place without heap allocation on the hot path.
+    pub fn push_char_in_place(&mut self, ch: char) {
+        let now_ms = self.now_ms();
+        self.push_char_in_place_at(ch, now_ms);
+    }
+
+    /// Processes a single character at injectable timestamp `now_ms` and returns
+    /// `(committed_delta, composing, full_word)`.
+    pub fn push_char_at(&mut self, ch: char, now_ms: u64) -> KoPushResult {
+        self.push_char_in_place_at(ch, now_ms);
         KoPushResult {
             committed_delta: self.committed_delta_buf.clone(),
             composing: self.composing_buf.clone(),
             full_word: self.full_word_buf.clone(),
         }
+    }
+
+    /// Processes a single character and returns `(committed_delta, composing, full_word)`.
+    pub fn push_char(&mut self, ch: char) -> KoPushResult {
+        let now_ms = self.now_ms();
+        self.push_char_at(ch, now_ms)
+    }
+
+    /// Processes a single jamo at injectable timestamp `now_ms` (alias of [`Self::push_char_at`]).
+    #[inline]
+    pub fn push_jamo_at(&mut self, ch: char, now_ms: u64) -> KoPushResult {
+        self.push_char_at(ch, now_ms)
+    }
+
+    /// Processes a single jamo using the engine's monotonic `Instant` clock
+    /// (alias of [`Self::push_char`]).
+    #[inline]
+    pub fn push_jamo(&mut self, ch: char) -> KoPushResult {
+        self.push_char(ch)
     }
 
     /// Feeds a sequence of jamo characters one by one and returns the final full word.
@@ -339,6 +416,7 @@ impl KoHangulEngine {
     /// to keep `full_word()` synchronized with the host editor).
     pub fn backspace_in_place(&mut self) -> bool {
         self.committed_delta_buf.clear();
+        self.last_tense_tap_ms = None;
 
         let handled = if let Some(j_cur) = self.jong {
             if let Some((j_first, _)) = split_jongseong(j_cur) {
@@ -380,6 +458,7 @@ impl KoHangulEngine {
     /// `full_word()`, returning `(flushed_tail, full_word)`.
     pub fn flush(&mut self) -> KoFlushResult {
         self.committed_delta_buf.clear();
+        self.last_tense_tap_ms = None;
         self.commit_current_syllable();
         self.sync_buffers();
         KoFlushResult {
@@ -393,6 +472,7 @@ impl KoHangulEngine {
         self.cho = None;
         self.jung = None;
         self.jong = None;
+        self.last_tense_tap_ms = None;
         self.committed_word_prefix.clear();
         self.committed_delta_buf.clear();
         self.composing_buf.clear();
@@ -425,40 +505,71 @@ impl KoHangulEngine {
     }
 
     #[inline]
-    fn push_consonant(&mut self, ch: char, c_idx: u8) {
+    fn push_consonant_at(&mut self, ch: char, c_idx: u8, now_ms: u64) {
+        let tap_ms = if is_double_tap_tense_consonant(ch) {
+            Some(now_ms)
+        } else {
+            None
+        };
+
         match (self.cho, self.jung, self.jong) {
             (None, None, None) => {
                 self.cho = Some(c_idx);
+                self.last_tense_tap_ms = tap_ms;
             }
             (Some(_), Some(_), None) => {
                 if let Some(j_idx) = jongseong_index(ch) {
                     self.jong = Some(j_idx);
+                    self.last_tense_tap_ms = tap_ms;
                 } else {
                     // Tense consonants ㄸ, ㅃ, ㅉ cannot be batchim: commit and start new syllable.
                     self.commit_current_syllable();
                     self.cho = Some(c_idx);
+                    self.last_tense_tap_ms = tap_ms;
                 }
             }
-            (Some(_), Some(_), Some(j_cur)) => {
+            (Some(c_cur), Some(v_cur), Some(j_cur)) => {
                 if let Some(j_double) = combine_jongseong(j_cur, ch) {
                     self.jong = Some(j_double);
+                    self.last_tense_tap_ms = None;
+                } else if self.double_tap_tense && self.within_tense_window(now_ms) {
+                    if let Some(tense_cho) = double_tense_from_jongseong(j_cur, ch) {
+                        // Fast double-tap after an open CV syllable: detach batchim, commit CV,
+                        // and start the next syllable with the tense onset (e.g. 압+ㅂ -> 아 + ㅃ).
+                        let committed = compose_syllable(c_cur, v_cur, 0);
+                        self.emit_committed_char(committed);
+                        self.cho = Some(tense_cho);
+                        self.jung = None;
+                        self.jong = None;
+                        self.last_tense_tap_ms = None;
+                    } else {
+                        self.commit_current_syllable();
+                        self.cho = Some(c_idx);
+                        self.last_tense_tap_ms = tap_ms;
+                    }
                 } else {
                     self.commit_current_syllable();
                     self.cho = Some(c_idx);
+                    self.last_tense_tap_ms = tap_ms;
                 }
             }
-            (Some(c_cur), None, None) if self.double_tap_tense => {
+            (Some(c_cur), None, None)
+                if self.double_tap_tense && self.within_tense_window(now_ms) =>
+            {
                 if let Some(tense_idx) = double_tense_choseong(c_cur, ch) {
                     self.cho = Some(tense_idx);
+                    self.last_tense_tap_ms = None;
                 } else {
                     self.commit_current_syllable();
                     self.cho = Some(c_idx);
+                    self.last_tense_tap_ms = tap_ms;
                 }
             }
             // Standalone consonant or standalone vowel: commit it and begin a new initial consonant.
             _ => {
                 self.commit_current_syllable();
                 self.cho = Some(c_idx);
+                self.last_tense_tap_ms = tap_ms;
             }
         }
     }
@@ -940,16 +1051,123 @@ mod tests {
 
     #[test]
     fn test_double_tap_tense_after_batchim_and_preserves_batchim_words() {
-        // After a syllable with a batchim that does not combine with ㄱ, ㄱㄱ composes into ㄲ.
+        // After a syllable with a batchim that does not combine with ㄱ, fast ㄱㄱ composes into ㄲ.
         let mut e1 = KoHangulEngine::new().with_double_tap_tense(true);
         assert_eq!(e1.push_str("ㅇㅏㄴㄱㄱㅏ"), "안까");
 
-        // Common words with batchim + identical next onset (학교, 국가) must NOT be corrupted.
-        let mut e2 = KoHangulEngine::new().with_double_tap_tense(true);
-        assert_eq!(e2.push_str("ㅎㅏㄱㄱㅛ"), "학교");
+        // Common words with batchim + identical next onset (학교, 국가, 국기, 밥배)
+        // stay normal when tapped slower than DOUBLE_TAP_TENSE_WINDOW_MS (>320ms).
+        let type_slow = |seq: &str| -> String {
+            let mut eng = KoHangulEngine::new().with_double_tap_tense(true);
+            let mut t = 0u64;
+            for ch in seq.chars() {
+                eng.push_jamo_at(ch, t);
+                t += DOUBLE_TAP_TENSE_WINDOW_MS + 80;
+            }
+            eng.full_word().to_string()
+        };
+        assert_eq!(type_slow("ㅎㅏㄱㄱㅛ"), "학교");
+        assert_eq!(type_slow("ㄱㅜㄱㄱㅏ"), "국가");
+        assert_eq!(type_slow("ㄱㅜㄱㄱㅣ"), "국기");
+        assert_eq!(type_slow("ㅂㅏㅂㅂㅐ"), "밥배");
+    }
 
-        let mut e3 = KoHangulEngine::new().with_double_tap_tense(true);
-        assert_eq!(e3.push_str("ㄱㅜㄱㄱㅏ"), "국가");
+    #[test]
+    fn test_double_tap_tense_320ms_timeout_preserves_korean_chat_slang() {
+        // Slower than 320ms (>320ms) between two identical bare consonants preserves chat slang.
+        for (c, expected) in [
+            ('ㄱ', "ㄱㄱ"),
+            ('ㄷ', "ㄷㄷ"),
+            ('ㅂ', "ㅂㅂ"),
+            ('ㅅ', "ㅅㅅ"),
+            ('ㅈ', "ㅈㅈ"),
+        ] {
+            let mut engine = KoHangulEngine::new().with_double_tap_tense(true);
+            let r1 = engine.push_jamo_at(c, 1_000);
+            assert_eq!(r1.composing, c.to_string());
+            let r2 = engine.push_jamo_at(c, 1_000 + DOUBLE_TAP_TENSE_WINDOW_MS + 1);
+            assert_eq!(r2.committed_delta, c.to_string());
+            assert_eq!(r2.composing, c.to_string());
+            assert_eq!(r2.full_word, expected);
+        }
+
+        // Exact 320ms boundary merges into tense; 321ms does not.
+        let mut exact = KoHangulEngine::new().with_double_tap_tense(true);
+        exact.push_jamo_at('ㄱ', 1_000);
+        let r_exact = exact.push_jamo_at('ㄱ', 1_000 + DOUBLE_TAP_TENSE_WINDOW_MS);
+        assert_eq!(r_exact.composing, "ㄲ");
+        assert_eq!(r_exact.committed_delta, "");
+        assert_eq!(r_exact.full_word, "ㄲ");
+    }
+
+    #[test]
+    fn test_double_tap_tense_after_open_cv_syllable_within_320ms() {
+        let fast_cases = [
+            ("ㅇㅏㅂㅂㅏ", "아빠"),
+            ("ㅇㅗㅂㅂㅏ", "오빠"),
+            ("ㅇㅖㅂㅂㅓ", "예뻐"),
+            ("ㅇㅓㄷㄷㅐ", "어때"),
+            ("ㅂㅣㅅㅅㅏ", "비싸"),
+            ("ㄱㅏㅈㅈㅏ", "가짜"),
+            ("ㅇㅏㄱㄱㅏ", "아까"),
+        ];
+        for (seq, expected) in fast_cases {
+            let mut engine = KoHangulEngine::new().with_double_tap_tense(true);
+            let mut t = 1_000u64;
+            for ch in seq.chars() {
+                engine.push_jamo_at(ch, t);
+                t += 120; // <= 320ms
+            }
+            assert_eq!(
+                engine.full_word(),
+                expected,
+                "fast CV+double-tap failed for `{seq}`"
+            );
+        }
+
+        // Verify exact step-by-step transition for ㅇㅏㅂ + ㅂ -> commit 아, compose ㅃ.
+        let mut step = KoHangulEngine::new().with_double_tap_tense(true);
+        step.push_jamo_at('ㅇ', 100);
+        step.push_jamo_at('ㅏ', 200);
+        let r_bat = step.push_jamo_at('ㅂ', 300);
+        assert_eq!(r_bat.composing, "압");
+        assert_eq!(r_bat.committed_delta, "");
+        let r_tense = step.push_jamo_at('ㅂ', 300 + DOUBLE_TAP_TENSE_WINDOW_MS);
+        assert_eq!(r_tense.committed_delta, "아");
+        assert_eq!(r_tense.composing, "ㅃ");
+        assert_eq!(r_tense.full_word, "아ㅃ");
+        let r_vowel = step.push_jamo_at('ㅏ', 700);
+        assert_eq!(r_vowel.composing, "빠");
+        assert_eq!(r_vowel.full_word, "아빠");
+
+        // Slow tap (>320ms) after open CV syllable preserves batchim+onset (`국기`, `밥배`).
+        let mut slow = KoHangulEngine::new().with_double_tap_tense(true);
+        slow.push_jamo_at('ㄱ', 100);
+        slow.push_jamo_at('ㅜ', 200);
+        slow.push_jamo_at('ㄱ', 300);
+        let r_slow = slow.push_jamo_at('ㄱ', 300 + DOUBLE_TAP_TENSE_WINDOW_MS + 1);
+        assert_eq!(r_slow.committed_delta, "국");
+        assert_eq!(r_slow.composing, "ㄱ");
+        let r_final = slow.push_jamo_at('ㅣ', 750);
+        assert_eq!(r_final.full_word, "국기");
+
+        // push_jamo() (wall-clock monotonic Instant) composes fast double-tap cleanly.
+        let mut wall = KoHangulEngine::new().with_double_tap_tense(true);
+        for ch in "ㅇㅏㅂㅂㅏ".chars() {
+            wall.push_jamo(ch);
+        }
+        assert_eq!(wall.full_word(), "아빠");
+
+        // Backspace clears last_tense_tap_ms so double-tap does not spuriously trigger after delete.
+        let mut bs = KoHangulEngine::new().with_double_tap_tense(true);
+        bs.push_jamo_at('ㄱ', 100);
+        bs.push_jamo_at('ㅏ', 150);
+        bs.push_jamo_at('ㅂ', 200);
+        bs.push_jamo_at('ㅅ', 250); // 값 (double batchim ㅄ)
+        assert_eq!(bs.backspace().composing, "갑");
+        let r_after_bs = bs.push_jamo_at('ㅂ', 300);
+        assert_eq!(r_after_bs.committed_delta, "갑");
+        assert_eq!(r_after_bs.composing, "ㅂ");
     }
 
     #[test]
