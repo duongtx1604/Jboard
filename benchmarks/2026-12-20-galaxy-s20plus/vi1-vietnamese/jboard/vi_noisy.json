@@ -1,0 +1,105 @@
+{
+ "phase": "vi_noisy",
+ "result": {
+  "set": "vi",
+  "sigma": 0.20000000298023224,
+  "hold": 45,
+  "gap": 90,
+  "words": 49,
+  "wordErrors": 4,
+  "wordAccuracy": 0.9183673469387755,
+  "chars": 194,
+  "charErrors": 9,
+  "charAccuracy": 0.9536082474226804,
+  "durationMs": 59888,
+  "letterUpToCommitMs": {
+   "n": 213,
+   "mean": 7.309558892018781,
+   "p50": 6.946718,
+   "p90": 10.44448,
+   "p99": 12.856093,
+   "max": 16.117812
+  },
+  "letterDownToCommitMs": {
+   "n": 213,
+   "mean": 76.88430018779337,
+   "p50": 76.069843,
+   "p90": 80.986666,
+   "p99": 92.844948,
+   "max": 100.181458
+  },
+  "spaceUpToCommitMs": {
+   "n": 49,
+   "mean": 12.214534367346943,
+   "p50": 12.252604,
+   "p90": 16.586927,
+   "p99": 23.980885,
+   "max": 23.980885
+  },
+  "missedTaps": 0,
+  "missLog": [],
+  "items": [
+   {
+    "typed": "tooi ddang ddi lamf",
+    "ref": "tôi đang đi làm",
+    "got": "tôi đang đi làm",
+    "wordErr": 0
+   },
+   {
+    "typed": "hoom nay trowif ddepj quas",
+    "ref": "hôm nay trời đẹp quá",
+    "got": "hôm nay trời đẹp quá",
+    "wordErr": 0
+   },
+   {
+    "typed": "banj cos ranhr khoong",
+    "ref": "bạn có rảnh không",
+    "got": "bạn có rảnh không",
+    "wordErr": 0
+   },
+   {
+    "typed": "chungs ta ddi awn trwa nhes",
+    "ref": "chúng ta đi ăn trưa nhé",
+    "got": "chúng ta đi ăn trưa nhé",
+    "wordErr": 0
+   },
+   {
+    "typed": "camr own banj raats nhieeuf",
+    "ref": "cảm ơn bạn rất nhiều",
+    "got": "cảm ơn bạn rất nhiều",
+    "wordErr": 0
+   },
+   {
+    "typed": "tooi sex goij laij sau",
+    "ref": "tôi sẽ gọi lại sau",
+    "got": "tôi sẽ gọi lại sau",
+    "wordErr": 0
+   },
+   {
+    "typed": "nguwowif vieetj nam",
+    "ref": "người việt nam",
+    "got": "người việt nam",
+    "wordErr": 0
+   },
+   {
+    "typed": "dduwowcj rooif ddeer mai nhes",
+    "ref": "được rồi để mai nhé",
+    "got": "được rồi dxeer mai nhứ",
+    "wordErr": 2
+   },
+   {
+    "typed": "chieeuf nay minhf hojp lucs ba giowf",
+    "ref": "chiều nay mình họp lúc ba giờ",
+    "got": "chiều nay mi hf họp lúc ba giờ",
+    "wordErr": 2
+   },
+   {
+    "typed": "anh ddax ddeens nowi chuwa",
+    "ref": "anh đã đến nơi chưa",
+    "got": "anh đã đến nơi chưa",
+    "wordErr": 0
+   }
+  ]
+ },
+ "legacySource": "vi1/jboard_vi_0.2.json"
+}

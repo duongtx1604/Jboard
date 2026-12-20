@@ -1,0 +1,94 @@
+{
+ "phase": "clean",
+ "result": {
+  "set": "sentences",
+  "sigma": 0,
+  "hold": 45,
+  "gap": 90,
+  "words": 93,
+  "wordErrors": 30,
+  "wordAccuracy": 0.6774193548387097,
+  "chars": 458,
+  "charErrors": 42,
+  "charAccuracy": 0.9082969432314411,
+  "durationMs": 89299,
+  "letterUpToCommitMs": {
+   "n": 375,
+   "mean": 8.153924333333338,
+   "p50": 8.01901,
+   "p90": 10.169323,
+   "p99": 13.116511,
+   "max": 14.964895
+  },
+  "letterDownToCommitMs": {
+   "n": 375,
+   "mean": 71.46902679200005,
+   "p50": 71.000782,
+   "p90": 75.271667,
+   "p99": 82.279583,
+   "max": 83.970729
+  },
+  "spaceUpToCommitMs": {
+   "n": 93,
+   "mean": 8.593705666666665,
+   "p50": 8.555052,
+   "p90": 10.336198,
+   "p99": 12.763854,
+   "max": 12.763854
+  },
+  "missedTaps": 0,
+  "items": [
+   {
+    "ref": "i will be there in ten minutes",
+    "got": "i will be th in t n minutes",
+    "wordErr": 3
+   },
+   {
+    "ref": "can you send me the file when you get home",
+    "got": "c n you send me the file when you get home",
+    "wordErr": 2
+   },
+   {
+    "ref": "thanks for the help yesterday it was really useful",
+    "got": "thanks for the help y tday t was really eful",
+    "wordErr": 4
+   },
+   {
+    "ref": "what time does the meeting start tomorrow morning",
+    "got": "what time do th m ting start toomrow m ning",
+    "wordErr": 7
+   },
+   {
+    "ref": "let me know if you need anything else from me",
+    "got": "let me know i you n d anything else from me",
+    "wordErr": 3
+   },
+   {
+    "ref": "the weather is nice today so we should go outside",
+    "got": "the weather nice today s we should go outside",
+    "wordErr": 2
+   },
+   {
+    "ref": "i think we should order pizza for dinner tonight",
+    "got": "i think we should oder pizza for dinner tonight",
+    "wordErr": 1
+   },
+   {
+    "ref": "please call me back when you have a moment",
+    "got": "please call me back when you have a moment",
+    "wordErr": 0
+   },
+   {
+    "ref": "my phone battery is almost dead so i will text later",
+    "got": "m phone battery almost ea s i will t t later",
+    "wordErr": 6
+   },
+   {
+    "ref": "we are going to the beach this weekend with friends",
+    "got": "we e going to the beach th weekend with friends",
+    "wordErr": 2
+   }
+  ]
+ },
+ "legacySource": "r2/gboard_clean.json"
+}

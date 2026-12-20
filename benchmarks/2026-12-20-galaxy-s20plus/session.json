@@ -1,0 +1,112 @@
+{
+ "title": "2026-12-20 · Galaxy S20+ · Jboard vs Gboard vs Samsung Keyboard",
+ "runs": [
+  "r2-baseline-en",
+  "repeat-imebench-1.0",
+  "vi1-vietnamese",
+  "ic-inputconnection",
+  "frames-vi",
+  "r3-after-fixes-en",
+  "after-fixes-vi",
+  "r1-pilot"
+ ],
+ "summary_html": "\n<p><b>Thiết bị:</b> Samsung Galaxy S20+ (SM-G986N), Android 13, không root, điều khiển qua USB ADB. Bàn phím: <b>Jboard 2.3.1</b>, <b>Gboard 18.8.4</b>, <b>Samsung Keyboard 5.6.10</b>.</p>\n<ul>\n<li><b>Tiếng Việt (Telex):</b> Jboard đúng nhiều từ nhất — gõ chuẩn <b>100%</b> (Gboard 98,0%, Samsung 95,9%), gõ nhiễu <b>91,8%</b> (83,7%, 79,6%). Gboard và Samsung đều đổi sai <i>ba</i> → <i>bà</i>, Samsung còn <i>nay</i> → <i>này</i>.</li>\n<li><b>Tiếng Anh (Jboard vs Samsung):</b> sau khi sửa, Jboard gõ chuẩn 100%, gõ nhiễu 93,5% (Samsung 92,5%), sửa 55/58 lỗi chính tả (Samsung 49/58), giữ nguyên 20/20 từ hiếm (Samsung 19/20).</li>\n<li><b>Nhẹ nhất:</b> APK, RAM và CPU mỗi lần chạm của Jboard chỉ bằng khoảng ¼ đến ⅓ so với Gboard và Samsung.</li>\n<li><b>4 lỗi Jboard tìm thấy và đã sửa (PR #3, v2.3.2):</b>\n<ol>\n<li>Âm thanh phím gọi audioserver đồng bộ trên luồng chính, mất khoảng 6 ms mỗi lần chạm (Perfetto).</li>\n<li>Đọc ô nhập 8,7 lần mỗi lần chạm (Gboard 0,04).</li>\n<li>Chạm lệch trúng nút Clipboard ở góc, mất 29 lần chạm tiếp theo.</li>\n<li>Bảng sửa lỗi chính tả đổi sai <i>weather</i> → <i>whether</i>.</li>\n</ol>\nKết quả: khung hình giật <b>17,4% → 4,1%</b>, phím cách → chữ hiện <b>18,0 → 10,4 ms</b>, mở bàn phím <b>79 → 61 ms</b>.</li>\n<li><b>Còn yếu:</b> Jboard <b>không có cây trợ năng</b> (0/26 phím đọc được bằng TalkBack), trong khi Gboard và Samsung đều 26/26. Jboard vẫn giật nhiều hơn Gboard (4,1% so với 1,7%).</li>\n</ul>",
+ "method_html": "\n<ul>\n<li><b>imebench:</b> một app thử với ô nhập đếm mọi lệnh InputConnection, cộng một Instrumentation chạm bằng <code>UiAutomation</code> khi trợ năng tắt (bàn phím hoạt động như với người dùng thật). Độ trễ chạm → chữ hiện đo trên cùng một đồng hồ <code>System.nanoTime</code>.</li>\n<li><b>Hiệu chỉnh:</b> chạm dò khoảng 270 lần để tìm toạ độ 26 phím chữ và phím cách, sau đó kiểm tra lại cả 26 chữ.</li>\n<li><b>Bộ bài:</b>\n<ul>\n<li>10 câu tiếng Anh, gõ chuẩn và gõ nhiễu (lệch Gauss σ = 0,25 kích thước phím, cùng seed cho mọi bàn phím);</li>\n<li>58 lỗi chính tả;</li>\n<li>20 từ hiếm nhưng đúng;</li>\n<li>gõ nhanh khoảng 240 WPM;</li>\n<li>10 câu Telex.</li>\n</ul></li>\n<li><b>Phía máy chủ:</b> CPU (<code>/proc/pid/stat</code>), PSS, <code>dumpsys gfxinfo</code> (giật / framestats), thời gian mở bàn phím khi đã chạy sẵn và sau <code>force-stop</code>, Perfetto (sched + binder + atrace) cho luồng chính của Jboard.</li>\n</ul>",
+ "caveats_html": "\n<ul>\n<li><b>Gboard trên máy chỉ bật tiếng Việt và tiếng Hàn:</b> các dòng độ chính xác tiếng Anh của Gboard trong r2 không có ý nghĩa; độ trễ, CPU, RAM và khung hình vẫn dùng được.</li>\n<li><b>Chạm tiêm bằng máy, không phải ngón tay thật;</b> chỉ đo trên một thiết bị; S20 vẫn chạy dịch vụ homelab nên có nhiễu nền (load khoảng 2). Từ imebench 1.0, mỗi pha đều ghi kèm trạng thái máy.</li>\n<li><b>Gboard và Samsung giữ nguyên cài đặt của người dùng</b> (âm thanh, rung, gợi ý).</li>\n<li><b>r1-pilot bị loại:</b> hiệu chỉnh theo cây trợ năng không khớp hình học khi trợ năng tắt.</li>\n</ul>",
+ "comparisons": [
+  {
+   "title": "Độ lặp lại: cùng Jboard 2.3.1, đo lại bằng imebench 1.0",
+   "columns": [
+    {
+     "run": "r2-baseline-en",
+     "kb": "jboard",
+     "label": "r2 (scripts)"
+    },
+    {
+     "run": "repeat-imebench-1.0",
+     "kb": "jboard",
+     "label": "imebench 1.0"
+    }
+   ]
+  },
+  {
+   "title": "Jboard trước và sau khi sửa — tiếng Anh (r2 → r3)",
+   "columns": [
+    {
+     "run": "r2-baseline-en",
+     "kb": "jboard",
+     "label": "Jboard 2.3.1"
+    },
+    {
+     "run": "r3-after-fixes-en",
+     "kb": "jboard",
+     "label": "Jboard + PR #3 (2.3.2)"
+    }
+   ]
+  },
+  {
+   "title": "Jboard trước và sau khi sửa — tiếng Việt và InputConnection",
+   "columns": [
+    {
+     "run": "ic-inputconnection",
+     "kb": "jboard",
+     "label": "Jboard 2.3.1"
+    },
+    {
+     "run": "after-fixes-vi",
+     "kb": "jboard",
+     "label": "Jboard + PR #3 (2.3.2)"
+    }
+   ]
+  },
+  {
+   "title": "Tiếng Việt — cả 3 bàn phím (vi1)",
+   "columns": [
+    {
+     "run": "vi1-vietnamese",
+     "kb": "jboard",
+     "label": "jboard"
+    },
+    {
+     "run": "vi1-vietnamese",
+     "kb": "gboard",
+     "label": "gboard"
+    },
+    {
+     "run": "vi1-vietnamese",
+     "kb": "samsung",
+     "label": "samsung"
+    }
+   ]
+  },
+  {
+   "title": "Tiếng Anh — Jboard 2.3.2 vs Samsung vs Gboard (Gboard: chỉ hiệu năng)",
+   "note": "Gboard gõ tiếng Việt trong lần chạy này (không bật tiếng Anh), nên độ chính xác tiếng Anh của Gboard không được so.",
+   "columns": [
+    {
+     "run": "r3-after-fixes-en",
+     "kb": "jboard",
+     "label": "Jboard 2.3.2"
+    },
+    {
+     "run": "r2-baseline-en",
+     "kb": "samsung",
+     "label": "Samsung 5.6.10"
+    },
+    {
+     "run": "r2-baseline-en",
+     "kb": "gboard",
+     "label": "Gboard 18.8.4*"
+    }
+   ]
+  }
+ ],
+ "extras": [
+  {
+   "title": "Perfetto: luồng chính của Jboard khi xử lý mỗi lần chạm (gõ tiếng Việt)",
+   "kind": "perfetto",
+   "file": "perfetto/summary.json",
+   "note": "Thời gian xử lý một sự kiện chạm trên luồng chính của Jboard. <code>S</code> = ngủ/chờ. Trước khi sửa, gần như toàn bộ thời gian chờ là binder đồng bộ tới <code>audioserver</code> (âm thanh phím)."
+  }
+ ]
+}
