@@ -1,3 +1,48 @@
+# Release notes
+
+Full notes, APKs and checksums are on [GitHub Releases](https://github.com/duongtx1604/Jboard/releases).
+
+## Jboard releases
+
+| Version | Date | Highlights |
+|---|---|---|
+| [2.3.2](https://github.com/duongtx1604/Jboard/releases/tag/jboard-v2.3.2) | 2026-12-20 | Smoother Typing, Smarter Autocorrect & imebench Report |
+| [2.3.1](https://github.com/duongtx1604/Jboard/releases/tag/jboard-v2.3.1) | 2026-12-20 | Incognito Autocorrect, Menu Hold Fix & Complete Full Backup |
+| [2.3.0](https://github.com/duongtx1604/Jboard/releases/tag/jboard-v2.3.0) | 2026-12-20 | Settings v3 Overhaul, 4-Corner Top Bar Customizer & Audit Remediation |
+| [2.2.2](https://github.com/duongtx1604/Jboard/releases/tag/jboard-v2.2.2) | 2026-12-19 | Thorough Audit Fix, Hanja/Unihan, Shortcuts Overhaul & Honest Benchmarks |
+| [2.2.1](https://github.com/duongtx1604/Jboard/releases/tag/jboard-v2.2.1) | 2026-12-19 | Smart Shortcut Boundaries & Smooth Backspace Undo UX |
+| [2.2.0](https://github.com/duongtx1604/Jboard/releases/tag/jboard-v2.2.0) | 2026-12-19 | Language Quality v2 (VI/EN/KO) & Zero-GC Rust FST v2 |
+| [2.1.4](https://github.com/duongtx1604/Jboard/releases/tag/jboard-v2.1.4) | 2026-12-19 | End-to-End Runtime Audit Fixes |
+| [2.1.3](https://github.com/duongtx1604/Jboard/releases/tag/jboard-v2.1.3) | 2026-12-19 | Customizable Period (.) Hold Quick Menu |
+| [2.1.2](https://github.com/duongtx1604/Jboard/releases/tag/jboard-v2.1.2) | 2026-12-19 | Instant Shortcut Sync & Hold-and-Slide Fix |
+| [2.1.1](https://github.com/duongtx1604/Jboard/releases/tag/jboard-v2.1.1) | 2026-12-19 | Dedicated Size & Position Studio & Clean Settings UI |
+| [2.1.0](https://github.com/duongtx1604/Jboard/releases/tag/jboard-v2.1.0) | 2026-12-19 | Advanced Portrait/Landscape Sizing & Full Ergonomics |
+| [2.0.4](https://github.com/duongtx1604/Jboard/releases/tag/jboard-v2.0.4) | 2026-12-19 | Landscape UX Polish |
+| [2.0.3](https://github.com/duongtx1604/Jboard/releases/tag/jboard-v2.0.3) | 2026-12-19 | Multi-Column Clipboard Grid & Center-Slot Quick-Paste |
+| [2.0.2](https://github.com/duongtx1604/Jboard/releases/tag/jboard-v2.0.2) | 2026-12-18 | Unified Fixed Keyboard & Panel Heights |
+| [2.0.1](https://github.com/duongtx1604/Jboard/releases/tag/jboard-v2.0.1) | 2026-12-18 | Audit Bug-Fix, Thread-Safety, Layout & Offline Privacy Hardening |
+| [2.0.0](https://github.com/duongtx1604/Jboard/releases/tag/jboard-v2.0.0) | 2026-12-18 | Full Feature Suite & Play Store Ready |
+| [1.7.5](https://github.com/duongtx1604/Jboard/releases/tag/jboard-v1.7.5) | 2026-12-18 | Customizable Top Corner Radius (0–32dp) & Crisp iOS Blue Popup Contrast |
+| [1.7.4](https://github.com/duongtx1604/Jboard/releases/tag/jboard-v1.7.4) | 2026-12-18 | iOS Hold-and-Slide Selection on Emoji/Globe/Period Menus |
+| [1.7.3](https://github.com/duongtx1604/Jboard/releases/tag/jboard-v1.7.3) | 2026-12-18 | Context-Driven Spatial Autocorrect (98.4% VI / 97.4% EN / 100% KO) |
+| [1.7.2](https://github.com/duongtx1604/Jboard/releases/tag/jboard-v1.7.2) | 2026-12-18 | Real-World Corpus Bug Fixes (Telex Escape, Repeated Punctuation & URL Auto-Space) |
+| [1.7.1](https://github.com/duongtx1604/Jboard/releases/tag/jboard-v1.7.1) | 2026-12-18 | Spatial Autocorrect (EN/VI/KO), Full iOS Telex & 120Hz Render |
+| [1.6.1](https://github.com/duongtx1604/Jboard/releases/tag/jboard-v1.6.1) | 2026-12-18 | Long-Press Remove Suggestions, Bounded Learning & 50k-Word Stress Tested |
+| [1.6.0](https://github.com/duongtx1604/Jboard/releases/tag/jboard-v1.6.0) | 2026-12-18 | Context-Aware Suggestions & Adaptive On-Device User Learning |
+| [1.5.2](https://github.com/duongtx1604/Jboard/releases/tag/jboard-v1.5.2) | 2026-12-18 | Smooth Tap vs Hold & Power Popups on Emoji and Period |
+| [1.5.1](https://github.com/duongtx1604/Jboard/releases/tag/jboard-v1.5.1) | 2026-12-18 | Show Top Bar Toggle & Grouped Top/Bottom Bar Settings |
+| [1.5.0](https://github.com/duongtx1604/Jboard/releases/tag/jboard-v1.5.0) | 2026-12-18 | UX Polish: Emoji Bar Sync, Customizable Quick Menu & 3-Mode Spacebar Swipe |
+| [1.4.0](https://github.com/duongtx1604/Jboard/releases/tag/jboard-v1.4.0) | 2026-12-18 | High-Accuracy Offline VI/KO Prediction & 100% Options Regression Guard |
+| [1.3.0](https://github.com/duongtx1604/Jboard/releases/tag/jboard-v1.3.0) | 2026-12-18 | Gboard/Laban Key Features, Smart Shortcut Caps & Full Korean 2-Beolsik |
+| [1.2.1](https://github.com/duongtx1604/Jboard/releases/tag/jboard-v1.2.1) | 2026-12-18 | Audit & Reliability Release |
+| [1.2.0](https://github.com/duongtx1604/Jboard/releases/tag/jboard-v1.2.0) | 2026-12-18 | 30 MB, R8 Optimized, Ultra-Low RAM) |
+| [1.1.0](https://github.com/duongtx1604/Jboard/releases/tag/jboard-v1.1.0) | 2026-12-17 | Wide Spacebar, VI Settings, 100 VI Shortcuts, Image Clipboard) |
+| [1.0.0](https://github.com/duongtx1604/Jboard/releases/tag/jboard-v1.0.0) | 2026-12-17 | 100% Offline) |
+
+---
+
+## Earlier history (before the Jboard rename)
+
 ## What's new in 1.6.3
 
 Everything below is off (or exactly as before) until you turn it on.

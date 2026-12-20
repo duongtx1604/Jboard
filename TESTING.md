@@ -1,4 +1,4 @@
-# Testing iOS Keyboard
+# Testing Jboard
 
 Most of the keyboard is tested automatically on a desktop, with no phone needed. The tests run
 the real keyboard service, with its real views and a real text field, under Robolectric. They

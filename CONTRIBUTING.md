@@ -4,11 +4,11 @@ Thanks for wanting to help! This is a small fan project, so the process is light
 
 ## Reporting things
 
-- **Bugs**: use the [bug report template](https://github.com/qxmcu/ios-keyboard-android/issues/new?template=bug_report.yml). Phone model, Android version and a screenshot or screen recording are the most useful things you can add.
-- **Autocorrect or prediction mistakes**: use the [autocorrect template](https://github.com/qxmcu/ios-keyboard-android/issues/new?template=autocorrect.yml). Just "I typed X, got Y, wanted Z" is perfect. Please don't paste private messages; make up a sentence that shows the same thing.
-- **Ideas**: use the [feature template](https://github.com/qxmcu/ios-keyboard-android/issues/new?template=feature_request.yml). If iOS does it, a video from an iPhone helps a lot.
+- **Bugs**: use the [bug report template](https://github.com/duongtx1604/Jboard/issues/new?template=bug_report.yml). Phone model, Android version and a screenshot or screen recording are the most useful things you can add.
+- **Autocorrect or prediction mistakes**: use the [autocorrect template](https://github.com/duongtx1604/Jboard/issues/new?template=autocorrect.yml). Just "I typed X, got Y, wanted Z" is perfect. Please don't paste private messages; make up a sentence that shows the same thing.
+- **Ideas**: use the [feature template](https://github.com/duongtx1604/Jboard/issues/new?template=feature_request.yml). If iOS does it, a video from an iPhone helps a lot.
 
-Check [What's still rough](README.md#whats-still-rough) first, it might already be known.
+Check the [open issues](https://github.com/duongtx1604/Jboard/issues) first, it might already be known.
 
 ## Sending code
 
