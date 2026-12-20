@@ -48,6 +48,7 @@ import com.jboard.keyboard.layout.KeyboardLayoutFactory
 import com.jboard.keyboard.layout.KeyboardMode
 import com.jboard.keyboard.layout.LanguageLayout
 import com.jboard.keyboard.layout.OneHandedMode
+import com.jboard.keyboard.settings.BottomBarSlotCatalog
 import com.jboard.keyboard.settings.KeyboardPreferences
 import com.jboard.keyboard.settings.SettingsActivity
 import com.jboard.keyboard.settings.TopBarSlotCatalog
@@ -374,7 +375,6 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
     }
 
     private var accentBarActive = false
-    private var quickPasteActive = false
     private var loupeActive = false
     private var trackEditHistory = false
 
@@ -397,7 +397,9 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
 
     private fun updateTopBarVisibility() {
         val mainShowing = keyboardView?.visibility == View.VISIBLE
-        val showBar = !translateActive && mainShowing && (preferences.showTopBar || accentBarActive || quickPasteActive || loupeActive)
+        // A clipboard offer never brings a hidden Top Bar back (Settings: "clipboard suggestions will
+        // not appear until Top Bar is enabled").
+        val showBar = !translateActive && mainShowing && (preferences.showTopBar || accentBarActive || loupeActive)
         suggestionStripView?.visibility = if (showBar) View.VISIBLE else View.GONE
         // When Top Bar is hidden, add customizable topSpacingDp padding above the keys
         // so the rounded Liquid Glass / keyboard top corners never clip Q/P.
@@ -543,11 +545,26 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
 
     private fun syncEmojiPickerBottomBar(picker: EmojiPickerView? = emojiPickerView) {
         val showBottom = preferences.keysBelowKeyboard && !isShortLandscape()
+        // Settings › Bottom Bar. "Emoji" means nothing inside the Emoji panel: that button stays empty there.
+        val (left, right) = bottomBarSlotActions()
+        fun custom(a: String) = a.takeIf { it != BottomBarSlotCatalog.ACTION_AUTO }
+        fun shown(a: String) = a != TopBarSlotCatalog.ACTION_NONE && a != TopBarSlotCatalog.ACTION_EMOJI
+        picker?.setBarActions(custom(left), custom(right))
         picker?.showBottomBar = showBottom
-        picker?.showGlobe = showBottom && preferences.enabledLanguages.size > 1
-        picker?.showMic = showBottom && preferences.dictationEnabled && preferences.showMicKey
+        picker?.showGlobe = showBottom && if (left == BottomBarSlotCatalog.ACTION_AUTO) preferences.enabledLanguages.size > 1 else shown(left)
+        picker?.showMic = showBottom && if (right == BottomBarSlotCatalog.ACTION_AUTO) preferences.dictationEnabled && preferences.showMicKey else shown(right)
         picker?.applyOrientationMetrics()
     }
+
+    /** Settings › Bottom Bar (left, right): a slot whose feature is off (Dictation) counts as empty. */
+    private fun bottomBarSlotActions(): Pair<String, String> {
+        val slots = preferences.bottomBarSlots.map {
+            if (it == TopBarSlotCatalog.ACTION_DICTATION && !preferences.dictationEnabled) TopBarSlotCatalog.ACTION_NONE else it
+        }
+        return slots[BottomBarSlotCatalog.LEFT] to slots[BottomBarSlotCatalog.RIGHT]
+    }
+
+    override fun onBarAction(actionId: String) = handleTopBarSlotTap(actionId)
 
     override fun onEvaluateFullscreenMode(): Boolean = false
 
@@ -617,9 +634,8 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
         clipboardHelper.startListening()
         clipboardHelper.onNewClipAvailable = { clip ->
             mainHandler.post {
-                if (preferences.clipboardAutoSuggest && clip != pastedClip) {
+                if (preferences.clipboardAutoSuggest && preferences.showTopBar && clip != pastedClip) {
                     clipOfferedAt = android.os.SystemClock.uptimeMillis()
-                    quickPasteActive = true
                     suggestionStripView?.showQuickPaste(clip)
                     updateTopBarVisibility()
                     mainHandler.removeCallbacks(expireQuickPaste)
@@ -630,9 +646,8 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
         clipboardHelper.onNewMediaClipAvailable = { entry ->
             mainHandler.post {
                 val key = entry.mediaPath ?: entry.uriString ?: entry.text
-                if (preferences.clipboardAutoSuggest && key != pastedClip) {
+                if (preferences.clipboardAutoSuggest && preferences.showTopBar && key != pastedClip) {
                     clipOfferedAt = android.os.SystemClock.uptimeMillis()
-                    quickPasteActive = true
                     suggestionStripView?.showQuickPasteMedia(entry)
                     updateTopBarVisibility()
                     mainHandler.removeCallbacks(expireQuickPaste)
@@ -1012,7 +1027,6 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
                 clipPasted(entry.mediaPath ?: entry.uriString ?: entry.text)
             }
             onQuickPasteDismissed = {
-                quickPasteActive = false
                 updateTopBarVisibility()
                 mainHandler.removeCallbacks(expireQuickPaste)
             }
@@ -1418,7 +1432,6 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
     private var pastedClip: String? = null
     private var clipOfferedAt = 0L
     private val expireQuickPaste = Runnable {
-        quickPasteActive = false
         suggestionStripView?.showQuickPaste(null)
         updateTopBarVisibility()
     }
@@ -1426,7 +1439,6 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
     /** A clip was pasted: stop offering it (it isn't offered again after page switches). */
     private fun clipPasted(text: String) {
         pastedClip = text
-        quickPasteActive = false
         mainHandler.removeCallbacks(expireQuickPaste)
         suggestionStripView?.showQuickPaste(null)
         updateTopBarVisibility()
@@ -1810,8 +1822,14 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
         }
         val effectiveOneHanded = if (split || isFloating()) OneHandedMode.NORMAL else oneHandedMode
         val effectiveFieldKind = if (preferences.webKeys && !emojiSearchActive && !translateActive && !wtDescribeActive) fieldKind else KeyboardLayoutFactory.FIELD_TEXT
-        val emojiInRowFlag = !tools && (shortLand || emojiInRowPref || !preferences.keysBelowKeyboard)
-        val globeInRowFlag = !tools && multi && !shortLand && preferences.keysBelowKeyboard && !emojiInRowPref
+        // Settings › Bottom Bar: the 2 buttons under the keys, and which of Emoji / Globe go in the row.
+        val (barSlotLeft, barSlotRight) = bottomBarSlotActions()
+        val bar = BottomBarSlotCatalog.resolve(
+            left = barSlotLeft, right = barSlotRight, keysBelow = preferences.keysBelowKeyboard,
+            shortLandscape = shortLand, emojiInRowPref = emojiInRowPref, toolsKey = tools, multiLanguage = multi
+        )
+        val emojiInRowFlag = bar.emojiInRow
+        val globeInRowFlag = bar.globeInRow
         val customRows = preferences.customLetterRows(currentLanguage)
         val customLetters = preferences.customPage("letters_" + currentLanguage.name)
         val customNumbers = preferences.customPage("numbers")
@@ -1874,18 +1892,15 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
             // Space Below the Keys also tightens the bar of icons under the keys (46 → 32 dp;
             // the icons shrink with it).
             barHeightDp = if (shortLand) 0f else 32f + 14f * preferences.spaceBelowPercent / 100f
-            barLeftKey = when {
-                !preferences.keysBelowKeyboard -> null
-                // Emoji moved into the row: the globe keeps the corner (one keyboard: it opens the menu).
-                emojiInRowPref -> KeyType.GLOBE
-                else -> KeyType.EMOJI
-            }
+            barLeftKey = bar.barLeftKey
+            barLeftAction = bar.barLeftAction
             barShowsMic = false
+            barRightAction = bar.barRightAction
             micIsTranslate = !tools && translateKeyOn()
             micIsTools = tools
             barShowsLayoutMenu = wide
             // Nothing left in the bar under the keys (emoji key moved in, mic in top strip): collapse it.
-            if (!shortLand && barLeftKey == null && !barShowsMic && !wide) barHeightDp = 14f * preferences.spaceBelowPercent / 100f
+            if (!shortLand && barLeftKey == null && barLeftAction == null && !barShowsMic && barRightAction == null && !wide) barHeightDp = 14f * preferences.spaceBelowPercent / 100f
             val floating = isFloating()
             autoNarrow = !floating && wide && !preferences.keyboardWidthManual
             originalKeySize = preferences.originalKeySize
@@ -2034,6 +2049,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
                 if (preferences.enabledLanguages.size > 1) { showMainKeyboard(); onLanguageSwitch() } else showMainKeyboard()
             }
             onDictationClicked = { showMainKeyboard(); toggleDictation() }
+            onBarActionClicked = { action -> showMainKeyboard(); handleTopBarSlotTap(action) }
             onSearchRequested = { startEmojiSearch() }
             onSearchClosed = { endEmojiSearch() }
         }
@@ -4198,6 +4214,30 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
         if (coreHandle != 0L) JboardCore.koReset(coreHandle)
     }
 
+    /**
+     * Shortcut keys win over Telex while composing: when the word being typed is one of the user's
+     * Text Replacement keys but Telex shows it differently (bamboo-core reverts the invalid
+     * syllable "đc" to its raw keys "ddc"), show the key as the user saved it ("đc", "ĐC"), so the
+     * field never flashes "ddc" before Space expands it to "được".
+     */
+    private fun viShownWithShortcutPriority(raw: String, composed: String): String {
+        if (raw.isEmpty() || composed.isEmpty() || shortcutFieldBlocked || shortcutEmailField) return composed
+        val entry = dictionaryEngine.textReplacementManager.findReplacementEntry(
+            rawInput = raw,
+            composedInput = composed,
+            triggerIsBoundary = true,
+            activeLang = activeShortcutLang()
+        ) ?: return composed
+        val key = entry.shortcut.trim()
+        if (key.isEmpty() || key.equals(composed.trim(), ignoreCase = true) || key.contains(' ')) return composed
+        return com.jboard.keyboard.dictionary.TextReplacementManager.applyShortcutCase(
+            phrase = key.lowercase(currentShortcutLocale()),
+            raw = raw,
+            composed = composed,
+            locale = currentShortcutLocale()
+        )
+    }
+
     private fun activeShortcutLang(): String = when (currentLanguage) {
         LanguageLayout.VIETNAMESE -> "vi"
         LanguageLayout.KOREAN -> "ko"
@@ -5058,7 +5098,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
                     }
                     val phrase = if (c in ".,!?;:") matchTextReplacement(raw = viRaw, composed = viComposing, triggerIsBoundary = true) else null
                     if (phrase != null) {
-                        val orig = viRaw.ifEmpty { viComposing }
+                        val orig = viComposing.ifEmpty { viRaw }
                         val sep = if (shouldAutoSpaceAfterPunctuation(ic, text)) "$text " else text
                         val commitRes = commitShortcutWithCursor(ic, phrase, sep)
                         recordTextReplacementUndo(original = orig, commitResult = commitRes)
@@ -5119,13 +5159,13 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
             }
             recordCoreTouch(c, touchX, touchY)
             val res = if (coreHandle != 0L) JboardCore.viPush(coreHandle, c) else JboardCore.ViResult(viComposing + c, viRaw + c)
-            viComposing = res.composed
             viRaw = res.raw
+            viComposing = viShownWithShortcutPriority(res.raw, res.composed)
             ic.setComposingText(viComposing, 1)
 
             val instantPhrase = matchTextReplacement(raw = viRaw, composed = viComposing, triggerIsBoundary = false)
             if (instantPhrase != null) {
-                val orig = viRaw.ifEmpty { viComposing }
+                val orig = viComposing.ifEmpty { viRaw }
                 val commitRes = commitShortcutWithCursor(ic, instantPhrase, "")
                 recordTextReplacementUndo(original = orig, commitResult = commitRes)
                 viComposing = ""
@@ -5296,8 +5336,8 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
         if (currentLanguage == LanguageLayout.VIETNAMESE) {
             if (viComposing.isEmpty()) return false
             val res = if (coreHandle != 0L) JboardCore.viBackspace(coreHandle) else JboardCore.ViResult(viComposing.dropLast(1), viRaw.dropLast(1))
-            viComposing = res.composed
             viRaw = res.raw
+            viComposing = viShownWithShortcutPriority(res.raw, res.composed)
             popCoreTouch()
             if (viComposing.isEmpty()) {
                 manualEditNoAutocorrect = false
@@ -5423,7 +5463,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
                 expandedWithCursor = commitRes.hasCursorMarker
                 committedWord = commitRes.cleanPhrase
             } else if (phrase != null) {
-                val orig = currentRaw.ifEmpty { currentComposing }
+                val orig = currentComposing.ifEmpty { currentRaw }
                 viComposing = ""
                 viRaw = ""
                 manualEditNoAutocorrect = false
