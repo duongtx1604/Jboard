@@ -5,8 +5,10 @@ import re, glob, json, sys
 from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "app/src/main/java/com/jboard/keyboard"
-WHOLE = [SRC / "settings/ui/JboardSettingsScreen.kt", SRC / "settings/ui/UpdateSheet.kt", SRC / "settings/ui/AppearanceSettings.kt", SRC / "settings/KeyCustomizationActivity.kt",
-         SRC / "emoji/EmojiCategory.kt", SRC / "settings/ui/SettingsComponents.kt", SRC / "settings/ui/ExtraSettings.kt"]
+# Every Settings screen file (Settings v3 split them into studios / sheets), plus the key
+# customizer and emoji category names. Globbed so new screens are never missed again.
+WHOLE = sorted((SRC / "settings/ui").glob("*.kt")) + [SRC / "settings/KeyCustomizationActivity.kt", SRC / "emoji/EmojiCategory.kt"]
+WHOLE = [f for f in WHOLE if f.exists()]
 LIT = re.compile(r'"((?:[^"\\$]|\\.|\$\{[^}]*\}|\$[A-Za-z_][A-Za-z0-9_]*)*)"')
 CODEY = re.compile(r'^(https?:|www\.|[a-z_]+(\.[a-z_]+)+|#|ic_|sans-serif|fonts/|dictionaries/|[a-z]+_[a-z_]+$|[a-z]+$|%)')
 
@@ -39,6 +41,7 @@ for f in glob.glob(str(SRC / "**/*.kt"), recursive=True):
     for m in re.finditer(r'(?:pill|item)\(\s*"((?:[^"\\]|\\.)*)"', txt): add(m.group(1))
 extra = ["Writing Tools", "Proofread", "Rewrite", "Friendly", "Professional", "Concise", "Summary", "Key Points", "List", "Table",
          "Your Change", "Describe your change", "No text came back — try again.",
+         "On-device · nothing leaves your phone", "Something went wrong on this device. Try again.", "Back",
          "You’re offline. Connect to the internet, or use the on-device tools.",
          "Your Gemini API key was rejected. Check it in Keyboard Settings › Gemini API Key.",
          "Gemini is rate-limiting your key right now. Try again in a minute.", "Something went wrong.",
