@@ -3,7 +3,8 @@
 Use these as they are, or trim them. Every number comes from the published benchmark
 (`benchmarks/`, Galaxy S20+, 2026-12-20). Keep the "measured on one phone" caveat in longer posts.
 
-- **Links:** download https://github.com/duongtx1604/Jboard/releases/latest · website https://duongtx1604.github.io/Jboard/ (Vietnamese: `?lang=vi`) · report https://duongtx1604.github.io/Jboard/report/
+- **Links:** download https://github.com/duongtx1604/Jboard/releases/latest · repo https://github.com/duongtx1604/Jboard · report: the HTML attached to https://github.com/duongtx1604/Jboard/releases/tag/jboard-v2.3.2 (also `benchmarks/index.html`)
+- **Website:** `site/` is ready (bilingual, `?lang=vi`) but not online yet: the GitHub Pages URL inherits the account's `kapydo.me` domain. Add the website link once it has its own domain.
 - **Images:** `docs/images/jboard-hero.png` (3 languages), plus `jboard-vi.png`, `jboard-en.png` and `jboard-ko.png`
 
 ---
@@ -15,10 +16,10 @@ Use these as they are, or trim them. Every number comes from the published bench
 ## Short (status / tweet)
 
 **VI**
-> Jboard: bàn phím Android gõ tiếng Việt chuẩn nhất trong các bàn phím mình đã đo. Telex đúng 100% khi gõ chuẩn, 91,8% khi gõ ẩu (Gboard 83,7%, Samsung 79,6%). Không cần mạng, miễn phí, không quảng cáo. 👉 https://duongtx1604.github.io/Jboard/?lang=vi
+> Jboard: bàn phím Android gõ tiếng Việt chuẩn nhất trong các bàn phím mình đã đo. Telex đúng 100% khi gõ chuẩn, 91,8% khi gõ ẩu (Gboard 83,7%, Samsung 79,6%). Không cần mạng, miễn phí, không quảng cáo. 👉 https://github.com/duongtx1604/Jboard/releases/latest
 
 **EN**
-> Jboard: a free, 100% offline Android keyboard for English, Vietnamese & Korean. No internet permission at all, iOS-inspired look, Rust engine, ~57 MB RAM. 👉 https://duongtx1604.github.io/Jboard/
+> Jboard: a free, 100% offline Android keyboard for English, Vietnamese & Korean. No internet permission at all, iOS-inspired look, Rust engine, ~57 MB RAM. 👉 https://github.com/duongtx1604/Jboard
 
 ## Medium (Facebook groups / Zalo / forum)
 
@@ -33,7 +34,7 @@ Use these as they are, or trim them. Every number comes from the published bench
 > ✅ **Nhẹ:** khoảng 57 MB RAM khi gõ, APK 36 MB.
 > ✅ Gõ tắt, clipboard, giao diện kiểu iOS, chế độ một tay, bàn phím nổi, nhiều theme.
 >
-> 📊 **Đo thật trên Galaxy S20+**, cùng câu, cùng cách chạm: Telex gõ ẩu vẫn đúng **91,8%** số từ (Gboard 83,7%, Samsung 79,6%). Báo cáo công khai: https://duongtx1604.github.io/Jboard/report/
+> 📊 **Đo thật trên Galaxy S20+**, cùng câu, cùng cách chạm: Telex gõ ẩu vẫn đúng **91,8%** số từ (Gboard 83,7%, Samsung 79,6%). Báo cáo công khai: https://github.com/duongtx1604/Jboard/releases/tag/jboard-v2.3.2
 >
 > Tải miễn phí (Android 8+): https://github.com/duongtx1604/Jboard/releases/latest
 > Mã nguồn mở, góp ý cứ để lại bình luận nhé!
@@ -64,7 +65,7 @@ Use these as they are, or trim them. Every number comes from the published bench
 > - English vs Samsung: 55/58 typos fixed vs 49; p90 touch→letter 7.2 ms vs 14.5 ms; ~57 MB RAM vs ~250 MB.
 >
 > One phone and injected touches, so treat the numbers as relative. The full report and raw data are public.
-> Download: https://github.com/duongtx1604/Jboard/releases/latest · Report: https://duongtx1604.github.io/Jboard/report/
+> Download: https://github.com/duongtx1604/Jboard/releases/latest · Report: https://github.com/duongtx1604/Jboard/releases/tag/jboard-v2.3.2
 
 ## What not to say
 - **No Apple branding:** don't call it "the iOS keyboard" or use Apple logos. Say "iOS-inspired". Jboard is independent (see `DISCLAIMER.md`).
