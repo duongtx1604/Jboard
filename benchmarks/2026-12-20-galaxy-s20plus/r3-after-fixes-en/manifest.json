@@ -1,0 +1,44 @@
+{
+ "id": "r3-after-fixes-en",
+ "title": "Jboard with PR #3 fixes – English suites",
+ "tool": "imebench (pre-1.0 scripts)",
+ "started": "2026-12-20",
+ "status": "done",
+ "valid": true,
+ "device": {
+  "model": "SM-G986N (Galaxy S20+)",
+  "manufacturer": "samsung",
+  "android": "13",
+  "sdk": "33",
+  "screen": "1080x2400",
+  "density": "450"
+ },
+ "suites": [
+  "en",
+  "show",
+  "cold"
+ ],
+ "notes": "Same procedure as r2 on the build with the IC read cache, key clicks on an audio thread, the corner edge guard and the typo-corpus fix.",
+ "keyboards": {
+  "jboard": {
+   "ime": "com.jboard.keyboard/.service.JboardInputMethodService",
+   "package": "com.jboard.keyboard",
+   "versionName": "2.3.2-pre (PR #3)",
+   "apkBytes": 35700000.0,
+   "permissions": [],
+   "language": "en",
+   "skipped": [],
+   "a11y": {
+    "nodes": 0,
+    "letterKeys": 0
+   },
+   "legacy": {
+    "cpuMsPerTap": 39.353507565337004,
+    "pssMin": 52.236328125,
+    "pssMax": 57.49609375,
+    "jankPct": 4.1,
+    "frameP90": 12
+   }
+  }
+ }
+}

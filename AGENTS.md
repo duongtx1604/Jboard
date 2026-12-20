@@ -5,6 +5,7 @@
 ## Key References
 - **Final Technical Design Blueprint:** [`docs/JBOARD_DESIGN.md`](docs/JBOARD_DESIGN.md)
 - **Engineering Rules & Invariants:** [`.agents/rules/jboard-android-rules.md`](.agents/rules/jboard-android-rules.md)
+- **Keyboard benchmarks (imebench, CLI + MCP):** [`.agents/skills/imebench/SKILL.md`](.agents/skills/imebench/SKILL.md) · results in [`benchmarks/`](benchmarks/README.md)
 - **Long-Goal Supervised Workflow:** [`.agents/skills/jboard-long-goal/SKILL.md`](.agents/skills/jboard-long-goal/SKILL.md)
 - **Local Homelab / T8 / S20 ADB Ops (if present locally, gitignored):** `.agents/rules/homelab-t8-s20.local.md` & `docs/local-homelab/`
 

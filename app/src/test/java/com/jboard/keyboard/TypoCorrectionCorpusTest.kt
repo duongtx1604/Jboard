@@ -41,4 +41,27 @@ class TypoCorrectionCorpusTest {
         assertEquals("Definitely", TypoCorrectionCorpus.findCorrection("Definately"))
         assertEquals("BECAUSE", TypoCorrectionCorpus.findCorrection("BECUASE"))
     }
+
+    /**
+     * The corpus fires unconditionally (no context), so a "typo" must never be a real, common
+     * English word: "the weather is nice" became "the whether is nice" on device (S20 benchmark).
+     * Only well-known apostrophe-less contractions are allowed to rewrite a dictionary word.
+     */
+    @Test
+    fun noCommonEnglishWordIsRewritten() {
+        val assets = java.io.File(System.getProperty("assets.dir") ?: "src/main/assets")
+        val freq = HashMap<String, Long>()
+        java.io.File(assets, "dictionaries/en_words.txt").forEachLine { l ->
+            val p = l.trim().split(Regex("\\s+"))
+            if (p.isNotEmpty() && p[0].isNotEmpty()) freq[p[0].lowercase()] = p.getOrNull(1)?.toLongOrNull() ?: 0L
+        }
+        val contractions = setOf("id", "ill", "lets", "cant", "whats", "wont", "heres", "hows", "wheres")
+        val offenders = TypoCorrectionCorpus.typoMap.filter { (k, v) ->
+            !k.equals(v, ignoreCase = true) && k !in contractions && (freq[k] ?: 0L) > 1_500_000L
+        }
+        assertTrue("typo rules that rewrite common real words: $offenders", offenders.isEmpty())
+        for (w in listOf("weather", "lighting", "modem", "shell", "hell", "congrats", "alright", "judgement", "fulfil")) {
+            assertEquals("$w is a real word", null, TypoCorrectionCorpus.findCorrection(w))
+        }
+    }
 }

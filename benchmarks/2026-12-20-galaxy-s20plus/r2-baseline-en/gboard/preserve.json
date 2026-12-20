@@ -1,0 +1,162 @@
+{
+ "phase": "preserve",
+ "result": {
+  "set": "preserve",
+  "sigma": 0,
+  "hold": 45,
+  "gap": 90,
+  "n": 20,
+  "correct": 16,
+  "unchanged": 16,
+  "rate": 0.8,
+  "durationMs": 36252,
+  "letterUpToCommitMs": {
+   "n": 101,
+   "mean": 7.38438277227723,
+   "p50": 7.182656,
+   "p90": 8.894948,
+   "p99": 13.503542,
+   "max": 14.038959
+  },
+  "letterDownToCommitMs": {
+   "n": 101,
+   "mean": 71.9149567128713,
+   "p50": 70.819843,
+   "p90": 78.452344,
+   "p99": 87.120156,
+   "max": 90.769271
+  },
+  "spaceUpToCommitMs": {
+   "n": 20,
+   "mean": 8.752400900000001,
+   "p50": 8.515625,
+   "p90": 12.487396,
+   "p99": 13.481458,
+   "max": 13.481458
+  },
+  "missedTaps": 0,
+  "items": [
+   {
+    "typed": "quokka",
+    "want": "quokka",
+    "got": "quokka",
+    "ok": true
+   },
+   {
+    "typed": "zephyr",
+    "want": "zephyr",
+    "got": "zephyr",
+    "ok": true
+   },
+   {
+    "typed": "fjord",
+    "want": "fjord",
+    "got": "fjord",
+    "ok": true
+   },
+   {
+    "typed": "sleuth",
+    "want": "sleuth",
+    "got": "sleuth",
+    "ok": true
+   },
+   {
+    "typed": "bayou",
+    "want": "bayou",
+    "got": "bayou",
+    "ok": true
+   },
+   {
+    "typed": "tofu",
+    "want": "tofu",
+    "got": "t u",
+    "ok": false
+   },
+   {
+    "typed": "kayak",
+    "want": "kayak",
+    "got": "k yk",
+    "ok": false
+   },
+   {
+    "typed": "gazebo",
+    "want": "gazebo",
+    "got": "gazebo",
+    "ok": true
+   },
+   {
+    "typed": "haiku",
+    "want": "haiku",
+    "got": "haiku",
+    "ok": true
+   },
+   {
+    "typed": "sushi",
+    "want": "sushi",
+    "got": "s hi",
+    "ok": false
+   },
+   {
+    "typed": "ramen",
+    "want": "ramen",
+    "got": "ramen",
+    "ok": true
+   },
+   {
+    "typed": "podcast",
+    "want": "podcast",
+    "got": "podcast",
+    "ok": true
+   },
+   {
+    "typed": "blog",
+    "want": "blog",
+    "got": "blog",
+    "ok": true
+   },
+   {
+    "typed": "selfie",
+    "want": "selfie",
+    "got": "selfie",
+    "ok": true
+   },
+   {
+    "typed": "emoji",
+    "want": "emoji",
+    "got": "emoji",
+    "ok": true
+   },
+   {
+    "typed": "tweet",
+    "want": "tweet",
+    "got": "tweet",
+    "ok": true
+   },
+   {
+    "typed": "vlog",
+    "want": "vlog",
+    "got": "blog",
+    "ok": false
+   },
+   {
+    "typed": "hmm",
+    "want": "hmm",
+    "got": "hmm",
+    "ok": true
+   },
+   {
+    "typed": "lol",
+    "want": "lol",
+    "got": "lol",
+    "ok": true
+   },
+   {
+    "typed": "github",
+    "want": "github",
+    "got": "github",
+    "ok": true
+   }
+  ]
+ },
+ "legacySource": "r2/gboard_preserve.json"
+}

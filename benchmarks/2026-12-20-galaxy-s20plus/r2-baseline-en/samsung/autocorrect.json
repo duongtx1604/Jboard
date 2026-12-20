@@ -1,0 +1,390 @@
+{
+ "phase": "autocorrect",
+ "result": {
+  "set": "autocorrect",
+  "sigma": 0,
+  "hold": 45,
+  "gap": 90,
+  "n": 58,
+  "correct": 49,
+  "unchanged": 8,
+  "rate": 0.8448275862068966,
+  "durationMs": 113089,
+  "letterUpToCommitMs": {
+   "n": 339,
+   "mean": 7.109306643067845,
+   "p50": 7.635416,
+   "p90": 10.952969,
+   "p99": 19.260365,
+   "max": 21.46
+  },
+  "letterDownToCommitMs": {
+   "n": 339,
+   "mean": 68.85534584660759,
+   "p50": 68.773854,
+   "p90": 77.772396,
+   "p99": 86.516927,
+   "max": 87.768542
+  },
+  "spaceUpToCommitMs": {
+   "n": 58,
+   "mean": 6.088217396551724,
+   "p50": 5.550937,
+   "p90": 11.715312,
+   "p99": 23.750729,
+   "max": 23.750729
+  },
+  "missedTaps": 0,
+  "items": [
+   {
+    "typed": "teh",
+    "want": "the",
+    "got": "teh",
+    "ok": false
+   },
+   {
+    "typed": "recieve",
+    "want": "receive",
+    "got": "receive",
+    "ok": true
+   },
+   {
+    "typed": "adn",
+    "want": "and",
+    "got": "adn",
+    "ok": false
+   },
+   {
+    "typed": "wiht",
+    "want": "with",
+    "got": "with",
+    "ok": true
+   },
+   {
+    "typed": "becuase",
+    "want": "because",
+    "got": "because",
+    "ok": true
+   },
+   {
+    "typed": "thier",
+    "want": "their",
+    "got": "thier",
+    "ok": false
+   },
+   {
+    "typed": "definately",
+    "want": "definitely",
+    "got": "definitely",
+    "ok": true
+   },
+   {
+    "typed": "seperate",
+    "want": "separate",
+    "got": "separate",
+    "ok": true
+   },
+   {
+    "typed": "occured",
+    "want": "occurred",
+    "got": "occurred",
+    "ok": true
+   },
+   {
+    "typed": "untill",
+    "want": "until",
+    "got": "until",
+    "ok": true
+   },
+   {
+    "typed": "beleive",
+    "want": "believe",
+    "got": "believe",
+    "ok": true
+   },
+   {
+    "typed": "freind",
+    "want": "friend",
+    "got": "friend",
+    "ok": true
+   },
+   {
+    "typed": "tommorow",
+    "want": "tomorrow",
+    "got": "tomorrow",
+    "ok": true
+   },
+   {
+    "typed": "wierd",
+    "want": "weird",
+    "got": "weird",
+    "ok": true
+   },
+   {
+    "typed": "goign",
+    "want": "going",
+    "got": "going",
+    "ok": true
+   },
+   {
+    "typed": "knwo",
+    "want": "know",
+    "got": "know",
+    "ok": true
+   },
+   {
+    "typed": "waht",
+    "want": "what",
+    "got": "want",
+    "ok": false
+   },
+   {
+    "typed": "jsut",
+    "want": "just",
+    "got": "just",
+    "ok": true
+   },
+   {
+    "typed": "peopel",
+    "want": "people",
+    "got": "people",
+    "ok": true
+   },
+   {
+    "typed": "abotu",
+    "want": "about",
+    "got": "about",
+    "ok": true
+   },
+   {
+    "typed": "woudl",
+    "want": "would",
+    "got": "would",
+    "ok": true
+   },
+   {
+    "typed": "thnaks",
+    "want": "thanks",
+    "got": "thanks",
+    "ok": true
+   },
+   {
+    "typed": "plese",
+    "want": "please",
+    "got": "please",
+    "ok": true
+   },
+   {
+    "typed": "realy",
+    "want": "really",
+    "got": "really",
+    "ok": true
+   },
+   {
+    "typed": "beautful",
+    "want": "beautiful",
+    "got": "beautiful",
+    "ok": true
+   },
+   {
+    "typed": "accomodate",
+    "want": "accommodate",
+    "got": "accommodate",
+    "ok": true
+   },
+   {
+    "typed": "begining",
+    "want": "beginning",
+    "got": "beginning",
+    "ok": true
+   },
+   {
+    "typed": "calender",
+    "want": "calendar",
+    "got": "calender",
+    "ok": false
+   },
+   {
+    "typed": "enviroment",
+    "want": "environment",
+    "got": "environment",
+    "ok": true
+   },
+   {
+    "typed": "goverment",
+    "want": "government",
+    "got": "government",
+    "ok": true
+   },
+   {
+    "typed": "happend",
+    "want": "happened",
+    "got": "happend",
+    "ok": false
+   },
+   {
+    "typed": "neccessary",
+    "want": "necessary",
+    "got": "necessary",
+    "ok": true
+   },
+   {
+    "typed": "recomend",
+    "want": "recommend",
+    "got": "recommend",
+    "ok": true
+   },
+   {
+    "typed": "succesful",
+    "want": "successful",
+    "got": "successful",
+    "ok": true
+   },
+   {
+    "typed": "suprise",
+    "want": "surprise",
+    "got": "surprise",
+    "ok": true
+   },
+   {
+    "typed": "truely",
+    "want": "truly",
+    "got": "truly",
+    "ok": true
+   },
+   {
+    "typed": "writting",
+    "want": "writing",
+    "got": "writing",
+    "ok": true
+   },
+   {
+    "typed": "yuo",
+    "want": "you",
+    "got": "you",
+    "ok": true
+   },
+   {
+    "typed": "hwo",
+    "want": "how",
+    "got": "hwo",
+    "ok": false
+   },
+   {
+    "typed": "messgae",
+    "want": "message",
+    "got": "message",
+    "ok": true
+   },
+   {
+    "typed": "meetign",
+    "want": "meeting",
+    "got": "meeting",
+    "ok": true
+   },
+   {
+    "typed": "helo",
+    "want": "hello",
+    "got": "hello",
+    "ok": true
+   },
+   {
+    "typed": "thsi",
+    "want": "this",
+    "got": "thsi",
+    "ok": false
+   },
+   {
+    "typed": "taht",
+    "want": "that",
+    "got": "that",
+    "ok": true
+   },
+   {
+    "typed": "whne",
+    "want": "when",
+    "got": "when",
+    "ok": true
+   },
+   {
+    "typed": "coudl",
+    "want": "could",
+    "got": "could",
+    "ok": true
+   },
+   {
+    "typed": "shoudl",
+    "want": "should",
+    "got": "should",
+    "ok": true
+   },
+   {
+    "typed": "tge",
+    "want": "the",
+    "got": "the",
+    "ok": true
+   },
+   {
+    "typed": "amd",
+    "want": "and",
+    "got": "amd",
+    "ok": false
+   },
+   {
+    "typed": "yoi",
+    "want": "you",
+    "got": "you",
+    "ok": true
+   },
+   {
+    "typed": "hekko",
+    "want": "hello",
+    "got": "hello",
+    "ok": true
+   },
+   {
+    "typed": "wprk",
+    "want": "work",
+    "got": "work",
+    "ok": true
+   },
+   {
+    "typed": "hpme",
+    "want": "home",
+    "got": "home",
+    "ok": true
+   },
+   {
+    "typed": "gpod",
+    "want": "good",
+    "got": "good",
+    "ok": true
+   },
+   {
+    "typed": "nighr",
+    "want": "night",
+    "got": "night",
+    "ok": true
+   },
+   {
+    "typed": "mornimg",
+    "want": "morning",
+    "got": "morning",
+    "ok": true
+   },
+   {
+    "typed": "lunvh",
+    "want": "lunch",
+    "got": "lunch",
+    "ok": true
+   },
+   {
+    "typed": "thabks",
+    "want": "thanks",
+    "got": "thanks",
+    "ok": true
+   }
+  ]
+ },
+ "legacySource": "r2/samsung_autocorrect.json"
+}

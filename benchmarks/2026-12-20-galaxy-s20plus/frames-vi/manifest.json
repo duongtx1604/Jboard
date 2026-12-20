@@ -1,0 +1,44 @@
+{
+ "id": "frames-vi",
+ "title": "Frame stage breakdown while typing Vietnamese (framestats, last ~120 frames)",
+ "started": "2026-12-20",
+ "status": "done",
+ "device": {
+  "model": "SM-G986N (Galaxy S20+)",
+  "manufacturer": "samsung",
+  "android": "13",
+  "sdk": "33",
+  "screen": "1080x2400",
+  "density": "450"
+ },
+ "suites": [
+  "vi"
+ ],
+ "notes": "'beforeStart' = time the keyboard's main thread was busy before a slow frame could start (Jboard: blocked in key handling, not drawing).",
+ "keyboards": {
+  "jboard": {
+   "ime": "com.jboard.keyboard/.service.JboardInputMethodService",
+   "versionName": "2.3.1",
+   "language": "vi",
+   "legacy": {
+    "jankPct": 17.5
+   }
+  },
+  "gboard": {
+   "ime": "com.google.android.inputmethod.latin/com.android.inputmethod.latin.LatinIME",
+   "versionName": "18.8.4.1022711984",
+   "language": "vi",
+   "legacy": {
+    "jankPct": 1.6666666666666667
+   }
+  },
+  "samsung": {
+   "ime": "com.samsung.android.honeyboard/.service.HoneyBoardService",
+   "versionName": "5.6.10.43",
+   "language": "vi",
+   "legacy": {
+    "jankPct": 16.666666666666668
+   }
+  }
+ }
+}
