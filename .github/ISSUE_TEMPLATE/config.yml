@@ -1,5 +1,8 @@
 blank_issues_enabled: true
 contact_links:
-  - name: Known problems
-    url: https://github.com/qxmcu/ios-keyboard-android#whats-still-rough
-    about: Things that are already known to be rough. Have a look before reporting.
+  - name: Known problems & open issues
+    url: https://github.com/duongtx1604/Jboard/issues
+    about: Have a look before reporting – it might already be known.
+  - name: Download the latest version
+    url: https://github.com/duongtx1604/Jboard/releases/latest
+    about: Please check the problem still happens on the newest release.
