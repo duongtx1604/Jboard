@@ -23,6 +23,19 @@ class AudioHapticFeedback(private val context: Context) {
     private val tag = "AudioHapticFeedback"
 
     private var soundPool: SoundPool? = null
+
+    /**
+     * Key clicks are played here, not on the keyboard's main thread: SoundPool.play is a
+     * synchronous binder call into audioserver (~4 ms each on the S20), which used to block every
+     * key press (S20 trace: 6 ms of each touch event's main-thread time). SoundPool is thread-safe.
+     */
+    private val audioThread by lazy {
+        android.os.HandlerThread("jboard-audio", android.os.Process.THREAD_PRIORITY_URGENT_AUDIO).also { it.start() }
+    }
+    private val audioHandler by lazy { android.os.Handler(audioThread.looper) }
+
+    /** Tests (Robolectric): play inline so results stay deterministic. */
+    internal var playOnCallerThread: Boolean = "robolectric".equals(Build.FINGERPRINT, ignoreCase = true)
     private var standardSoundId: Int = 0
     private var deleteSoundId: Int = 0
     private var returnSoundId: Int = 0
@@ -144,6 +157,13 @@ class AudioHapticFeedback(private val context: Context) {
 
         var played = false
         if (pool != null && soundId != 0) {
+            if (!playOnCallerThread) {
+                audioHandler.post {
+                    // Released meanwhile (keyboard closing): nothing to play.
+                    if (soundPool === pool) try { pool.play(soundId, volume, volume, 1, 0, 1.0f) } catch (_: Exception) {}
+                }
+                return
+            }
             try {
                 val streamId = pool.play(soundId, volume, volume, 1, 0, 1.0f)
                 if (streamId != 0) played = true
@@ -323,8 +343,11 @@ class AudioHapticFeedback(private val context: Context) {
     }
 
     fun release() {
-        soundPool?.release()
+        val pool = soundPool
         soundPool = null
         loadedSoundIds.clear()
+        if (pool == null) return
+        // Release on the audio thread too, after any click still queued there.
+        if (!playOnCallerThread) audioHandler.post { pool.release(); audioThread.quitSafely() } else pool.release()
     }
 }
