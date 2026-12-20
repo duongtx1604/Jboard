@@ -78,6 +78,10 @@ class MonkeyTest {
         val h = TypingHarness { enabledLanguages = listOf(LanguageLayout.QWERTY); activeLanguage = LanguageLayout.QWERTY }
         h.service.onLanguageSelected(LanguageLayout.QWERTY); h.settle()
         h.tapType("teh ")
-        assertTrue(h.text, h.text == "The ")
+        val p = com.jboard.keyboard.settings.KeyboardPreferences(h.service)
+        val db = com.jboard.keyboard.dictionary.UserDictionaryDb.getInstance(h.service)
+        assertTrue("${h.text} | autocorrect=${p.autocorrectEnabled} incognito=${p.incognitoMode} predictive=${p.predictiveTextEnabled} " +
+            "ignored=${db.getAllIgnoredWords().filter { it.startsWith("t") }} learnedTeh=${db.getAllWordsForLanguage("QWERTY").filter { it.first.equals("teh", true) }}",
+            h.text == "The ")
     }
 }

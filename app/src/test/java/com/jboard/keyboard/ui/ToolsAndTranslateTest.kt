@@ -39,12 +39,14 @@ class ToolsAndTranslateTest {
         val h = TypingHarness { keysBelowKeyboard = false; enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.SPANISH) }
         h.service.onModeChange(KeyboardMode.LOWERCASE); h.settle()
         assertFalse(h.keyboard.layout!!.micIsTools)
-        assertTrue("globe stays in the row", KeyType.GLOBE in rowTypes(h))
+        // No bar under the keys: Globe leaves the row to keep Space wide (hold Emoji for the
+        // language menu, or swipe on Space); Emoji stays in the row.
+        assertFalse("globe leaves the row", KeyType.GLOBE in rowTypes(h))
         assertTrue("emoji stays in the row", KeyType.EMOJI in rowTypes(h))
     }
 
     @Test fun toolsKey_needsKeysBelowOff() {
-        val h = TypingHarness { toolsKey = true; keysBelowKeyboard = true }
+        val h = TypingHarness { toolsKey = true; keysBelowKeyboard = true; emojiKeyInRow = false }
         h.service.onModeChange(KeyboardMode.LOWERCASE); h.settle()
         assertFalse(h.keyboard.layout!!.micIsTools)
         assertEquals(KeyType.EMOJI, h.keyboard.layout!!.barLeftKey)
@@ -55,7 +57,6 @@ class ToolsAndTranslateTest {
             toolsKey = true; keysBelowKeyboard = false; translationEnabled = true; dictationEnabled = true
             enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.SPANISH)
         }
-        h.service.translator = FakeTranslator() // Translate is only offered with an engine
         h.service.onModeChange(KeyboardMode.LOWERCASE); h.settle()
         val l = h.keyboard.layout!!
         assertTrue(l.micIsTools)
@@ -68,7 +69,8 @@ class ToolsAndTranslateTest {
         h.tapKey(h.keyOf(KeyType.DICTATION)); h.settle()
         val bar = ToolsBar.lastForTest()!!
         assertTrue(bar.isShowing)
-        assertEquals(listOf("Next Keyboard", "Emoji", "Dictation", "Translate", "Clipboard", "Floating Keyboard", "Keyboard Settings…"), bar.descriptionsForTest())
+        // ToolsBar never lists Translate / Writing Tools (offline policy, see JboardPrivacyDefaultsTest).
+        assertEquals(listOf("Next Keyboard", "Emoji", "Dictation", "Clipboard", "Floating Keyboard", "Keyboard Settings…"), bar.descriptionsForTest())
 
         // Each icon is a real button in the bar: tap them through their views.
         fun tapTool(name: String) {
@@ -82,11 +84,6 @@ class ToolsAndTranslateTest {
         assertEquals(LanguageLayout.SPANISH, h.keyboard.layout!!.language)
         assertFalse("bar closes after a tool", ToolsBar.lastForTest()?.isShowing == true)
 
-        tapTool("Translate")
-        assertEquals(View.VISIBLE, h.service.translatePanelForTest()?.visibility)
-        tapTool("Translate")
-        assertTrue(h.service.translatePanelForTest()?.visibility != View.VISIBLE)
-
         tapTool("Emoji")
         assertTrue("emoji page open", h.service.emojiPickerForTest()?.visibility == View.VISIBLE)
     }
@@ -97,7 +94,6 @@ class ToolsAndTranslateTest {
             toolsKey = true; keysBelowKeyboard = false; translationEnabled = true; dictationEnabled = true
             enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.SPANISH)
         }
-        h.service.translator = FakeTranslator() // Translate is only offered with an engine
         h.service.onModeChange(KeyboardMode.LOWERCASE); h.settle()
         h.tapKey(h.keyOf(KeyType.DICTATION)); h.settle()
         val bar = ToolsBar.lastForTest()!!
@@ -114,7 +110,7 @@ class ToolsAndTranslateTest {
         assertTrue(bar.positionForTest().second - r[1] < h.strip.height)
         // Every icon fits (none cut off).
         val content = p.contentView as android.view.ViewGroup
-        assertEquals(7, content.childCount)
+        assertEquals(6, content.childCount)
         // Drag: it moves, stays inside the keyboard, and opens there next time.
         val before = bar.positionForTest()
         bar.dragBy(0, 10_000); inside()
