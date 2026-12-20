@@ -194,6 +194,17 @@ impl ViTelexEngine {
             self.composed_text.push_str(&self.raw_buffer);
             return;
         }
+        if self.is_d_stroke_abbreviation() {
+            // bamboo-core holds the raw `ddc`, so dropping its last output char would leave `dd`:
+            // replay the keys minus the last consonant instead (`đc` -> `đ`).
+            self.raw_buffer.pop();
+            self.engine.reset();
+            for ch in self.raw_buffer.chars() {
+                self.engine.process_key(ch, Mode::Vietnamese);
+            }
+            self.sync_composed();
+            return;
+        }
         self.engine.remove_last_output_char();
         self.sync_composed();
         if self.composed_text.is_empty() {
@@ -262,7 +273,9 @@ impl ViTelexEngine {
             && self.composed_text != self.raw_buffer
         {
             if starts_with_foreign_onset(&self.raw_buffer)
-                || (!self.composed_text.is_ascii() && !self.engine.is_valid_word())
+                || (!self.composed_text.is_ascii()
+                    && !self.engine.is_valid_word()
+                    && !self.is_d_stroke_abbreviation())
             {
                 true
             } else if self.raw_buffer.len() >= 4
@@ -344,7 +357,54 @@ impl ViTelexEngine {
     fn sync_composed(&mut self) {
         self.composed_text.clear();
         self.composed_text.push_str(self.engine.output_str());
+        // bamboo-core reverts an invalid syllable to its raw keys, so the common `đ`-abbreviations
+        // (`đc`, `đt`, `đg`, `đk` …) flashed as `ddc` until Space expanded them. Keep the `đ`.
+        if self.raw_is_keystrokes && self.composed_text == self.raw_buffer {
+            if let Some(abbr) = d_stroke_abbreviation(&self.raw_buffer, self.config.input_method) {
+                self.composed_text.clear();
+                self.composed_text.push_str(&abbr);
+            }
+        }
     }
+
+    /// `true` while the composition is a kept `đ` + consonants abbreviation (see [`d_stroke_abbreviation`]).
+    fn is_d_stroke_abbreviation(&self) -> bool {
+        self.raw_is_keystrokes
+            && d_stroke_abbreviation(&self.raw_buffer, self.config.input_method)
+                .is_some_and(|abbr| abbr == self.composed_text)
+    }
+}
+
+/// Maps raw keys `dd` (Telex) / `d9` (VNI) followed only by consonant letters to `đ` + those
+/// consonants (`ddc` -> `đc`, `DDT` -> `ĐT`). Returns `None` for anything containing a vowel (or a
+/// Telex `w`/`d` modifier key), which bamboo-core handles itself.
+fn d_stroke_abbreviation(raw: &str, method: ViInputMethod) -> Option<String> {
+    let mut chars = raw.chars();
+    let first = chars.next()?;
+    let second = chars.next()?;
+    if !first.eq_ignore_ascii_case(&'d') {
+        return None;
+    }
+    let stroke_key_ok = match method {
+        ViInputMethod::Telex => second.eq_ignore_ascii_case(&'d'),
+        ViInputMethod::Vni => second == '9',
+    };
+    if !stroke_key_ok {
+        return None;
+    }
+    let rest = chars.as_str();
+    if rest.is_empty()
+        || !rest.chars().all(|c| {
+            c.is_ascii_alphabetic()
+                && !matches!(c.to_ascii_lowercase(), 'a' | 'e' | 'i' | 'o' | 'u' | 'y' | 'w' | 'd')
+        })
+    {
+        return None;
+    }
+    let mut out = String::with_capacity(rest.len() + 2);
+    out.push(if first.is_ascii_uppercase() { 'Đ' } else { 'đ' });
+    out.push_str(rest);
+    Some(out)
 }
 
 /// Converts a Vietnamese word into its canonical Telex keystroke sequence so
@@ -623,6 +683,44 @@ mod tests {
     fn type_word_with_config(input: &str, config: ViTelexConfig) -> String {
         let mut engine = ViTelexEngine::with_config(config);
         engine.push_str(input).composed
+    }
+
+    // --- đ + consonant abbreviations (đc, đt, đg) never flash raw `ddc` ---
+
+    #[test]
+    fn test_d_stroke_abbreviation_keeps_d_stroke_while_typing() {
+        let mut engine = ViTelexEngine::new();
+        assert_eq!(engine.push_char('d').composed, "d");
+        assert_eq!(engine.push_char('d').composed, "đ");
+        let res = engine.push_char('c');
+        assert_eq!(res.composed, "đc");
+        assert_eq!(res.raw, "ddc");
+        assert_eq!(engine.commit_word(), "đc");
+    }
+
+    #[test]
+    fn test_d_stroke_abbreviation_variants() {
+        assert_eq!(type_word("ddt"), "đt");
+        assert_eq!(type_word("ddg"), "đg");
+        assert_eq!(type_word("DDC"), "ĐC");
+        assert_eq!(type_word("Ddk"), "Đk");
+        // Vowels / modifiers still go through bamboo-core unchanged.
+        assert_eq!(type_word("dduowcj"), "được");
+        assert_eq!(type_word("ddi"), "đi");
+        assert_eq!(type_word("ddd"), "dd");
+    }
+
+    #[test]
+    fn test_d_stroke_abbreviation_backspace() {
+        let mut engine = ViTelexEngine::new();
+        engine.push_str("ddc");
+        assert_eq!(engine.backspace().composed, "đ");
+    }
+
+    #[test]
+    fn test_d_stroke_abbreviation_vni() {
+        let config = ViTelexConfig { input_method: ViInputMethod::Vni, ..ViTelexConfig::default() };
+        assert_eq!(type_word_with_config("d9c", config), "đc");
     }
 
     // --- w -> ư, W -> Ư, ww -> w, and core Telex diacritics ---

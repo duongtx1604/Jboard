@@ -75,6 +75,27 @@ class KeyboardLayout(
     /** Show the "⋯" (Split / Full) button in the bar. */
     var barShowsLayoutMenu: Boolean = false
 
+    /**
+     * Bottom-left button running a Top Bar action (Settings › Bottom Bar). When set it replaces
+     * [barLeftKey]; Globe / Emoji keep their own keys (hold menu), so they stay on [barLeftKey].
+     */
+    var barLeftAction: String? = null
+        set(v) { if (field != v) { field = v; barLeftActionKey = barActionKey(-13, v, barLeftActionKey) } }
+
+    /** Bottom-right button running a Top Bar action. When set it replaces the [barShowsMic] mic. */
+    var barRightAction: String? = null
+        set(v) { if (field != v) { field = v; barRightActionKey = barActionKey(-14, v, barRightActionKey) } }
+
+    var barLeftActionKey: KeyDefinition = barActionKey(-13, null)
+        private set
+    var barRightActionKey: KeyDefinition = barActionKey(-14, null)
+        private set
+
+    private fun barActionKey(code: Int, action: String?, keepBoundsOf: KeyDefinition? = null) =
+        KeyDefinition(code = code, label = action.orEmpty(), keyType = KeyType.BAR_ACTION, weight = 1.0f).also { k ->
+            keepBoundsOf?.let { k.bounds.set(it.bounds); k.touchBounds.set(it.touchBounds) }
+        }
+
     // Side strip beside a one-handed keyboard: top expands to full, bottom swaps Left <-> Right.
     val oneHandedSideButtonBounds: RectF = RectF()
     val oneHandedSwapButtonBounds: RectF = RectF()
@@ -100,7 +121,15 @@ class KeyboardLayout(
 
     /** The bar's left button, whichever it currently is. */
     val barLeftKeyDefinition: KeyDefinition
-        get() = if (barLeftKey == KeyType.EMOJI) barEmojiKeyDefinition else globeKeyDefinition
+        get() = when {
+            barLeftAction != null -> barLeftActionKey
+            barLeftKey == KeyType.EMOJI -> barEmojiKeyDefinition
+            else -> globeKeyDefinition
+        }
+
+    /** The bar's right button: a custom action, else the mic. */
+    val barRightKeyDefinition: KeyDefinition
+        get() = if (barRightAction != null) barRightActionKey else dictationKeyDefinition
 
     fun measure(
         viewWidth: Float,
@@ -225,11 +254,11 @@ class KeyboardLayout(
             val inset = (if (wide) 34f else 28f) * density
             val barLeft = if (effectiveSplit) 0f else effLeft
             val barRight = if (effectiveSplit) viewWidth else effLeft + effWidth
-            if (barLeftKey != null) {
+            if (barLeftKey != null || barLeftAction != null) {
                 val cx = barLeft + inset
                 globeButtonBounds.set(cx - touchW / 2, cy - touchH / 2, cx + touchW / 2, cy + touchH / 2)
             }
-            if (barShowsMic) {
+            if (barShowsMic || barRightAction != null) {
                 val cx = barRight - inset
                 dictationButtonBounds.set(cx - touchW / 2, cy - touchH / 2, cx + touchW / 2, cy + touchH / 2)
             }
@@ -241,6 +270,8 @@ class KeyboardLayout(
         globeKeyDefinition.bounds.set(globeButtonBounds); globeKeyDefinition.touchBounds.set(globeButtonBounds)
         barEmojiKeyDefinition.bounds.set(globeButtonBounds); barEmojiKeyDefinition.touchBounds.set(globeButtonBounds)
         dictationKeyDefinition.bounds.set(dictationButtonBounds); dictationKeyDefinition.touchBounds.set(dictationButtonBounds)
+        barLeftActionKey.bounds.set(globeButtonBounds); barLeftActionKey.touchBounds.set(globeButtonBounds)
+        barRightActionKey.bounds.set(dictationButtonBounds); barRightActionKey.touchBounds.set(dictationButtonBounds)
         layoutMenuKeyDefinition.bounds.set(layoutMenuButtonBounds); layoutMenuKeyDefinition.touchBounds.set(layoutMenuButtonBounds)
     }
 
@@ -453,7 +484,7 @@ class KeyboardLayout(
 
     fun findKeyAt(x: Float, y: Float): KeyDefinition? {
         if (globeButtonBounds.contains(x, y)) return barLeftKeyDefinition
-        if (dictationButtonBounds.contains(x, y)) return dictationKeyDefinition
+        if (dictationButtonBounds.contains(x, y)) return barRightKeyDefinition
         if (layoutMenuButtonBounds.contains(x, y)) return layoutMenuKeyDefinition
         for (row in rows) {
             for (key in row) {

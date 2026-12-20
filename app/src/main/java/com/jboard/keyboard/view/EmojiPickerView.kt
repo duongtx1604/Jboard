@@ -99,6 +99,29 @@ class EmojiPickerView @JvmOverloads constructor(
     var showGlobe: Boolean = true
         set(v) { field = v; globeIconView.visibility = if (v) View.VISIBLE else View.INVISIBLE }
 
+    /** A custom bottom-bar button tapped (Settings › Bottom Bar): run Top Bar action id. */
+    var onBarActionClicked: ((String) -> Unit)? = null
+
+    /** Custom bottom-bar actions for the left / right buttons; null keeps the built-in globe / mic. */
+    var leftBarAction: String? = null
+        private set
+    var rightBarAction: String? = null
+        private set
+
+    fun setBarActions(left: String?, right: String?) {
+        leftBarAction = left
+        rightBarAction = right
+        setBarIcon(globeIconView, left, "ic_globe", tr("Next keyboard"))
+        setBarIcon(micIconView, right, "ic_dictation", tr("Dictate"))
+    }
+
+    private fun setBarIcon(view: ImageView, action: String?, builtIn: String, builtInLabel: String) {
+        val name = action?.let { com.jboard.keyboard.settings.TopBarSlotCatalog.drawableNameFor(it) } ?: builtIn
+        val id = context.resources.getIdentifier(name, "drawable", context.packageName)
+        if (id != 0) view.setImageResource(id)
+        view.contentDescription = action?.let { tr(com.jboard.keyboard.settings.TopBarSlotCatalog.actionFor(it).label) } ?: builtInLabel
+    }
+
     init {
         EmojiData.init(context)
         orientation = VERTICAL
@@ -241,14 +264,21 @@ class EmojiPickerView @JvmOverloads constructor(
             val id = context.resources.getIdentifier("ic_globe", "drawable", context.packageName)
             if (id != 0) setImageResource(id)
             contentDescription = tr("Next keyboard")
-            setOnClickListener { onGlobeClicked?.invoke() ?: onBackToAlphaClicked?.invoke() }
+            setOnClickListener {
+                val action = leftBarAction
+                if (action != null) onBarActionClicked?.invoke(action)
+                else onGlobeClicked?.invoke() ?: onBackToAlphaClicked?.invoke()
+            }
         }
         micIconView = ImageView(context).apply {
             layoutParams = LayoutParams((26 * d).toInt(), (26 * d).toInt())
             val id = context.resources.getIdentifier("ic_dictation", "drawable", context.packageName)
             if (id != 0) setImageResource(id)
             contentDescription = tr("Dictate")
-            setOnClickListener { onDictationClicked?.invoke() }
+            setOnClickListener {
+                val action = rightBarAction
+                if (action != null) onBarActionClicked?.invoke(action) else onDictationClicked?.invoke()
+            }
         }
         bottomBar.addView(globeIconView)
         bottomBar.addView(View(context).apply { layoutParams = LayoutParams(0, 1, 1f) })

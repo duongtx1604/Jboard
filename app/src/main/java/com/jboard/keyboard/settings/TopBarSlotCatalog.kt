@@ -239,3 +239,117 @@ object TopBarSlotCatalog {
         return slots.toList()
     }
 }
+
+/**
+ * The 2 configurable buttons of the bar below the keys (and of the Emoji panel's bottom bar):
+ * `[LEFT]  ···  [RIGHT]`. Each takes any [TopBarSlotCatalog] action, or [ACTION_AUTO] for the
+ * built-in button (Left: Emoji, or Globe when Emoji sits in the key row; Right: nothing under the
+ * keys, the mic in the Emoji panel).
+ */
+object BottomBarSlotCatalog {
+    const val SLOT_COUNT = 2
+    const val LEFT = 0
+    const val RIGHT = 1
+
+    const val ACTION_AUTO = "auto"
+
+    val PREF_KEYS: List<String> = listOf("bottom_bar_slot_left", "bottom_bar_slot_right")
+
+    val DEFAULT_SLOTS: List<String> = listOf(ACTION_AUTO, ACTION_AUTO)
+
+    val AUTO_SPEC_LEFT = TopBarSlotCatalog.ActionSpec(
+        id = ACTION_AUTO,
+        label = "Default",
+        subtitle = "Emoji, or Globe when Emoji is in the key row",
+        drawableName = "ic_globe"
+    )
+    val AUTO_SPEC_RIGHT = TopBarSlotCatalog.ActionSpec(
+        id = ACTION_AUTO,
+        label = "Default",
+        subtitle = "Empty below the keys, Mic in the Emoji panel",
+        drawableName = "ic_dictation"
+    )
+
+    /** Actions offered for a bottom slot: Default first, then every Top Bar action. */
+    fun actionsFor(slotIndex: Int): List<TopBarSlotCatalog.ActionSpec> =
+        listOf(if (slotIndex == LEFT) AUTO_SPEC_LEFT else AUTO_SPEC_RIGHT) + TopBarSlotCatalog.ACTIONS
+
+    /** Unset / unknown → [ACTION_AUTO]; otherwise a valid [TopBarSlotCatalog] id. */
+    fun normalizeAction(id: String?): String {
+        val key = id?.trim()?.lowercase()
+        if (key.isNullOrEmpty() || key == ACTION_AUTO || key !in TopBarSlotCatalog.ACTION_IDS) return ACTION_AUTO
+        return key
+    }
+
+    fun actionFor(slotIndex: Int, id: String?): TopBarSlotCatalog.ActionSpec {
+        val n = normalizeAction(id)
+        return if (n == ACTION_AUTO) actionsFor(slotIndex).first() else TopBarSlotCatalog.actionFor(n)
+    }
+
+    /** What the bar under the keys shows, and which of Emoji / Globe go into the key row instead. */
+    data class Resolved(
+        /** GLOBE / EMOJI on the left (their own keys, with the hold menu), or null. */
+        val barLeftKey: com.jboard.keyboard.layout.KeyType?,
+        /** Any other action on the left, or null. */
+        val barLeftAction: String?,
+        /** The right button's action, or null (empty). */
+        val barRightAction: String?,
+        val emojiInRow: Boolean,
+        val globeInRow: Boolean
+    )
+
+    /**
+     * Resolves the 2 slots for the bar under the keys. Whichever of Emoji / Globe the bar holds stays
+     * out of the key row, and Emoji moves into the row when the bar doesn't hold it — with both slots
+     * on "Default" this is exactly the classic rule (Emoji bottom-left, or Globe when Emoji is in the row).
+     */
+    fun resolve(
+        left: String,
+        right: String,
+        keysBelow: Boolean,
+        shortLandscape: Boolean,
+        emojiInRowPref: Boolean,
+        toolsKey: Boolean,
+        multiLanguage: Boolean
+    ): Resolved {
+        val l = normalizeAction(left)
+        val r = normalizeAction(right)
+        val barOn = keysBelow && !shortLandscape
+        val barHasEmoji = barOn && (l == TopBarSlotCatalog.ACTION_EMOJI || r == TopBarSlotCatalog.ACTION_EMOJI ||
+            (l == ACTION_AUTO && !emojiInRowPref))
+        val barHasGlobe = barOn && (l == TopBarSlotCatalog.ACTION_LANGUAGE || r == TopBarSlotCatalog.ACTION_LANGUAGE ||
+            (l == ACTION_AUTO && emojiInRowPref))
+        val emojiInRow = !toolsKey && !barHasEmoji
+        val globeInRow = !toolsKey && multiLanguage && barOn && !barHasGlobe && !emojiInRow
+        val barLeftKey = when {
+            !keysBelow -> null
+            l == TopBarSlotCatalog.ACTION_LANGUAGE -> com.jboard.keyboard.layout.KeyType.GLOBE
+            l == TopBarSlotCatalog.ACTION_EMOJI -> com.jboard.keyboard.layout.KeyType.EMOJI
+            l != ACTION_AUTO -> null
+            // Emoji moved into the row: the globe keeps the corner (one keyboard: it opens the menu).
+            emojiInRowPref -> com.jboard.keyboard.layout.KeyType.GLOBE
+            else -> com.jboard.keyboard.layout.KeyType.EMOJI
+        }
+        val barLeftAction = l.takeIf {
+            keysBelow && it != ACTION_AUTO && it != TopBarSlotCatalog.ACTION_NONE &&
+                it != TopBarSlotCatalog.ACTION_LANGUAGE && it != TopBarSlotCatalog.ACTION_EMOJI
+        }
+        val barRightAction = r.takeIf { keysBelow && it != ACTION_AUTO && it != TopBarSlotCatalog.ACTION_NONE }
+        return Resolved(barLeftKey, barLeftAction, barRightAction, emojiInRow, globeInRow)
+    }
+
+    /** Like [TopBarSlotCatalog.assignSlotWithSwap]: the same real action never sits in both slots. */
+    fun assignSlotWithSwap(current: List<String>, slotIndex: Int, newAction: String): List<String> {
+        val slots = MutableList(SLOT_COUNT) { i -> normalizeAction(current.getOrNull(i)) }
+        if (slotIndex !in 0 until SLOT_COUNT) return slots.toList()
+        val normalizedNew = normalizeAction(newAction)
+        val previous = slots[slotIndex]
+        if (normalizedNew == previous) return slots.toList()
+        val other = 1 - slotIndex
+        if (normalizedNew != ACTION_AUTO && normalizedNew != TopBarSlotCatalog.ACTION_NONE && slots[other] == normalizedNew) {
+            slots[other] = previous
+        }
+        slots[slotIndex] = normalizedNew
+        return slots.toList()
+    }
+}

@@ -950,6 +950,24 @@ class KeyboardPreferences(context: Context) {
         return updated
     }
 
+    /** The 2 buttons of the bar below the keys / Emoji panel ([BottomBarSlotCatalog]). */
+    var bottomBarSlots: List<String>
+        get() = BottomBarSlotCatalog.PREF_KEYS.map { BottomBarSlotCatalog.normalizeAction(prefs.getString(it, null)) }
+        set(value) {
+            val editor = prefs.edit()
+            BottomBarSlotCatalog.PREF_KEYS.forEachIndexed { i, key ->
+                editor.putString(key, BottomBarSlotCatalog.normalizeAction(value.getOrNull(i)))
+            }
+            editor.apply()
+        }
+
+    /** Assigns [actionId] to bottom-bar [slotIndex], swapping if the other slot already holds it. */
+    fun setBottomBarSlotWithSwap(slotIndex: Int, actionId: String): List<String> {
+        val updated = BottomBarSlotCatalog.assignSlotWithSwap(bottomBarSlots, slotIndex, actionId)
+        bottomBarSlots = updated
+        return updated
+    }
+
     /** Expand Text Replacement shortcuts immediately without waiting for Space/punctuation. */
     var globalInstantExpand: Boolean
         get() = prefs.getBoolean("global_instant_expand", false)
