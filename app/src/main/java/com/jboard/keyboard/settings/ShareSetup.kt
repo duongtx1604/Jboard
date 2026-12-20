@@ -52,6 +52,7 @@ object ShareSetup {
         "top_spacing_dp" to 'i', "top_corner_radius_dp" to 'i', "show_top_bar" to 'b',
         "top_bar_slot_left_outer" to 's', "top_bar_slot_left_inner" to 's',
         "top_bar_slot_right_inner" to 's', "top_bar_slot_right_outer" to 's',
+        "bottom_bar_slot_left" to 's', "bottom_bar_slot_right" to 's',
         "floating_keyboard" to 'b', "floating_width_percent" to 'i', "floating_alpha_percent" to 'i',
         "landscape_width_percent" to 'i', "landscape_horizontal_bias" to 'i',
         "landscape_bottom_spacing_dp" to 'i', "landscape_top_spacing_dp" to 'i',
@@ -250,6 +251,7 @@ object ShareSetup {
                                 edit.putString(k, (r as? CustomFonts.Result.Ok)?.font?.id ?: "system")
                             }
                             k.startsWith("top_bar_slot_") -> edit.putString(k, TopBarSlotCatalog.normalizeAction(v))
+                            k.startsWith("bottom_bar_slot_") -> edit.putString(k, BottomBarSlotCatalog.normalizeAction(v))
                             else -> edit.putString(k, v)
                         }
                     }

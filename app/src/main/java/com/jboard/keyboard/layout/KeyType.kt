@@ -16,5 +16,7 @@ enum class KeyType {
     ONE_HANDED_RIGHT,
     ONE_HANDED_EXPAND,
     /** "⋯" button on wide screens: Split / Full keyboard. */
-    LAYOUT_MENU
+    LAYOUT_MENU,
+    /** A customizable bottom-bar button running a Top Bar action (its id is the key's label). */
+    BAR_ACTION
 }

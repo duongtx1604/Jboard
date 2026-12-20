@@ -1028,7 +1028,6 @@
   "Top Bar On": "Thanh trên bật",
   "Shows predictions and your 4 corner action buttons above the keys": "Hiển thị thanh gợi ý và 4 nút góc phía trên bàn phím",
   "Hidden cleanly above the keys to maximize screen space": "Ẩn gọn thanh trên để tối ưu không gian màn hình",
-  "Even when hidden, the Top Bar still reveals temporarily for the Accent Bar (holding keys) and Quick Paste suggestions. You can fine-tune Top Padding above the keys in Size & Position Studio.": "Ngay cả khi ẩn, Thanh trên vẫn hiện tạm thời cho thanh chọn dấu (khi giữ phím) và gợi ý dán nhanh. Bạn có thể tinh chỉnh Đệm trên trong Cỡ & Vị trí.",
   "Predictive Text": "Văn bản dự đoán",
   "Show 3-column word predictions in the center of the top bar": "Hiển thị 3 cột gợi ý từ ở giữa thanh trên",
   "Turn on Show Top Bar above to display word predictions": "Bật Hiện thanh trên ở phía trên để hiển thị gợi ý từ",
@@ -1201,5 +1200,14 @@
   "iOS Keyboard website": "Trang web iOS Keyboard",
   "Your own word on the space bar (empty like iOS)": "Chữ của riêng bạn trên phím cách (để trống như iOS)",
   "Address fields get / and . next to the space bar, email fields @ and . (like iOS). Hold . for .com, .org, .net…": "Ô địa chỉ có / và . cạnh phím cách, ô email có @ và . (như iOS). Giữ . để có .com, .org, .net…",
-  "Globe, emoji and mic under the keys like iOS. Off: hides the bottom bar on both keyboard and emoji": "Quả địa cầu, emoji và mic nằm dưới phím như iOS. Tắt: ẩn thanh dưới cùng ở cả bàn phím và emoji"
+  "Globe, emoji and mic under the keys like iOS. Off: hides the bottom bar on both keyboard and emoji": "Quả địa cầu, emoji và mic nằm dưới phím như iOS. Tắt: ẩn thanh dưới cùng ở cả bàn phím và emoji",
+  "Even when hidden, the Top Bar still reveals temporarily for the Accent Bar (holding keys). Clipboard suggestions stay off until it is shown. You can fine-tune Top Padding above the keys in Size & Position Studio.": "Ngay cả khi ẩn, Thanh trên vẫn hiện tạm thời cho thanh chọn dấu (khi giữ phím). Gợi ý nhớ tạm sẽ không hiện cho đến khi bật lại Thanh trên. Bạn có thể tinh chỉnh Đệm trên phím trong Studio Kích thước & Vị trí.",
+  "Bottom Bar Buttons": "Nút thanh dưới",
+  "Left Button (Globe)": "Nút trái (Quả địa cầu)",
+  "Right Button (Mic)": "Nút phải (Mic)",
+  "Below the keys and in the Emoji panel · pick any Top Bar action": "Dưới phím và trong bảng Emoji · chọn bất kỳ thao tác nào của Thanh trên",
+  "Turn on Keys Below the Keyboard to show the bottom bar": "Bật Phím dưới bàn phím để hiện thanh dưới",
+  "Pick any action. Choosing the action already on the other side swaps the two buttons.": "Chọn bất kỳ thao tác nào. Chọn thao tác đang ở nút bên kia sẽ tự đổi chỗ hai nút.",
+  "Emoji, or Globe when Emoji is in the key row": "Emoji, hoặc Quả địa cầu khi Emoji nằm trong hàng phím",
+  "Empty below the keys, Mic in the Emoji panel": "Trống dưới phím, Mic trong bảng Emoji"
 }

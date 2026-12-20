@@ -34,6 +34,7 @@ import com.jboard.keyboard.layout.KeyboardMode
 import com.jboard.keyboard.layout.OneHandedMode
 import com.jboard.keyboard.service.KeyboardActionListener
 import com.jboard.keyboard.settings.KeyboardPreferences
+import com.jboard.keyboard.settings.TopBarSlotCatalog
 import com.jboard.keyboard.theme.AppearanceConfig
 import com.jboard.keyboard.theme.ColorMath
 import com.jboard.keyboard.theme.KeyIds
@@ -674,16 +675,15 @@ class JboardKeyboardView @JvmOverloads constructor(
                     canvas.drawBitmap(cached, 0f, 0f, null)
                     canvas.restore()
                     val k = (l.barHeightDp / 46f).coerceIn(0.74f, 1f)
-                    val icon = if (l.barLeftKey == KeyType.EMOJI) "ic_emoji" else "ic_globe"
-                    drawIcon(canvas, icon, b.centerX(), b.centerY(), 27f * d * k, currentTheme.textSecondary)
-                } else if (pk === l.dictationKeyDefinition && !l.dictationButtonBounds.isEmpty && !dictationActive) {
+                    drawIcon(canvas, barLeftIcon(l), b.centerX(), b.centerY(), 27f * d * k, currentTheme.textSecondary)
+                } else if (pk === l.barRightKeyDefinition && !l.dictationButtonBounds.isEmpty && !barRightShowsActiveMic(l)) {
                     val b = l.dictationButtonBounds
                     canvas.save()
                     canvas.clipOutRect(b.left, b.top, b.right, b.bottom)
                     canvas.drawBitmap(cached, 0f, 0f, null)
                     canvas.restore()
                     val k = (l.barHeightDp / 46f).coerceIn(0.74f, 1f)
-                    drawIcon(canvas, if (l.micIsTools) "ic_more_vert" else if (l.micIsTranslate) "ic_translate" else "ic_dictation", b.centerX(), b.centerY(), 26f * d * k, currentTheme.textSecondary)
+                    drawIcon(canvas, barRightIcon(l), b.centerX(), b.centerY(), 26f * d * k, currentTheme.textSecondary)
                 } else if (pk != null && !pk.bounds.isEmpty) {
                     val b = pk.bounds
                     canvas.save()
@@ -954,12 +954,29 @@ class JboardKeyboardView @JvmOverloads constructor(
     }
 
     private fun drawIcon(canvas: Canvas, name: String, cx: Float, cy: Float, size: Float, tint: Int) {
-        val dr = iconCache[name] ?: return
+        val dr = iconCache[name] ?: run {
+            // Bottom-bar slots can show any Top Bar action icon: load it on first use.
+            val id = context.resources.getIdentifier(name, "drawable", context.packageName)
+            if (id == 0) return
+            ContextCompat.getDrawable(context, id)?.mutate()?.also { iconCache[name] = it } ?: return
+        }
         val half = (size / 2f).roundToInt()
         dr.setBounds(cx.roundToInt() - half, cy.roundToInt() - half, cx.roundToInt() + half, cy.roundToInt() + half)
         if (iconTints[name] != tint) { dr.setTint(tint); iconTints[name] = tint }
         dr.draw(canvas)
     }
+
+    private fun barLeftIcon(l: KeyboardLayout): String =
+        l.barLeftAction?.let { TopBarSlotCatalog.drawableNameFor(it) }
+            ?: if (l.barLeftKey == KeyType.EMOJI) "ic_emoji" else "ic_globe"
+
+    private fun barRightIcon(l: KeyboardLayout): String =
+        l.barRightAction?.let { TopBarSlotCatalog.drawableNameFor(it) }
+            ?: if (l.micIsTools) "ic_more_vert" else if (l.micIsTranslate) "ic_translate" else "ic_dictation"
+
+    /** The right bar button is a mic and dictation is running: drawn as the filled "listening" disc. */
+    private fun barRightShowsActiveMic(l: KeyboardLayout): Boolean =
+        dictationActive && (l.barRightAction == null || l.barRightAction == TopBarSlotCatalog.ACTION_DICTATION)
 
     private fun drawBar(canvas: Canvas, l: KeyboardLayout, d: Float, allowPressed: Boolean = true) {
         val t = currentTheme
@@ -967,19 +984,24 @@ class JboardKeyboardView @JvmOverloads constructor(
         val k = (l.barHeightDp / 46f).coerceIn(0.74f, 1f)
         if (!l.globeButtonBounds.isEmpty) {
             val b = l.globeButtonBounds
-            val icon = if (l.barLeftKey == KeyType.EMOJI) "ic_emoji" else "ic_globe"
             val pressed = allowPressed && pressedKey === l.barLeftKeyDefinition
-            drawIcon(canvas, icon, b.centerX(), b.centerY(), 27f * d * k, if (pressed) t.textSecondary else t.bottomIcon)
-        }
-        if (!l.dictationButtonBounds.isEmpty) {
-            val b = l.dictationButtonBounds
-            if (dictationActive) {
+            if (l.barLeftAction == TopBarSlotCatalog.ACTION_DICTATION && dictationActive) {
                 discPaint.color = t.dictationActiveFill
                 canvas.drawCircle(b.centerX(), b.centerY(), 19f * d * k, discPaint)
                 drawIcon(canvas, "ic_dictation", b.centerX(), b.centerY(), 24f * d * k, t.dictationActiveIcon)
             } else {
-                val pressed = allowPressed && pressedKey === l.dictationKeyDefinition
-                drawIcon(canvas, if (l.micIsTools) "ic_more_vert" else if (l.micIsTranslate) "ic_translate" else "ic_dictation", b.centerX(), b.centerY(), 26f * d * k, if (pressed) t.textSecondary else t.bottomIcon)
+                drawIcon(canvas, barLeftIcon(l), b.centerX(), b.centerY(), 27f * d * k, if (pressed) t.textSecondary else t.bottomIcon)
+            }
+        }
+        if (!l.dictationButtonBounds.isEmpty) {
+            val b = l.dictationButtonBounds
+            if (barRightShowsActiveMic(l)) {
+                discPaint.color = t.dictationActiveFill
+                canvas.drawCircle(b.centerX(), b.centerY(), 19f * d * k, discPaint)
+                drawIcon(canvas, "ic_dictation", b.centerX(), b.centerY(), 24f * d * k, t.dictationActiveIcon)
+            } else {
+                val pressed = allowPressed && pressedKey === l.barRightKeyDefinition
+                drawIcon(canvas, barRightIcon(l), b.centerX(), b.centerY(), 26f * d * k, if (pressed) t.textSecondary else t.bottomIcon)
             }
         }
         if (!l.layoutMenuButtonBounds.isEmpty) {
@@ -1037,7 +1059,8 @@ class JboardKeyboardView @JvmOverloads constructor(
             key.keyType == KeyType.SPACE && preferences.spacebarTrackpadEnabled -> {
                 enterTrackpadMode()
             }
-            key.keyType == KeyType.GLOBE || key.keyType == KeyType.EMOJI -> {
+            key.keyType == KeyType.GLOBE || key.keyType == KeyType.EMOJI ||
+                (key.keyType == KeyType.BAR_ACTION && key.label == TopBarSlotCatalog.ACTION_LANGUAGE) -> {
                 longPressConsumed = true
                 longPressHaptic()
                 val anchor = RectF(key.bounds)
@@ -1377,6 +1400,7 @@ class JboardKeyboardView @JvmOverloads constructor(
                 val isMenuHoldKey = dk != null && (
                     dk.keyType == KeyType.EMOJI ||
                     dk.keyType == KeyType.GLOBE ||
+                    (dk.keyType == KeyType.BAR_ACTION && dk.label == TopBarSlotCatalog.ACTION_LANGUAGE) ||
                     (dk.keyType == KeyType.CHARACTER && dk.label == ".")
                 )
                 if (isMenuHoldKey && kotlin.math.hypot(x - downX, y - downY) <= 18f * d) {
@@ -1556,6 +1580,7 @@ class JboardKeyboardView @JvmOverloads constructor(
             KeyType.GLOBE -> actionListener?.onLanguageSwitch()
             KeyType.EMOJI -> actionListener?.onEmojiPickerRequested()
             KeyType.LAYOUT_MENU -> actionListener?.onLayoutMenuRequested(RectF(l?.layoutMenuButtonBounds ?: key.bounds))
+            KeyType.BAR_ACTION -> actionListener?.onBarAction(key.label)
             else -> actionListener?.onKey(key)
         }
     }
