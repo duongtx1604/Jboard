@@ -4,6 +4,8 @@ import android.content.Context
 import android.view.MotionEvent
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -105,7 +107,9 @@ class LayoutEditorTest {
         val prefs = KeyboardPreferences(ctx)
         compose.setContent { IOSSettingsTheme { JboardSettingsScreen(prefs) } }
         compose.waitForIdle()
-        compose.inTabs("Layout Editor").scrollAndTap()
+        // Settings v3 (2.3.0): Layout Editor lives in the "Keys, Symbols & Custom Layouts" studio.
+        compose.inTabs("Keys, Symbols & Custom Layouts").scrollAndTap(); compose.waitForIdle()
+        compose.onNodeWithText("Layout Editor").scrollAndTap()
         compose.waitForIdle()
         compose.onNodeWithTag("layoutPreview").assertExists()
         compose.onNodeWithTag("chip_Dvorak").performScrollTo().performClick(); compose.waitForIdle()
@@ -115,7 +119,8 @@ class LayoutEditorTest {
         compose.onNodeWithTag("chip_Colemak").performScrollTo().performClick(); compose.waitForIdle()
         compose.onNodeWithText("Reset").performClick(); compose.waitForIdle()
         assertNull(prefs.customLetterRows(LanguageLayout.QWERTY))
-        compose.onNodeWithText("Done").performClick(); compose.waitForIdle()
+        // The studio behind has its own Done: tap the one on the sheet on top (last in the tree).
+        compose.onAllNodesWithText("Done").onLast().performClick(); compose.waitForIdle()
         compose.onNodeWithTag("layoutPreview").assertDoesNotExist()
     }
 }
