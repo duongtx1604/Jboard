@@ -39,6 +39,9 @@ interface KeyboardActionListener {
     /** 123 key held: toggle the 3x4 calculator Numpad layout. */
     fun onNumpadToggleRequested() {}
 
+    /** A customizable bottom-bar button tapped: run Top Bar action [actionId]. */
+    fun onBarAction(actionId: String) {}
+
     /** "⋯" tapped on a wide screen: show Split / Full. */
     fun onLayoutMenuRequested(anchor: RectF) {}
 

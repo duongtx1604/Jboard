@@ -59,6 +59,7 @@ import com.jboard.keyboard.layout.KeyboardLayoutFactory
 import com.jboard.keyboard.layout.LanguageLayout
 import com.jboard.keyboard.settings.KeyCustomizationActivity
 import com.jboard.keyboard.settings.KeyboardPreferences
+import com.jboard.keyboard.settings.BottomBarSlotCatalog
 import com.jboard.keyboard.settings.TopBarSlotCatalog
 import com.jboard.keyboard.theme.AppearanceStore
 
@@ -75,6 +76,11 @@ internal val TOP_BAR_SLOT_UI_META: List<TopBarSlotUiMeta> = listOf(
     TopBarSlotUiMeta(TopBarSlotCatalog.LEFT_INNER, "Left 2", "Left 2 (Inner)"),
     TopBarSlotUiMeta(TopBarSlotCatalog.RIGHT_INNER, "Right 2", "Right 2 (Inner)"),
     TopBarSlotUiMeta(TopBarSlotCatalog.RIGHT_OUTER, "Right 1", "Right 1 (Outer)")
+)
+
+internal val BOTTOM_BAR_SLOT_UI_META: List<TopBarSlotUiMeta> = listOf(
+    TopBarSlotUiMeta(BottomBarSlotCatalog.LEFT, "Left", "Left Button (Globe)"),
+    TopBarSlotUiMeta(BottomBarSlotCatalog.RIGHT, "Right", "Right Button (Mic)")
 )
 
 internal enum class TopBarSlotWarningKind {
@@ -445,7 +451,7 @@ fun TopBarStudioSheet(
                     )
                     if (!showTopBar) {
                         StudioWarningCard(
-                            message = "Even when hidden, the Top Bar still reveals temporarily for the Accent Bar (holding keys) and Quick Paste suggestions. You can fine-tune Top Padding above the keys in Size & Position Studio.",
+                            message = "Even when hidden, the Top Bar still reveals temporarily for the Accent Bar (holding keys). Clipboard suggestions stay off until it is shown. You can fine-tune Top Padding above the keys in Size & Position Studio.",
                             actionLabel = "Adjust Top Padding in Size Studio",
                             onAction = onOpenSizeStudio,
                             modifier = Modifier.testTag("top_bar_hidden_note"),
@@ -736,7 +742,12 @@ fun TopBarSlotPickerSheet(
     slotIndex: Int,
     currentSlots: List<String>,
     onPick: (String) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    title: String? = null,
+    actions: List<TopBarSlotCatalog.ActionSpec> = TopBarSlotCatalog.ACTIONS,
+    normalize: (String?) -> String = TopBarSlotCatalog::normalizeAction,
+    slotShortLabel: (Int) -> String? = { TOP_BAR_SLOT_UI_META.getOrNull(it)?.shortLabel },
+    hint: String = "Pick any action. Choosing an action already in another corner swaps the two slots automatically."
 ) = CompactDialogText {
     val context = LocalContext.current
     val dark = isSystemInDarkTheme()
@@ -744,8 +755,8 @@ fun TopBarSlotPickerSheet(
     val sub = if (dark) IOSDarkTextSecondary else IOSLightTextSecondary
     val accent = glassAccent(dark)
     val sep = (if (dark) IOSDarkSeparator else IOSLightSeparator).copy(alpha = 0.55f)
-    val slotTitle = TOP_BAR_SLOT_UI_META.getOrNull(slotIndex)?.rowLabel ?: "Top Bar Slot"
-    val currentAction = TopBarSlotCatalog.normalizeAction(currentSlots.getOrNull(slotIndex))
+    val slotTitle = title ?: TOP_BAR_SLOT_UI_META.getOrNull(slotIndex)?.rowLabel ?: "Top Bar Slot"
+    val currentAction = normalize(currentSlots.getOrNull(slotIndex))
 
     Box(
         modifier = Modifier
@@ -789,7 +800,7 @@ fun TopBarSlotPickerSheet(
                 )
             }
             Text(
-                text = "Pick any action. Choosing an action already in another corner swaps the two slots automatically.",
+                text = hint,
                 fontSize = 12.sp,
                 color = sub,
                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp)
@@ -800,12 +811,12 @@ fun TopBarSlotPickerSheet(
                     .heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.62f).dp)
                     .verticalScroll(rememberScrollState())
             ) {
-                TopBarSlotCatalog.ACTIONS.forEachIndexed { idx, spec ->
+                actions.forEachIndexed { idx, spec ->
                     val isSelectedHere = spec.id == currentAction
-                    val otherSlotIdx = if (spec.id != TopBarSlotCatalog.ACTION_NONE) {
+                    val otherSlotIdx = if (spec.id != TopBarSlotCatalog.ACTION_NONE && spec.id != BottomBarSlotCatalog.ACTION_AUTO) {
                         currentSlots.indexOfFirst { it == spec.id }.takeIf { it >= 0 && it != slotIndex }
                     } else null
-                    val otherSlotShort = otherSlotIdx?.let { TOP_BAR_SLOT_UI_META.getOrNull(it)?.shortLabel }
+                    val otherSlotShort = otherSlotIdx?.let { slotShortLabel(it) }
 
                     Row(
                         modifier = Modifier
@@ -880,7 +891,7 @@ fun TopBarSlotPickerSheet(
                             )
                         }
                     }
-                    if (idx < TopBarSlotCatalog.ACTIONS.lastIndex) {
+                    if (idx < actions.lastIndex) {
                         HorizontalDivider(
                             modifier = Modifier.padding(start = 58.dp),
                             thickness = 0.5.dp,
@@ -925,6 +936,8 @@ fun BottomBarMenusSheet(
 
     var showGlobeMenuEditor by remember { mutableStateOf(false) }
     var showPeriodMenuEditor by remember { mutableStateOf(false) }
+    var bottomSlots by remember { mutableStateOf(prefs.bottomBarSlots) }
+    var editingBottomSlot by remember { mutableStateOf<Int?>(null) }
 
     Box(modifier = Modifier.fillMaxSize()) {
         Column(
@@ -966,7 +979,7 @@ fun BottomBarMenusSheet(
                 KeyboardPreview(
                     prefs = prefs,
                     config = appearance,
-                    sizeKey = listOf(keysBelow, emojiKeyInRow, toolsKey, globeMenuItems, periodMenuItems)
+                    sizeKey = listOf(keysBelow, emojiKeyInRow, toolsKey, globeMenuItems, periodMenuItems, bottomSlots)
                 )
                 Spacer(Modifier.height(if (shortScreen) 6.dp else 8.dp))
             }
@@ -1027,6 +1040,30 @@ fun BottomBarMenusSheet(
                     )
                 }
 
+                JboardSectionHeader(title = "Bottom Bar Buttons")
+                JboardGroupedCard {
+                    BOTTOM_BAR_SLOT_UI_META.forEachIndexed { i, meta ->
+                        val spec = BottomBarSlotCatalog.actionFor(meta.index, bottomSlots.getOrNull(meta.index))
+                        Box(
+                            modifier = Modifier
+                                .alpha(if (keysBelow) 1f else 0.42f)
+                                .testTag("bottom_bar_slot_row_${meta.index}")
+                        ) {
+                            JboardSettingsActionRow(
+                                title = meta.rowLabel,
+                                subtitle = if (keysBelow) {
+                                    "Below the keys and in the Emoji panel · pick any Top Bar action"
+                                } else {
+                                    "Turn on Keys Below the Keyboard to show the bottom bar"
+                                },
+                                trailingText = spec.label,
+                                onClick = { if (keysBelow) editingBottomSlot = meta.index },
+                                showDivider = i < BOTTOM_BAR_SLOT_UI_META.lastIndex
+                            )
+                        }
+                    }
+                }
+
                 JboardSectionHeader(title = "Quick Menus")
                 JboardGroupedCard {
                     JboardSettingsActionRow(
@@ -1044,6 +1081,25 @@ fun BottomBarMenusSheet(
                     )
                 }
             }
+        }
+
+        editingBottomSlot?.let { slotIdx ->
+            BackHandler { editingBottomSlot = null }
+            TopBarSlotPickerSheet(
+                slotIndex = slotIdx,
+                currentSlots = bottomSlots,
+                onPick = { actionId ->
+                    bottomSlots = prefs.setBottomBarSlotWithSwap(slotIdx, actionId)
+                    PreviewTick.bump()
+                    editingBottomSlot = null
+                },
+                onDismiss = { editingBottomSlot = null },
+                title = BOTTOM_BAR_SLOT_UI_META.getOrNull(slotIdx)?.rowLabel,
+                actions = BottomBarSlotCatalog.actionsFor(slotIdx),
+                normalize = BottomBarSlotCatalog::normalizeAction,
+                slotShortLabel = { BOTTOM_BAR_SLOT_UI_META.getOrNull(it)?.shortLabel },
+                hint = "Pick any action. Choosing the action already on the other side swaps the two buttons."
+            )
         }
 
         if (showGlobeMenuEditor) {
