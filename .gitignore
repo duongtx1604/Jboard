@@ -30,7 +30,10 @@ __pycache__/
 docs/local-homelab/
 .agents/rules/*.local.md
 # imebench build outputs / results (tools/imebench)
-/tools/imebench/out/
+/tools/imebench/android/out/
+/tools/imebench/android/*.apk
+/tools/imebench/android/*.keystore
 /tools/imebench/results/
-/tools/imebench/*.apk
-/tools/imebench/*.keystore
+__pycache__/
+# Perfetto traces are large: keep summaries, not raw traces
+*.pftrace

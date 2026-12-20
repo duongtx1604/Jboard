@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "imebench": {
+      "command": "python3",
+      "args": ["-m", "imebench", "mcp"],
+      "cwd": "tools/imebench",
+      "env": { "IMEBENCH_ADB": "adb", "ANDROID_HOME": "/path/to/Android/Sdk" }
+    }
+  }
+}
