@@ -60,7 +60,7 @@ class HeliBoardParityTest {
         val p = KeyboardPreferences(ctx)
         assertFalse(p.incognitoMode); assertTrue(p.autoIncognito); assertTrue(p.webKeys)
         assertEquals(KeyboardPreferences.DEFAULT_TOOLS, p.toolbarTools)
-        assertFalse(p.toolsButtonInBar); assertEquals(0, p.clipboardExpiryMinutes); assertEquals("", p.spaceBarText)
+        assertFalse(p.toolsButtonInBar); assertEquals(60, p.clipboardExpiryMinutes); assertEquals("", p.spaceBarText)
         assertEquals(0f, p.landscapeHeightFactor); assertEquals(0, p.sidePaddingDp); assertEquals(-1, p.landscapeSidePaddingDp)
         assertFalse(p.symbolHints); assertEquals("hint", p.popupOrder); assertNull(p.customPage("numbers"))
     }
@@ -230,7 +230,7 @@ class HeliBoardParityTest {
         val h = TypingHarness { toolsKey = true; keysBelowKeyboard = false }
         h.service.showToolsBar(null); h.settle()
         val bar = ToolsBar.lastForTest()!!
-        assertEquals(listOf("Emoji", "Dictation", "Clipboard", "Floating Keyboard", "Keyboard Settings…"), bar.descriptionsForTest())
+        assertEquals(listOf("Next Keyboard", "Emoji", "Dictation", "Clipboard", "Floating Keyboard", "Keyboard Settings…"), bar.descriptionsForTest())
         ToolsBar.dismissAll()
     }
 
