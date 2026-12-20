@@ -32,6 +32,7 @@ docs/local-homelab/
 # imebench build outputs / results (tools/imebench)
 /tools/imebench/android/out/
 /tools/imebench/android/*.apk
+/tools/imebench/android/*.idsig
 /tools/imebench/android/*.keystore
 /tools/imebench/results/
 __pycache__/
