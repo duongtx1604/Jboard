@@ -1,6 +1,6 @@
 # Glide & Gesture Typing Engine
 
-The iOS Keyboard for Android includes a continuous-touch glide typing engine designed for fast one-handed input.
+Jboard includes a continuous-touch glide typing engine designed for fast one-handed input.
 
 ---
 

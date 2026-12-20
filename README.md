@@ -1,112 +1,99 @@
-# Jboard — Jboard-Style Android Keyboard with Rust Core (EN / VI / KO)
+<div align="center">
 
-[![Release](https://img.shields.io/github/v/release/duongtx1604/Jboard?sort=semver)](https://github.com/duongtx1604/Jboard/releases)
+# Jboard
+
+**The fast, private keyboard for English, Vietnamese and Korean.**
+iOS-inspired look · Rust typing engine · 100% offline · no ads, no tracking
+
+[![Latest release](https://img.shields.io/github/v/release/duongtx1604/Jboard?sort=semver&label=download)](https://github.com/duongtx1604/Jboard/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/duongtx1604/Jboard/total)](https://github.com/duongtx1604/Jboard/releases)
+![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3ddc84)
+![Offline](https://img.shields.io/badge/network-none-success)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
 
-**Jboard** (`com.jboard.keyboard`) is a custom, **100% offline** Android Input Method Editor (IME) combining an iOS Classic **Direct Canvas UI** (`<8.3ms` @ 120Hz) with a low-allocation **Rust native core** (`libjboard_core.so`, `arm64-v8a`) tailored for **English, Vietnamese (Telex), and Korean (2-beolsik)**.
+[**⬇ Download the APK**](https://github.com/duongtx1604/Jboard/releases/latest) · [Website](https://duongtx1604.github.io/Jboard/) · [Benchmark report](benchmarks/README.md) · [Tiếng Việt](README.vi.md)
 
-> Forked from [`qxmcu/ios-keyboard-android`](https://github.com/qxmcu/ios-keyboard-android) (Apache-2.0) and powered by [`bamboo-vi/bamboo-core`](https://github.com/bamboo-vi/bamboo-core) (MIT) for Vietnamese Telex and [`BurntSushi/fst`](https://github.com/BurntSushi/fst) for memory-mapped dictionaries.
+<img src="docs/images/jboard-hero.png" alt="Jboard typing English, Vietnamese Telex and Korean" width="100%">
 
----
-
-## Download & Install
-
-1. Download the latest **`Jboard-*-arm64.apk`** from [**GitHub Releases**](https://github.com/duongtx1604/Jboard/releases).
-2. Install the APK on Android 8.0+ (`minSdk 26`, `arm64-v8a`).
-3. Open **Jboard Settings** $\rightarrow$ enable **Jboard** in Android Keyboard settings $\rightarrow$ select **Jboard** as your active keyboard.
-4. *(Optional)* Grant Microphone permission (`RECORD_AUDIO`) if you want Voice-to-Text.
+</div>
 
 ---
 
-## Key Features
+## Why Jboard
 
-### 1. Authentic Jboard Look, Feel & Audio
-- **iOS 17–18 Classic by default** (automatic Light/Dark following system theme) + optional **Frosted Glass** in Settings.
-- **Direct Canvas rendering** (`JboardKeyboardView`): tactile keycaps, bottom shadow, instant key magnifier popup, 3-column Jboard prediction bar, and Spacebar cursor trackpad.
-- **Keystroke audio & micro-click haptics**: 3 distinct `SoundPool` PCM acoustic profiles (standard key, delete, space/return) and crisp `VibrationEffect` pulses.
-- **Bundled Color Emoji font**: included directly inside the APK for 100% offline emoji rendering with zero downloads required.
-- **Gesture Navigation safe bottom bar**: reserves bottom gesture/corner button insets so Globe and Mic never overlap Android's hide-keyboard or IME switcher buttons.
+- **Three languages, one keyboard.** English, **Vietnamese Telex** (and VNI) and **Korean 2-beolsik** (and Cheonjiin). Switch with the 🌐 key or a swipe on the space bar. Type English words in Vietnamese mode and they stay English (`yes`, `wifi`, `server`).
+- **Measured, not claimed.** On a Galaxy S20+, against Gboard and Samsung Keyboard on the same phone ([full report](benchmarks/README.md)):
 
-### 2. Three Languages Built Right In (EN / VI / KO)
-Switch seamlessly via the **Globe** key (`English` $\leftrightarrow$ `Tiếng Việt` $\leftrightarrow$ `한국어`):
-- **Vietnamese Telex (`bamboo-core` v0.6.1 in Rust):**
-  - Full Telex including **`w` $\rightarrow$ `ư`**, **`W` $\rightarrow$ `Ư`**, **`ww` $\rightarrow$ `w`**, `aw` $\rightarrow$ `ă`, `ow` $\rightarrow$ `ơ`, `dd` $\rightarrow$ `đ`.
-  - Accurate `gi`/`qu` (`giá`/`gì`, `quà`/`quý`) and `uô`/`ươ` (`được`, `hươu`, `lưu`, `người`, `tiếng`) handling.
-  - Default **modern iOS tone placement** (`hoà`, `thuỷ`) with a Settings toggle for classic placement (`hòa`, `thủy`).
-  - Smart English passthrough (`yes`, `word`, `browser`, `server`, `focus`, `wifi` stay intact), free tone placement, and inline word repair on Backspace (`rebuild_from_text`).
-  - Vietnamese prediction strip (`vi.fst` + Personal Dictionary) without forcing auto-correct on Space.
-- **Korean 2-beolsik (두벌식 in Rust):**
-  - Zero-alloc FSM supporting full **Dokkaebibul** (`시라`, `달가`, `안자`), 7 compound vowels, 11 double batchim, jamo-level Backspace (`닭` $\rightarrow$ `달` $\rightarrow$ `다` $\rightarrow$ `ㄷ`), 1-shot Shift tense consonants, and multi-syllable word buffering for Text Replacement.
-- **English (US):**
-  - Offline Noisy Channel autocorrect, weighted Damerau-Levenshtein, `en.fst` suggestions, and 1-tap Backspace undo.
+  | Vietnamese Telex | Jboard | Gboard | Samsung |
+  |---|---|---|---|
+  | Words right, clean typing | **100%** | 98.0% | 95.9% |
+  | Words right, sloppy typing | **91.8%** | 83.7% | 79.6% |
 
-### 3. Precision Typing Algorithms (Rust Native Core)
-- **Asymmetric 2D Gaussian Spatial Model** + **Adaptive Touch Offset (EMA)**: learns your personal thumb offset locally (clamped to $\pm 15\%$, resettable in Settings).
-- **Dynamic Hit-Target Resizing**: Bayesian posterior border nudging based on next-character FST probability.
-- **Memory-Mapped FST Lexicons (`mmap`):** `en.fst`, `vi.fst`, and `ko.fst` loaded zero-copy (`<2 MB` RAM, zero GC pressure).
-- **Gesture/Glide Typing:** disabled by default for crisp tap accuracy (can be enabled anytime in Settings).
+  | English (Jboard 2.3.2 vs Samsung) | Jboard | Samsung |
+  |---|---|---|
+  | Typos fixed (58 common ones) | **55** | 49 |
+  | Rare real words left alone (of 20) | **20** | 19 |
+  | Words right, sloppy typing | **93.5%** | 92.5% |
+  | Touch → letter on screen, p90 | **7.2 ms** | 14.5 ms |
+  | RAM while typing | **~57 MB** | ~247 MB |
+  | App size | **36 MB** | 87 MB |
 
-### 4. Text Replacement, Personal Dictionary & Gboard-Grade Tools
-- **Text Replacement across EN / VI / KO:**
-  - Dual `(raw, composed)` lookup so shortcuts containing `w` (e.g. `wfh` $\rightarrow$ `Work from home`) expand reliably even in Vietnamese Telex mode.
-  - Default Jboard behavior: auto-expand on **Space or punctuation** with **1-tap Backspace Undo**, plus optional **Instant Expand** mode (global or per shortcut) and multi-line phrases.
-  - **JSON Import/Export** via Android Storage Access Framework (SAF) for both Text Replacement and Personal Dictionary.
-- **Enhanced Clipboard:** history, pinned items, 2-minute Quick Paste / OTP chip on the suggestion bar, and **Android 13+ `EXTRA_IS_SENSITIVE` protection** so passwords from password managers are never saved.
-- **Voice-to-Text (`en-US` / `vi-VN` / `ko-KR`):** automatically follows your active keyboard language via Android's system `SpeechRecognizer`. Jboard itself has no `INTERNET` permission, but the **system** recognizer service decides whether audio is processed on-device or in the cloud (enable your phone's offline speech pack to keep dictation fully local).
-- **Writing Tools (on-device, rule-based):** Proofread / Rewrite / Friendly / Professional / Concise / Summary / List / Table run entirely on the phone with deterministic rules and extractive summaries — no neural model, no API keys, no network.
+- **Private by design.** No `INTERNET` permission at all, so your words never leave the phone. Passwords and private fields are never learned; password-manager clips are never saved.
+- **Light and fast.** A Rust core (`libjboard_core.so`) with memory-mapped dictionaries uses ~57 MB of RAM while typing (Gboard ~150 MB, Samsung ~250 MB) and less CPU per key press than either (about ⅔ of Gboard's, ⅓ of Samsung's).
 
----
+## Features
 
-## 100% Offline Privacy Guarantee
+**Typing**
+- Autocorrect that learns your fixes, with **1-tap Backspace undo**.
+- Predictions, next-word suggestions and a personal dictionary.
+- Vietnamese: full Telex (`w→ư`, `dd→đ`, `uo/ươ`, `gi/qu`), modern or classic tone placement, inline word repair with Backspace.
+- Korean: dokkaebibul, compound vowels and batchim, jamo-level Backspace, **Hanja** suggestions, auto-spacing.
+- Adaptive touch model that learns your thumb, optional glide typing, space-bar trackpad, swipe-to-delete words.
 
-Jboard strips all network and package-installer permissions (including transitive permissions from libraries via `tools:node="remove"`):
-- **Declared permissions:** `android.permission.VIBRATE` and `android.permission.RECORD_AUDIO` only.
-- **Zero network access:** `INTERNET` and `ACCESS_NETWORK_STATE` are completely absent from the built APK (verifiable via `aapt2 dump permissions`).
-- No telemetry, no cloud sync, no online AI/Translate features, no in-app updater: the app contains no networking code at all (guarded by `OfflineAuditRemediationTest` and the CI `aapt2` permission check).
-- Backups are plain JSON you export yourself via SAF; restore only applies known user settings (allowlist), and API keys left by older builds are wiped on upgrade.
+**Text tools**
+- **Text Replacement** in every language (`wfh` → *Work from home*), instant or on space, multi-line, import/export.
+- Clipboard history with pinned items and quick-paste.
+- On-device **Writing Tools** (proofread, rewrite, summarize). They are rule-based and never use the cloud.
+- Voice typing that follows the keyboard language (uses Android's speech service).
 
----
+**Look & layout**
+- iOS-style keys with sound and haptics.
+- Light/dark, Frosted Glass, Material You, colour editor, background pictures, custom key fonts and per-key styles.
+- A **4-corner Top Bar** you configure (mic, clipboard, tools, undo, incognito…).
+- One-handed and floating modes, split keyboard, number row, layout editor (Colemak, Dvorak…).
+- Share your whole setup as one link; full backup and restore to a file you keep.
 
-## Building from Source
+## Install
 
-### Prerequisites
-- JDK 17, Android SDK 35 (`platforms;android-35`, `build-tools;35.0.0`), Android NDK 27+
-- Rust (`rustup target add aarch64-linux-android`) + `cargo-ndk`
+1. Download **`Jboard-v*-arm64-release.apk`** from [Releases](https://github.com/duongtx1604/Jboard/releases/latest) (Android 8.0+, 64-bit ARM).
+2. Open it to install, then open **Jboard** → turn it on → choose it as your keyboard.
+3. Optional: allow the microphone for voice typing.
 
-### Commands
-```bash
-# 1. Run Rust unit tests (Telex, Hangul, Spatial, FST, Text Replacement)
-cd rust/jboard-core && cargo test
+Updates install over the previous version and keep your settings and learned words.
 
-# 2. Cross-compile ARM64 native library (release, ~830 KB)
-# (libjboard_core.so is a build output, not committed; packaging fails fast if it is missing)
-cargo ndk -t arm64-v8a -o ../../app/src/main/jniLibs build --release
-cd ../..
+## Privacy
 
-# (optional) Rebuild FST dictionaries from corpora: corpus dir = --corpus-dir, $JBOARD_CORPUS_DIR or ./corpora
-# cargo run --release --manifest-path rust/fst-builder/Cargo.toml -- --corpus-dir /path/to/corpora
+| | |
+|---|---|
+| Permissions | `VIBRATE`, `RECORD_AUDIO` (voice typing only). **No network.** |
+| What is learned | Words you type, on the phone only. Never in password or "no learning" fields; Incognito mode stops all learning. |
+| Clipboard | Kept on the phone, auto-expires, skips items marked sensitive (Android 13+). |
+| Backups | A JSON file *you* export; restore only accepts known settings. |
 
-# 3. Run Jboard Android unit/integration tests & build APK
-./gradlew testDebugUnitTest \
-  --tests "com.jboard.keyboard.JboardPrivacyDefaultsTest" \
-  --tests "com.jboard.keyboard.core.JboardCoreContractTest" \
-  --tests "com.jboard.keyboard.dictionary.JboardToolsTest" \
-  --tests "com.jboard.keyboard.view.DynamicHitTargetViewTest" \
-  --tests "com.jboard.keyboard.service.JboardImeIntegrationTest" \
-  assembleDebug
+The app contains no networking code, and CI rejects any build that requests a network permission.
 
-# 4. Verify zero network permissions
-aapt2 dump permissions app/build/outputs/apk/debug/app-debug.apk
-```
+## For developers
 
----
+- **Build:** JDK 17, Android SDK 35 + NDK 27, Rust with `aarch64-linux-android` and `cargo-ndk`.
+  ```bash
+  (cd rust/jboard-core && cargo test && cargo ndk -t arm64-v8a -o ../../app/src/main/jniLibs build --release)
+  ./gradlew testDebugUnitTest assembleDebug
+  ```
+- **Benchmark any keyboard:** [`tools/imebench`](tools/imebench/README.md) measures latency, accuracy, autocorrect, frames, CPU/RAM and more on a real phone over ADB. Use it as a CLI, a Python API, or an **MCP server** for AI agents. Results are in [`benchmarks/`](benchmarks/README.md).
+- **Docs:** [design](docs/JBOARD_DESIGN.md) · [engineering rules](.agents/rules/jboard-android-rules.md) · [agent guide](AGENTS.md) · [testing](TESTING.md) · [contributing](CONTRIBUTING.md) · [changelog](docs/RELEASE_NOTES.md)
 
-## Architecture & Documentation
+## Credits & license
 
-- Technical Design Blueprint: [`docs/JBOARD_DESIGN.md`](docs/JBOARD_DESIGN.md)
-- Engineering Rules & Invariants: [`.agents/rules/jboard-android-rules.md`](.agents/rules/jboard-android-rules.md)
-
-## License & Attribution
-
-Licensed under the **Apache License 2.0** (see [`LICENSE`](LICENSE) and [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)).  
-Based on [`qxmcu/ios-keyboard-android`](https://github.com/qxmcu/ios-keyboard-android) with Vietnamese Telex powered by [`bamboo-vi/bamboo-core`](https://github.com/bamboo-vi/bamboo-core) (MIT).
+Apache License 2.0. See [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Started as a fork of [`qxmcu/ios-keyboard-android`](https://github.com/qxmcu/ios-keyboard-android) (Apache-2.0). Vietnamese Telex by [`bamboo-core`](https://github.com/bamboo-vi/bamboo-core) (MIT); dictionaries with [`fst`](https://github.com/BurntSushi/fst).
+Jboard is an independent project, not affiliated with Apple, Google or Samsung. See [DISCLAIMER.md](DISCLAIMER.md).
