@@ -1,7 +1,7 @@
 name: Deploy website
 
 # Publishes the site/ folder to the gh-pages branch, which GitHub Pages serves
-# at https://duongtx1604.github.io/Jboard/ (the benchmark report is published at /report/).
+# at https://jboard.kapydo.me/ (custom domain from site/CNAME; the benchmark report is at /report/).
 on:
   push:
     branches: [main]
