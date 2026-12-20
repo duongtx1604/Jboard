@@ -1242,6 +1242,9 @@ class JboardKeyboardView @JvmOverloads constructor(
 
             MotionEvent.ACTION_MOVE -> {
                 if (longPressConsumed) {
+                    // Thumb jitter while the menu opens is not a choice: only a real slide (> 12 dp
+                    // from where the hold started) hovers menu items.
+                    if (kotlin.math.hypot(x - downX, y - downY) <= 12f * d) return true
                     getLocationOnScreen(viewScreenLoc)
                     val screenX = viewScreenLoc[0] + event.x
                     val screenY = viewScreenLoc[1] + event.y

@@ -195,7 +195,6 @@ fun JboardSettingsScreen(prefs: KeyboardPreferences, onAutoUpdateChanged: (Boole
 }
 
 /** Kept for compatibility with tests referencing the upstream website constant. */
-const val WEBSITE_URL = "https://qxmcu.github.io/ios-keyboard-android/"
 
 /** Settings was opened from the keyboard's emoji long-press button: open Emoji Tools. */
 object IosEmojiStart { @Volatile var pending = false }
