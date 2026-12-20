@@ -62,7 +62,9 @@ class CustomisationTest {
         val h = TypingHarness { enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.SPANISH); keysBelowKeyboard = false }
         val l = h.keyboard.layout!!
         val bottom = l.rows.last().map { it.keyType }
-        assertTrue(bottom.toString(), KeyType.GLOBE in bottom && KeyType.EMOJI in bottom && KeyType.DICTATION in bottom)
+        // Emoji moves into the row; Globe and Mic stay out so Space keeps its width (the mic lives
+        // in the Top Bar, languages switch by swiping Space).
+        assertTrue(bottom.toString(), KeyType.EMOJI in bottom && KeyType.GLOBE !in bottom && KeyType.DICTATION !in bottom)
         assertEquals(null, l.barLeftKey)
         assertTrue(l.dictationButtonBounds.isEmpty)
         // Keys are laid out without overlap and the globe works.
@@ -71,7 +73,7 @@ class CustomisationTest {
             val a = keys[i].bounds; val b = keys[j].bounds
             assertTrue("${keys[i].label}/${keys[j].label}", !(a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1))
         }
-        h.gesture(h.keyOf(KeyType.GLOBE), emptyList())
+        h.service.onLanguageSwipe(1); h.settle()
         assertEquals(LanguageLayout.SPANISH, h.keyboard.layout!!.language)
     }
 }
