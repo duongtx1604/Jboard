@@ -257,6 +257,22 @@ class TopBarFourSlotsTest {
         tap(r0); tap(r1); tap(r2); tap(r3)
         assertEquals(listOf("emoji", "undo", "language", "clipboard"), tapped)
 
+        // Edge guard: a thumb aiming at the q…p row that lands in the bottom band of a corner button
+        // (S20 benchmark: Clipboard opened and swallowed 29 taps) is not a tap on that button.
+        val guardTaps = mutableListOf<String>()
+        strip.onSlotTapped = { guardTaps.add(it) }
+        fun tapAt(x: Float, y: Float) {
+            val now = SystemClock.uptimeMillis()
+            val down = MotionEvent.obtain(now, now, MotionEvent.ACTION_DOWN, x, y, 0)
+            val up = MotionEvent.obtain(now, now + 25, MotionEvent.ACTION_UP, x, y, 0)
+            strip.onTouchEvent(down); strip.onTouchEvent(up); down.recycle(); up.recycle()
+        }
+        tapAt(r3.centerX(), r3.bottom - 2f * d)
+        assertTrue("bottom-edge slip must not open the corner action: $guardTaps", guardTaps.isEmpty())
+        tapAt(r3.centerX(), r3.top + r3.height() * 0.5f)
+        assertEquals(listOf("clipboard"), guardTaps)
+        strip.onSlotTapped = { tapped.add(it) }
+
         // Long-press (420ms) invokes onSlotLongPressed and suppresses onSlotTapped on release
         var longPressedAction: String? = null
         var longPressedRect: RectF? = null
