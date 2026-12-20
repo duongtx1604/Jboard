@@ -96,7 +96,9 @@ class CustomFontsTest {
         val prefs = KeyboardPreferences(ctx)
         compose.setContent { IOSSettingsTheme { JboardSettingsScreen(prefs) } }
         compose.waitForIdle()
-        compose.inTabs("Key Font").scrollAndTap(); compose.waitForIdle()
+        // Settings v3 (2.3.0): Key Font lives in the "Fonts, Emoji, Sound & Haptics" studio.
+        compose.inTabs("Fonts, Emoji, Sound & Haptics").scrollAndTap(); compose.waitForIdle()
+        compose.onNodeWithText("Key Font").scrollAndTap(); compose.waitForIdle()
         compose.onNodeWithTag("font_serif").performScrollTo().performClick(); compose.waitForIdle()
         assertEquals("serif", prefs.keyFont)
         compose.onNodeWithTag("font_${font.id}").performScrollTo().performClick(); compose.waitForIdle()
@@ -109,7 +111,8 @@ class CustomFontsTest {
         assertFalse(font.file.exists())
         assertEquals("system", prefs.keyFont)
         compose.onNodeWithTag("font_${font.id}").assertDoesNotExist()
-        compose.onNodeWithText("Done").performClick(); compose.waitForIdle()
+        // The studio behind has its own Done: tap the one on the sheet on top (last in the tree).
+        compose.onAllNodesWithText("Done").onLast().performClick(); compose.waitForIdle()
         compose.onNodeWithText("Default").assertExists()   // the Key Font row
     }
 
