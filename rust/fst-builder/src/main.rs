@@ -11,15 +11,21 @@ const MAX_TOTAL_BYTES: u64 = 9_500_000;
 const PROPER_NOUN_DEFAULT_FREQ: u64 = 250;
 const VI_COMPOUND_SINGLE_FALLBACK_FREQ: u64 = 12_000;
 
-const DEFAULT_VI_WORDS_PATH: &str = "/mnt/hdd/jboard-workspace/corpora/vi_50k.txt";
-const DEFAULT_VI_COMPOUNDS_PATH: &str = "/mnt/hdd/jboard-workspace/corpora/vi_compounds.txt";
-const DEFAULT_KO_WORDS_PATH: &str = "/mnt/hdd/jboard-workspace/corpora/ko_50k.txt";
-const DEFAULT_EN_NGRAMS_PATH: &str = "/mnt/hdd/jboard-workspace/corpora/en_chat_ngrams.txt";
-const DEFAULT_EN_MISSPELLINGS_PATH: &str = "/mnt/hdd/jboard-workspace/corpora/en_misspellings.txt";
-const DEFAULT_VI_NGRAMS_PATH: &str = "/mnt/hdd/jboard-workspace/corpora/vi_chat_ngrams.txt";
-const DEFAULT_KO_NGRAMS_PATH: &str = "/mnt/hdd/jboard-workspace/corpora/ko_chat_ngrams.txt";
-const DEFAULT_KO_SPACING_PATH: &str = "/mnt/hdd/jboard-workspace/corpora/ko_spacing_counts.txt";
-const DEFAULT_KO_HANJA_PATH: &str = "/mnt/hdd/jboard-workspace/corpora/ko_hanja.txt";
+/// Corpus file names, resolved against the corpus directory: `--corpus-dir <dir>`, else the
+/// `JBOARD_CORPUS_DIR` environment variable, else `./corpora`. Every path can still be
+/// overridden individually (`--vi-words`, `--ko-ngrams`, ...). No machine-specific absolute paths.
+const CORPUS_DIR_ENV: &str = "JBOARD_CORPUS_DIR";
+const DEFAULT_CORPUS_DIR: &str = "corpora";
+
+const DEFAULT_VI_WORDS_PATH: &str = "vi_50k.txt";
+const DEFAULT_VI_COMPOUNDS_PATH: &str = "vi_compounds.txt";
+const DEFAULT_KO_WORDS_PATH: &str = "ko_50k.txt";
+const DEFAULT_EN_NGRAMS_PATH: &str = "en_chat_ngrams.txt";
+const DEFAULT_EN_MISSPELLINGS_PATH: &str = "en_misspellings.txt";
+const DEFAULT_VI_NGRAMS_PATH: &str = "vi_chat_ngrams.txt";
+const DEFAULT_KO_NGRAMS_PATH: &str = "ko_chat_ngrams.txt";
+const DEFAULT_KO_SPACING_PATH: &str = "ko_spacing_counts.txt";
+const DEFAULT_KO_HANJA_PATH: &str = "ko_hanja.txt";
 
 const HANGUL_BASE: u32 = 0xAC00;
 const HANGUL_END: u32 = 0xD7A3;
@@ -46,18 +52,31 @@ fn main() {
     }
 }
 
+fn resolve_corpus_dir(cli_args: &[String]) -> PathBuf {
+    if let Some(pos) = cli_args.iter().position(|a| a == "--corpus-dir") {
+        if let Some(dir) = cli_args.get(pos + 1) {
+            return PathBuf::from(dir);
+        }
+    }
+    env::var_os(CORPUS_DIR_ENV)
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(DEFAULT_CORPUS_DIR))
+}
+
 fn run() -> Result<(), Box<dyn std::error::Error>> {
+    let cli_args: Vec<String> = env::args().skip(1).collect();
+    let corpus_dir = resolve_corpus_dir(&cli_args);
     let mut en_words_path = PathBuf::from("app/src/main/assets/dictionaries/en_words.txt");
     let mut en_proper_path = PathBuf::from("app/src/main/assets/dictionaries/en_proper.txt");
-    let mut vi_words_path = PathBuf::from(DEFAULT_VI_WORDS_PATH);
-    let mut vi_compounds_path = PathBuf::from(DEFAULT_VI_COMPOUNDS_PATH);
-    let mut ko_words_path = PathBuf::from(DEFAULT_KO_WORDS_PATH);
-    let mut en_ngrams_path = PathBuf::from(DEFAULT_EN_NGRAMS_PATH);
-    let mut en_misspellings_path = PathBuf::from(DEFAULT_EN_MISSPELLINGS_PATH);
-    let mut vi_ngrams_path = PathBuf::from(DEFAULT_VI_NGRAMS_PATH);
-    let mut ko_ngrams_path = PathBuf::from(DEFAULT_KO_NGRAMS_PATH);
-    let mut ko_spacing_path = PathBuf::from(DEFAULT_KO_SPACING_PATH);
-    let mut ko_hanja_path = PathBuf::from(DEFAULT_KO_HANJA_PATH);
+    let mut vi_words_path = corpus_dir.join(DEFAULT_VI_WORDS_PATH);
+    let mut vi_compounds_path = corpus_dir.join(DEFAULT_VI_COMPOUNDS_PATH);
+    let mut ko_words_path = corpus_dir.join(DEFAULT_KO_WORDS_PATH);
+    let mut en_ngrams_path = corpus_dir.join(DEFAULT_EN_NGRAMS_PATH);
+    let mut en_misspellings_path = corpus_dir.join(DEFAULT_EN_MISSPELLINGS_PATH);
+    let mut vi_ngrams_path = corpus_dir.join(DEFAULT_VI_NGRAMS_PATH);
+    let mut ko_ngrams_path = corpus_dir.join(DEFAULT_KO_NGRAMS_PATH);
+    let mut ko_spacing_path = corpus_dir.join(DEFAULT_KO_SPACING_PATH);
+    let mut ko_hanja_path = corpus_dir.join(DEFAULT_KO_HANJA_PATH);
     let mut out_dir = PathBuf::from("app/src/main/assets/fst");
     let mut max_en_entries: usize = 120_000;
     let mut max_vi_entries: usize = 45_000;
@@ -68,9 +87,13 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let mut max_ko_spacing: usize = 42_000;
     let mut max_ko_hanja: usize = 7_500;
 
-    let mut args = env::args().skip(1);
+    let mut args = cli_args.into_iter();
     while let Some(arg) = args.next() {
         match arg.as_str() {
+            "--corpus-dir" => {
+                // Already resolved by `resolve_corpus_dir`; just consume the value.
+                args.next().ok_or("missing --corpus-dir value")?;
+            }
             "--en-words" => {
                 en_words_path = PathBuf::from(args.next().ok_or("missing --en-words value")?);
             }

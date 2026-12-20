@@ -2,7 +2,7 @@
 """
 Download and clean open-source conversational corpora for Jboard FST v2 assets.
 
-Output directory (default: /mnt/hdd/jboard-workspace/corpora):
+Output directory (default: $JBOARD_CORPUS_DIR, else ./corpora):
   - en_chat_ngrams.txt      (OPUS OpenSubtitles en + SymSpell 243k bigrams)
   - en_misspellings.txt     (Wikipedia common misspellings + curated mobile typos)
   - vi_chat_ngrams.txt      (OPUS OpenSubtitles vi + Underthesea Viet74K)
@@ -30,7 +30,8 @@ from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Iterable, Iterator
 
-DEFAULT_OUT_DIR = Path("/mnt/hdd/jboard-workspace/corpora")
+# Same resolution as rust/fst-builder: $JBOARD_CORPUS_DIR, else ./corpora.
+DEFAULT_OUT_DIR = Path(os.environ.get("JBOARD_CORPUS_DIR", "corpora"))
 
 # Open-source corpus URLs
 OPUS_EN_URL = "https://object.pouta.csc.fi/OPUS-OpenSubtitles/v2018/mono/en.txt.gz"

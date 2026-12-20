@@ -3,7 +3,6 @@ package com.jboard.keyboard.ui
 import android.view.MotionEvent
 import android.widget.FrameLayout
 import com.jboard.keyboard.service.FloatHandleView
-import com.jboard.keyboard.writingtools.GeminiWritingToolsClient
 import com.jboard.keyboard.writingtools.WritingToolsTask
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -83,50 +82,6 @@ class NewFeaturesTest {
         assertTrue("typed '${h.text}'", h.text == "€" || h.text == "£")
     }
 
-    @Test fun yourOwnAiServiceWorks() {
-        // A tiny local OpenAI-compatible server (like Ollama / LM Studio would be).
-        val server = java.net.ServerSocket(0, 5, java.net.InetAddress.getByName("127.0.0.1"))
-        var seenAuth: String? = null; var seenModel = ""
-        val thread = Thread {
-            while (!server.isClosed) {
-                val sock = try { server.accept() } catch (_: Exception) { break }
-                sock.use { c ->
-                    val input = java.io.BufferedReader(java.io.InputStreamReader(c.getInputStream(), Charsets.UTF_8))
-                    var len = 0; var auth: String? = null
-                    while (true) {
-                        val line = input.readLine() ?: break
-                        if (line.isEmpty()) break
-                        if (line.startsWith("Content-Length:", true)) len = line.substringAfter(':').trim().toInt()
-                        if (line.startsWith("Authorization:", true)) auth = line.substringAfter(':').trim()
-                    }
-                    val buf = CharArray(len); var read = 0
-                    while (read < len) { val n = input.read(buf, read, len - read); if (n < 0) break; read += n }
-                    seenAuth = auth
-                    seenModel = org.json.JSONObject(String(buf, 0, read)).getString("model")
-                    val body = """{"choices":[{"message":{"role":"assistant","content":"I went to the store yesterday."}}]}""".toByteArray()
-                    val out = c.getOutputStream()
-                    out.write("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: ${body.size}\r\nConnection: close\r\n\r\n".toByteArray())
-                    out.write(body); out.flush()
-                }
-            }
-        }.apply { isDaemon = true; start() }
-        try {
-            val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
-            val client = GeminiWritingToolsClient(ctx)
-            val url = "http://127.0.0.1:${server.localPort}/v1"
-            val out = kotlinx.coroutines.runBlocking { client.executeCustom(url, "sk-test", "llama3.2", WritingToolsTask.PROOFREAD, "i goed to the store yesterday") }
-            assertEquals("I went to the store yesterday.", out.getOrThrow())
-            assertEquals("Bearer sk-test", seenAuth)
-            assertEquals("llama3.2", seenModel)
-            // No key (local server): no Authorization header at all.
-            kotlinx.coroutines.runBlocking { client.executeCustom(url, "", "llama3.2", WritingToolsTask.PROOFREAD, "hi") }
-            assertEquals(null, seenAuth)
-            // Server down: a friendly error, not a crash.
-            val down = kotlinx.coroutines.runBlocking { client.executeCustom("http://127.0.0.1:1/v1", "", "m", WritingToolsTask.PROOFREAD, "hi") }
-            assertTrue(down.isFailure && down.exceptionOrNull()!!.message!!.contains("Couldn't reach"))
-        } finally { server.close() }
-    }
-
     @Test fun keyboardFollowsTheAppLanguageButCanStillBeChanged() {
         val h = TypingHarness()
         h.settle()
@@ -148,22 +103,6 @@ class NewFeaturesTest {
             val layout = com.jboard.keyboard.layout.LanguageLayout.fromLocale(code)
             if (code != "en") assertTrue("$code -> $layout", layout != com.jboard.keyboard.layout.LanguageLayout.QWERTY)
         }
-    }
-
-    @Test fun pastedKeysAndTypedAddressesAreUnderstood() {
-        val w = com.jboard.keyboard.writingtools.WritingToolsPanelView
-        assertEquals("gemini", w.keyService("AIza" + "x".repeat(35)))
-        assertEquals("openai", w.keyService("sk-proj-" + "a".repeat(40)))
-        assertEquals("groq", w.keyService("gsk_" + "a".repeat(48)))
-        assertEquals("openrouter", w.keyService("sk-or-v1-" + "a".repeat(50)))
-        assertEquals(null, w.keyService("hello there this is not a key at all"))
-        assertEquals(null, w.keyService("sk-ant-api03-" + "a".repeat(40)))
-        val p = com.jboard.keyboard.writingtools.AiPresets
-        assertEquals("http://192.168.1.20:11434/v1", p.normalizeUrl("192.168.1.20", p.byId("ollama")))
-        assertEquals("http://192.168.1.20:1234/v1", p.normalizeUrl(" 192.168.1.20/ ", p.byId("lmstudio")))
-        assertEquals("http://10.0.0.5:8080/v1", p.normalizeUrl("10.0.0.5:8080", p.byId("ollama")))
-        assertEquals("https://api.example.com/v1", p.normalizeUrl("api.example.com/v1", p.byId("other")))
-        assertEquals("http://192.168.1.9:5000/v1", p.normalizeUrl("http://192.168.1.9:5000/v1/", p.byId("other")))
     }
 
     @Test fun remappedKeysTypeWhatYouChose() {
@@ -236,35 +175,6 @@ class NewFeaturesTest {
             }
         }.apply { isDaemon = true; start() }
         return server
-    }
-
-    @Test fun modelListsComeFromTheProvider() {
-        val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
-        val client = GeminiWritingToolsClient(ctx)
-        val seen = mutableListOf<String>()
-        // OpenAI-compatible (OpenRouter-style ids, plus models that can't chat).
-        val oai = fakeServer({ """{"data":[{"id":"openai/gpt-4o-mini"},{"id":"text-embedding-3-small"},{"id":"meta-llama/llama-3.3-70b-instruct:free"},{"id":"whisper-1"},{"id":"anthropic/claude-sonnet"}]}""" }, seen)
-        try {
-            val r = kotlinx.coroutines.runBlocking { client.listModels("custom", "sk-or-test", "http://127.0.0.1:${oai.localPort}/api/v1") }.getOrThrow()
-            assertEquals(listOf("meta-llama/llama-3.3-70b-instruct:free", "anthropic/claude-sonnet", "openai/gpt-4o-mini"), r)
-            assertTrue(seen.last(), seen.last().startsWith("GET /api/v1/models ") && seen.last().endsWith("|Bearer sk-or-test"))
-        } finally { oai.close() }
-        // Gemini ListModels: paged, and only text models that can generateContent.
-        val gem = fakeServer({ line ->
-            if ("pageToken" !in line) """{"models":[{"name":"models/gemini-2.5-flash","supportedGenerationMethods":["generateContent"]},
-                {"name":"models/text-embedding-004","supportedGenerationMethods":["embedContent"]},
-                {"name":"models/gemini-2.5-flash-preview-tts","supportedGenerationMethods":["generateContent"]}],"nextPageToken":"p2"}"""
-            else """{"models":[{"name":"models/gemini-2.5-pro","supportedGenerationMethods":["generateContent"]},
-                {"name":"models/gemini-flash-latest","supportedGenerationMethods":["generateContent"]}]}"""
-        }, seen)
-        try {
-            val r = kotlinx.coroutines.runBlocking { client.listModels("gemini", "AIzaTEST", "http://127.0.0.1:${gem.localPort}") }.getOrThrow()
-            assertEquals(setOf("gemini-2.5-flash", "gemini-flash-latest", "gemini-2.5-pro"), r.toSet())
-            assertTrue("flash models first: $r", r.indexOf("gemini-2.5-pro") == r.size - 1)
-        } finally { gem.close() }
-        // Unreachable server: a friendly failure (the picker then lets you type a name).
-        val down = kotlinx.coroutines.runBlocking { client.listModels("custom", "", "http://127.0.0.1:1/v1") }
-        assertTrue(down.isFailure && down.exceptionOrNull()!!.message!!.contains("Couldn't reach"))
     }
 
     @Test fun wideScreensCanGoFullWidth() {

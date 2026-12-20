@@ -82,22 +82,6 @@ class SettingsTapTest {
         compose.inTabs("Clavier flottant").performScrollTo()
     }
 
-    @Test fun pickingAnAiServiceFillsItIn() {
-        open()
-        tap("AI Service")
-        tap("Groq")
-        assertEquals("custom", prefs.aiProvider)
-        assertEquals("groq", prefs.aiPreset)
-        assertEquals("https://api.groq.com/openai/v1", prefs.customAiBaseUrl)
-        assertTrue(prefs.customAiModel.isNotBlank())
-        compose.inTabs("Server Address").performScrollTo()
-        compose.inTabs("API Key").performScrollTo()
-        // Back to Gemini.
-        tap("AI Service")
-        tap("Google Gemini")
-        assertEquals("gemini", prefs.aiProvider)
-    }
-
     @Test fun soundVibrationAndAnimationPickers() {
         open()
         tap("Sound")

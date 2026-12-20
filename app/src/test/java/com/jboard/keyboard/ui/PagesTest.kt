@@ -8,7 +8,7 @@ import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
 import com.jboard.keyboard.clipboard.ClipboardDatabase
 import com.jboard.keyboard.clipboard.ClipboardManagerHelper
-import com.jboard.keyboard.settings.FullBackup
+import com.jboard.keyboard.settings.FullBackupManager
 import com.jboard.keyboard.settings.KeyboardPreferences
 import com.jboard.keyboard.theme.AppearanceConfig
 import com.jboard.keyboard.theme.AppearanceStore
@@ -83,14 +83,16 @@ class PagesTest {
         assertTrue(texts(drawer).contains("Nothing Copied Yet"))
     }
 
-    @Test fun writingToolsSetupWhenNoKey() {
-        KeyboardPreferences(ctx).apply { geminiApiKey = ""; writingToolsSetupDeclined = false }
+    @Test fun writingToolsOpensStraightToOnDeviceMenu() {
+        // 100% offline: no API-key setup page, no network service - the tools are always on-device.
         val p = WritingToolsPanelView(ctx).apply { applyTheme(ThemeColors.Light); open("some text") }
-        assertTrue(texts(p).contains("Set Up Writing Tools"))
+        val shown = texts(p)
+        assertTrue(shown.toString(), shown.contains("Proofread"))
+        assertTrue(shown.toString(), shown.none { it.contains("Set Up Writing Tools") || it.contains("API key", ignoreCase = true) })
+        assertTrue(shown.toString(), shown.any { it.contains("On-device") })
     }
 
     @Test fun writingToolsOfflineProofreadAndReplace() {
-        KeyboardPreferences(ctx).apply { geminiApiKey = ""; writingToolsSetupDeclined = true }
         var replaced: String? = null
         val p = WritingToolsPanelView(ctx).apply {
             applyTheme(ThemeColors.Light); open("i has went to the store")
@@ -110,7 +112,6 @@ class PagesTest {
     }
 
     @Test fun writingToolsDescribeTyping() {
-        KeyboardPreferences(ctx).apply { geminiApiKey = ""; writingToolsSetupDeclined = true }
         val p = WritingToolsPanelView(ctx).apply { applyTheme(ThemeColors.Light); open("") }
         p.beginDescribe()
         "make it shorter".forEach { p.appendInstruction(it.toString()) }
@@ -123,33 +124,24 @@ class PagesTest {
         val prefs = KeyboardPreferences(ctx)
         prefs.keyboardWidthPercent = 80
         prefs.splitKeyboard = true
-        prefs.geminiApiKey = "AIzaSECRET-not-exported-000000000000000"
-        val img = File(ctx.filesDir, "key_images").apply { mkdirs() }.let { File(it, "q_1.png") }
-        img.writeBytes(byteArrayOf(1, 2, 3))
-        AppearanceStore(ctx).save(AppearanceConfig(customEnabled = true, glassTint = 0xFFFF2D55.toInt(),
-            perKey = mapOf("q" to KeyStyle(imagePath = img.absolutePath))))
+        // A key left behind by an older build with the (removed) AI feature must never be exported.
+        ctx.getSharedPreferences("jboard_prefs", Context.MODE_PRIVATE).edit()
+            .putString("gemini_api_key", "AIzaSECRET-not-exported-000000000000000").commit()
+        AppearanceStore(ctx).save(AppearanceConfig(customEnabled = true, glassTint = 0xFFFF2D55.toInt()))
         ClipboardDatabase(ctx).apply { setPinned(addClip("keep me"), true) }
-        // Fixes the keyboard learned from you ("nosjjssjtsj" → nothing) travel with the backup.
-        ctx.getSharedPreferences("ios_keyboard_learning", Context.MODE_PRIVATE).edit().putString("fixes", "{\"nosjjssjtsj\":\"nothing\"}").commit()
 
-        val json = FullBackup.export(ctx).toString()
+        val json = FullBackupManager.exportToJson(ctx)
         assertTrue(!json.contains("AIzaSECRET"))
 
         // Simulate a fresh install
         ctx.getSharedPreferences("jboard_prefs", Context.MODE_PRIVATE).edit().clear().commit()
-        ctx.getSharedPreferences("ios_keyboard_learning", Context.MODE_PRIVATE).edit().clear().commit()
-        img.delete()
         ClipboardDatabase(ctx).apply { getAllClips().forEach { deleteClip(it.id) } }
 
-        val msg = FullBackup.restore(ctx, json)
-        assertTrue(msg, msg.startsWith("Restored"))
+        val result = FullBackupManager.importFromJson(ctx, json)
+        assertTrue(result.settingsRestored > 0)
         assertEquals(80, prefs.keyboardWidthPercent)
         assertTrue(prefs.splitKeyboard)
-        val cfg = AppearanceStore(ctx).load()
-        assertEquals(0xFFFF2D55.toInt(), cfg.glassTint)
-        val restoredImg = File(cfg.perKey["q"]!!.imagePath!!)
-        assertTrue(restoredImg.exists() && restoredImg.readBytes().contentEquals(byteArrayOf(1, 2, 3)))
+        assertEquals(0xFFFF2D55.toInt(), AppearanceStore(ctx).load().glassTint)
         assertTrue(ClipboardDatabase(ctx).getAllClips().any { it.text == "keep me" && it.isPinned })
-        assertEquals("{\"nosjjssjtsj\":\"nothing\"}", ctx.getSharedPreferences("ios_keyboard_learning", Context.MODE_PRIVATE).getString("fixes", null))
     }
 }

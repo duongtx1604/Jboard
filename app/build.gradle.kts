@@ -19,6 +19,9 @@ fun signingValue(env: String, prop: String): String? =
     System.getenv(env)?.takeIf { it.isNotBlank() } ?: keystoreProps.getProperty(prop)?.takeIf { it.isNotBlank() }
 val releaseStorePath = signingValue("SIGNING_KEYSTORE_PATH", "storeFile")
 val hasReleaseKey = releaseStorePath != null && file(releaseStorePath).exists()
+// A release APK signed with a throwaway debug key cannot update an installed copy, so it is
+// refused unless explicitly allowed (CI builds for pushes / PRs without signing secrets).
+val allowDebugSignedRelease = (findProperty("allowDebugSignedRelease") as String?)?.toBoolean() == true
 
 // Two configurations: both runtimes are versions of the same artifact, and a single
 // configuration would let Gradle's conflict resolution keep only the newest one.
@@ -137,7 +140,7 @@ android {
             it.maxHeapSize = System.getProperty("test.maxHeapSize", "2g")
             // A fresh test JVM every 30 test classes: Robolectric keeps memory across classes,
             // and one JVM for the whole suite ran out of heap near the end.
-            it.setForkEvery(30)
+            it.setForkEvery(System.getProperty("test.forkEvery", "30").toLong())
             // Robolectric's Android runtime comes from Gradle (cached, retried) instead of
             // being downloaded by Robolectric at test time, which flaked in CI.
             it.dependsOn(copyRobolectricJars)
@@ -204,4 +207,32 @@ dependencies {
     testImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.6.1")
+}
+
+// ---------------------------------------------------------------------------------------------
+// Packaging guards
+// ---------------------------------------------------------------------------------------------
+// libjboard_core.so is a build output (cargo ndk), not a committed binary: never ship an APK
+// without the Rust core, and never ship a release that cannot update an installed copy.
+val nativeCoreSo = file("src/main/jniLibs/arm64-v8a/libjboard_core.so")
+tasks.matching { it.name == "packageDebug" || it.name == "packageRelease" }.configureEach {
+    doFirst {
+        if (!nativeCoreSo.isFile) {
+            throw GradleException(
+                "Missing ${nativeCoreSo.relativeTo(rootDir)}. Build the Rust core first: " +
+                    "(cd rust/jboard-core && cargo ndk -t arm64-v8a -o ../../app/src/main/jniLibs build --release) " +
+                    "or run ./build.sh"
+            )
+        }
+    }
+}
+tasks.matching { it.name == "packageRelease" }.configureEach {
+    doFirst {
+        if (!hasReleaseKey && !allowDebugSignedRelease) {
+            throw GradleException(
+                "No release signing key (SIGNING_KEYSTORE_PATH / keystore.properties). A debug-signed " +
+                    "release cannot update installed copies. Pass -PallowDebugSignedRelease=true for a throwaway build."
+            )
+        }
+    }
 }

@@ -180,7 +180,6 @@ class ProofShots {
         clearPrefs()
         page("settings_full", SettingsActivity::class.java, 5200) {
             com.jboard.keyboard.settings.KeyboardPreferences(ctx).apply {
-                aiProvider = "custom"; aiPreset = "ollama"; customAiBaseUrl = "http://192.168.1.20:11434/v1"; customAiModel = "llama3.2"
                 customSymbols = "→✓°©"; keyRemap = mapOf("q" to "@")
             }
         }

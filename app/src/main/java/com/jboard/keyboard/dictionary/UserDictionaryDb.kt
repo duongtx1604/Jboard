@@ -14,6 +14,13 @@ import android.util.Log
 class UserDictionaryDb(private val appContext: Context) :
     SQLiteOpenHelper(appContext.applicationContext, DATABASE_NAME, null, DATABASE_VERSION) {
 
+    /**
+     * Bumped on every write. Lets callers (e.g. the IME's Rust-core shortcut/personal-word sync)
+     * skip re-reading the whole dictionary when nothing changed since their last read.
+     */
+    val generation = java.util.concurrent.atomic.AtomicLong(0L)
+
+
     companion object {
         private const val TAG = "UserDictionaryDb"
         private const val DATABASE_NAME = "ios_user_dict.db"
@@ -90,6 +97,7 @@ class UserDictionaryDb(private val appContext: Context) :
 
     @Synchronized
     fun insertOrIncrementWord(word: String, language: String) {
+        generation.incrementAndGet()
         val lower = word.trim().lowercase()
         if (lower.isEmpty()) return
 
@@ -166,6 +174,7 @@ class UserDictionaryDb(private val appContext: Context) :
 
     @Synchronized
     fun learnBigram(prevWord: String, nextWord: String) {
+        generation.incrementAndGet()
         val p = prevWord.trim().lowercase()
         val n = nextWord.trim().lowercase()
         if (p.isEmpty() || n.isEmpty()) return
@@ -239,6 +248,7 @@ class UserDictionaryDb(private val appContext: Context) :
 
     @Synchronized
     fun addIgnoredWord(word: String) {
+        generation.incrementAndGet()
         val lower = word.trim().lowercase()
         if (lower.isEmpty()) return
 
@@ -256,6 +266,7 @@ class UserDictionaryDb(private val appContext: Context) :
 
     @Synchronized
     fun removeIgnoredWord(word: String) {
+        generation.incrementAndGet()
         val lower = word.trim().lowercase()
         if (lower.isEmpty()) return
 
@@ -291,6 +302,7 @@ class UserDictionaryDb(private val appContext: Context) :
     /** Batch-restores (word, language, frequency) rows in a single transaction, preserving exact frequency. */
     @Synchronized
     fun restoreWords(words: List<Triple<String, String, Int>>): Int {
+        generation.incrementAndGet()
         if (words.isEmpty()) return 0
         var count = 0
         try {
@@ -325,6 +337,7 @@ class UserDictionaryDb(private val appContext: Context) :
     /** Batch-restores (prevWord, nextWord, frequency) bigram rows in a single transaction. */
     @Synchronized
     fun restoreBigrams(bigrams: List<Triple<String, String, Int>>): Int {
+        generation.incrementAndGet()
         if (bigrams.isEmpty()) return 0
         var count = 0
         try {
@@ -357,6 +370,7 @@ class UserDictionaryDb(private val appContext: Context) :
     /** Deletes a learned word for [language] and any bigrams referencing it. */
     @Synchronized
     fun deleteWord(word: String, language: String) {
+        generation.incrementAndGet()
         val norm = word.trim().lowercase()
         if (norm.isEmpty()) return
         try {
@@ -377,6 +391,7 @@ class UserDictionaryDb(private val appContext: Context) :
     /** Deletes all learned words and bigrams while keeping ignored autocorrect words intact. */
     @Synchronized
     fun clearWordsAndBigrams() {
+        generation.incrementAndGet()
         try {
             val db = writableDatabase
             db.beginTransaction()
@@ -395,6 +410,7 @@ class UserDictionaryDb(private val appContext: Context) :
     /** Deletes all ignored autocorrect words while keeping learned words and bigrams intact. */
     @Synchronized
     fun clearIgnoredWords() {
+        generation.incrementAndGet()
         try {
             writableDatabase.delete(TABLE_IGNORED, null, null)
         } catch (e: Exception) {
@@ -405,6 +421,7 @@ class UserDictionaryDb(private val appContext: Context) :
     /** Forgets everything learned: words, phrases and corrections the user undid. */
     @Synchronized
     fun clearAll() {
+        generation.incrementAndGet()
         try {
             val db = writableDatabase
             db.beginTransaction()

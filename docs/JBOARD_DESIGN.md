@@ -69,7 +69,7 @@ flowchart TD
 - **Rust (`libjboard_core.so`)** gánh toàn bộ đường nóng (hot path) và cấu trúc dữ liệu lớn:
   - **Zero GC pause:** Thay thế `NoisyChannel.cost()` gốc (đang cấp phát mảng 2D `Array<DoubleArray>` + `Normalizer.normalize()` trên Java Heap hàng trăm lần mỗi phím) bằng stack buffer `[f64; 64]` không cấp phát Heap.
   - **Tiết kiệm ~30–50 MB RAM:** Thay thế 16 MB text thuần trong `assets/dictionaries/` (đang parse thành Java `Trie`/`HashMap`) bằng file nhị phân `.fst` nén chặt nạp qua **`memmap2` (`mmap`) zero-copy** $\rightarrow$ khởi động `<2ms`, tốn `<2 MB` RAM thực.
-  - **Kích thước siêu gọn:** Biên dịch chỉ `arm64-v8a` với `opt-level = "z"`, `lto = true`, `codegen-units = 1`, `strip = true`, `panic = "abort"` $\rightarrow$ `libjboard_core.so` dự kiến **~400 KB – 1.1 MB**.
+  - **Kích thước siêu gọn:** Biên dịch chỉ `arm64-v8a` với `opt-level = "z"`, `lto = true`, `codegen-units = 1`, `strip = true`, `panic = "unwind"` (để mọi hàm JNI bắt được panic bằng `catch_unwind`) $\rightarrow$ `libjboard_core.so` dự kiến **~400 KB – 1.1 MB**.
 
 ---
 

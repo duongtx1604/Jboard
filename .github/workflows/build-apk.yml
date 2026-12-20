@@ -116,7 +116,14 @@ jobs:
           SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
           SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
           SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
-        run: ./gradlew assembleRelease --stacktrace
+        run: |
+          # Published releases must carry the stable key; CI-only builds (pushes / PRs without
+          # secrets) may fall back to the runner's debug key.
+          if [ "$IS_RELEASE" = "true" ] || [ "$IS_TEST" = "true" ]; then
+            ./gradlew assembleRelease --stacktrace
+          else
+            ./gradlew assembleRelease -PallowDebugSignedRelease=true --stacktrace
+          fi
 
       - name: Verify APK Permissions (Offline Guard)
         run: |
@@ -126,7 +133,7 @@ jobs:
             echo "=== Permissions: $apk ==="
             PERMS="$("$AAPT2" dump permissions "$apk")"
             echo "$PERMS"
-            if echo "$PERMS" | grep -qE 'android\.permission\.(INTERNET|ACCESS_NETWORK_STATE)'; then
+            if echo "$PERMS" | grep -qE 'android\.permission\.(INTERNET|ACCESS_NETWORK_STATE|REQUEST_INSTALL_PACKAGES|UPDATE_PACKAGES_WITHOUT_USER_ACTION|REQUEST_DELETE_PACKAGES)'; then
               echo "::error::$apk declares forbidden network permission!"
               exit 1
             fi

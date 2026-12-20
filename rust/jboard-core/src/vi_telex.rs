@@ -1,4 +1,4 @@
-use bamboo_core::{Config, Engine, InputMethod, Mode, ToneStyle, W2uMode};
+use bamboo_core::{Config, Engine, InputMethod, Mode, OutputOptions, ToneStyle, W2uMode};
 
 /// Vietnamese input method supported by `bamboo-core`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -77,6 +77,9 @@ pub struct ViTelexEngine {
     config: ViTelexConfig,
     raw_buffer: String,
     composed_text: String,
+    /// `true` while `raw_buffer` holds the literal keystrokes fed to `engine` (normal typing);
+    /// `false` after `rebuild_from_text`, where `raw_buffer` intentionally holds the reopened word.
+    raw_is_keystrokes: bool,
 }
 
 impl Default for ViTelexEngine {
@@ -103,6 +106,7 @@ impl ViTelexEngine {
             config,
             raw_buffer: String::with_capacity(64),
             composed_text: String::with_capacity(64),
+            raw_is_keystrokes: true,
         }
     }
 
@@ -124,6 +128,7 @@ impl ViTelexEngine {
             self.engine = Engine::with_config(method, config.to_bamboo_config());
             self.raw_buffer.clear();
             self.composed_text.clear();
+            self.raw_is_keystrokes = true;
         } else {
             self.engine.set_config(config.to_bamboo_config());
             self.sync_composed();
@@ -193,6 +198,14 @@ impl ViTelexEngine {
         self.sync_composed();
         if self.composed_text.is_empty() {
             self.raw_buffer.clear();
+            self.raw_is_keystrokes = true;
+        } else if self.raw_is_keystrokes {
+            // One output char can be several keystrokes (`ệ` = e,e,j). Re-derive the raw buffer
+            // from the keys still backing the composition instead of popping a single keystroke,
+            // so `vieetj` + Backspace gives raw `vieej` (not `vieet`) for composed `việ`.
+            let remaining = self.engine.get_processed_str(OutputOptions::RAW);
+            self.raw_buffer.clear();
+            self.raw_buffer.push_str(&remaining);
         } else {
             self.raw_buffer.pop();
         }
@@ -211,6 +224,7 @@ impl ViTelexEngine {
     pub fn rebuild_from_text(&mut self, word: &str) -> ViTelexResult {
         self.engine.reset();
         self.raw_buffer.clear();
+        self.raw_is_keystrokes = false;
         let replay_keys = match self.config.input_method {
             ViInputMethod::Telex => word_to_telex_keys(word),
             ViInputMethod::Vni => word_to_vni_keys(word),
@@ -294,6 +308,7 @@ impl ViTelexEngine {
         self.engine.reset();
         self.raw_buffer.clear();
         self.composed_text.clear();
+        self.raw_is_keystrokes = true;
     }
 
     /// Returns the current composed Vietnamese text without allocating.
@@ -889,6 +904,40 @@ mod tests {
         assert_eq!(final_res.composed, "");
         assert_eq!(final_res.raw, "");
         assert!(engine.is_empty());
+    }
+
+    #[test]
+    fn test_backspace_keeps_raw_in_sync_with_composed() {
+        let mut engine = ViTelexEngine::new();
+        engine.push_str("vieetj");
+        assert_eq!(engine.composed_text(), "việt");
+        let res = engine.backspace();
+        assert_eq!(res.composed, "việ");
+        // Old behaviour popped one keystroke and left raw `vieet` (a `t` no longer on screen).
+        assert_eq!(res.raw, "vieej");
+        // Replaying the raw buffer must reproduce exactly what is on screen.
+        let mut replay = ViTelexEngine::new();
+        assert_eq!(replay.push_str(&res.raw).composed, res.composed);
+    }
+
+    #[test]
+    fn test_backspace_raw_replays_to_composed_for_every_prefix() {
+        for word in ["dduwowcj", "nguwowif", "tieengs", "hoaf", "thuyr", "quaf", "gias"] {
+            let mut engine = ViTelexEngine::new();
+            engine.push_str(word);
+            while !engine.is_empty() {
+                let res = engine.backspace();
+                let mut replay = ViTelexEngine::new();
+                assert_eq!(
+                    replay.push_str(&res.raw).composed,
+                    res.composed,
+                    "raw `{}` must replay to composed `{}` (from `{}`)",
+                    res.raw,
+                    res.composed,
+                    word
+                );
+            }
+        }
     }
 
     #[test]

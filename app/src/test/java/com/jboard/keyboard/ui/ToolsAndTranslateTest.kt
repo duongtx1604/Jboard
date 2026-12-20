@@ -55,6 +55,7 @@ class ToolsAndTranslateTest {
             toolsKey = true; keysBelowKeyboard = false; translationEnabled = true; dictationEnabled = true
             enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.SPANISH)
         }
+        h.service.translator = FakeTranslator() // Translate is only offered with an engine
         h.service.onModeChange(KeyboardMode.LOWERCASE); h.settle()
         val l = h.keyboard.layout!!
         assertTrue(l.micIsTools)
@@ -96,6 +97,7 @@ class ToolsAndTranslateTest {
             toolsKey = true; keysBelowKeyboard = false; translationEnabled = true; dictationEnabled = true
             enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.SPANISH)
         }
+        h.service.translator = FakeTranslator() // Translate is only offered with an engine
         h.service.onModeChange(KeyboardMode.LOWERCASE); h.settle()
         h.tapKey(h.keyOf(KeyType.DICTATION)); h.settle()
         val bar = ToolsBar.lastForTest()!!
@@ -166,5 +168,15 @@ class ToolsAndTranslateTest {
         assertTrue(chunks.filter { '\n' in it.second }.all { it.first.trimEnd().last() in ".!?…" })
         // Short text is one piece, unchanged.
         assertEquals(listOf("Hola." to ""), TranslateChunks.split("Hola."))
+    }
+
+    @Test fun toolsBar_withoutATranslationEngine_hasNoTranslate() {
+        val h = TypingHarness {
+            toolsKey = true; keysBelowKeyboard = false; translationEnabled = true; dictationEnabled = true
+            enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.SPANISH)
+        }
+        h.service.onModeChange(KeyboardMode.LOWERCASE); h.settle()
+        h.tapKey(h.keyOf(KeyType.DICTATION)); h.settle()
+        assertFalse("no dead Translate button", "Translate" in ToolsBar.lastForTest()!!.descriptionsForTest())
     }
 }

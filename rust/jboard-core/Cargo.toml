@@ -22,4 +22,6 @@ opt-level = "z"
 lto = true
 codegen-units = 1
 strip = true
-panic = "abort"
+# "unwind" (not "abort") so the JNI `ffi_guard*` wrappers can catch a panic and return a safe
+# fallback instead of killing the whole IME process.
+panic = "unwind"
