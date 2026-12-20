@@ -29,3 +29,12 @@ __pycache__/
 # Local-only homelab/T8/S20 docs & rules (never push to public GitHub)
 docs/local-homelab/
 .agents/rules/*.local.md
+# imebench build outputs / results (tools/imebench)
+/tools/imebench/android/out/
+/tools/imebench/android/*.apk
+/tools/imebench/android/*.idsig
+/tools/imebench/android/*.keystore
+/tools/imebench/results/
+__pycache__/
+# Perfetto traces are large: keep summaries, not raw traces
+*.pftrace

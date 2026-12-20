@@ -1,0 +1,118 @@
+{
+ "phase": "vi_clean",
+ "result": {
+  "set": "vi",
+  "sigma": 0,
+  "hold": 45,
+  "gap": 90,
+  "words": 49,
+  "wordErrors": 2,
+  "wordAccuracy": 0.9591836734693877,
+  "chars": 194,
+  "charErrors": 2,
+  "charAccuracy": 0.9896907216494846,
+  "durationMs": 52524,
+  "icCalls": {
+   "setSelection": 58,
+   "requestCursorUpdates": 30,
+   "commitText": 262,
+   "deleteSurroundingText": 59,
+   "endBatchEdit": 59,
+   "finishComposingText": 68,
+   "getSurroundingText": 10,
+   "beginBatchEdit": 59
+  },
+  "icReads": 10,
+  "taps": 262,
+  "icReadsPerTap": 0.03816793893129771,
+  "letterUpToCommitMs": {
+   "n": 213,
+   "mean": 7.52232758685446,
+   "p50": 7.393698,
+   "p90": 9.276615,
+   "p99": 10.896042,
+   "max": 15.135313
+  },
+  "letterDownToCommitMs": {
+   "n": 213,
+   "mean": 69.68753247887324,
+   "p50": 68.867448,
+   "p90": 72.549219,
+   "p99": 85.644531,
+   "max": 89.157083
+  },
+  "spaceUpToCommitMs": {
+   "n": 49,
+   "mean": 8.356596571428572,
+   "p50": 8.519583,
+   "p90": 9.691875,
+   "p99": 10.618281,
+   "max": 10.618281
+  },
+  "missedTaps": 0,
+  "missLog": [],
+  "items": [
+   {
+    "typed": "tooi ddang ddi lamf",
+    "ref": "tôi đang đi làm",
+    "got": "tôi đang đi làm",
+    "wordErr": 0
+   },
+   {
+    "typed": "hoom nay trowif ddepj quas",
+    "ref": "hôm nay trời đẹp quá",
+    "got": "hôm nay trời đẹp quá",
+    "wordErr": 0
+   },
+   {
+    "typed": "banj cos ranhr khoong",
+    "ref": "bạn có rảnh không",
+    "got": "bạn có rảnh không",
+    "wordErr": 0
+   },
+   {
+    "typed": "chungs ta ddi awn trwa nhes",
+    "ref": "chúng ta đi ăn trưa nhé",
+    "got": "chúng ta đi ăn trwa nhé",
+    "wordErr": 1
+   },
+   {
+    "typed": "camr own banj raats nhieeuf",
+    "ref": "cảm ơn bạn rất nhiều",
+    "got": "cảm ơn bạn rất nhiều",
+    "wordErr": 0
+   },
+   {
+    "typed": "tooi sex goij laij sau",
+    "ref": "tôi sẽ gọi lại sau",
+    "got": "tôi sẽ gọi lại sau",
+    "wordErr": 0
+   },
+   {
+    "typed": "nguwowif vieetj nam",
+    "ref": "người việt nam",
+    "got": "người việt nam",
+    "wordErr": 0
+   },
+   {
+    "typed": "dduwowcj rooif ddeer mai nhes",
+    "ref": "được rồi để mai nhé",
+    "got": "được rồi để mai nhé",
+    "wordErr": 0
+   },
+   {
+    "typed": "chieeuf nay minhf hojp lucs ba giowf",
+    "ref": "chiều nay mình họp lúc ba giờ",
+    "got": "chiều nay mình họp lúc bà giờ",
+    "wordErr": 1
+   },
+   {
+    "typed": "anh ddax ddeens nowi chuwa",
+    "ref": "anh đã đến nơi chưa",
+    "got": "anh đã đến nơi chưa",
+    "wordErr": 0
+   }
+  ]
+ },
+ "legacySource": "ic/gboard.json"
+}

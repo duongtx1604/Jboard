@@ -1,0 +1,94 @@
+{
+ "phase": "burst",
+ "result": {
+  "set": "burst",
+  "sigma": 0,
+  "hold": 25,
+  "gap": 25,
+  "words": 93,
+  "wordErrors": 0,
+  "wordAccuracy": 1,
+  "chars": 458,
+  "charErrors": 0,
+  "charAccuracy": 1,
+  "durationMs": 48686,
+  "letterUpToCommitMs": {
+   "n": 375,
+   "mean": 8.387915935999997,
+   "p50": 8.493073,
+   "p90": 10.111094,
+   "p99": 12.410469,
+   "max": 17.289166
+  },
+  "letterDownToCommitMs": {
+   "n": 375,
+   "mean": 47.42906789066668,
+   "p50": 47.488958,
+   "p90": 49.525886,
+   "p99": 53.825104,
+   "max": 58.792344
+  },
+  "spaceUpToCommitMs": {
+   "n": 93,
+   "mean": 28.79438615053763,
+   "p50": 29.982969,
+   "p90": 35.333229,
+   "p99": 40.267396,
+   "max": 40.267396
+  },
+  "missedTaps": 0,
+  "items": [
+   {
+    "ref": "i will be there in ten minutes",
+    "got": "i will be there in ten minutes",
+    "wordErr": 0
+   },
+   {
+    "ref": "can you send me the file when you get home",
+    "got": "can you send me the file when you get home",
+    "wordErr": 0
+   },
+   {
+    "ref": "thanks for the help yesterday it was really useful",
+    "got": "thanks for the help yesterday it was really useful",
+    "wordErr": 0
+   },
+   {
+    "ref": "what time does the meeting start tomorrow morning",
+    "got": "what time does the meeting start tomorrow morning",
+    "wordErr": 0
+   },
+   {
+    "ref": "let me know if you need anything else from me",
+    "got": "let me know if you need anything else from me",
+    "wordErr": 0
+   },
+   {
+    "ref": "the weather is nice today so we should go outside",
+    "got": "the weather is nice today so we should go outside",
+    "wordErr": 0
+   },
+   {
+    "ref": "i think we should order pizza for dinner tonight",
+    "got": "i think we should order pizza for dinner tonight",
+    "wordErr": 0
+   },
+   {
+    "ref": "please call me back when you have a moment",
+    "got": "please call me back when you have a moment",
+    "wordErr": 0
+   },
+   {
+    "ref": "my phone battery is almost dead so i will text later",
+    "got": "my phone battery is almost dead so i will text later",
+    "wordErr": 0
+   },
+   {
+    "ref": "we are going to the beach this weekend with friends",
+    "got": "we are going to the beach this weekend with friends",
+    "wordErr": 0
+   }
+  ]
+ },
+ "legacySource": "r2/samsung_burst.json"
+}

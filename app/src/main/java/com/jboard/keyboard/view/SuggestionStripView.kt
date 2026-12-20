@@ -661,10 +661,13 @@ class SuggestionStripView @JvmOverloads constructor(
     private fun hit(x: Float, y: Float): Int {
         if (accentItems != null) return NONE
         for (i in 0 until TopBarSlotCatalog.SLOT_COUNT) {
-            if (cornerSlots[i] != TopBarSlotCatalog.ACTION_NONE &&
-                !cornerSlotRects[i].isEmpty &&
-                cornerSlotRects[i].contains(x, y)
-            ) {
+            val r = cornerSlotRects[i]
+            if (cornerSlots[i] != TopBarSlotCatalog.ACTION_NONE && !r.isEmpty && r.contains(x, y)) {
+                // Edge guard: a thumb reaching for the top key row (q…p) that lands a hair too high
+                // must not open Clipboard / Tools and swallow the next keys (S20 benchmark: one such
+                // slip lost 29 taps). Corner buttons ignore their bottom band (≤ 10 dp, ≤ 25 %).
+                val guard = kotlin.math.min(CORNER_EDGE_GUARD_DP * d, r.height() * 0.25f)
+                if (y > r.bottom - guard) return NONE
                 return CORNER_SLOT_BASE + i
             }
         }
@@ -785,6 +788,8 @@ class SuggestionStripView @JvmOverloads constructor(
         private const val MIN_QUICK_PASTE_SLOT_WIDTH_DP = 115f
         private const val MIN_SIDE_SLOT_WIDTH_DP = 48f
         private const val LONG_PRESS_DELAY_MS = 420L
+        /** Bottom band of the corner buttons that doesn't count as a tap on them (see [hit]). */
+        const val CORNER_EDGE_GUARD_DP = 10f
         private const val NONE = -1
         private const val ORB = 10
         private const val PASTE = 12

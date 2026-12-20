@@ -1,0 +1,94 @@
+{
+ "phase": "noisy",
+ "result": {
+  "set": "sentences",
+  "sigma": 0.25,
+  "hold": 45,
+  "gap": 90,
+  "words": 93,
+  "wordErrors": 7,
+  "wordAccuracy": 0.9247311827956989,
+  "chars": 458,
+  "charErrors": 7,
+  "charAccuracy": 0.9847161572052402,
+  "durationMs": 91177,
+  "letterUpToCommitMs": {
+   "n": 375,
+   "mean": 4.109111237333331,
+   "p50": 6.755677,
+   "p90": 14.487604,
+   "p99": 25.278542,
+   "max": 34.493125
+  },
+  "letterDownToCommitMs": {
+   "n": 375,
+   "mean": 71.46621858399999,
+   "p50": 69.103959,
+   "p90": 90.778698,
+   "p99": 98.044844,
+   "max": 106.94073
+  },
+  "spaceUpToCommitMs": {
+   "n": 93,
+   "mean": 12.734383322580646,
+   "p50": 11.427291,
+   "p90": 20.453906,
+   "p99": 23.757656,
+   "max": 23.757656
+  },
+  "missedTaps": 0,
+  "items": [
+   {
+    "ref": "i will be there in ten minutes",
+    "got": "i will be there in ten minutes",
+    "wordErr": 0
+   },
+   {
+    "ref": "can you send me the file when you get home",
+    "got": "can you send me ghe file when you get home",
+    "wordErr": 1
+   },
+   {
+    "ref": "thanks for the help yesterday it was really useful",
+    "got": "thanks for the help yesterday it was really useful",
+    "wordErr": 0
+   },
+   {
+    "ref": "what time does the meeting start tomorrow morning",
+    "got": "what time does the meeting ztart tomorrow morning",
+    "wordErr": 1
+   },
+   {
+    "ref": "let me know if you need anything else from me",
+    "got": "let me know kf you need anything else from me",
+    "wordErr": 1
+   },
+   {
+    "ref": "the weather is nice today so we should go outside",
+    "got": "the weathe is nice oday so we should go outside",
+    "wordErr": 2
+   },
+   {
+    "ref": "i think we should order pizza for dinner tonight",
+    "got": "i think we should rder pizza fo dinner tonight",
+    "wordErr": 2
+   },
+   {
+    "ref": "please call me back when you have a moment",
+    "got": "please call me back when you have a moment",
+    "wordErr": 0
+   },
+   {
+    "ref": "my phone battery is almost dead so i will text later",
+    "got": "my phone battery is almost dead so i will text later",
+    "wordErr": 0
+   },
+   {
+    "ref": "we are going to the beach this weekend with friends",
+    "got": "we are going to the beach this weekend with friends",
+    "wordErr": 0
+   }
+  ]
+ },
+ "legacySource": "r2/samsung_noisy.json"
+}

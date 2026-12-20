@@ -1,0 +1,63 @@
+{
+ "phase": "show_cold3",
+ "params": {
+  "phase": "show",
+  "n": "1"
+ },
+ "deviceBefore": {
+  "t": 1797750797.9623735,
+  "load1": 4.12,
+  "load5": 4.16,
+  "memAvailableMB": 6086,
+  "batteryLevel": 84,
+  "batteryTempC": 21.3,
+  "thermalMaxC": 30.6,
+  "thermalMaxZone": "cpuss-0-usr",
+  "cpuTempMaxC": 30.6,
+  "wakefulness": "Awake"
+ },
+ "procBefore": {
+  "pid": ""
+ },
+ "result": {
+  "n": 1,
+  "firstInsetMs": {
+   "samples": [
+    80.037
+   ],
+   "n": 1,
+   "mean": 80.037448,
+   "p50": 80.037448,
+   "p90": 80.037448,
+   "p99": 80.037448,
+   "max": 80.037448
+  },
+  "settledMs": {
+   "samples": [
+    80.037
+   ],
+   "n": 1,
+   "mean": 80.037448,
+   "p50": 80.037448,
+   "p90": 80.037448,
+   "p99": 80.037448,
+   "max": 80.037448
+  }
+ },
+ "wallSeconds": 2.5811517238616943,
+ "procAfter": {
+  "pid": ""
+ },
+ "deviceAfter": {
+  "t": 1797750805.8360574,
+  "load1": 4.03,
+  "load5": 4.14,
+  "memAvailableMB": 6061,
+  "batteryLevel": 84,
+  "batteryTempC": 21.4,
+  "thermalMaxC": 31.8,
+  "thermalMaxZone": "cpu-0-0-usr",
+  "cpuTempMaxC": 31.8,
+  "wakefulness": "Awake"
+ }
+}

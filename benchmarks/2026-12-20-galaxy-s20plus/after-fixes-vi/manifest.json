@@ -1,0 +1,28 @@
+{
+ "id": "after-fixes-vi",
+ "title": "Jboard with PR #3 fixes \u2013 Vietnamese clean typing + IC calls",
+ "started": "2026-12-20",
+ "status": "done",
+ "device": {
+  "model": "SM-G986N (Galaxy S20+)",
+  "manufacturer": "samsung",
+  "android": "13",
+  "sdk": "33",
+  "screen": "1080x2400",
+  "density": "450"
+ },
+ "suites": [
+  "vi"
+ ],
+ "keyboards": {
+  "jboard": {
+   "ime": "com.jboard.keyboard/.service.JboardInputMethodService",
+   "versionName": "2.3.2-pre (PR #3)",
+   "language": "vi",
+   "legacy": {
+    "jankPct": 4.45,
+    "frameP90": 13
+   }
+  }
+ }
+}

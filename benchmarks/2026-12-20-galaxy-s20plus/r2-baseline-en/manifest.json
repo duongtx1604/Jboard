@@ -1,0 +1,84 @@
+{
+ "id": "r2-baseline-en",
+ "title": "Baseline – English suites (Jboard 2.3.1 vs Gboard vs Samsung)",
+ "tool": "imebench (pre-1.0 scripts)",
+ "started": "2026-12-20",
+ "status": "done",
+ "valid": true,
+ "device": {
+  "model": "SM-G986N (Galaxy S20+)",
+  "manufacturer": "samsung",
+  "android": "13",
+  "sdk": "33",
+  "screen": "1080x2400",
+  "density": "450"
+ },
+ "suites": [
+  "en",
+  "show",
+  "cold"
+ ],
+ "notes": "Probe-tap calibration with accessibility off, 26-letter verify OK for all. <b>Gboard only has Vietnamese + Korean enabled on this phone</b>, so its English accuracy rows are not meaningful (it Telex-converted English words); its latency / CPU / RAM / frame figures are. Samsung was switched to English with its 🌐 key for this run and switched back afterwards.",
+ "keyboards": {
+  "jboard": {
+   "ime": "com.jboard.keyboard/.service.JboardInputMethodService",
+   "package": "com.jboard.keyboard",
+   "versionName": "2.3.1",
+   "apkBytes": 35700000.0,
+   "permissions": [],
+   "language": "en",
+   "skipped": [],
+   "a11y": {
+    "nodes": 0,
+    "letterKeys": 0
+   },
+   "legacy": {
+    "cpuMsPerTap": 39.71801925722146,
+    "pssMin": 40.4853515625,
+    "pssMax": 54.326171875,
+    "jankPct": 17.44,
+    "frameP90": 25
+   }
+  },
+  "gboard": {
+   "ime": "com.google.android.inputmethod.latin/com.android.inputmethod.latin.LatinIME",
+   "package": "com.google.android.inputmethod.latin",
+   "versionName": "18.8.4.1022711984",
+   "apkBytes": 89000000.0,
+   "permissions": [],
+   "language": "vi",
+   "skipped": [],
+   "a11y": {
+    "nodes": 79,
+    "letterKeys": 26
+   },
+   "legacy": {
+    "cpuMsPerTap": 58.858321870701516,
+    "pssMin": 135.6064453125,
+    "pssMax": 150.810546875,
+    "jankPct": 1.68,
+    "frameP90": 11
+   }
+  },
+  "samsung": {
+   "ime": "com.samsung.android.honeyboard/.service.HoneyBoardService",
+   "package": "com.samsung.android.honeyboard",
+   "versionName": "5.6.10.43",
+   "apkBytes": 86900000.0,
+   "permissions": [],
+   "language": "en",
+   "skipped": [],
+   "a11y": {
+    "nodes": 88,
+    "letterKeys": 26
+   },
+   "legacy": {
+    "cpuMsPerTap": 122.77854195323246,
+    "pssMin": 200.3564453125,
+    "pssMax": 247.095703125,
+    "jankPct": 3.06,
+    "frameP90": 12
+   }
+  }
+ }
+}

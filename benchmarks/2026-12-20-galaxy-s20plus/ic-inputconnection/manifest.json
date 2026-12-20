@@ -1,0 +1,52 @@
+{
+ "id": "ic-inputconnection",
+ "title": "InputConnection calls per tap (Vietnamese clean typing)",
+ "tool": "imebench (pre-1.0 scripts)",
+ "started": "2026-12-20",
+ "status": "done",
+ "valid": true,
+ "device": {
+  "model": "SM-G986N (Galaxy S20+)",
+  "manufacturer": "samsung",
+  "android": "13",
+  "sdk": "33",
+  "screen": "1080x2400",
+  "density": "450"
+ },
+ "suites": [
+  "vi"
+ ],
+ "notes": "The test field counts every call the keyboard makes. Reads (getTextBeforeCursor/AfterCursor/…) are blocking IPC round-trips for the keyboard's main thread.",
+ "keyboards": {
+  "jboard": {
+   "ime": "com.jboard.keyboard/.service.JboardInputMethodService",
+   "package": "com.jboard.keyboard",
+   "versionName": "2.3.1",
+   "apkBytes": 35700000.0,
+   "permissions": [],
+   "language": "vi",
+   "skipped": [],
+   "legacy": {}
+  },
+  "gboard": {
+   "ime": "com.google.android.inputmethod.latin/com.android.inputmethod.latin.LatinIME",
+   "package": "com.google.android.inputmethod.latin",
+   "versionName": "18.8.4.1022711984",
+   "apkBytes": 89000000.0,
+   "permissions": [],
+   "language": "vi",
+   "skipped": [],
+   "legacy": {}
+  },
+  "samsung": {
+   "ime": "com.samsung.android.honeyboard/.service.HoneyBoardService",
+   "package": "com.samsung.android.honeyboard",
+   "versionName": "5.6.10.43",
+   "apkBytes": 86900000.0,
+   "permissions": [],
+   "language": "vi",
+   "skipped": [],
+   "legacy": {}
+  }
+ }
+}
