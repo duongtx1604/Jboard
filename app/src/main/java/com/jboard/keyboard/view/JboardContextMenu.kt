@@ -217,9 +217,13 @@ class JboardContextMenu(
      * If the finger is over an item, executes it and dismisses the menu (returns true);
      * otherwise leaves the menu open for normal tap selection (returns false).
      */
+    @Suppress("UNUSED_PARAMETER")
     fun commitHover(screenX: Float, screenY: Float): Boolean {
         if (!isShowing) return false
-        updateHover(screenX, screenY)
+        // Only an item the finger actually slid onto (onActiveMenuMove) is chosen. Re-hit-testing
+        // the release point here picked whatever item the freshly opened menu happened to cover
+        // under a finger that never moved (small / landscape / one-handed keyboards), so a plain
+        // hold-and-release on Globe switched language and closed the menu instead of keeping it open.
         val chosen = hoveredTarget ?: return false
         hoveredTarget = null
         popup?.dismiss()
