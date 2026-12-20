@@ -29,3 +29,8 @@ __pycache__/
 # Local-only homelab/T8/S20 docs & rules (never push to public GitHub)
 docs/local-homelab/
 .agents/rules/*.local.md
+# imebench build outputs / results (tools/imebench)
+/tools/imebench/out/
+/tools/imebench/results/
+/tools/imebench/*.apk
+/tools/imebench/*.keystore

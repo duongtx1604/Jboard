@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.jboard.imebench">
+    <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="33"/>
+    <application android:label="IME Bench" android:hasCode="true">
+        <activity android:name=".BenchActivity" android:exported="false"
+            android:windowSoftInputMode="stateAlwaysVisible|adjustResize"
+            android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar"/>
+    </application>
+    <instrumentation android:name=".Bench" android:targetPackage="com.jboard.imebench" android:label="IME Bench"/>
+</manifest>
