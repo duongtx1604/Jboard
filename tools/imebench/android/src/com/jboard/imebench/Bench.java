@@ -71,6 +71,7 @@ public class Bench extends Instrumentation {
                 case "a11y": r = a11yPhase(); break;
                 case "verify": r = verifyPhase(); break;
                 case "swipe": r = swipePhase(); break;
+                case "langprobe": r = langProbe(); break;
                 case "hold": sleep(Long.parseLong(args.getString("ms", "8000"))); r = new JSONObject().put("held", true); break;
                 case "type": r = typePhase(); break;
                 case "show": r = showPhase(); break;
@@ -303,6 +304,27 @@ public class Bench extends Instrumentation {
         return new JSONObject().put("typed", t);
     }
 
+    /**
+     * Which language is the keyboard really typing? Types "w" and "ten " at the calibrated keys:
+     * English gives "w" / "ten", Vietnamese Telex "ư" / "tên", Korean 2-beolsik "ㅈ" / Hangul.
+     */
+    private JSONObject langProbe() throws Exception {
+        JSONObject km = new JSONObject(read("keymap.json")).getJSONObject("keys");
+        float kw = 1, kh = 1; Random rnd = new Random(1);
+        List<Double> a = new ArrayList<>(), b = new ArrayList<>(), c = new ArrayList<>(); int[] m = {0};
+        clearField(); typeString(km, "w", 0, kw, kh, rnd, 45, 120, a, b, c, m); sleep(300);
+        String w = text().trim();
+        clearField(); typeString(km, "ten ", 0, kw, kh, rnd, 45, 120, a, b, c, m); sleep(400);
+        String ten = text().trim();
+        clearField();
+        String lang = "unknown";
+        String lw = w.toLowerCase(Locale.ROOT), lt = ten.toLowerCase(Locale.ROOT);
+        if (lt.equals("ten") && lw.equals("w")) lang = "en";
+        else if (lt.contains("ê") || lw.equals("ư")) lang = "vi";
+        else if (lt.codePoints().anyMatch(cp -> (cp >= 0xAC00 && cp <= 0xD7A3) || (cp >= 0x3131 && cp <= 0x318E))) lang = "ko";
+        return new JSONObject().put("w", w).put("ten", ten).put("language", lang);
+    }
+
     /** Taps every letter once at its calibrated centre: the keymap is only trusted if all 26 come out right. */
     private JSONObject verifyPhase() throws Exception {
         JSONObject km = new JSONObject(read("keymap.json")).getJSONObject("keys");
@@ -421,6 +443,9 @@ public class Bench extends Instrumentation {
     private static JSONObject stats(List<Double> v) throws Exception {
         JSONObject o = new JSONObject();
         if (v.isEmpty()) return o.put("n", 0);
+        JSONArray raw = new JSONArray();
+        for (double x : v) raw.put(Math.round(x * 1000) / 1000.0);
+        o.put("samples", raw);
         Double[] a = v.toArray(new Double[0]); Arrays.sort(a);
         double s = 0; for (double x : a) s += x;
         return o.put("n", a.length).put("mean", s / a.length).put("p50", a[a.length / 2])
