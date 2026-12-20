@@ -1214,6 +1214,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
     }
 
     override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
+        cachedIc?.invalidate() // new / restarted field: nothing cached may survive
         punctSpaceRemoved = null
         pendingShortcutUndo = null
         suppressedShortcutOnce = null
@@ -1327,9 +1328,28 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
         }
     }
 
+    // ---- Cached InputConnection: repeated reads per key are served locally (see CachingInputConnection).
+    private var cachedIc: CachingInputConnection? = null
+    private var cachedIcTarget: android.view.inputmethod.InputConnection? = null
+
+    override fun getCurrentInputConnection(): android.view.inputmethod.InputConnection? {
+        val target = super.getCurrentInputConnection() ?: return null
+        synchronized(this) {
+            if (target !== cachedIcTarget || cachedIc == null) {
+                cachedIc = CachingInputConnection(target)
+                cachedIcTarget = target
+            }
+            return cachedIc
+        }
+    }
+
+    /** Tests / diagnostics: blocking reads actually sent to the app through the current connection. */
+    internal fun remoteIcReadsForTest(): Int = cachedIc?.remoteReads ?: 0
+
     override fun onUpdateSelection(
         oldSelStart: Int, oldSelEnd: Int, newSelStart: Int, newSelEnd: Int, candidatesStart: Int, candidatesEnd: Int
     ) {
+        cachedIc?.onSelectionUpdate(newSelStart, newSelEnd, candidatesStart, candidatesEnd)
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
         if (trackEditHistory || preferences.swipeUndoRedo) recordHistory()
         // "word ." → "word." leaves the cursor where it was; any other move ends the backspace undo.
@@ -2458,6 +2478,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
     // ---------------------------------------------------------------- KeyboardActionListener
 
     override fun onKey(key: KeyDefinition) {
+        cachedIc?.beginEvent() // new input event: revalidate cached field text on first read
         lastUndoRevertUptimeMs = 0L
         lastDeleteEventUptimeMs = 0L
         if (translateActive) {
@@ -2607,6 +2628,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
     }
 
     override fun onText(text: String, touchX: Float, touchY: Float) {
+        cachedIc?.beginEvent() // new input event: revalidate cached field text on first read
         lastUndoRevertUptimeMs = 0L
         lastDeleteEventUptimeMs = 0L
         lastGlideWord = null
@@ -2765,6 +2787,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
     }
 
     override fun onDelete() {
+        cachedIc?.beginEvent() // new input event: revalidate cached field text on first read
         val nowDeleteMs = android.os.SystemClock.uptimeMillis()
         val deltaSinceLastDelete = nowDeleteMs - lastDeleteEventUptimeMs
         lastDeleteEventUptimeMs = nowDeleteMs
@@ -3439,6 +3462,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
     }
 
     override fun onCursorMoved(deltaSteps: Int) {
+        cachedIc?.beginEvent() // new input event: revalidate cached field text on first read
         val ic = currentInputConnection ?: return
         if (dragSelection(deltaSteps)) return
         if (selectAnchor >= 0) {
@@ -3471,6 +3495,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
     }
 
     override fun onCursorMovedVertical(lines: Int) {
+        cachedIc?.beginEvent() // new input event: revalidate cached field text on first read
         val code = if (lines < 0) KeyEvent.KEYCODE_DPAD_UP else KeyEvent.KEYCODE_DPAD_DOWN
         repeat(kotlin.math.abs(lines)) { sendDownUpKeyEvents(code) }
         mainHandler.postDelayed({ if (keyboardView?.isTrackpadMode == true) updateLoupe() }, 30)
@@ -3568,6 +3593,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
     private var lastGlideWord: String? = null
 
     override fun onGlideTypingCompleted(candidates: List<String>) {
+        cachedIc?.beginEvent() // new input event: revalidate cached field text on first read
         if (candidates.isEmpty()) return
         if (translateActive) {
             val p = translatePanel ?: return
@@ -3676,6 +3702,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
     private var swipeLen = 0
 
     override fun onDeleteSwipe(words: Int) {
+        cachedIc?.beginEvent() // new input event: revalidate cached field text on first read
         val ic = currentInputConnection ?: return
         if (swipeAnchor < 0) {
             if (isComposing()) resetComposition(commit = true)
@@ -3688,6 +3715,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
     }
 
     override fun onDeleteSwipeEnd(delete: Boolean) {
+        cachedIc?.beginEvent() // new input event: revalidate cached field text on first read
         val ic = currentInputConnection
         if (ic != null && swipeAnchor >= 0) {
             if (delete && swipeLen > 0) { ic.setSelection(swipeAnchor - swipeLen, swipeAnchor); ic.commitText("", 1) }
