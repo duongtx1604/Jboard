@@ -35,6 +35,15 @@ object FullBackupManager {
     const val KEY_FULL_BACKUP_RESTORED_AT = "full_backup_restored_at"
     const val PERSONAL_BIGRAMS_DIR = "jboard_core"
     const val PERSONAL_BIGRAMS_FILE = "personal_bigrams.json"
+    /** DictionaryEngine's learned fixes ("nosjjssjtsj" → "nothing"), kept in their own prefs file. */
+    const val LEARNING_PREFS_NAME = "ios_keyboard_learning"
+    const val MAX_LEARNED_FIXES = 2000
+    private const val MAX_FIX_LENGTH = 64
+    /** Per-key pictures: each file and the whole set are capped so a backup stays under MAX_IMPORT_BYTES. */
+    const val MAX_KEY_IMAGE_BYTES = 2L * 1024 * 1024
+    const val MAX_KEY_IMAGES_TOTAL_BYTES = 12L * 1024 * 1024
+    private const val MAX_KEY_IMAGES = 64
+    private const val MAX_KEY_IMAGE_DIMENSION = 4096
 
     /** Secret keys that must never be exported into portable backup files. */
     val EXCLUDED_PREF_KEYS: Set<String> = KeyboardPreferences.LEGACY_NETWORK_PREF_KEYS
@@ -218,7 +227,85 @@ object FullBackupManager {
             }
         }
 
+        // 6. Learned fixes (picked a suggestion / retyped a word: X becomes Y next time)
+        val fixesRaw = appContext.getSharedPreferences(LEARNING_PREFS_NAME, Context.MODE_PRIVATE).getString("fixes", null)
+        if (!fixesRaw.isNullOrBlank()) {
+            try { root.put("learnedFixes", JSONObject(fixesRaw)) } catch (e: Exception) { Log.w(TAG, "Bad learned fixes, skipped", e) }
+        }
+
+        // 7. Per-key pictures (paths on this phone mean nothing elsewhere: the bytes travel)
+        val keyImages = JSONObject()
+        var imageBytes = 0L
+        val perKey = AppearanceConfig.parsePerKey(kbPrefs.getString("appearance_per_key", null))
+        for ((id, style) in perKey) {
+            val f = style.imagePath?.let { File(it) } ?: continue
+            if (!f.isFile || f.length() <= 0 || f.length() > MAX_KEY_IMAGE_BYTES) continue
+            if (imageBytes + f.length() > MAX_KEY_IMAGES_TOTAL_BYTES) break
+            try {
+                keyImages.put(id, android.util.Base64.encodeToString(f.readBytes(), android.util.Base64.NO_WRAP))
+                imageBytes += f.length()
+            } catch (e: Exception) { Log.w(TAG, "Key picture for '$id' skipped", e) }
+        }
+        if (keyImages.length() > 0) root.put("keyImages", keyImages)
+
         return root
+    }
+
+    /** Learned fixes from a backup: plain word → word pairs only, bounded. */
+    private fun restoreLearnedFixes(context: Context, json: JSONObject?, replaceExisting: Boolean): Int {
+        if (json == null) return 0
+        val prefs = context.getSharedPreferences(LEARNING_PREFS_NAME, Context.MODE_PRIVATE)
+        val merged = LinkedHashMap<String, String>()
+        if (!replaceExisting) {
+            try {
+                val cur = JSONObject(prefs.getString("fixes", "{}") ?: "{}")
+                for (k in cur.keys()) merged[k] = cur.getString(k)
+            } catch (_: Exception) {}
+        }
+        var n = 0
+        for (k in json.keys()) {
+            val v = json.opt(k) as? String ?: continue
+            if (k.isBlank() || v.isBlank() || k.length > MAX_FIX_LENGTH || v.length > MAX_FIX_LENGTH) continue
+            if (k.any { it.isISOControl() } || v.any { it.isISOControl() }) continue
+            merged[k] = v; n++
+            if (merged.size >= MAX_LEARNED_FIXES) break
+        }
+        val out = JSONObject(); for ((k, v) in merged) out.put(k, v)
+        prefs.edit().putString("fixes", out.toString()).commit()
+        return n
+    }
+
+    /**
+     * Per-key pictures from a backup: each must decode as a real image within the size limits;
+     * written to app-private key_images/ and re-attached to the restored per-key styles.
+     */
+    private fun restoreKeyImages(context: Context, json: JSONObject?, kbPrefs: android.content.SharedPreferences): Int {
+        if (json == null) return 0
+        val dir = File(context.filesDir, "key_images").apply { mkdirs() }
+        val restored = HashMap<String, String>()
+        var total = 0L
+        for ((n, id) in json.keys().asSequence().take(MAX_KEY_IMAGES).withIndex()) {
+            val encoded = json.opt(id) as? String ?: continue
+            val bytes = try { android.util.Base64.decode(encoded, android.util.Base64.NO_WRAP) } catch (_: Exception) { continue }
+            if (bytes.isEmpty() || bytes.size > MAX_KEY_IMAGE_BYTES || total + bytes.size > MAX_KEY_IMAGES_TOTAL_BYTES) continue
+            val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0 ||
+                bounds.outWidth > MAX_KEY_IMAGE_DIMENSION || bounds.outHeight > MAX_KEY_IMAGE_DIMENSION) continue
+            val safe = id.map { if (it.isLetterOrDigit()) it else '_' }.joinToString("").take(24).ifEmpty { "key" }
+            dir.listFiles()?.filter { it.name.startsWith("${safe}_") }?.forEach { it.delete() }
+            val f = File(dir, "${safe}_restored_${System.currentTimeMillis()}_$n.img")
+            f.writeBytes(bytes)
+            restored[id] = f.absolutePath
+            total += bytes.size
+        }
+        if (restored.isEmpty()) return 0
+        val styles = AppearanceConfig.parsePerKey(kbPrefs.getString("appearance_per_key", null)).toMutableMap()
+        for ((id, path) in restored) {
+            styles[id] = (styles[id] ?: com.jboard.keyboard.theme.KeyStyle()).copy(imagePath = path)
+        }
+        kbPrefs.edit().putString("appearance_per_key", AppearanceConfig(perKey = styles).perKeyJson()).commit()
+        return restored.size
     }
 
     /**
@@ -637,6 +724,10 @@ object FullBackupManager {
         } else if (replaceExisting && bigramsFile.exists()) {
             bigramsFile.delete()
         }
+
+        // 6./7. Learned fixes and per-key pictures (older backups simply don't have them)
+        restoreLearnedFixes(appContext, root.optJSONObject("learnedFixes"), replaceExisting)
+        restoreKeyImages(appContext, root.optJSONObject("keyImages"), kbPrefs)
 
         kbPrefs.edit().putLong(KEY_FULL_BACKUP_RESTORED_AT, System.currentTimeMillis()).commit()
 
