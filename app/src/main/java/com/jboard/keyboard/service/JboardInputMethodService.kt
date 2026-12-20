@@ -1778,6 +1778,9 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
         val split = canSplit && preferences.splitKeyboard
         val emojiInRowPref = preferences.emojiKeyInRow
         val tools = toolsKeyOn(shortLand)
+        // Translate key with no bar under the keys: it takes the mic's place in the bottom row
+        // (the top bar's corner slots hold dictation, not Translate), otherwise it had no key at all.
+        val translateInRow = !tools && !shortLand && !preferences.keysBelowKeyboard && translateKeyOn()
         com.jboard.keyboard.view.Motion.apply(preferences.animationSpeed, preferences.keyFont)
         val returnLabel = when {
             emojiSearchActive -> "search"
@@ -1798,7 +1801,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
             append(effectiveOneHanded.name).append('|').append(returnLabel).append('|')
             append(preferences.showNumberRow).append('|').append(preferences.showPeriodKey).append('|')
             append(preferences.showCommaKey).append('|').append(emojiInRowFlag).append('|')
-            append(tools).append('|').append(globeInRowFlag).append('|')
+            append(tools).append('|').append(translateInRow).append('|').append(globeInRowFlag).append('|')
             append(preferences.longPressNumbers).append('|').append(split).append('|')
             append(preferences.gboardSymbols).append('|').append(effectiveFieldKind).append('|')
             append(preferences.symbolHints).append('|').append(preferences.koreanLongPressTense).append('|')
@@ -1829,7 +1832,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
                 // Mic lives in the top suggestion strip (left, matching clipboard on the right)
                 // so the space bar stays wide even when keysBelowKeyboard is turned off.
                 emojiInRow = emojiInRowFlag,
-                dictationInRow = tools,
+                dictationInRow = tools || translateInRow,
                 // When keysBelowKeyboard is off, hide Globe from the bottom row to keep Space wide
                 // (hold Emoji for the language menu or swipe left/right on Space to switch languages).
                 globeInRow = globeInRowFlag,
@@ -2687,7 +2690,10 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
                 currentWordTouches.add(com.jboard.keyboard.dictionary.TouchPoint(text[0], touchX, touchY))
                 recordCoreTouch(text[0], touchX, touchY)
             }
-            if (!isIncognito() && !isPasswordField) wordBuffer.append(text)
+            // The current word lives only in memory and drives autocorrect / suggestions; incognito
+            // stops *learning* (gated where words are committed and in DictionaryEngine), it must not
+            // switch autocorrect off. Password fields keep nothing at all.
+            if (!isPasswordField) wordBuffer.append(text)
             if (tryInstantExpandEnglish(ic)) {
                 if (currentMode == KeyboardMode.UPPERCASE) {
                     currentMode = KeyboardMode.LOWERCASE
@@ -2924,7 +2930,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
                 clearCoreTouches()
                 manualEditNoAutocorrect = true
                 if (editingFrom == null) editingFrom = word
-                if (!isIncognito() && !isPasswordField) wordBuffer.append(word)
+                if (!isPasswordField) wordBuffer.append(word)
                 updateSuggestions()
             } else {
                 updateNextWordPredictions()
@@ -3427,7 +3433,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
             currentWordTouches.clear()
             clearCoreTouches()
             manualEditNoAutocorrect = true
-            wordBuffer.clear(); if (!isIncognito() && !isPasswordField) wordBuffer.append(word)
+            wordBuffer.clear(); if (!isPasswordField) wordBuffer.append(word)
             updateSuggestions()
         } else updateNextWordPredictions()
     }
