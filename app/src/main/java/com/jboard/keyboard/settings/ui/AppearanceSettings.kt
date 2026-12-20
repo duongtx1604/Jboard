@@ -46,7 +46,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.jboard.keyboard.dictionary.AutocorrectResult
-import com.jboard.keyboard.layout.KeyType
 import com.jboard.keyboard.layout.KeyboardLayout
 import com.jboard.keyboard.layout.KeyboardLayoutFactory
 import com.jboard.keyboard.layout.KeyboardMode
@@ -55,6 +54,7 @@ import com.jboard.keyboard.layout.OneHandedMode
 import com.jboard.keyboard.service.FrostedGlassPanelDrawable
 import com.jboard.keyboard.settings.KeyboardPreferences
 import com.jboard.keyboard.settings.KeyCustomizationActivity
+import com.jboard.keyboard.settings.BottomBarSlotCatalog
 import com.jboard.keyboard.settings.TopBarSlotCatalog
 import com.jboard.keyboard.theme.AppearanceConfig
 import com.jboard.keyboard.theme.AppearanceStore
@@ -143,6 +143,7 @@ internal fun buildPreviewLayoutSpec(
         rows,
         below,
         tools,
+        prefs.bottomBarSlots,
         prefs.showNumberRow,
         prefs.emojiKeyInRow,
         prefs.splitKeyboard,
@@ -184,12 +185,28 @@ internal fun createPreviewLayout(
         oneHandedMode = oneHanded,
         showNumberRow = prefs.showNumberRow,
         customRows = rows,
-        emojiInRow = !tools && (prefs.emojiKeyInRow || !below),
+        emojiInRow = previewBottomBar(prefs).emojiInRow,
         dictationInRow = tools || (!below && prefs.dictationEnabled),
         split = split
     ).also { layout ->
         applyPreviewLayoutSettings(layout, prefs, previewLandscape)
     }
+}
+
+/** Settings › Bottom Bar as the keyboard resolves it (the preview is never short landscape). */
+internal fun previewBottomBar(prefs: KeyboardPreferences): BottomBarSlotCatalog.Resolved {
+    val slots = prefs.bottomBarSlots.map {
+        if (it == TopBarSlotCatalog.ACTION_DICTATION && !prefs.dictationEnabled) TopBarSlotCatalog.ACTION_NONE else it
+    }
+    return BottomBarSlotCatalog.resolve(
+        left = slots[BottomBarSlotCatalog.LEFT],
+        right = slots[BottomBarSlotCatalog.RIGHT],
+        keysBelow = prefs.keysBelowKeyboard,
+        shortLandscape = false,
+        emojiInRowPref = prefs.emojiKeyInRow,
+        toolsKey = prefs.toolsKey && !prefs.keysBelowKeyboard,
+        multiLanguage = false
+    )
 }
 
 internal fun applyPreviewLayoutSettings(
@@ -199,10 +216,13 @@ internal fun applyPreviewLayoutSettings(
 ) {
     val below = prefs.keysBelowKeyboard
     val tools = prefs.toolsKey && !below
-    l.barLeftKey = if (!below) null else if (prefs.emojiKeyInRow) KeyType.GLOBE else KeyType.EMOJI
+    val bar = previewBottomBar(prefs)
+    l.barLeftKey = bar.barLeftKey
+    l.barLeftAction = bar.barLeftAction
+    l.barRightAction = bar.barRightAction
     l.micIsTools = tools
     l.barShowsMic = false
-    l.barHeightDp = if (!below || (l.barLeftKey == null && !l.barShowsMic)) {
+    l.barHeightDp = if (!below || (l.barLeftKey == null && l.barLeftAction == null && !l.barShowsMic && l.barRightAction == null)) {
         14f * prefs.spaceBelowPercent / 100f
     } else {
         32f + 14f * prefs.spaceBelowPercent / 100f

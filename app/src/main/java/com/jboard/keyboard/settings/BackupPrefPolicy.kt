@@ -42,6 +42,7 @@ object BackupPrefPolicy {
         "space_below_percent", "space_swipe_action", "space_swipe_cursor", "spacebar_trackpad",
         "split_gap_percent", "split_in_landscape", "split_keyboard", "swipe_delete_words", "swipe_undo_redo",
         "symbol_hints", "theme_mode", "toolbar_tools", "tools_button_in_bar", "tools_key",
+        "bottom_bar_slot_left", "bottom_bar_slot_right",
         "top_bar_slot_left_inner", "top_bar_slot_left_outer", "top_bar_slot_right_inner", "top_bar_slot_right_outer",
         "top_corner_radius_dp", "top_spacing_dp", "translate_key", "translation_enabled",
         "translation_source_lang", "translation_target_lang", "use_space_below", "vi_input_method",
