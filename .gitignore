@@ -38,3 +38,4 @@ docs/local-homelab/
 __pycache__/
 # Perfetto traces are large: keep summaries, not raw traces
 *.pftrace
+site/report/

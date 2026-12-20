@@ -1,6 +1,6 @@
-# Architecture Specification: iOS Keyboard Clone for Android
+# Architecture Specification: Jboard for Android
 
-This document details the internal systems architecture, rendering pipeline, haptics emulation, and text processing algorithms powering the rootless Android iOS Keyboard.
+This document details the internal systems architecture, rendering pipeline, haptics emulation, and text processing algorithms powering Jboard (no root needed).
 
 ```mermaid
 flowchart TD

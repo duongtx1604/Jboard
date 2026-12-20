@@ -1,11 +1,11 @@
 name: Deploy website
 
 # Publishes the site/ folder to the gh-pages branch, which GitHub Pages serves
-# at https://qxmcu.github.io/ios-keyboard-android/
+# at https://duongtx1604.github.io/Jboard/ (the benchmark report is published at /report/).
 on:
   push:
     branches: [main]
-    paths: ['site/**', '.github/workflows/pages.yml']
+    paths: ['site/**', 'benchmarks/**', '.github/workflows/pages.yml']
   workflow_dispatch:
 
 permissions:
@@ -20,6 +20,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Add the benchmark report
+        run: |
+          mkdir -p site/report
+          cp benchmarks/index.html site/report/index.html
       - name: Push site/ to gh-pages
         run: |
           cd site
