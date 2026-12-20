@@ -1,0 +1,106 @@
+{
+ "phase": "burst",
+ "result": {
+  "set": "burst",
+  "sigma": 0,
+  "hold": 25,
+  "gap": 25,
+  "words": 93,
+  "wordErrors": 0,
+  "wordAccuracy": 1,
+  "chars": 458,
+  "charErrors": 0,
+  "charAccuracy": 1,
+  "durationMs": 53251,
+  "icCalls": {
+   "commitText": 468,
+   "deleteSurroundingText": 1,
+   "endBatchEdit": 1,
+   "getTextAfterCursor": 561,
+   "beginBatchEdit": 1,
+   "getTextBeforeCursor": 995
+  },
+  "icReads": 1556,
+  "taps": 468,
+  "icReadsPerTap": 3.324786324786325,
+  "letterUpToCommitMs": {
+   "n": 375,
+   "mean": 6.10388056,
+   "p50": 5.954271,
+   "p90": 8.156667,
+   "p99": 9.586354,
+   "max": 11.293021
+  },
+  "letterDownToCommitMs": {
+   "n": 375,
+   "mean": 46.93347816,
+   "p50": 46.234792,
+   "p90": 50.92375,
+   "p99": 65.916093,
+   "max": 69.86375
+  },
+  "spaceUpToCommitMs": {
+   "n": 93,
+   "mean": 9.883870956989245,
+   "p50": 9.67849,
+   "p90": 12.367031,
+   "p99": 16.16776,
+   "max": 16.16776
+  },
+  "missedTaps": 0,
+  "missLog": [],
+  "items": [
+   {
+    "ref": "i will be there in ten minutes",
+    "got": "i will be there in ten minutes",
+    "wordErr": 0
+   },
+   {
+    "ref": "can you send me the file when you get home",
+    "got": "can you send me the file when you get home",
+    "wordErr": 0
+   },
+   {
+    "ref": "thanks for the help yesterday it was really useful",
+    "got": "thanks for the help yesterday it was really useful",
+    "wordErr": 0
+   },
+   {
+    "ref": "what time does the meeting start tomorrow morning",
+    "got": "what time does the meeting start tomorrow morning",
+    "wordErr": 0
+   },
+   {
+    "ref": "let me know if you need anything else from me",
+    "got": "let me know if you need anything else from me",
+    "wordErr": 0
+   },
+   {
+    "ref": "the weather is nice today so we should go outside",
+    "got": "the weather is nice today so we should go outside",
+    "wordErr": 0
+   },
+   {
+    "ref": "i think we should order pizza for dinner tonight",
+    "got": "i think we should order pizza for dinner tonight",
+    "wordErr": 0
+   },
+   {
+    "ref": "please call me back when you have a moment",
+    "got": "please call me back when you have a moment",
+    "wordErr": 0
+   },
+   {
+    "ref": "my phone battery is almost dead so i will text later",
+    "got": "my phone battery is almost dead so i will text later",
+    "wordErr": 0
+   },
+   {
+    "ref": "we are going to the beach this weekend with friends",
+    "got": "we are going to the beach this weekend with friends",
+    "wordErr": 0
+   }
+  ]
+ },
+ "legacySource": "r3/jboard_burst.json"
+}

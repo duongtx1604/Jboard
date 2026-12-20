@@ -1,0 +1,25 @@
+{
+ "result": {
+  "kb": [
+   0,
+   1399,
+   1080,
+   2265
+  ],
+  "nodes": 0,
+  "a11yLetters": 0,
+  "rowYs": [
+   1606.8401,
+   1762.7201,
+   1909.9401
+  ],
+  "source": "probe",
+  "probes": 272,
+  "spaceCheck": "F ",
+  "spaceOk": true,
+  "kw": 108.0000228881836,
+  "kh": 155.8800048828125,
+  "letters": 26
+ },
+ "verify": null
+}

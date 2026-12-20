@@ -1,0 +1,73 @@
+{
+ "id": "repeat-imebench-1.0",
+ "title": "Repeatability check – Jboard 2.3.1 again with imebench 1.0 (full tracking)",
+ "tool": "imebench",
+ "started": "2026-12-20T16:00:44",
+ "status": "done",
+ "device": {
+  "model": "SM-G986N",
+  "manufacturer": "samsung",
+  "android": "13",
+  "sdk": "33",
+  "build": "TP1A.220624.014.G986NKSS8IYC2",
+  "screen": "1080x2400",
+  "density": "450"
+ },
+ "keyboards": {
+  "jboard": {
+   "ime": "com.jboard.keyboard/.service.JboardInputMethodService",
+   "package": "com.jboard.keyboard",
+   "versionName": "2.3.1",
+   "versionCode": "42",
+   "lastUpdateTime": "2026-12-20 15:32:02",
+   "apkBytes": 35741730,
+   "permissions": [
+    "android.permission.VIBRATE",
+    "android.permission.RECORD_AUDIO",
+    "com.jboard.keyboard.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+   ],
+   "phases": [
+    "clean",
+    "noisy",
+    "autocorrect",
+    "preserve",
+    "burst",
+    "show_warm",
+    "show_cold1",
+    "show_cold2",
+    "show_cold3"
+   ],
+   "skipped": [],
+   "a11y": {
+    "nodes": 0,
+    "letterKeys": 0
+   },
+   "language": "en",
+   "langProbe": {
+    "w": "W",
+    "ten": "Ten",
+    "language": "en"
+   }
+  }
+ },
+ "log": [
+  "16:00:45 == jboard (com.jboard.keyboard/.service.JboardInputMethodService) 2.3.1",
+  "16:03:33 jboard: typing language = en (w→'W', ten→'Ten')",
+  "16:03:33 jboard: clean",
+  "16:05:30 jboard: noisy",
+  "16:07:36 jboard: autocorrect",
+  "16:09:55 jboard: preserve",
+  "16:10:49 jboard: burst",
+  "16:12:05 jboard: show_warm",
+  "16:13:27 restored default keyboard com.jboard.keyboard/.service.JboardInputMethodService"
+ ],
+ "valid": true,
+ "suites": [
+  "en",
+  "show",
+  "cold"
+ ],
+ "originalIme": "com.jboard.keyboard/.service.JboardInputMethodService",
+ "finished": "2026-12-20T16:13:27",
+ "notes": "Same build as r2, measured again with the finished tool (device conditions, raw samples, InputConnection counts, framestats per phase). Latency, CPU, jank and accuracy reproduce r2 within a few %; noisy-typing taps lost vary (31 vs 10) because the slip into the Clipboard corner button is a rare event."
+}

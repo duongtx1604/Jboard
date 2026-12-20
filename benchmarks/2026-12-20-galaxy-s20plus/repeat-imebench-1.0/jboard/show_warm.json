@@ -1,0 +1,150 @@
+{
+ "phase": "show_warm",
+ "params": {
+  "phase": "show",
+  "n": "15"
+ },
+ "deviceBefore": {
+  "t": 1797750732.1085455,
+  "load1": 5.31,
+  "load5": 4.28,
+  "memAvailableMB": 6034,
+  "batteryLevel": 84,
+  "batteryTempC": 21.2,
+  "thermalMaxC": 29.4,
+  "thermalMaxZone": "apc-0-max-step",
+  "cpuTempMaxC": 29.4,
+  "wakefulness": "Awake"
+ },
+ "procBefore": {
+  "pid": "30091",
+  "cpuTicks": 9876,
+  "threads": 37,
+  "pssKB": 64748,
+  "rssKB": 190640
+ },
+ "result": {
+  "n": 15,
+  "firstInsetMs": {
+   "samples": [
+    77.655,
+    64.449,
+    77.505,
+    76.924,
+    76.63,
+    79.39,
+    75.9,
+    76.045,
+    77.813,
+    64.59,
+    77.592,
+    79.105,
+    75.238,
+    76.443,
+    78.135
+   ],
+   "n": 15,
+   "mean": 75.56086453333334,
+   "p50": 76.92375,
+   "p90": 79.10526,
+   "p99": 79.389532,
+   "max": 79.389532
+  },
+  "settledMs": {
+   "samples": [
+    77.655,
+    64.449,
+    77.505,
+    76.924,
+    76.63,
+    79.39,
+    75.9,
+    76.045,
+    77.813,
+    64.59,
+    77.592,
+    79.105,
+    75.238,
+    76.443,
+    78.135
+   ],
+   "n": 15,
+   "mean": 75.56086453333334,
+   "p50": 76.92375,
+   "p90": 79.10526,
+   "p99": 79.389532,
+   "max": 79.389532
+  }
+ },
+ "wallSeconds": 17.961639404296875,
+ "procAfter": {
+  "pid": "30091",
+  "cpuTicks": 10047,
+  "threads": 37,
+  "pssKB": 64713,
+  "rssKB": 190724
+ },
+ "gfx": {
+  "frames": 48,
+  "janky": 37,
+  "jankyPct": 77.08,
+  "p50Ms": 31,
+  "p90Ms": 44,
+  "p95Ms": 48,
+  "p99Ms": 65,
+  "slowUiThread": 37,
+  "slowBitmapUploads": 2,
+  "slowDraw": 0,
+  "frameDeadlineMissed": 37
+ },
+ "frames": {
+  "frames": 32,
+  "slow": 30,
+  "slowPct": 93.75,
+  "totalP50": 28.053811000000003,
+  "stages": {
+   "input": {
+    "p50": 0.001745,
+    "slowP50": 0.001745
+   },
+   "animation": {
+    "p50": 0.0316405,
+    "slowP50": 0.0022655
+   },
+   "layout": {
+    "p50": 4.298802,
+    "slowP50": 9.8292185
+   },
+   "draw": {
+    "p50": 0.528099,
+    "slowP50": 0.545547
+   },
+   "sync": {
+    "p50": 0.252969,
+    "slowP50": 0.284818
+   },
+   "gpu": {
+    "p50": 4.482031,
+    "slowP50": 4.6190885
+   },
+   "beforeStart": {
+    "p50": null,
+    "slowP50": 8.532332
+   }
+  }
+ },
+ "deviceAfter": {
+  "t": 1797750756.3750274,
+  "load1": 5.0,
+  "load5": 4.28,
+  "memAvailableMB": 5978,
+  "batteryLevel": 84,
+  "batteryTempC": 21.3,
+  "thermalMaxC": 45.3,
+  "thermalMaxZone": "cpu-1-3-usr",
+  "cpuTempMaxC": 45.3,
+  "wakefulness": "Awake"
+ },
+ "cpuSeconds": 1.71,
+ "pssDeltaKB": -35
+}

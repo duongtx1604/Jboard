@@ -1,0 +1,56 @@
+{
+ "id": "r1-pilot",
+ "title": "Pilot run (discarded)",
+ "tool": "imebench (pre-1.0 scripts)",
+ "started": "2026-12-20",
+ "status": "done",
+ "valid": false,
+ "device": {
+  "model": "SM-G986N (Galaxy S20+)",
+  "manufacturer": "samsung",
+  "android": "13",
+  "sdk": "33",
+  "screen": "1080x2400",
+  "density": "450"
+ },
+ "suites": [
+  "en",
+  "show",
+  "cold"
+ ],
+ "notes": "Calibrated from the accessibility tree while typing ran with accessibility off – Gboard's geometry differed, and Gboard was in Vietnamese. Kept for the record only; superseded by r2.",
+ "keyboards": {
+  "jboard": {
+   "ime": "com.jboard.keyboard/.service.JboardInputMethodService",
+   "package": "com.jboard.keyboard",
+   "versionName": "2.3.1",
+   "apkBytes": 35700000.0,
+   "permissions": [],
+   "language": null,
+   "skipped": [],
+   "legacy": {
+    "cpuMsPerTap": 39.66299862448418,
+    "pssMin": 47.599609375,
+    "pssMax": 61.8134765625,
+    "jankPct": 17.07,
+    "frameP90": 25
+   }
+  },
+  "gboard": {
+   "ime": "com.google.android.inputmethod.latin/com.android.inputmethod.latin.LatinIME",
+   "package": "com.google.android.inputmethod.latin",
+   "versionName": "18.8.4.1022711984",
+   "apkBytes": 89000000.0,
+   "permissions": [],
+   "language": null,
+   "skipped": [],
+   "legacy": {
+    "cpuMsPerTap": 59.09215955983494,
+    "pssMin": 123.306640625,
+    "pssMax": 146.142578125,
+    "jankPct": 1.89,
+    "frameP90": 11
+   }
+  }
+ }
+}
