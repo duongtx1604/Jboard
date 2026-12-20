@@ -157,13 +157,7 @@ class ScreenshotTest {
     }
 
     @Test fun writingTools() {
-        val prefs = com.jboard.keyboard.settings.KeyboardPreferences(ctx)
-        prefs.geminiApiKey = ""
-        prefs.writingToolsSetupDeclined = false
         val src = "i has went to the store yesterday and buyed some apple. it were realy good"
-        val setup = com.jboard.keyboard.writingtools.WritingToolsPanelView(ctx).apply { applyTheme(light); open(src) }
-        Shots.save("20_writing_tools_setup", panelShot(light, setup))
-        prefs.writingToolsSetupDeclined = true
         val menu = com.jboard.keyboard.writingtools.WritingToolsPanelView(ctx).apply { applyTheme(light); open(src) }
         Shots.save("21_writing_tools", panelShot(light, menu))
         val res = com.jboard.keyboard.writingtools.WritingToolsPanelView(ctx).apply { applyTheme(light); open(src) }
@@ -359,8 +353,6 @@ class ScreenshotTest {
                 addClip("john.appleseed@example.com")
             }
             show("${tag}_22_clipboard", panelShot(t, ClipboardDrawerView(ctx).apply { bindHelper(ClipboardManagerHelper(ctx)); applyTheme(t) }))
-            val prefs = com.jboard.keyboard.settings.KeyboardPreferences(ctx)
-            prefs.geminiApiKey = ""; prefs.writingToolsSetupDeclined = true
             val src = "i has went to the store yesterday and buyed some apple. it were realy good"
             show("${tag}_23_writing_tools", panelShot(t, com.jboard.keyboard.writingtools.WritingToolsPanelView(ctx).apply { applyTheme(t); open(src) }))
             val res = com.jboard.keyboard.writingtools.WritingToolsPanelView(ctx).apply { applyTheme(t); open(src) }

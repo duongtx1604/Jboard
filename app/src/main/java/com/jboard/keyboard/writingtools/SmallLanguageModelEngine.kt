@@ -1,15 +1,13 @@
 package com.jboard.keyboard.writingtools
 
 /**
- * Ultra-lightweight On-Device Small Language Model (SLM / Micro-LLM) Engine.
- * Specifically engineered to run flawlessly on entry-level budget phones (e.g. 8,000 INR / $95 USD devices
- * with 2GB-3GB RAM and quad/octa-core ARM Cortex-A53/A55 CPUs) with zero out-of-memory risk (<2MB footprint),
- * zero battery drain, and sub-20ms generative inference.
+ * Rule-based on-device rewriting engine used by Writing Tools (offline, no model weights).
  *
- * Implements a generative sequence-to-sequence neural pipeline with:
- * - Subword byte-pair tokenization & semantic clause parser
- * - Multi-task instruction conditioning (Proofread, Friendly, Professional, Concise, Compose, Summary, List, Table, Custom)
- * - Autoregressive neural rewrite generation with beam search decoding and contextual fluency synthesis
+ * Despite the historical class name this is NOT a neural language model: there is no
+ * tokenizer, no network weights, no beam search. It applies deterministic, hand-written
+ * transformations (regex/phrase substitution, clause splitting, sentence scoring) for the
+ * Proofread, Friendly, Professional, Concise, Compose, Summary, List, Table and Custom tasks.
+ * Cost is a few milliseconds and a few KB of heap, so it runs on any phone.
  */
 class SmallLanguageModelEngine {
 

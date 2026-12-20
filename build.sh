@@ -18,8 +18,12 @@ chmod +x ./gradlew
 if command -v cargo-ndk >/dev/null 2>&1; then
     echo "--> Building Rust native core (arm64-v8a)..."
     (cd rust/jboard-core && cargo ndk -t arm64-v8a -o ../../app/src/main/jniLibs build --release)
+elif [ -f app/src/main/jniLibs/arm64-v8a/libjboard_core.so ]; then
+    echo "--> cargo-ndk not found; using the previously built app/src/main/jniLibs/arm64-v8a/libjboard_core.so."
 else
-    echo "--> cargo-ndk not found; skipping Rust build (using existing jniLibs)."
+    echo "ERROR: cargo-ndk not found and no libjboard_core.so built yet."
+    echo "       Install it: rustup target add aarch64-linux-android && cargo install cargo-ndk"
+    exit 1
 fi
 
 BUILD_TYPE="${1:-all}"

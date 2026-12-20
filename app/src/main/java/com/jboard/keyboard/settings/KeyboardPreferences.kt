@@ -8,7 +8,18 @@ import com.jboard.keyboard.theme.ThemeMode
 class KeyboardPreferences(context: Context) {
 
     companion object {
-        private val RETIRED_MODELS = setOf("gemini-2.0-flash-lite", "gemini-1.5-flash", "gemini-1.5-flash-8b", "gemini-pro")
+        /**
+         * Keys written by pre-2.2.3 builds for the removed online features (GitHub updater,
+         * Gemini / OpenAI-compatible Writing Tools). API keys were stored in plain
+         * SharedPreferences; they are wiped on first use of this build and never restored.
+         */
+        val LEGACY_NETWORK_PREF_KEYS: Set<String> = setOf(
+            "gemini_api_key", "gemini_model", "ai_provider", "ai_preset",
+            "custom_ai_base_url", "custom_ai_model", "custom_ai_key",
+            "writing_tools_setup_declined",
+            "auto_update_enabled", "auto_update_wifi_only",
+            "last_known_latest_version", "last_update_check_at"
+        )
         val DEFAULT_TOOLS = listOf("globe", "emoji", "dictation", "clipboard", "float", "settings")
         val DEFAULT_ENABLED_LANGUAGES = listOf(
             LanguageLayout.QWERTY,
@@ -65,6 +76,11 @@ class KeyboardPreferences(context: Context) {
     private val prefs: SharedPreferences =
         context.getSharedPreferences("jboard_prefs", Context.MODE_PRIVATE)
 
+    init {
+        // A dozen in-memory lookups; only writes when an old build left something behind.
+        purgeLegacyNetworkPrefs(prefs)
+    }
+
     var themeMode: ThemeMode
         get() {
             val name = prefs.getString("theme_mode", ThemeMode.SYSTEM.name) ?: ThemeMode.SYSTEM.name
@@ -95,24 +111,6 @@ class KeyboardPreferences(context: Context) {
         get() = prefs.getInt("top_corner_radius_dp", 26)
         set(value) = prefs.edit().putInt("top_corner_radius_dp", value.coerceIn(0, 32)).apply()
 
-    /** Automatically check GitHub releases for updates and download/install them. */
-    var autoUpdateEnabled: Boolean
-        get() = prefs.getBoolean("auto_update_enabled", false)
-        set(value) = prefs.edit().putBoolean("auto_update_enabled", value).apply()
-
-    /** Only auto-download updates on Wi-Fi / unmetered networks. */
-    /** Newest version GitHub had at the last check (for the Settings banner), and when that was. */
-    var lastKnownLatestVersion: String?
-        get() = prefs.getString("last_known_latest_version", null)
-        set(value) = prefs.edit().putString("last_known_latest_version", value).apply()
-
-    var lastUpdateCheckAt: Long
-        get() = prefs.getLong("last_update_check_at", 0L)
-        set(value) = prefs.edit().putLong("last_update_check_at", value).apply()
-
-    var autoUpdateWifiOnly: Boolean
-        get() = prefs.getBoolean("auto_update_wifi_only", true)
-        set(value) = prefs.edit().putBoolean("auto_update_wifi_only", value).apply()
 
     var keyPopupsEnabled: Boolean
         get() = prefs.getBoolean("key_popups_enabled", true)
@@ -457,30 +455,7 @@ class KeyboardPreferences(context: Context) {
         get() = prefs.getBoolean("show_period_key", false)
         set(value) = prefs.edit().putBoolean("show_period_key", value).apply()
 
-    var geminiApiKey: String
-        get() = prefs.getString("gemini_api_key", "") ?: ""
-        set(value) = prefs.edit().putString("gemini_api_key", value.trim()).apply()
 
-    /** Writing Tools service: "gemini" (Google Gemini) or "custom" (any OpenAI-compatible server). */
-    var aiProvider: String
-        get() = prefs.getString("ai_provider", "gemini") ?: "gemini"
-        set(value) = prefs.edit().putString("ai_provider", value).apply()
-
-    /** Your own AI service: base URL up to /v1 (OpenAI, OpenRouter, Groq, LM Studio, Ollama…). */
-    var customAiBaseUrl: String
-        get() = prefs.getString("custom_ai_base_url", "") ?: ""
-        set(value) = prefs.edit().putString("custom_ai_base_url", value.trim().trimEnd('/')).apply()
-
-    var customAiModel: String
-        get() = prefs.getString("custom_ai_model", "") ?: ""
-        set(value) = prefs.edit().putString("custom_ai_model", value.trim()).apply()
-
-    /** Optional (local servers usually need none). */
-    var customAiKey: String
-        get() = prefs.getString("custom_ai_key", "") ?: ""
-        set(value) = prefs.edit().putString("custom_ai_key", value.trim()).apply()
-
-    /** Writing Tools has a service it can use. */
     /** Keys remapped to type something else: key id ("q") → what it types ("@"). */
     var keyRemap: Map<String, String>
         get() = try {
@@ -503,21 +478,6 @@ class KeyboardPreferences(context: Context) {
         get() = prefs.getString("custom_symbols", "") ?: ""
         set(value) = prefs.edit().putString("custom_symbols", value.replace(" ", "")).apply()
 
-    /** Which ready-made service "Your Own" was set up from (AiPresets id). */
-    var aiPreset: String
-        get() = prefs.getString("ai_preset", "other") ?: "other"
-        set(value) = prefs.edit().putString("ai_preset", value).apply()
-
-    val aiConfigured: Boolean get() = if (aiProvider == "custom") customAiBaseUrl.isNotBlank() && customAiModel.isNotBlank() else geminiApiKey.isNotBlank()
-
-    var geminiModel: String
-        get() = prefs.getString("gemini_model", null)?.takeIf { it.isNotBlank() && it !in RETIRED_MODELS }
-            ?: com.jboard.keyboard.writingtools.GeminiWritingToolsClient.DEFAULT_MODEL
-        set(value) = prefs.edit().putString("gemini_model", value.trim()).apply()
-
-    var writingToolsSetupDeclined: Boolean
-        get() = prefs.getBoolean("writing_tools_setup_declined", false)
-        set(value) = prefs.edit().putBoolean("writing_tools_setup_declined", value).apply()
 
     /** Show the mic in the bar under the keys and allow dictation. */
     var dictationEnabled: Boolean
@@ -1034,4 +994,14 @@ class KeyboardPreferences(context: Context) {
         if (text.isNullOrBlank()) prefs.edit().remove("custom_page_$page").apply()
         else prefs.edit().putString("custom_page_$page", text).apply()
     }
+}
+
+/** Removes [KeyboardPreferences.LEGACY_NETWORK_PREF_KEYS] (incl. stored API keys) if present. */
+internal fun purgeLegacyNetworkPrefs(prefs: SharedPreferences): Int {
+    val present = KeyboardPreferences.LEGACY_NETWORK_PREF_KEYS.filter { prefs.contains(it) }
+    if (present.isEmpty()) return 0
+    val editor = prefs.edit()
+    present.forEach { editor.remove(it) }
+    editor.commit()
+    return present.size
 }

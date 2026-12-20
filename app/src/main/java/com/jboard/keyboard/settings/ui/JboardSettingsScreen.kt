@@ -83,7 +83,7 @@ import com.jboard.keyboard.i18n.I18n
 import com.jboard.keyboard.i18n.tr
 import com.jboard.keyboard.layout.LanguageLayout
 import com.jboard.keyboard.layout.OneHandedMode
-import com.jboard.keyboard.settings.AppUpdateChecker
+import com.jboard.keyboard.settings.AppVersion
 import com.jboard.keyboard.settings.CustomFonts
 import com.jboard.keyboard.settings.FullBackupManager
 import com.jboard.keyboard.settings.KeyboardPreferences
@@ -212,7 +212,7 @@ private fun JboardSettingsScreenContent(
 
     val appearanceStore = remember { AppearanceStore(context) }
     val replacements = remember { TextReplacementManager(context) }
-    val currentVersion = remember { AppUpdateChecker.currentVersionName(context) }
+    val currentVersion = remember { AppVersion.name(context) }
 
     // Migrate legacy OFFLINE (Vosk) dictation engine cleanly on open.
     LaunchedEffect(Unit) {

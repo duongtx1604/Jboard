@@ -8,6 +8,8 @@ interface KeyboardTranslator {
     suspend fun prepare(from: String, to: String)
     suspend fun translate(text: String, from: String, to: String): String
     fun close() {}
+    /** False when this build has no translation engine: Translate is then hidden everywhere. */
+    val isAvailable: Boolean get() = true
 }
 
 /** Languages offered in Translate (ML Kit's on-device set, most-used first). */
@@ -68,20 +70,18 @@ object TranslateLanguages {
 }
 
 /**
- * Offline-safe translator placeholder: Jboard removes the 16.4 MB ML Kit Translate binary
- * to keep the APK lean and 100% offline.
+ * This build ships no translation engine (the 16.4 MB ML Kit model was removed to keep the
+ * APK lean and 100% offline). [isAvailable] is false, so the keyboard never offers Translate.
  */
-class MlKitTranslator : KeyboardTranslator {
+class UnavailableTranslator : KeyboardTranslator {
+    override val isAvailable: Boolean get() = false
     override suspend fun prepare(from: String, to: String) {
-        throw UnsupportedOperationException("Translation is disabled in Jboard offline build")
+        throw UnsupportedOperationException("Translation is not included in this offline build")
     }
-
     override suspend fun translate(text: String, from: String, to: String): String {
         if (text.isBlank() || from == to) return text
-        throw UnsupportedOperationException("Translation is disabled in Jboard offline build")
+        throw UnsupportedOperationException("Translation is not included in this offline build")
     }
-
-    override fun close() {}
 }
 
 /** Splits text for translation: pieces of whole sentences, each with the spacing that followed it. */

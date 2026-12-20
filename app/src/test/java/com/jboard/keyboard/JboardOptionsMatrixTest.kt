@@ -744,12 +744,12 @@ class JboardOptionsMatrixTest {
     }
 
     @Test
-    fun autoUpdateDefaultsFalseAndNotifyPersonalNgramsChangedUpdatesTimestamp() {
+    fun noAutoUpdatePrefAndNotifyPersonalNgramsChangedUpdatesTimestamp() {
         val rawPrefs = appContext.getSharedPreferences("jboard_prefs", Context.MODE_PRIVATE)
         val prefs = KeyboardPreferences(appContext)
 
-        assertFalse("autoUpdateEnabled defaults to false", prefs.autoUpdateEnabled)
-        assertFalse("auto_update_enabled not written before toggle", rawPrefs.contains("auto_update_enabled"))
+        // The online updater was removed: nothing ever writes an auto-update preference.
+        assertFalse("auto_update_enabled never written", rawPrefs.contains("auto_update_enabled"))
         assertEquals("personal_ngrams_reload_at absent initially", 0L, rawPrefs.getLong("personal_ngrams_reload_at", 0L))
 
         val before = System.currentTimeMillis()

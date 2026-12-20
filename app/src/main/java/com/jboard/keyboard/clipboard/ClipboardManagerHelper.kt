@@ -4,6 +4,8 @@ import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 
 class ClipboardManagerHelper(private val context: Context) {
@@ -16,6 +18,21 @@ class ClipboardManagerHelper(private val context: Context) {
 
     /** When false, copies are not saved to the history (quick paste still works). */
     var historyEnabled: () -> Boolean = { true }
+
+    /**
+     * Where clipboard disk work runs (SQLite insert, copying a pasted image into app storage).
+     * A background thread on devices so the clip-changed callback never blocks the UI thread;
+     * inline under Robolectric so unit tests stay deterministic.
+     */
+    internal var io: (Runnable) -> Unit =
+        if ("robolectric".equals(Build.FINGERPRINT, ignoreCase = true)) { r -> r.run() } else { r -> IO_EXECUTOR.execute(r) }
+
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    /** Runs [block] on the main thread (directly if already there). */
+    private fun onMain(block: () -> Unit) {
+        if (Looper.myLooper() == Looper.getMainLooper()) block() else mainHandler.post(block)
+    }
 
     private val clipListener = ClipboardManager.OnPrimaryClipChangedListener {
         checkCurrentClip()
@@ -119,14 +136,18 @@ class ClipboardManagerHelper(private val context: Context) {
                 // 1. Copied image (or rich media URI)
                 if (uri != null && resolvedMime.startsWith("image/")) {
                     if (!historyEnabled()) return
-                    val cachedPath = saveMediaToLocalCache(uri, resolvedMime)
-                    if (cachedPath != null) {
-                        val label = description?.label?.toString()?.takeIf { it.isNotBlank() } ?: "Image"
-                        val id = db.addMediaClip(label, resolvedMime, cachedPath, uri.toString())
-                        val copiedAt = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && description != null)
-                            description.timestamp.takeIf { it > 0 } else null
+                    val label = description?.label?.toString()?.takeIf { it.isNotBlank() } ?: "Image"
+                    val copiedAt = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && description != null)
+                        description.timestamp.takeIf { it > 0 } else null
+                    io(Runnable {
+                        val cachedPath = saveMediaToLocalCache(uri, resolvedMime) ?: return@Runnable
+                        val id = try {
+                            db.addMediaClip(label, resolvedMime, cachedPath, uri.toString())
+                        } catch (e: Exception) {
+                            Log.w("ClipboardManagerHelper", "Could not save image clip", e); return@Runnable
+                        }
                         val age = clipAgeMs(copiedAt)
-                        if (age in 0..OFFER_FOR_MS) {
+                        if (age in 0..OFFER_FOR_MS) onMain {
                             onNewMediaClipAvailable?.invoke(
                                 ClipboardEntry(
                                     id = id,
@@ -139,7 +160,7 @@ class ClipboardManagerHelper(private val context: Context) {
                                 )
                             )
                         }
-                    }
+                    })
                     return
                 }
 
@@ -151,8 +172,15 @@ class ClipboardManagerHelper(private val context: Context) {
 
                 if (text.isNotEmpty() && text.length <= MAX_CLIP_CHARS) {
                     if (historyEnabled()) {
-                        if (uri != null) db.addMediaClip(text, resolvedMime, null, uri.toString())
-                        else db.addClip(text)
+                        val uriString = uri?.toString()
+                        io(Runnable {
+                            try {
+                                if (uriString != null) db.addMediaClip(text, resolvedMime, null, uriString)
+                                else db.addClip(text)
+                            } catch (e: Exception) {
+                                Log.w("ClipboardManagerHelper", "Could not save clip", e)
+                            }
+                        })
                     }
                     // Offered in the bar only if it was copied recently (ClipDescription.timestamp is epoch ms).
                     val copiedAt = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && description != null)
@@ -176,6 +204,11 @@ class ClipboardManagerHelper(private val context: Context) {
     }
 
     companion object {
+        /** One shared low-priority thread for clipboard disk work (ordered, never the UI thread). */
+        private val IO_EXECUTOR = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+            Thread(r, "jboard-clip-io").apply { isDaemon = true; priority = Thread.NORM_PRIORITY - 1 }
+        }
+
         /** Compat key matching ClipDescription.EXTRA_IS_SENSITIVE on API 33+. */
         const val EXTRA_IS_SENSITIVE_COMPAT = "android.content.extra.IS_SENSITIVE"
         /** Longest copy kept in the history and offered for pasting. */
