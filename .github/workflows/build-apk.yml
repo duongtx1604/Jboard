@@ -101,7 +101,10 @@ jobs:
           fi
 
       - name: Run Unit Tests
-        run: ./gradlew testDebugUnitTest --stacktrace
+        # The runner has 16 GB: give each test JVM more heap and a fresh JVM every 8 classes.
+        # With 2 GB / 30 classes Robolectric ran out of heap mid-suite, and the tests after it
+        # failed too (dictionaries never finished loading in the starved JVM).
+        run: ./gradlew testDebugUnitTest --stacktrace -Dtest.maxHeapSize=5g -Dtest.forkEvery=8
 
       - name: Build Debug APK
         # Debug builds use the same key as release (updates install in place), so they need the passwords too.

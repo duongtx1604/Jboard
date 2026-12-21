@@ -76,8 +76,9 @@ class TinyApkTest {
     @Test fun apkHasNoOptionalFiles() {
         val assets = ctx.assets.list("dictionaries")!!.toList()
         assertTrue("only English is built in: $assets", assets.all { it.startsWith("en_") })
-        assertTrue(ctx.assets.list("fonts").isNullOrEmpty())
-        assertFalse(Packs.isAvailable(ctx, Packs.EMOJI_FONT))
+        // The emoji font ships in the APK (100% offline since c70b08b): nothing to download.
+        assertEquals(listOf("AppleColorEmoji.ttf"), ctx.assets.list("fonts")!!.toList())
+        assertTrue(Packs.isAvailable(ctx, Packs.EMOJI_FONT))
         assertTrue(Packs.isPack(ctx, "dictionaries/de_words.txt"))
     }
 
@@ -146,13 +147,14 @@ class TinyApkTest {
     @Test fun freshInstall_setupCardDecides() {
         val prefs = KeyboardPreferences(ctx)
         assertEquals(FirstRun.FRESH, FirstRun.decide(ctx, prefs))
-        assertTrue(FirstRun.needsSetup(prefs))
+        // Everything is built in (100% offline, 196bcc1): the setup card is never needed.
+        assertFalse(FirstRun.needsSetup(prefs))
         prefs.enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.QWERTZ)
         var result: Boolean? = null
         FirstRun.applySetup(ctx, prefs, iosEmoji = true, wordLists = false, translate = false) { result = it }
         waitFor("setup downloads finished") { result != null }
         assertEquals(true, result)
-        assertNotNull(Packs.file(ctx, Packs.EMOJI_FONT))
+        assertTrue("emoji font is built in", Packs.isAvailable(ctx, Packs.EMOJI_FONT))
         assertNull("German waits until switched to", Packs.file(ctx, "dictionaries/de_words.txt"))
         assertFalse(FirstRun.needsSetup(prefs))
         // Skip downloads nothing.
@@ -187,7 +189,7 @@ class TinyApkTest {
                     onContinue = { answer = it }, onSkip = { answer = emptyList() })
             }
         }
-        compose.onNodeWithText("Set Up iOS Keyboard").assertExists()
+        compose.onNodeWithText("Set Up Jboard Keyboard").assertExists()
         compose.onNodeWithText("Translate").performClick()
         compose.onNodeWithText("iOS Emoji").performClick()
         compose.onNodeWithText("Continue").performClick()
@@ -197,11 +199,13 @@ class TinyApkTest {
 
     @Test fun zFont_rightPackage_andFlow() {
         assertEquals("com.htetznaing.zfont2", ZFontAutomator.ZFONT_PACKAGE)
-        assertEquals(ZFontAutomator.ApplyResult.NEEDS_FONT, ZFontAutomator.apply(ctx))
-        assertTrue(Packs.downloadNow(ctx, Packs.EMOJI_FONT))
+        // The emoji font is built in, so without zFont the only thing missing is zFont itself.
         assertEquals(ZFontAutomator.ApplyResult.NEEDS_ZFONT, ZFontAutomator.apply(ctx))
         // Same font both sides = "already iOS emoji" (nothing would be changed).
-        val ios = android.graphics.Typeface.createFromFile(Packs.file(ctx, Packs.EMOJI_FONT)!!)
+        val fontFile = File(ctx.cacheDir, "emoji-test.ttf").also { f ->
+            Packs.open(ctx, Packs.EMOJI_FONT)!!.use { input -> f.outputStream().use { input.copyTo(it) } }
+        }
+        val ios = android.graphics.Typeface.createFromFile(fontFile)
         assertEquals(1.0, ZFontAutomator.similarity("😀", ios, ios), 0.0001)
         // FileProvider caches its folders per process; Robolectric gives each test new
         // folders, so drop what an earlier test cached (the real app has one set).
@@ -213,16 +217,20 @@ class TinyApkTest {
         assertTrue("$r", r == ZFontAutomator.ApplyResult.OPENED_ZFONT || r == ZFontAutomator.ApplyResult.ALREADY_IOS)
     }
 
-    @Test fun settings_iosEmojiToggleDownloadsFont() {
+    @Test fun settings_emojiToggleUsesTheBuiltInFont() {
         val prefs = KeyboardPreferences(ctx)
         prefs.iosEmojiFont = false
         com.jboard.keyboard.i18n.I18n.load(ctx, "en")
-        compose.setContent { IOSSettingsTheme { JboardSettingsScreen(prefs) } }
+        val dialogs = com.jboard.keyboard.settings.ui.SettingsDialogs(sheet = {}, alert = {})
+        compose.setContent { IOSSettingsTheme { com.jboard.keyboard.settings.ui.EmojiToolsSheet(prefs, dialogs, onDone = {}) } }
         compose.waitForIdle()
-        compose.inTabs("iOS Emoji in Keyboard").scrollAndTap()
+        compose.onNodeWithText("Jboard Emoji in Keyboard").performScrollTo().performClick()
         compose.waitForIdle()
         assertTrue(prefs.iosEmojiFont)
-        waitFor("font downloaded from Settings") { Packs.file(ctx, Packs.EMOJI_FONT) != null }
+        // Built in (100% offline): turning it on downloads nothing.
+        idle(200)
+        assertTrue(fetched.isEmpty())
+        assertNull(Packs.file(ctx, Packs.EMOJI_FONT))
     }
 
     @Test fun settings_downloadedLanguages_listAndDeleteWithConfirm() {

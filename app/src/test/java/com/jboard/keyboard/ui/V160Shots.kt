@@ -262,7 +262,8 @@ class V160Shots {
         val m = TypingHarness { themeMode = dark; translationEnabled = true; keysBelowKeyboard = false
             enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.SPANISH) }
         m.service.onModeChange(KeyboardMode.LOWERCASE); m.settle()
-        val globe = m.keyOf(com.jboard.keyboard.layout.KeyType.GLOBE)
+        // No bottom bar: the Globe stays out of the row (52dce65); holding Emoji opens the same menu.
+        val globe = m.keyOf(com.jboard.keyboard.layout.KeyType.EMOJI)
         m.gesture(globe, emptyList(), holdMs = 700); m.settle()
         val menu = com.jboard.keyboard.view.JboardContextMenu.lastForTest()!!.popupForTest()!!
         val bmp = shot(m)

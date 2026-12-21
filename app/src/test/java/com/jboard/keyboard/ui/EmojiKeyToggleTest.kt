@@ -44,8 +44,10 @@ class EmojiKeyToggleTest {
     @Test fun oneKeyboard_toggleOn() = check(false, true, true, emojiInRow = true, globeInRow = false, barLeft = KeyType.GLOBE)
     @Test fun twoKeyboards_toggleOff_emojiStaysBelow() = check(true, true, false, emojiInRow = false, globeInRow = true, barLeft = KeyType.EMOJI)
     @Test fun twoKeyboards_toggleOn_emojiInRow() = check(true, true, true, emojiInRow = true, globeInRow = false, barLeft = KeyType.GLOBE)
-    @Test fun noBar_bothInRow() {
-        check(true, false, false, emojiInRow = true, globeInRow = true, barLeft = null)
+    @Test fun noBar_emojiInRow_spaceSwipeSwitchesLanguage() {
+        // No bar: Emoji moves into the row; the Globe stays out so Space keeps its width (swipe
+        // Space or hold Emoji to switch languages, since 52dce65).
+        check(true, false, false, emojiInRow = true, globeInRow = false, barLeft = null)
         clean(); check(false, false, false, emojiInRow = true, globeInRow = false, barLeft = null)
     }
 
