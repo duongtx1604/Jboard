@@ -102,20 +102,26 @@ class JboardV110AuditTest {
         assertEquals(100, seenKeys.size)
 
         val trm = TextReplacementManager(appContext)
+        assertTrue(
+            "TextReplacementManager must start empty with no auto-loaded default shortcuts",
+            trm.getAllEntries().isEmpty()
+        )
+        assertNull("Default English shortcut 'omw' must not be preloaded", trm.getEntry("omw"))
+        assertEquals(100, trm.importVietnamesePreset())
         val loadedVi = trm.getAllEntries().filter { it.lang == "vi" }
-        assertEquals("TextReplacementManager must load all 100 bundled VI entries", 100, loadedVi.size)
+        assertEquals("importVietnamesePreset must load all 100 bundled VI entries", 100, loadedVi.size)
         for (key in seenKeys) {
             val entry = trm.getEntry(key)
             assertNotNull("Expected bundled VI shortcut '$key' to be loaded", entry)
             assertEquals("Expected lang='vi' for '$key'", "vi", entry!!.lang)
         }
-        assertEquals(100, trm.importVietnamesePreset())
     }
 
     // (2) 'k'->'không' and 'v'->'vậy' expand in VIETNAMESE mode and do NOT expand in QWERTY or KOREAN
     @Test
     fun viShortcutsKAndVExpandOnlyInVietnameseNotInQwertyOrKorean() {
         val trm = TextReplacementManager(appContext)
+        assertEquals(100, trm.importVietnamesePreset())
         assertEquals("không", trm.findReplacement("k", "k", triggerIsBoundary = true, activeLang = "vi"))
         assertEquals("vậy", trm.findReplacement("v", "v", triggerIsBoundary = true, activeLang = "vi"))
         assertNull(trm.findReplacement("k", "k", triggerIsBoundary = true, activeLang = "en"))

@@ -1209,5 +1209,9 @@
   "Turn on Keys Below the Keyboard to show the bottom bar": "Bật Phím dưới bàn phím để hiện thanh dưới",
   "Pick any action. Choosing the action already on the other side swaps the two buttons.": "Chọn bất kỳ thao tác nào. Chọn thao tác đang ở nút bên kia sẽ tự đổi chỗ hai nút.",
   "Emoji, or Globe when Emoji is in the key row": "Emoji, hoặc Quả địa cầu khi Emoji nằm trong hàng phím",
-  "Empty below the keys, Mic in the Emoji panel": "Trống dưới phím, Mic trong bảng Emoji"
+  "Empty below the keys, Mic in the Emoji panel": "Trống dưới phím, Mic trong bảng Emoji",
+  "Search shortcuts or phrases": "Tìm phím tắt hoặc cụm từ",
+  "No matching shortcuts": "Không tìm thấy phím tắt phù hợp",
+  "Loaded {0} Vietnamese shortcuts": "Đã nạp {0} phím tắt tiếng Việt",
+  "e.g. h, wfh, or my addr": "VD: h, wfh, hoặc địa chỉ"
 }

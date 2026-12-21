@@ -42,7 +42,7 @@ class EndToEndTypingTest {
             "we went to london and paris " to "We went to London and Paris ",
             "sorry im late " to "Sorry I'm late ",
             "thats so cool " to "That's so cool ",
-            "omw " to "On my way! ",
+            "omw " to "Omw ",
             "lets go " to "Let's go ",
             "your welcome " to "You're welcome ",
             "it was realy good " to "It was really good ",

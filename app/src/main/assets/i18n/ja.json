@@ -794,5 +794,10 @@
 "Turn on Jboard Keyboard": "Jboardキーボードをオンにする",
 "Jboard Tick": "Jboard ティック",
 "Graphite Accents": "グラファイトのアクセント",
-"Jboard": "Jboard"
+"Jboard": "Jboard",
+"Search shortcuts or phrases": "Search shortcuts or phrases",
+"No matching shortcuts": "No matching shortcuts",
+"Loaded {0} Vietnamese shortcuts": "Loaded {0} Vietnamese shortcuts",
+"e.g. h, wfh, or my addr": "e.g. h, wfh, or my addr",
+"Load 100 Vietnamese Shortcuts": "Load 100 Vietnamese Shortcuts"
 }
