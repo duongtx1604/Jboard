@@ -39,7 +39,8 @@ found that Jboard's key-click sound blocked its UI thread.
 
 ```bash
 cd tools/imebench
-export ANDROID_HOME=~/Android/Sdk          # build-tools + platform 35
+export JAVA_HOME=/path/to/jdk-17            # JDK 11+ (required for build / install_bench; set in MCP env too)
+export ANDROID_HOME=~/Android/Sdk           # build-tools + platform 35
 export IMEBENCH_ADB=adb                     # or a wrapper script; IMEBENCH_SERIAL=<serial> with several phones
 python3 -m imebench build                   # android/imebench.apk (no Gradle)
 python3 -m imebench install
@@ -51,6 +52,10 @@ python3 -m imebench report                  # → benchmarks/index.html
 python3 -m imebench trace jboard            # optional Perfetto + analysis
 python3 -m imebench uninstall
 ```
+
+Coexistence & speed notes:
+- `Device.wake()` checks screen wakefulness first and skips the redundant `KEYCODE_WAKEUP` + 1 s sleep whenever the display is already awake.
+- `Device.release_uiautomation()` automatically stops lingering warm ADB agent servers (e.g. `box-adb`'s `com.bizbox.boxagent.Server` / `com.pixel5remote.Server`) before running instrumentation, avoiding collisions over Android's single `UiAutomation` slot.
 
 Suites: `en` (clean, noisy, autocorrect, preserve, burst) · `vi` (vi_clean, vi_noisy) · `show`
 (warm ×15) · `cold` (cold ×3). Language suites are **skipped with a reason** when the keyboard types

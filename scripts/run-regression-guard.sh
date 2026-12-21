@@ -9,19 +9,23 @@ export JAVA_HOME="${JAVA_HOME:-/mnt/hdd/jboard-workspace/jdk-17}"
 export ANDROID_HOME="${ANDROID_HOME:-/mnt/hdd/jboard-workspace/android-sdk}"
 export GRADLE_USER_HOME="${GRADLE_USER_HOME:-/mnt/hdd/jboard-workspace/gradle-home}"
 export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-/mnt/hdd/jboard-workspace/cargo-target}"
+export TMPDIR="${TMPDIR:-/mnt/hdd/jboard-workspace/tmp}"
+mkdir -p "${TMPDIR}"
 export PATH="${JAVA_HOME}/bin:/home/jack/.cargo/bin:/home/jack/.local/bin:${PATH}"
 
-GRADLE_JVM_ARG='-Dorg.gradle.jvmargs=-Xmx512m -Dfile.encoding=UTF-8'
+GRADLE_JVM_ARG="-Dorg.gradle.jvmargs=-Xmx512m -Dfile.encoding=UTF-8 -Djava.io.tmpdir=${TMPDIR}"
 
 # Cap forked Robolectric test-worker heap so Gradle daemon + worker stay comfortably
 # inside t8-run's 2048M focused memory budget without modifying app/build.gradle.kts.
-INIT_SCRIPT="$(mktemp "${TMPDIR:-/tmp}/jboard-regression-guard-XXXXXX.gradle")"
+# Also route java.io.tmpdir onto /mnt/hdd so Robolectric native runtime never fills SSD /tmp.
+INIT_SCRIPT="$(mktemp "${TMPDIR}/jboard-regression-guard-XXXXXX.gradle")"
 trap 'rm -f "${INIT_SCRIPT}"' EXIT
 cat > "${INIT_SCRIPT}" <<'GRADLE'
 gradle.projectsEvaluated {
     allprojects {
         tasks.withType(Test).configureEach {
             maxHeapSize = "1024m"
+            systemProperty("java.io.tmpdir", System.getenv("TMPDIR") ?: "/mnt/hdd/jboard-workspace/tmp")
         }
     }
 }

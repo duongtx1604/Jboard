@@ -81,9 +81,33 @@ class Device:
         return [l.strip().split(":")[0] for l in m.group(1).splitlines()] if m else []
 
     # ---------------------------------------------------------------- state
+    def is_awake(self) -> bool:
+        return "Awake" in self.sh("dumpsys power | grep -m1 mWakefulness=")
+
     def wake(self) -> None:
+        if self.is_awake():
+            return
         self.sh("input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard")
-        time.sleep(1)
+        deadline = time.monotonic() + 1.2
+        while time.monotonic() < deadline:
+            if self.is_awake():
+                return
+            time.sleep(0.1)
+
+    def release_uiautomation(self) -> None:
+        """Best-effort release of lingering UiAutomation agent servers before instrumentation."""
+        try:
+            self.sh(
+                "pids=$(ps -A -o PID,ARGS 2>/dev/null | awk '"
+                'NR>1 && $1~/^[0-9]+$/ && $2~/(^|\\/)app_process(32|64)?$/ '
+                '{for(i=3;i<=NF;i++) if($i=="com.bizbox.boxagent.Server" || $i=="com.pixel5remote.Server") {print $1; break}}'
+                "'); "
+                'for p in $pids; do kill "$p" 2>/dev/null || true; done; '
+                '[ -n "$pids" ] && sleep 0.2 || true',
+                timeout=15,
+            )
+        except Exception:
+            pass
 
     def info(self) -> dict:
         g = lambda p: self.sh(f"getprop {p}").strip()
