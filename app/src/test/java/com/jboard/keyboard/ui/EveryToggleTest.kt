@@ -63,7 +63,8 @@ class EveryToggleTest {
     }
 
     @Test fun glideTypingToggle() {
-        val h = TypingHarness()
+        // Glide typing is off by default since c70b08b: turn it on to check both states.
+        val h = TypingHarness { gestureTypingEnabled = true }
         fun swipe(word: String) {
             val keys = word.map { h.keyLabeled(it.toString()) }
             val d = h.root.resources.displayMetrics.density

@@ -465,11 +465,12 @@ class KeyboardTouchTest {
         val kx0 = ox + k.bounds.left.toInt(); val kx1 = ox + k.bounds.right.toInt()
         val ky0 = oy + k.bounds.top.toInt(); val ky1 = oy + k.bounds.bottom.toInt()
         var inside = 0; var outside = 0
+        val outBox = android.graphics.Rect()
         for (y in 0 until hh step 2) for (x in 0 until w step 2) if (idle.getPixel(x, y) != down.getPixel(x, y)) {
-            if (x in kx0..kx1 && y in ky0..ky1) inside++ else outside++
+            if (x in kx0..kx1 && y in ky0..ky1) inside++ else { outside++; outBox.union(x, y) }
         }
         assertTrue("the touched key highlights ($inside px changed)", inside > 20)
-        assertEquals("nothing else changes: no preview bubble, no bounce", 0, outside)
+        assertEquals("nothing else changes: no preview bubble, no bounce (key $kx0,$ky0-$kx1,$ky1; changed $outBox)", 0, outside)
         h.keyboard.dispatchTouchEvent(MotionEvent.obtain(0, 60, MotionEvent.ACTION_UP, k.bounds.centerX(), k.bounds.centerY(), 0)); h.idle(300)
         assertEquals("m", h.text.lowercase())
         // (The bar above now shows words for "m", so only the keys are compared.)
