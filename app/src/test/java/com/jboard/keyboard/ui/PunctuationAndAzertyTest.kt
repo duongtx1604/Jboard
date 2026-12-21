@@ -62,8 +62,8 @@ class PunctuationAndAzertyTest {
         h3.type(". ")                    // nothing before it
         assertEquals(". ", h3.text)
         val h4 = TypingHarness()
-        h4.type("a  .")                  // ". " from double space, then "." — no word right before the space
-        assertEquals("A. .", h4.text)
+        h4.type("a  .")                  // ". " from double space, then "." hugs the "." (v1.7.2: "..." / "???" never split)
+        assertEquals("A..", h4.text)
     }
 
     @Test fun frenchKeepsItsSpaceBeforeExclamationAndQuestionMarks() {

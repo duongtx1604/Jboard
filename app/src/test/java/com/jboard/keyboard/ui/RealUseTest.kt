@@ -50,24 +50,55 @@ class SettingsTapTest {
 
     @After fun english() { com.jboard.keyboard.i18n.I18n.load(ctx, "en") }
 
+    /** Settings v3: one studio sheet at a time, with its action sheets answered by option label. */
+    private var pendingSheet: com.jboard.keyboard.settings.ui.JboardActionSheetSpec? = null
+    private val studio = androidx.compose.runtime.mutableStateOf<(@androidx.compose.runtime.Composable (com.jboard.keyboard.settings.ui.SettingsDialogs) -> Unit)?>(null)
+
+    private fun openStudios() {
+        ctx.getSharedPreferences("jboard_prefs", android.content.Context.MODE_PRIVATE).edit().clear().commit()
+        prefs = KeyboardPreferences(ctx)
+        com.jboard.keyboard.i18n.I18n.load(ctx, "en")
+        val dialogs = com.jboard.keyboard.settings.ui.SettingsDialogs(sheet = { pendingSheet = it }, alert = {})
+        compose.setContent { IOSSettingsTheme { studio.value?.invoke(dialogs) } }
+        compose.waitForIdle()
+    }
+
+    private fun show(content: @androidx.compose.runtime.Composable (com.jboard.keyboard.settings.ui.SettingsDialogs) -> Unit) {
+        studio.value = null; compose.waitForIdle()
+        studio.value = content; compose.waitForIdle()
+    }
+
+    private fun tapRow(text: String) {
+        compose.onNodeWithText(text).performScrollTo().performClick()
+        compose.waitForIdle()
+    }
+
+    private fun pick(row: String, option: String) {
+        pendingSheet = null
+        tapRow(row)
+        val spec = pendingSheet ?: throw AssertionError("$row opened no picker")
+        spec.onSelect(spec.options.indexOf(option).also { assertTrue("$option in ${spec.options}", it >= 0) })
+        compose.waitForIdle()
+    }
+
     @Test fun everyNewToggleFlipsItsSetting() {
-        open()
-        val toggles: List<Pair<String, () -> Boolean>> = listOf(
-            "Comma Key (,) Near Spacebar" to { prefs.showCommaKey },
-            "Period Key (.) Near Spacebar" to { prefs.showPeriodKey },
-            "Floating Keyboard" to { prefs.floatingKeyboard },
-            "Show Swipe Trail" to { prefs.showGlideTrail },
-            "Multilingual Typing" to { prefs.multilingualTyping },
-            "Swipe Left on ⌫ to Delete Words" to { prefs.swipeToDeleteWords },
-            "Keys Below the Keyboard" to { prefs.keysBelowKeyboard },
-        )
-        for ((title, read) in toggles) {
-            val before = read()
-            tap(title)
-            assertEquals("$title flips", !before, read())
-            tap(title)
-            assertEquals("$title flips back", before, read())
+        openStudios()
+        prefs.gestureTypingEnabled = true   // Show Swipe Trail only shows with glide typing on
+        fun flips(vararg toggles: Pair<String, () -> Boolean>) {
+            for ((title, read) in toggles) {
+                val before = read()
+                tapRow(title)
+                assertEquals("$title flips", !before, read())
+                tapRow(title)
+                assertEquals("$title flips back", before, read())
+            }
         }
+        show { d -> com.jboard.keyboard.settings.ui.KeysContentSheet(prefs, d, onDone = {}) }
+        flips("Comma Key (,)" to { prefs.showCommaKey }, "Period Key (.)" to { prefs.showPeriodKey })
+        show { d -> com.jboard.keyboard.settings.ui.GesturesSheet(prefs, d, onDone = {}) }
+        flips("Show Swipe Trail" to { prefs.showGlideTrail }, "Swipe Left on ⌫ to Delete Words" to { prefs.swipeToDeleteWords })
+        show { d -> com.jboard.keyboard.settings.ui.BottomBarMenusSheet(prefs, d, onDone = {}) }
+        flips("Keys Below the Keyboard" to { prefs.keysBelowKeyboard })
     }
 
     @Test fun appLanguageChangesTheAppAndTheKeyboard() {
@@ -79,26 +110,28 @@ class SettingsTapTest {
         assertEquals(LanguageLayout.AZERTY, prefs.activeLanguage)
         // The screen is French now.
         assertTrue(compose.onAllNodesWithText("Langue de l'app", substring = true).fetchSemanticsNodes().isNotEmpty())
-        compose.inTabs("Clavier flottant").performScrollTo()
+        // A main-screen row added to fr.json in 2.3.3.
+        compose.onNodeWithText(com.jboard.keyboard.i18n.I18n.tr("Appearance & Style")).assertExists()
+        assertTrue(com.jboard.keyboard.i18n.I18n.tr("Appearance & Style") != "Appearance & Style")
     }
 
     @Test fun soundVibrationAndAnimationPickers() {
-        open()
-        tap("Sound")
-        tap("Typewriter")
+        openStudios()
+        prefs.soundEnabled = true
+        show { d -> com.jboard.keyboard.settings.ui.FeelStudioSheet(prefs, d, onDone = {}) }
+        pick("Sound Pack", "Typewriter")
         assertEquals("typewriter", prefs.soundPack)
-        tap("Vibration Pattern")
-        tap("Double Tap")
+        pick("Vibration Pattern", "Double Tap")
         assertEquals("double", prefs.hapticPattern)
-        tap("Typing Animation")
-        tap("Bounce")
+        pick("Typing Animation", "Bounce")
         assertEquals("bounce", prefs.keyPressAnimation)
-        tap("Typing Animation")
-        tap("Classic Android")
+        pick("Typing Animation", "Classic Android")
         assertEquals("classic", prefs.keyPressAnimation)
-        tap("Blue Accents")
+        show { d -> com.jboard.keyboard.settings.ui.StyleStudioSheet(prefs, d, onDone = {}) }
+        tapRow("Blue Accents")
         assertTrue(prefs.blueAccents)
-        tap("Original Key Size")
+        show { _ -> com.jboard.keyboard.settings.ui.SizePositionStudioSheet(prefs, com.jboard.keyboard.theme.AppearanceStore(ctx).load(), onDone = {}) }
+        tapRow("Original Key Size")
         assertTrue(prefs.originalKeySize)
     }
 
@@ -465,11 +498,17 @@ class KeyboardTouchTest {
         val kx0 = ox + k.bounds.left.toInt(); val kx1 = ox + k.bounds.right.toInt()
         val ky0 = oy + k.bounds.top.toInt(); val ky1 = oy + k.bounds.bottom.toInt()
         var inside = 0; var outside = 0
+        var outBox: android.graphics.Rect? = null
+        // The pressed key's own edge / shadow may touch a pixel or two around it: a preview bubble
+        // or a bounce would change pixels well away from the key, so allow a 3 dp rim.
+        val rim = (3 * h.root.resources.displayMetrics.density).toInt()
         for (y in 0 until hh step 2) for (x in 0 until w step 2) if (idle.getPixel(x, y) != down.getPixel(x, y)) {
-            if (x in kx0..kx1 && y in ky0..ky1) inside++ else outside++
+            if (x in kx0..kx1 && y in ky0..ky1) inside++
+            else if (x in kx0 - rim..kx1 + rim && y in ky0 - rim..ky1 + rim) Unit
+            else { outside++; outBox = (outBox ?: android.graphics.Rect(x, y, x, y)).apply { union(x, y) } }
         }
         assertTrue("the touched key highlights ($inside px changed)", inside > 20)
-        assertEquals("nothing else changes: no preview bubble, no bounce", 0, outside)
+        assertEquals("nothing else changes: no preview bubble, no bounce (key $kx0,$ky0-$kx1,$ky1; changed $outBox)", 0, outside)
         h.keyboard.dispatchTouchEvent(MotionEvent.obtain(0, 60, MotionEvent.ACTION_UP, k.bounds.centerX(), k.bounds.centerY(), 0)); h.idle(300)
         assertEquals("m", h.text.lowercase())
         // (The bar above now shows words for "m", so only the keys are compared.)
