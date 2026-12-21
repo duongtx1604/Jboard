@@ -6,6 +6,7 @@ Full notes, APKs and checksums are on [GitHub Releases](https://github.com/duong
 
 | Version | Date | Highlights |
 |---|---|---|
+| [2.3.6](https://github.com/duongtx1604/Jboard/releases/tag/jboard-v2.3.6) | 2026-12-21 | Unlimited Clipboard History Length |
 | [2.3.5](https://github.com/duongtx1604/Jboard/releases/tag/jboard-v2.3.5) | 2026-12-21 | Fix Words After Space, Live Typing in Termux & Korean Tense Hold |
 | [2.3.4](https://github.com/duongtx1604/Jboard/releases/tag/jboard-v2.3.4) | 2026-12-21 | Key Sounds Follow Vibrate/Silent Mode |
 | [2.3.3](https://github.com/duongtx1604/Jboard/releases/tag/jboard-v2.3.3) | 2026-12-21 | Shortcuts First in Telex & Custom Bottom-Bar Buttons |
