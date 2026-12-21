@@ -116,6 +116,7 @@ class ClipboardDrawerView @JvmOverloads constructor(
 
         fun isLongClip(clip: ClipboardEntry): Boolean {
             if (clip.isImage) return false
+            if (clip.isLargeText) return true
             val t = clip.text.trim()
             return t.length > LONG_CLIP_CHAR_THRESHOLD || t.count { it == '\n' } >= 2
         }
@@ -464,7 +465,7 @@ class ClipboardDrawerView @JvmOverloads constructor(
     }
 
     private fun textCard(clip: ClipboardEntry, expanded: Boolean): View {
-        val kind = ClipKind.of(clip.text)
+        val kind = if (clip.isLargeText) ClipKind.TEXT else ClipKind.of(clip.text)
         val isLong = isLongClip(clip)
         return LinearLayout(context).apply {
             tag = "clip_card_${clip.id}"
@@ -547,9 +548,11 @@ class ClipboardDrawerView @JvmOverloads constructor(
                 helper?.pinClip(clip.id, !clip.isPinned)
                 refreshClips()
             })
-            footer.addView(cardAction("ic_text_doc", theme.textSecondary, tr("Edit")) {
-                onEditClipRequested?.invoke(clip)
-            })
+            if (!clip.isLargeText) {
+                footer.addView(cardAction("ic_text_doc", theme.textSecondary, tr("Edit")) {
+                    onEditClipRequested?.invoke(clip)
+                })
+            }
             footer.addView(cardAction("ic_trash", theme.textSecondary, tr("Delete")) {
                 helper?.deleteClip(clip.id)
                 refreshClips()
@@ -557,8 +560,21 @@ class ClipboardDrawerView @JvmOverloads constructor(
             addView(footer, LayoutParams(LayoutParams.MATCH_PARENT, ui.dp(ACTION_TARGET_SIZE_DP)))
 
             isClickable = true
-            setOnClickListener { onClipSelected?.invoke(clip.text) }
+            setOnClickListener { withFullText(clip) { onClipSelected?.invoke(it) } }
             setOnLongClickListener { showClipMenu(it, clip); true }
+        }
+    }
+
+    /**
+     * Hands [use] the clip's whole text. A large clip lives in a file: it is read on the background
+     * thread (inline under Robolectric), so the history list never loads more than previews.
+     */
+    private fun withFullText(clip: ClipboardEntry, use: (String) -> Unit) {
+        if (!clip.isLargeText) { use(clip.text); return }
+        if ("robolectric".equals(android.os.Build.FINGERPRINT, ignoreCase = true)) { use(clip.fullText()); return }
+        thumbExecutor.execute {
+            val text = clip.fullText()
+            mainHandler.post { use(text) }
         }
     }
 
@@ -589,10 +605,10 @@ class ClipboardDrawerView @JvmOverloads constructor(
         val mine = IntArray(2); getLocationInWindow(mine)
         val menu = JboardContextMenu(context, theme)
             .item(if (clip.isPinned) tr("Unpin") else tr("Pin")) { h.pinClip(clip.id, !clip.isPinned); refreshClips() }
-        if (!clip.isImage) {
+        if (!clip.isImage && !clip.isLargeText) {
             menu.item(tr("Edit")) { onEditClipRequested?.invoke(clip) }
         }
-        menu.item(tr("Copy")) { h.copyToClipboard(clip.text) }
+        menu.item(tr("Copy")) { withFullText(clip) { h.copyToClipboard(it) } }
             .item(tr("Delete")) { h.deleteClip(clip.id); refreshClips() }
             .show(this, (loc[0] - mine[0]).toFloat() + ui.dp(12f), (loc[1] - mine[1]).toFloat() + anchor.height / 2f, widthDp = 190)
     }

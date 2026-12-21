@@ -195,7 +195,7 @@ object FullBackupManager {
                 for (clip in clipDb.getPinnedClipsReadOnly()) {
                     pinnedClipsArray.put(
                         JSONObject().apply {
-                            put("text", clip.text)
+                            put("text", clip.fullText())
                             put("timestamp", clip.timestamp)
                             put("mimeType", clip.mimeType)
                         }
