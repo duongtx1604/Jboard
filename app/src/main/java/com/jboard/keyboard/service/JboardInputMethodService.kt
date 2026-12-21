@@ -156,6 +156,8 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
     private var lastComposeEndExpandedShortcut: Boolean = false
     /** Shortcut just undone via Backspace: skip re-expanding it on the immediately following Space/punctuation. */
     private var suppressedShortcutOnce: String? = null
+    /** Uptime when reopenKoreanLastSyllable() put a committed syllable back into the composer. */
+    private var lastKoReopenAt = 0L
     /** Uptime when reopenVietnameseWord() last re-attached a committed word (guards stale onUpdateSelection). */
     private var lastViReopenAt: Long = 0L
     private var telexDisabledField: Boolean = false
@@ -1393,9 +1395,13 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
             viComposing.isNotEmpty() &&
             newSelStart == newSelEnd &&
             (nowUptime - lastViReopenAt) < 250L
+        val recentlyReopenedKo = currentLanguage == LanguageLayout.KOREAN &&
+            koComposing.isNotEmpty() &&
+            newSelStart == newSelEnd &&
+            (nowUptime - lastKoReopenAt) < 250L
         val recentlyUndidAutocorrect = newSelStart == newSelEnd &&
             (nowUptime - lastAutocorrectUndoAt) < 250L
-        if (isComposing() && !recentlyReopenedVi && !recentlyUndidAutocorrect && (newSelStart != newSelEnd || newSelEnd != candidatesEnd)) resetComposition(commit = true)
+        if (isComposing() && !recentlyReopenedVi && !recentlyReopenedKo && !recentlyUndidAutocorrect && (newSelStart != newSelEnd || newSelEnd != candidatesEnd)) resetComposition(commit = true)
         // Cursor moved by the user while live dictation words are showing: they step aside.
         if (liveDictation.showingLive && (newSelStart != newSelEnd || newSelEnd != candidatesEnd)) liveDictation.userEdited()
         if (keyboardView?.isTrackpadMode == true) return
@@ -2898,7 +2904,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
                     ic.commitText(orig, 1)
                     ic.endBatchEdit()
                     resetKoState()
-                    if (!orig.contains(' ')) {
+                    if (!orig.contains(' ') && !reopenKoreanLastSyllable(ic, orig)) {
                         koCommittedPrefix.append(orig)
                         koWordBuffer.append(orig)
                     }
@@ -2959,10 +2965,14 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
             } else if (currentLanguage == LanguageLayout.KOREAN && word.isNotEmpty() && word.length <= 32 && (after.isEmpty() || !after[0].isLetter())) {
                 clearCoreTouches()
                 manualEditNoAutocorrect = true
-                koCommittedPrefix.setLength(0)
-                koCommittedPrefix.append(word)
-                koWordBuffer.setLength(0)
-                koWordBuffer.append(word)
+                // The last syllable goes back into the composer, so the next Backspace removes one
+                // jamo (굴 -> 구) and new keys join it (구 + ㄱ -> 국), like a word still being typed.
+                if (!reopenKoreanLastSyllable(ic, word)) {
+                    koCommittedPrefix.setLength(0)
+                    koCommittedPrefix.append(word)
+                    koWordBuffer.setLength(0)
+                    koWordBuffer.append(word)
+                }
                 updateKoreanSuggestions()
             } else if (word.isNotEmpty() && word.length <= 32 && (after.isEmpty() || !after[0].isLetter()) && !composerLanguage()) {
                 currentWordTouches.clear()
@@ -4202,6 +4212,35 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
         currentLanguage == LanguageLayout.CHINESE_PINYIN
 
     fun isComposing() = viComposing.isNotEmpty() || koComposing.isNotEmpty() || !hangul.isEmpty || !cheonjiin.isEmpty || reading.isNotEmpty()
+
+    /**
+     * Backspacing into a committed Korean word: put its last syllable back into the Hangul
+     * composer as the keys that make it (굴 = ㄱㅜㄹ, 값 = ㄱㅏㅂㅅ, 와 = ㅇㅗㅏ) so Backspace removes
+     * one jamo at a time and new keys combine with it. [word] ends right before the cursor.
+     * Returns false (nothing changed) when the word doesn't end in a Hangul syllable.
+     */
+    private fun reopenKoreanLastSyllable(ic: android.view.inputmethod.InputConnection, word: String): Boolean {
+        if (isCheonjiinActive() || word.isEmpty()) return false
+        val keys = com.jboard.keyboard.ime.HangulKeys.keysOf(word.last()) ?: return false
+        val prefix = word.dropLast(1)
+        resetKoState()
+        ic.beginBatchEdit()
+        ic.deleteSurroundingText(1, 0)
+        var composing = ""
+        if (JboardCore.isNativeLoaded && coreHandle != 0L) {
+            for (k in keys) composing = JboardCore.koPush(coreHandle, k).composing
+        } else {
+            for (k in keys) hangul.input(k)
+            composing = hangul.composing
+        }
+        koComposing = composing
+        ic.setComposingText(koComposing, 1)
+        ic.endBatchEdit()
+        lastKoReopenAt = android.os.SystemClock.uptimeMillis()
+        koCommittedPrefix.append(prefix)
+        koWordBuffer.append(prefix).append(koComposing)
+        return true
+    }
 
     private fun resetKoState() {
         koComposing = ""
