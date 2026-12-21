@@ -137,6 +137,9 @@ android {
             // Excluded APK plain-text EN assets remain on disk for host JVM unit tests.
             it.systemProperty("assets.dir", file("src/main/assets").absolutePath)
             for (k in listOf("glide.tune", "glide.report", "ac.report", "ac.tune", "pred.report", "pred.tune", "showcase.dir", "ml.report")) System.getProperty(k)?.let { v -> it.systemProperty(k, v) }
+            // Optional: a host build of the Rust core (cargo build --release) so tests exercise the
+            // real Telex / Hangul engines instead of the JVM fallback. -Dnative.lib.dir=<dir with .so>
+            System.getProperty("native.lib.dir")?.let { d -> it.systemProperty("java.library.path", d); it.jvmArgs("--add-opens=java.base/java.io=ALL-UNNAMED") }
             it.maxHeapSize = System.getProperty("test.maxHeapSize", "2g")
             // A fresh test JVM every 30 test classes: Robolectric keeps memory across classes,
             // and one JVM for the whole suite ran out of heap near the end.
