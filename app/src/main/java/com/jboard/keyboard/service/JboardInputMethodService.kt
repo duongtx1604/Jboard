@@ -1231,6 +1231,8 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
 
     override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
         cachedIc?.invalidate() // new / restarted field: nothing cached may survive
+        directComposeField = attribute != null && attribute.inputType == android.text.InputType.TYPE_NULL &&
+            isTerminalPackage(attribute.packageName)
         punctSpaceRemoved = null
         pendingShortcutUndo = null
         suppressedShortcutOnce = null
@@ -1348,9 +1350,24 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
     private var cachedIc: CachingInputConnection? = null
     private var cachedIcTarget: android.view.inputmethod.InputConnection? = null
 
+    /**
+     * Terminal-style field (Termux, SSH apps: inputType TYPE_NULL): composing text isn't drawn there,
+     * so Telex / Hangul words are typed straight in ([DirectComposeInputConnection]).
+     */
+    @Volatile private var directComposeField = false
+    private var directIc: DirectComposeInputConnection? = null
+    private var directIcTarget: android.view.inputmethod.InputConnection? = null
+
     override fun getCurrentInputConnection(): android.view.inputmethod.InputConnection? {
-        val target = super.getCurrentInputConnection() ?: return null
+        val raw = super.getCurrentInputConnection() ?: return null
         synchronized(this) {
+            val target = if (!directComposeField) raw else {
+                if (raw !== directIcTarget || directIc == null) {
+                    directIc = DirectComposeInputConnection(raw)
+                    directIcTarget = raw
+                }
+                directIc!!
+            }
             if (target !== cachedIcTarget || cachedIc == null) {
                 cachedIc = CachingInputConnection(target)
                 cachedIcTarget = target
@@ -1358,6 +1375,12 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
             return cachedIc
         }
     }
+
+    internal fun isDirectComposeFieldForTest(): Boolean = directComposeField
+
+    /** Termux and its forks: terminals that read DEL (0x7f) as Backspace. */
+    private fun isTerminalPackage(pkg: String?): Boolean =
+        pkg != null && (pkg == "com.termux" || pkg.startsWith("com.termux."))
 
     /** Tests / diagnostics: blocking reads actually sent to the app through the current connection. */
     internal fun remoteIcReadsForTest(): Int = cachedIc?.remoteReads ?: 0
