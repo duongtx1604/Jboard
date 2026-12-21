@@ -92,7 +92,8 @@ class NewFeaturesTest {
         h.idle(300); h.settle()
         // …switches the open keyboard to Russian without touching the Keyboards list by hand.
         assertTrue("Russian keys", h.keyboard.layout!!.rows.flatten().any { it.label.equals("й", true) })
-        assertEquals(listOf(com.jboard.keyboard.layout.LanguageLayout.CYRILLIC, com.jboard.keyboard.layout.LanguageLayout.QWERTY),
+        // Russian goes first; Jboard's default keyboards (English, Vietnamese, Korean) stay.
+        assertEquals(listOf(com.jboard.keyboard.layout.LanguageLayout.CYRILLIC) + com.jboard.keyboard.settings.KeyboardPreferences.DEFAULT_ENABLED_LANGUAGES,
             h.prefs.enabledLanguages)
         // The globe still switches keyboards on its own; the app language stays Russian.
         h.service.onLanguageSwitch(); h.settle()

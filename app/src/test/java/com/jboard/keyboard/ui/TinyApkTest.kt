@@ -147,7 +147,8 @@ class TinyApkTest {
     @Test fun freshInstall_setupCardDecides() {
         val prefs = KeyboardPreferences(ctx)
         assertEquals(FirstRun.FRESH, FirstRun.decide(ctx, prefs))
-        assertTrue(FirstRun.needsSetup(prefs))
+        // Everything is built in (100% offline, 196bcc1): the setup card is never needed.
+        assertFalse(FirstRun.needsSetup(prefs))
         prefs.enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.QWERTZ)
         var result: Boolean? = null
         FirstRun.applySetup(ctx, prefs, iosEmoji = true, wordLists = false, translate = false) { result = it }
