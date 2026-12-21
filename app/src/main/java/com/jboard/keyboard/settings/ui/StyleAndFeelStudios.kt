@@ -385,7 +385,7 @@ fun StyleStudioSheet(
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     maxLines = 1,
-                                    color = if (active) Color.White else text
+                                    color = if (active) glassOnAccent(dark) else text
                                 )
                             }
                         }
@@ -905,7 +905,7 @@ fun FeelStudioSheet(
                             text = "Test Key",
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = if (soundEnabled || hapticsEnabled) Color.White else sub,
+                            color = if (soundEnabled || hapticsEnabled) glassOnAccent(dark) else sub,
                             maxLines = 1
                         )
                     }
@@ -1064,7 +1064,7 @@ fun FeelStudioSheet(
                                         text = label,
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.Medium,
-                                        color = if (selected) Color.White else text,
+                                        color = if (selected) glassOnAccent(dark) else text,
                                         maxLines = 1
                                     )
                                 }
@@ -1140,7 +1140,7 @@ fun FeelStudioSheet(
                                         text = label,
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.Medium,
-                                        color = if (selected) Color.White else text,
+                                        color = if (selected) glassOnAccent(dark) else text,
                                         maxLines = 1
                                     )
                                 }

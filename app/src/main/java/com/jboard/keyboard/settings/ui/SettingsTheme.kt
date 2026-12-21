@@ -19,6 +19,9 @@ val IOSBlueDark = Color(0xFFF2F2F7)
 /** Accent for the current mode (text buttons, checkmarks, selection rings, sliders). */
 fun glassAccent(dark: Boolean): Color = if (dark) IOSBlueDark else IOSBlue
 
+/** Foreground label/icon color with high contrast on [glassAccent]. */
+fun glassOnAccent(dark: Boolean): Color = if (dark) Color(0xFF1C1C1E) else Color.White
+
 /** Frosted Glass surfaces: frosted card fill, its bright top edge, and the capsule button fill. */
 fun glassCard(dark: Boolean): Color = if (dark) Color(0xB81C1C1E) else Color(0xC7FFFFFF)
 fun glassEdge(dark: Boolean): Color = if (dark) Color(0x1FFFFFFF) else Color(0xE6FFFFFF)
@@ -49,7 +52,7 @@ private val DarkColorScheme = darkColorScheme(
     primary = IOSBlueDark,
     background = IOSDarkBackground,
     surface = IOSDarkCardBackground,
-    onPrimary = Color.White,
+    onPrimary = Color(0xFF1C1C1E),
     onBackground = IOSDarkText,
     onSurface = IOSDarkText
 )

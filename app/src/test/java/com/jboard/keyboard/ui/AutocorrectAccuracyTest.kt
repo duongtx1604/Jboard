@@ -32,8 +32,7 @@ class AutocorrectAccuracyTest {
         val real = TypoBenchmark.sampleWords(Random(3), 800, 2)
         val changed = real.filter { w -> e.getSuggestions(w).let { it.isAutocorrectCandidate && !it.centerCandidate.equals(w, true) } }
         assertTrue("changed real words: $changed", changed.isEmpty())
-        // "omw" is a default text replacement, so it does expand.
-        val slang = (TypoBenchmark.validUnknown - "omw").filter { w -> e.getSuggestions(w).let { it.isAutocorrectCandidate && !it.centerCandidate.equals(w, true) } }
+        val slang = TypoBenchmark.validUnknown.filter { w -> e.getSuggestions(w).let { it.isAutocorrectCandidate && !it.centerCandidate.equals(w, true) } }
         assertTrue("changed slang/brands: $slang", slang.isEmpty())
     }
 

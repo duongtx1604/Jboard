@@ -8,6 +8,7 @@
 
     <!-- Settings Activity Theme -->
     <style name="Theme.Jboard.Settings" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="android:statusBarColor">#F2F2F7</item>
         <item name="android:windowLightStatusBar">true</item>
     </style>
 </resources>
