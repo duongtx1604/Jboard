@@ -286,7 +286,7 @@ class JboardWave2Test {
         assertTrue(shiftedS.accents.isEmpty())
         assertNull(shiftedS.secondaryLabel)
 
-        // Number hints take precedence over tense secondaryLabel on top row
+        // With number hints on, the tense letter stays the hold pick and the digit comes second
         val withNumbers = KeyboardLayoutFactory.createLayout(
             language = LanguageLayout.KOREAN,
             mode = KeyboardMode.LOWERCASE,
@@ -294,8 +294,8 @@ class JboardWave2Test {
             koreanLongPressTense = true
         )
         val topS = withNumbers.rows.flatten().first { it.label == "ㅅ" }
-        assertEquals("5", topS.secondaryLabel)
-        assertEquals("5", topS.accents.first())
+        assertEquals("ㅆ", topS.secondaryLabel)
+        assertEquals(listOf("ㅆ", "5", "ㅅ"), topS.accents)
     }
 
     @Test

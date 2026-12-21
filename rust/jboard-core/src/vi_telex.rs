@@ -194,9 +194,12 @@ impl ViTelexEngine {
             self.composed_text.push_str(&self.raw_buffer);
             return;
         }
-        if self.is_d_stroke_abbreviation() {
-            // bamboo-core holds the raw `ddc`, so dropping its last output char would leave `dd`:
-            // replay the keys minus the last consonant instead (`đc` -> `đ`).
+        if self.is_d_stroke_abbreviation()
+            || (self.raw_is_keystrokes && self.composed_text == self.raw_buffer)
+        {
+            // bamboo-core shows the raw keys of an invalid syllable (`ddii`, or `ddc` kept as `đc`):
+            // dropping its last output char would leave literal keys (`ddi`, `dd`). Replay the keys
+            // minus the last one instead, so what's left reads as Telex again (`đi`, `đ`).
             self.raw_buffer.pop();
             self.engine.reset();
             for ch in self.raw_buffer.chars() {
@@ -244,11 +247,17 @@ impl ViTelexEngine {
             for ch in replay_keys.chars() {
                 self.engine.process_key(ch, Mode::Vietnamese);
             }
+            // Keep the replayed keystrokes as the raw buffer (not the shown text): Backspace and
+            // further keys then edit the reopened word exactly like one typed just now
+            // (`ddii` reopened, Backspace -> `đi`, not the literal `ddi`).
+            self.raw_buffer.push_str(&replay_keys);
+            self.raw_is_keystrokes = true;
             self.sync_composed();
             if self.composed_text == word {
-                self.raw_buffer.push_str(word);
                 return self.snapshot();
             }
+            self.raw_buffer.clear();
+            self.raw_is_keystrokes = false;
         }
         // Fallback for non-standard/mixed text that cannot round-trip through keystroke replay.
         self.engine.reset();
@@ -718,6 +727,46 @@ mod tests {
     }
 
     #[test]
+    fn test_backspace_invalid_syllable_reads_as_telex_again() {
+        let mut engine = ViTelexEngine::new();
+        engine.push_str("ddii");
+        let r = engine.backspace();
+        assert_eq!(r.composed, "đi");
+        assert_eq!(r.raw, "ddi");
+        assert_eq!(engine.backspace().composed, "đ");
+    }
+
+    #[test]
+    fn test_reopened_word_edits_like_freshly_typed() {
+        let mut engine = ViTelexEngine::new();
+        // Autocorrect undo / backspace into a word: rebuild from the shown text.
+        let r = engine.rebuild_from_text("ddii");
+        assert_eq!(r.composed, "ddii");
+        assert_eq!(engine.backspace().composed, "đi");
+
+        let r = engine.rebuild_from_text("tiếng");
+        assert_eq!(r.composed, "tiếng");
+        assert_eq!(engine.backspace().composed, "tiến");
+        assert_eq!(engine.backspace().composed, "tiế");
+        assert_eq!(engine.push_char('n').composed, "tiến");
+        assert_eq!(engine.push_char('g').composed, "tiếng");
+        assert_eq!(engine.commit_word(), "tiếng");
+
+        // Reopen and change the tone.
+        engine.rebuild_from_text("được");
+        assert_eq!(engine.backspace().composed, "đượ");
+        assert_eq!(engine.push_char('c').composed, "được");
+        assert_eq!(engine.push_char('s').composed, "được".replace('ợ', "ớ"));
+
+        // Reopen a plain/English word: unchanged behaviour.
+        engine.rebuild_from_text("test");
+        assert_eq!(engine.commit_word(), "test");
+        engine.rebuild_from_text("chào");
+        assert_eq!(engine.backspace().composed, "chà");
+        assert_eq!(engine.push_char('o').composed, "chào");
+    }
+
+    #[test]
     fn test_d_stroke_abbreviation_vni() {
         let config = ViTelexConfig { input_method: ViInputMethod::Vni, ..ViTelexConfig::default() };
         assert_eq!(type_word_with_config("d9c", config), "đc");
@@ -1054,7 +1103,8 @@ mod tests {
         let mut engine = ViTelexEngine::new();
         let rebuilt = engine.rebuild_from_text("tiêng");
         assert_eq!(rebuilt.composed, "tiêng");
-        assert_eq!(rebuilt.raw, "tiêng");
+        // The raw buffer holds keystrokes, like a word typed just now.
+        assert_eq!(rebuilt.raw, "tieeng");
 
         let after_tone = engine.push_char('s');
         assert_eq!(after_tone.composed, "tiếng");
