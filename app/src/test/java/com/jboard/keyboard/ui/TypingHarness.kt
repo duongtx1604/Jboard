@@ -66,12 +66,28 @@ class TypingHarness(inputType: Int = EditorInfo.TYPE_CLASS_TEXT or EditorInfo.TY
             addView(field, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
             addView(root, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         })
-        field.inputType = inputType
+        // TYPE_NULL: Termux. The field still edits text, but the keyboard sees TYPE_NULL from
+        // com.termux like on a phone (an EditText itself gives no connection for TYPE_NULL).
+        // A terminal reads DEL (0x7f) as Backspace: see [terminalText].
+        val terminal = inputType == EditorInfo.TYPE_NULL
+        field.inputType = if (terminal) EditorInfo.TYPE_CLASS_TEXT else inputType
         field.requestFocus()
         // Key events (Enter, arrows) reach the field like on a phone (the system dispatches them).
-        ic = object : android.view.inputmethod.InputConnectionWrapper(field.onCreateInputConnection(info)!!, true) {
+        ic = if (!terminal) object : android.view.inputmethod.InputConnectionWrapper(field.onCreateInputConnection(info)!!, true) {
             override fun sendKeyEvent(event: android.view.KeyEvent): Boolean = field.dispatchKeyEvent(event)
+        } else object : android.view.inputmethod.InputConnectionWrapper(field.onCreateInputConnection(info)!!, true) {
+            // Like Termux: no text to read back, and the Backspace key reaches the shell as DEL.
+            override fun getTextBeforeCursor(n: Int, flags: Int): CharSequence = ""
+            override fun getTextAfterCursor(n: Int, flags: Int): CharSequence = ""
+            override fun sendKeyEvent(event: android.view.KeyEvent): Boolean {
+                if (event.keyCode == android.view.KeyEvent.KEYCODE_DEL) {
+                    if (event.action == android.view.KeyEvent.ACTION_DOWN) field.text.append('\u007f')
+                    return true
+                }
+                return field.dispatchKeyEvent(event)
+            }
         }
+        if (terminal) { info.inputType = EditorInfo.TYPE_NULL; info.packageName = "com.termux" }
         val m = android.inputmethodservice.InputMethodService::class.java.getDeclaredMethod(
             "doStartInput", InputConnection::class.java, EditorInfo::class.java, Boolean::class.javaPrimitiveType)
         m.isAccessible = true
@@ -103,6 +119,19 @@ class TypingHarness(inputType: Int = EditorInfo.TYPE_CLASS_TEXT or EditorInfo.TY
     val keyboard get() = findOf(JboardKeyboardView::class.java)!!
     val strip get() = findOf(SuggestionStripView::class.java)!!
     val text get() = field.text.toString()
+
+    /** What a terminal shows for [text]: each DEL (0x7f) erases the character before it. */
+    val terminalText: String get() {
+        val sb = StringBuilder()
+        var i = 0
+        val t = text
+        while (i < t.length) {
+            val cp = t.codePointAt(i)
+            if (cp == 0x7f) { if (sb.isNotEmpty()) sb.setLength(sb.offsetByCodePoints(sb.length, -1)) } else sb.appendCodePoint(cp)
+            i += Character.charCount(cp)
+        }
+        return sb.toString()
+    }
     val suggestions get() = strip.visibleSuggestionsForTest()
 
     private fun key(type: KeyType) = keyboard.layout!!.rows.flatten().first { it.keyType == type }
