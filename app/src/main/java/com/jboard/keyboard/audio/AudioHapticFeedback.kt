@@ -89,6 +89,29 @@ class AudioHapticFeedback(private val context: Context) {
         initializeAudio()
     }
 
+    /**
+     * Key clicks play on the media stream (so they work with system "Touch sounds" off), which
+     * Android does not mute in Vibrate or Silent mode. Follow the phone's ringer switch like the
+     * stock keyboards: no click sounds unless the ringer is Normal. Vibration still follows the
+     * keyboard's own Vibration setting. Cached briefly: getRingerMode is a binder call.
+     */
+    @Volatile private var ringerCheckedAt = 0L
+    @Volatile private var ringerAllowsSound = true
+
+    internal fun ringerAllowsSound(): Boolean {
+        val now = android.os.SystemClock.uptimeMillis()
+        if (ringerCheckedAt == 0L || now - ringerCheckedAt > 1000L) {
+            ringerAllowsSound = try {
+                audioManager?.ringerMode?.let { it == AudioManager.RINGER_MODE_NORMAL } ?: true
+            } catch (_: Exception) { true }
+            ringerCheckedAt = now
+        }
+        return ringerAllowsSound
+    }
+
+    /** Tests: forget the cached ringer mode. */
+    internal fun resetRingerCacheForTest() { ringerCheckedAt = 0L }
+
     private fun initializeAudio() {
         try {
             // USAGE_MEDIA routes through STREAM_MUSIC, ensuring clicks play even when system UI "Touch sounds" is off
@@ -140,8 +163,9 @@ class AudioHapticFeedback(private val context: Context) {
     /**
      * Plays authentic iOS keystroke sound with low-latency SoundPool, View, or AudioManager.
      */
-    fun playKeystrokeSound(type: SoundType, enabled: Boolean, volumePercent: Int, view: View? = null) {
+    fun playKeystrokeSound(type: SoundType, enabled: Boolean, volumePercent: Int, view: View? = null, respectRinger: Boolean = true) {
         if (!enabled || volumePercent <= 0) return
+        if (respectRinger && !ringerAllowsSound()) return
 
         val pool = soundPool
         val volume = (volumePercent.coerceIn(1, 100) / 100f)
@@ -280,7 +304,7 @@ class AudioHapticFeedback(private val context: Context) {
             var tries = 0
             val r = object : Runnable { override fun run() {
                 val ids = packIds[soundPack]
-                if (soundPack == "ios" || ids == null || ids[0] in loadedSoundIds || tries++ > 10) playKeystrokeSound(SoundType.STANDARD, true, volumePercent)
+                if (soundPack == "ios" || ids == null || ids[0] in loadedSoundIds || tries++ > 10) playKeystrokeSound(SoundType.STANDARD, true, volumePercent, respectRinger = false)
                 else handler.postDelayed(this, 40)
             } }
             r.run()

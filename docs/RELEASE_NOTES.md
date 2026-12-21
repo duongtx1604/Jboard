@@ -6,6 +6,8 @@ Full notes, APKs and checksums are on [GitHub Releases](https://github.com/duong
 
 | Version | Date | Highlights |
 |---|---|---|
+| [2.3.4](https://github.com/duongtx1604/Jboard/releases/tag/jboard-v2.3.4) | 2026-12-21 | Key Sounds Follow Vibrate/Silent Mode |
+| [2.3.3](https://github.com/duongtx1604/Jboard/releases/tag/jboard-v2.3.3) | 2026-12-21 | Shortcuts First in Telex & Custom Bottom-Bar Buttons |
 | [2.3.2](https://github.com/duongtx1604/Jboard/releases/tag/jboard-v2.3.2) | 2026-12-20 | Smoother Typing, Smarter Autocorrect & imebench Report |
 | [2.3.1](https://github.com/duongtx1604/Jboard/releases/tag/jboard-v2.3.1) | 2026-12-20 | Incognito Autocorrect, Menu Hold Fix & Complete Full Backup |
 | [2.3.0](https://github.com/duongtx1604/Jboard/releases/tag/jboard-v2.3.0) | 2026-12-20 | Settings v3 Overhaul, 4-Corner Top Bar Customizer & Audit Remediation |
