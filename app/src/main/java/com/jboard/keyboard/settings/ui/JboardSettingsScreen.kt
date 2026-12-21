@@ -1039,13 +1039,22 @@ private fun JboardSettingsScreenContent(
                                             title = "Export/Import Shortcuts & Dictionary",
                                             options = listOf(
                                                 "Export Shortcuts & Dictionary (JSON)",
-                                                "Import Shortcuts & Dictionary (JSON)"
+                                                "Import Shortcuts & Dictionary (JSON)",
+                                                "Load 100 Vietnamese Shortcuts"
                                             )
                                         ) { which ->
-                                            if (which == 0) {
-                                                exportShortcutsLauncher.launch("jboard-shortcuts-dictionary.json")
-                                            } else {
-                                                importShortcutsLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                                            when (which) {
+                                                0 -> exportShortcutsLauncher.launch("jboard-shortcuts-dictionary.json")
+                                                1 -> importShortcutsLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                                                2 -> {
+                                                    val loaded = replacements.importVietnamesePreset()
+                                                    shortcutCount = replacements.getAllEntries().size
+                                                    Toast.makeText(
+                                                        context,
+                                                        tr("Loaded {0} Vietnamese shortcuts").replace("{0}", loaded.toString()),
+                                                        Toast.LENGTH_SHORT
+                                                    ).show()
+                                                }
                                             }
                                         }
                                     }

@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -62,6 +64,7 @@ import com.jboard.keyboard.theme.ThemeEngine
 import com.jboard.keyboard.theme.ThemeFile
 import com.jboard.keyboard.theme.ThemeMode
 import com.jboard.keyboard.view.ToolCatalog
+import java.text.Normalizer
 import kotlinx.coroutines.launch
 
 /**
@@ -343,7 +346,7 @@ fun SizePositionStudioSheet(
     val text = if (dark) IOSDarkText else IOSLightText
     val sub = if (dark) IOSDarkTextSecondary else IOSLightTextSecondary
     val accent = glassAccent(dark)
-    val activeChipText = if (dark) Color(0xFF1C1C1E) else Color.White
+    val activeChipText = glassOnAccent(dark)
     val idleChipBg = if (dark) Color(0xFF2C2C2E) else Color(0xFFE5E5EA)
 
     var editLandscape by remember { mutableStateOf(false) }
@@ -970,7 +973,7 @@ fun ColorEditorSheet(prefs: KeyboardPreferences, config: AppearanceConfig, onCha
                             .background(if (on) glassAccent(dark) else if (dark) Color(0xFF2C2C2E) else Color(0xFFE9E9EE))
                             .clickable { editDark = d }.padding(vertical = 8.dp),
                         contentAlignment = Alignment.Center
-                    ) { Text(label, fontSize = 15.sp, color = if (on) Color.White else text) }
+                    ) { Text(label, fontSize = 15.sp, color = if (on) glassOnAccent(dark) else text) }
                 }
             }
             val shortScreen = LocalConfiguration.current.screenHeightDp < 500
@@ -1111,7 +1114,7 @@ fun ColorPickerDialog(title: String, initial: Int, onCancel: () -> Unit, onPick:
                     .clickable { onCancel() }.padding(vertical = 11.dp), contentAlignment = Alignment.Center) { Text("Cancel", fontSize = 16.sp, color = text) }
                 Box(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(glassAccent(dark))
                     .clickable { onPick(color) }.padding(vertical = 11.dp), contentAlignment = Alignment.Center) {
-                    Text("Use Colour", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                    Text("Use Colour", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = glassOnAccent(dark))
                 }
             }
         }
@@ -1500,7 +1503,7 @@ fun LayoutTextEditor(title: String, initial: String, onCancel: () -> Unit, onSav
                     .clickable { onCancel() }.padding(vertical = 11.dp), contentAlignment = Alignment.Center) { Text("Cancel", fontSize = 16.sp, color = text) }
                 Box(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(if (problem == null) glassAccent(dark) else Color(0xFF8E8E93))
                     .clickable(enabled = problem == null) { onSave(value) }.padding(vertical = 11.dp), contentAlignment = Alignment.Center) {
-                    Text("Save", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                    Text("Save", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = if (problem == null) glassOnAccent(dark) else Color.White)
                 }
             }
         }
@@ -1589,6 +1592,30 @@ object TouchOffsetResetter {
     }
 }
 
+private val COMBINING_MARKS_REGEX = Regex("\\p{M}+")
+
+internal fun foldShortcutSearchText(value: String): String {
+    val lowered = value.trim().lowercase()
+    val replacedD = lowered.replace('đ', 'd')
+    return Normalizer.normalize(replacedD, Normalizer.Form.NFD)
+        .replace(COMBINING_MARKS_REGEX, "")
+}
+
+internal fun matchesShortcutQuery(
+    entry: com.jboard.keyboard.dictionary.TextReplacementManager.ShortcutEntry,
+    query: String
+): Boolean {
+    val trimmed = query.trim().lowercase()
+    if (trimmed.isEmpty()) return true
+    val foldedQuery = foldShortcutSearchText(trimmed)
+    val shortcutLower = entry.shortcut.lowercase()
+    val phraseLower = entry.phrase.lowercase()
+    if (shortcutLower.contains(trimmed) || phraseLower.contains(trimmed)) return true
+    if (foldedQuery.isEmpty()) return false
+    return foldShortcutSearchText(shortcutLower).contains(foldedQuery) ||
+        foldShortcutSearchText(phraseLower).contains(foldedQuery)
+}
+
 /** Full-screen overlay to add/edit/remove shortcuts with Language scope and Instant Expand. */
 @Composable
 fun TextReplacementSheet(
@@ -1602,10 +1629,17 @@ fun TextReplacementSheet(
     val text = if (dark) IOSDarkText else IOSLightText
     val sub = if (dark) IOSDarkTextSecondary else IOSLightTextSecondary
     val activeBg = glassAccent(dark)
+    val onActiveBg = glassOnAccent(dark)
     val inactiveBg = if (dark) Color(0xFF2C2C2E) else Color(0xFFE9E9EE)
+    val fieldBg = if (dark) Color(0xFF333336) else Color.White
+    val fieldBorder = if (dark) glassEdge(dark) else Color.Transparent
 
     var tick by remember { mutableIntStateOf(0) }
+    var searchQuery by remember { mutableStateOf("") }
     val entries = remember(tick) { replacements.getAllEntries().sortedBy { it.shortcut } }
+    val filteredEntries = remember(entries, searchQuery) {
+        entries.filter { matchesShortcutQuery(it, searchQuery) }
+    }
 
     // Inline Add / Edit Shortcut form state
     var showAddForm by remember { mutableStateOf(false) }
@@ -1646,12 +1680,33 @@ fun TextReplacementSheet(
         contentAlignment = Alignment.BottomCenter
     ) {
         Column(
-            Modifier.systemBarsPadding().padding(8.dp).widthIn(max = 460.dp).fillMaxWidth()
+            Modifier.systemBarsPadding().imePadding().padding(8.dp).widthIn(max = 460.dp).fillMaxWidth()
+                .fillMaxHeight(0.90f, keepShort = true)
                 .clip(RoundedCornerShape(14.dp)).background(if (dark) IOSDarkCardBackground else IOSLightCardBackground)
                 .keepTapsInside().testTag("text_replacement_sheet")
         ) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Text Replacement", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = text, modifier = Modifier.weight(1f))
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Text Replacement", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = text)
+                    Box(
+                        modifier = Modifier
+                            .padding(start = 8.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(inactiveBg)
+                            .padding(horizontal = 7.dp, vertical = 2.dp)
+                    ) {
+                        val countLabel = if (searchQuery.isNotBlank()) "${filteredEntries.size}/${entries.size}" else "${entries.size}"
+                        androidx.compose.material3.Text(
+                            countLabel,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = sub
+                        )
+                    }
+                }
                 Text(
                     if (showAddForm) "Cancel" else "Add",
                     fontSize = 16.sp,
@@ -1672,13 +1727,56 @@ fun TextReplacementSheet(
                 Text("Done", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = activeBg, modifier = Modifier.clickable { onDone() })
             }
 
+            if (!showAddForm && (entries.isNotEmpty() || searchQuery.isNotEmpty())) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp)
+                        .padding(bottom = 8.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(if (dark) Color(0xFF2C2C2E) else Color(0xFFF2F2F7))
+                        .border(if (dark) 0.6.dp else 0.dp, fieldBorder, RoundedCornerShape(10.dp))
+                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(modifier = Modifier.weight(1f)) {
+                        BasicTextField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            singleLine = true,
+                            textStyle = TextStyle(color = text, fontSize = 15.sp),
+                            cursorBrush = androidx.compose.ui.graphics.SolidColor(activeBg),
+                            modifier = Modifier.fillMaxWidth().testTag("shortcut_search_field")
+                        )
+                        if (searchQuery.isEmpty()) {
+                            Text("Search shortcuts or phrases", fontSize = 15.sp, color = sub)
+                        }
+                    }
+                    if (searchQuery.isNotEmpty()) {
+                        androidx.compose.material3.Text(
+                            "✕",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = sub,
+                            modifier = Modifier
+                                .clickable { searchQuery = "" }
+                                .padding(start = 8.dp)
+                                .testTag("shortcut_search_clear")
+                        )
+                    }
+                }
+            }
+
             if (showAddForm) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .weight(1f, fill = false)
                         .padding(horizontal = 14.dp, vertical = 6.dp)
                         .clip(RoundedCornerShape(12.dp))
-                        .background(if (dark) Color(0xFF1C1C1E) else Color(0xFFF2F2F7))
+                        .background(if (dark) Color(0xFF242426) else Color(0xFFF2F2F7))
+                        .border(if (dark) 0.6.dp else 0.dp, fieldBorder, RoundedCornerShape(12.dp))
+                        .verticalScroll(rememberScrollState())
                         .padding(12.dp)
                         .testTag("shortcut_editor_form")
                 ) {
@@ -1688,7 +1786,8 @@ fun TextReplacementSheet(
                             .fillMaxWidth()
                             .padding(top = 4.dp, bottom = 8.dp)
                             .clip(RoundedCornerShape(10.dp))
-                            .background(if (dark) Color(0xFF2C2C2E) else Color.White)
+                            .background(fieldBg)
+                            .border(if (dark) 0.6.dp else 0.dp, fieldBorder, RoundedCornerShape(10.dp))
                             .padding(horizontal = 12.dp, vertical = 10.dp)
                     ) {
                         BasicTextField(
@@ -1699,7 +1798,7 @@ fun TextReplacementSheet(
                             cursorBrush = androidx.compose.ui.graphics.SolidColor(activeBg),
                             modifier = Modifier.fillMaxWidth().testTag("shortcut_key_field")
                         )
-                        if (newShortcut.isEmpty()) Text("e.g. h, omw, or my addr", fontSize = 15.sp, color = sub)
+                        if (newShortcut.isEmpty()) Text("e.g. h, wfh, or my addr", fontSize = 15.sp, color = sub)
                     }
 
                     Text("Phrase", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = sub)
@@ -1708,7 +1807,8 @@ fun TextReplacementSheet(
                             .fillMaxWidth()
                             .padding(top = 4.dp, bottom = 6.dp)
                             .clip(RoundedCornerShape(10.dp))
-                            .background(if (dark) Color(0xFF2C2C2E) else Color.White)
+                            .background(fieldBg)
+                            .border(if (dark) 0.6.dp else 0.dp, fieldBorder, RoundedCornerShape(10.dp))
                             .padding(horizontal = 12.dp, vertical = 10.dp)
                     ) {
                         BasicTextField(
@@ -1752,7 +1852,7 @@ fun TextReplacementSheet(
                                     maxLines = 1,
                                     softWrap = false,
                                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                                    color = if (selected) Color.White else text
+                                    color = if (selected) onActiveBg else text
                                 )
                             }
                         }
@@ -1773,7 +1873,7 @@ fun TextReplacementSheet(
                                 "Instant",
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = if (newInstant) Color.White else sub
+                                color = if (newInstant) onActiveBg else sub
                             )
                         }
                         Spacer(Modifier.weight(1f))
@@ -1837,28 +1937,65 @@ fun TextReplacementSheet(
                                 }
                                 .padding(horizontal = 18.dp, vertical = 8.dp)
                         ) {
-                            Text("Save", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                            Text("Save", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = onActiveBg)
                         }
                     }
                 }
             }
 
-            Text(
-                "Tap a shortcut to edit or delete it. Supports multi-word triggers and \$|\$ cursor placement. Tap Instant to expand without Space.",
-                fontSize = 12.sp,
-                color = sub,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
-            )
-            Column(Modifier.heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.50f).dp).verticalScroll(rememberScrollState())) {
+            if (!showAddForm && searchQuery.isEmpty()) {
+                Text(
+                    "Tap a shortcut to edit or delete it. Supports multi-word triggers and \$|\$ cursor placement. Tap Instant to expand without Space.",
+                    fontSize = 12.sp,
+                    color = sub,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                )
+            }
+            LazyColumn(
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.50f).dp)
+                    .fillMaxWidth()
+                    .testTag("shortcut_list")
+            ) {
                 if (entries.isEmpty()) {
-                    Text(
-                        "No shortcuts yet. Tap Add to create one.",
-                        fontSize = 14.sp,
-                        color = sub,
-                        modifier = Modifier.padding(16.dp)
-                    )
+                    item(key = "__empty__") {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(16.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                "No shortcuts yet. Tap Add to create one.",
+                                fontSize = 14.sp,
+                                color = sub
+                            )
+                            Spacer(Modifier.height(10.dp))
+                            GlassCapsuleButton(
+                                text = "Load 100 Vietnamese Shortcuts",
+                                onClick = {
+                                    val loaded = replacements.importVietnamesePreset()
+                                    tick++
+                                    onChanged()
+                                    Toast.makeText(
+                                        context,
+                                        tr("Loaded {0} Vietnamese shortcuts").replace("{0}", loaded.toString()),
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                            )
+                        }
+                    }
+                } else if (filteredEntries.isEmpty()) {
+                    item(key = "__no_match__") {
+                        Text(
+                            "No matching shortcuts",
+                            fontSize = 14.sp,
+                            color = sub,
+                            modifier = Modifier.padding(16.dp)
+                        )
+                    }
                 } else {
-                    for (entry in entries) {
+                    items(filteredEntries, key = { it.shortcut }) { entry ->
                         val isInstant = entry.instant
                         Row(
                             Modifier.fillMaxWidth()
@@ -1907,7 +2044,7 @@ fun TextReplacementSheet(
                                     "Instant",
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = if (isInstant) Color.White else sub
+                                    color = if (isInstant) onActiveBg else sub
                                 )
                             }
                         }

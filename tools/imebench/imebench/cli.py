@@ -79,6 +79,7 @@ def main(argv=None):
         orig = d.current_ime()
         _, ime, _ = keyboards.resolve(a.keyboard)
         try:
+            d.release_uiautomation()
             d.set_ime(ime); d.wake(); d.instrument(phase="calib", tag="probe_calib")
             pr(d.instrument(phase="langprobe", tag="probe_lang"))
         finally:

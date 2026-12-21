@@ -1156,5 +1156,10 @@
   "Show a ⋮ button on the top bar for quick tools": "상단 바에 빠른 도구용 ⋮ 버튼 표시",
   "Globe, emoji and mic under the keys like iOS. Off: hides the bottom bar on both keyboard and emoji": "iOS처럼 키 아래에 지구본, 이모지, 마이크 배치. 끔: 키보드와 이모지 모두에서 하단 바 숨김",
   "Hide Top Bar": "상단 바 숨기기",
-  "Remove suggestion": "추천 삭제"
+  "Remove suggestion": "추천 삭제",
+  "Search shortcuts or phrases": "Search shortcuts or phrases",
+  "No matching shortcuts": "No matching shortcuts",
+  "Loaded {0} Vietnamese shortcuts": "Loaded {0} Vietnamese shortcuts",
+  "e.g. h, wfh, or my addr": "e.g. h, wfh, or my addr",
+  "Load 100 Vietnamese Shortcuts": "Load 100 Vietnamese Shortcuts"
 }

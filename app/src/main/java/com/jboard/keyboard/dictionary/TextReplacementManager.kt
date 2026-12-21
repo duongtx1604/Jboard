@@ -35,13 +35,7 @@ class TextReplacementManager(context: Context) {
     private val keyboardPrefs: SharedPreferences =
         appContext.getSharedPreferences(KEYBOARD_PREFS_NAME, Context.MODE_PRIVATE)
 
-    private val defaultShortcuts: Map<String, ShortcutEntry> by lazy {
-        val map = linkedMapOf(
-            "omw" to ShortcutEntry("omw", "On my way!", instant = false, lang = "en")
-        )
-        loadBundledPresetInto(map, VI_PRESET_ASSET)
-        map
-    }
+    private val defaultShortcuts: Map<String, ShortcutEntry> = emptyMap()
 
     private fun loadBundledPresetInto(target: MutableMap<String, ShortcutEntry>, assetPath: String) {
         try {
@@ -136,7 +130,7 @@ class TextReplacementManager(context: Context) {
         keyboardPrefs.edit().putLong(KEY_SHORTCUTS_UPDATED_AT, System.currentTimeMillis()).apply()
     }
 
-    private fun saveShortcuts() {
+    private fun saveShortcuts(removedDefaults: Set<String>? = null) {
         try {
             val json = JSONObject()
             for ((k, entry) in userShortcuts) {
@@ -147,7 +141,12 @@ class TextReplacementManager(context: Context) {
                 }
                 json.put(k, obj)
             }
-            prefs.edit().putString(KEY_SHORTCUTS_JSON, json.toString()).apply()
+            prefs.edit().apply {
+                putString(KEY_SHORTCUTS_JSON, json.toString())
+                if (removedDefaults != null) {
+                    putStringSet(KEY_REMOVED_DEFAULTS, removedDefaults)
+                }
+            }.apply()
             notifyImeShortcutsChanged()
         } catch (_: Exception) {
             // Ignore serialization errors
@@ -254,13 +253,11 @@ class TextReplacementManager(context: Context) {
         val preset = linkedMapOf<String, ShortcutEntry>()
         loadBundledPresetInto(preset, VI_PRESET_ASSET)
         if (preset.isEmpty()) return 0
-        val removed = (prefs.getStringSet(KEY_REMOVED_DEFAULTS, emptySet()) ?: emptySet()).toMutableSet()
+        val removed = (prefs.getStringSet(KEY_REMOVED_DEFAULTS, emptySet()) ?: emptySet()) - preset.keys
         for ((k, entry) in preset) {
             userShortcuts[k] = entry
-            removed.remove(k)
         }
-        prefs.edit().putStringSet(KEY_REMOVED_DEFAULTS, removed).apply()
-        saveShortcuts()
+        saveShortcuts(removedDefaults = removed)
         return preset.size
     }
 
