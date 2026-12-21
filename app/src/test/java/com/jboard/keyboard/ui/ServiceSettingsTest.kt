@@ -228,9 +228,12 @@ class ServiceSettingsTest {
 
     /** Reddit request: hide the mic key; emoji key inside the keyboard, applied live. */
     @Test fun micKeyAndEmojiInRowApplyLive() {
-        assertTrue(!kb.layout!!.dictationButtonBounds.isEmpty)
-        liveChange { prefs.showMicKey = false }
+        // The mic lives in the Top Bar (Left 1) since 52dce65; the bar under the keys has none.
+        val strip = find<SuggestionStripView>()!!
+        assertTrue(com.jboard.keyboard.settings.TopBarSlotCatalog.ACTION_DICTATION in strip.topBarSlotsForTest())
         assertTrue(kb.layout!!.dictationButtonBounds.isEmpty)
+        liveChange { prefs.showMicKey = false }
+        assertTrue(com.jboard.keyboard.settings.TopBarSlotCatalog.ACTION_DICTATION !in strip.topBarSlotsForTest())
         val tall = kb.height
         liveChange { prefs.emojiKeyInRow = true }
         assertTrue(kb.layout!!.rows.last().any { it.keyType == KeyType.EMOJI })
@@ -243,6 +246,9 @@ class ServiceSettingsTest {
         liveChange { prefs.keysBelowKeyboard = true }
         liveChange { prefs.emojiKeyInRow = false; prefs.showMicKey = true }
         assertEquals(KeyType.EMOJI, kb.layout!!.barLeftKey)
+        assertTrue(com.jboard.keyboard.settings.TopBarSlotCatalog.ACTION_DICTATION in strip.topBarSlotsForTest())
+        // Settings › Bottom Bar Buttons can put the mic under the keys too.
+        liveChange { prefs.bottomBarSlots = listOf(com.jboard.keyboard.settings.BottomBarSlotCatalog.ACTION_AUTO, com.jboard.keyboard.settings.TopBarSlotCatalog.ACTION_DICTATION) }
         assertTrue(!kb.layout!!.dictationButtonBounds.isEmpty)
     }
 
