@@ -201,7 +201,11 @@ public class Bench extends Instrumentation {
                 clearField();
                 tapAndWait(x, y, 50, 600); probes++;
                 String t = text();
-                if (t.length() == 1 && Character.isLetter(t.charAt(0))) rowHit.put(y, Character.toLowerCase(t.charAt(0)));
+                if (t.length() == 1 && Character.isLetter(t.charAt(0))) {
+                    char c = Character.toLowerCase(t.charAt(0));
+                    if (c == '\u01b0') c = 'w'; // Vietnamese Telex maps standalone w -> ư
+                    rowHit.put(y, c);
+                }
             }
             List<Float> rowYs = new ArrayList<>();
             Character prev = null; float start = 0, last = 0;
@@ -223,6 +227,7 @@ public class Bench extends Instrumentation {
                     String t = text();
                     if (t.length() == 1 && Character.isLetter(t.charAt(0))) {
                         char c = Character.toLowerCase(t.charAt(0));
+                        if (c == '\u01b0') c = 'w'; // Vietnamese Telex maps standalone w -> ư
                         xs.computeIfAbsent(c, k -> new ArrayList<>()).add(px);
                     }
                 }
@@ -334,7 +339,8 @@ public class Bench extends Instrumentation {
             float[] k = key(km, c);
             tapAndWait(k[0], k[1], 45, 600);
             String t = text().toLowerCase(Locale.ROOT);
-            if (!t.equals(String.valueOf(c))) bad.put(c + "->" + t);
+            boolean ok = t.equals(String.valueOf(c)) || (c == 'w' && t.equals("\u01b0"));
+            if (!ok) bad.put(c + "->" + t);
         }
         clearField();
         return new JSONObject().put("ok", bad.length() == 0).put("bad", bad);

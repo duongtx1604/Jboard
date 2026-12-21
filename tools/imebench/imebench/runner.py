@@ -99,6 +99,7 @@ class Run:
         original_ime = d.current_ime()
         self.manifest["originalIme"] = original_ime
         self.save()
+        d.release_uiautomation()
         try:
             for name in keyboard_names:
                 kb, ime, pkg = keyboards.resolve(name)
