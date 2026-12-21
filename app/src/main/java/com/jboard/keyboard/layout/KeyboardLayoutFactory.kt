@@ -238,7 +238,12 @@ object KeyboardLayoutFactory {
                         val id = k.remappedFrom ?: k.label.lowercase()
                         val sym = if (symbolHints && !(letterRow == 0 && numberHints && first == 0)) SYMBOL_HINT_ROWS.getOrNull(letterRow)?.getOrNull(i)?.toString() else null
                         val hint = custom[id]?.takeIf { it.isNotBlank() } ?: sym
-                        if (hint == null || hint == k.secondaryLabel) k else {
+                        val koreanTense = custom[id].isNullOrBlank() && k.secondaryLabel != null &&
+                            KOREAN_ACCENTS_MAP[k.label.firstOrNull()]?.firstOrNull() == k.secondaryLabel
+                        if (hint == null || hint == k.secondaryLabel) k
+                        // Korean tense letter (ㅃ…) stays first on hold; the symbol comes right after it.
+                        else if (koreanTense) k.copy(accents = (listOf(k.secondaryLabel!!, hint) + k.accents.drop(1)).distinct())
+                        else {
                             val base = k.accents.filter { it != k.secondaryLabel }.ifEmpty { listOf(k.label) }
                             k.copy(secondaryLabel = hint, accents = listOf(hint) + base.filter { it != hint })
                         }
@@ -385,7 +390,14 @@ object KeyboardLayoutFactory {
         // Long-press numbers: the top letter row's keys offer 1…0 first (with or without the number row).
         if (numberHints && rowsChars.size == 3) letterRowsKeys = letterRowsKeys.mapIndexed { ri, row ->
             if (ri != 0) row else row.mapIndexed { i, k ->
-                if (i >= 10) k else k.copy(accents = listOf("1234567890"[i].toString()) + k.accents.ifEmpty { listOf(k.label) }, secondaryLabel = "1234567890"[i].toString())
+                if (i >= 10) k
+                // Korean ㅂㅈㄷㄱㅅㅐㅔ: the tense letter stays the hold pick (and the hint), the number
+                // comes second. Tense consonants have no other quick way in on 2-beolsik short of
+                // Shift, while the digit is a slide away (or on the number row). Same as Naver
+                // SmartBoard / Samsung "hold for double consonants".
+                else if (k.secondaryLabel != null && language == LanguageLayout.KOREAN && KOREAN_ACCENTS_MAP[k.label.firstOrNull()]?.firstOrNull() == k.secondaryLabel)
+                    k.copy(accents = listOf(k.secondaryLabel, "1234567890"[i].toString()) + k.accents.drop(1))
+                else k.copy(accents = listOf("1234567890"[i].toString()) + k.accents.ifEmpty { listOf(k.label) }, secondaryLabel = "1234567890"[i].toString())
             }
         }
         val lastRow = mutableListOf<KeyDefinition>()
