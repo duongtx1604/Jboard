@@ -84,18 +84,7 @@ class SettingsTapTest {
     @Test fun everyNewToggleFlipsItsSetting() {
         openStudios()
         prefs.gestureTypingEnabled = true   // Show Swipe Trail only shows with glide typing on
-        val studios: List<Pair<@androidx.compose.runtime.Composable (com.jboard.keyboard.settings.ui.SettingsDialogs) -> Unit, List<Pair<String, () -> Boolean>>>> = listOf(
-            { d: com.jboard.keyboard.settings.ui.SettingsDialogs -> com.jboard.keyboard.settings.ui.KeysContentSheet(prefs, d, onDone = {}) } to listOf(
-                "Comma Key (,)" to { prefs.showCommaKey },
-                "Period Key (.)" to { prefs.showPeriodKey }),
-            { d: com.jboard.keyboard.settings.ui.SettingsDialogs -> com.jboard.keyboard.settings.ui.GesturesSheet(prefs, d, onDone = {}) } to listOf(
-                "Show Swipe Trail" to { prefs.showGlideTrail },
-                "Swipe Left on ⌫ to Delete Words" to { prefs.swipeToDeleteWords }),
-            { d: com.jboard.keyboard.settings.ui.SettingsDialogs -> com.jboard.keyboard.settings.ui.BottomBarMenusSheet(prefs, d, onDone = {}) } to listOf(
-                "Keys Below the Keyboard" to { prefs.keysBelowKeyboard }),
-        )
-        for ((sheet, toggles) in studios) {
-            show(sheet)
+        fun flips(vararg toggles: Pair<String, () -> Boolean>) {
             for ((title, read) in toggles) {
                 val before = read()
                 tapRow(title)
@@ -104,6 +93,12 @@ class SettingsTapTest {
                 assertEquals("$title flips back", before, read())
             }
         }
+        show { d -> com.jboard.keyboard.settings.ui.KeysContentSheet(prefs, d, onDone = {}) }
+        flips("Comma Key (,)" to { prefs.showCommaKey }, "Period Key (.)" to { prefs.showPeriodKey })
+        show { d -> com.jboard.keyboard.settings.ui.GesturesSheet(prefs, d, onDone = {}) }
+        flips("Show Swipe Trail" to { prefs.showGlideTrail }, "Swipe Left on ⌫ to Delete Words" to { prefs.swipeToDeleteWords })
+        show { d -> com.jboard.keyboard.settings.ui.BottomBarMenusSheet(prefs, d, onDone = {}) }
+        flips("Keys Below the Keyboard" to { prefs.keysBelowKeyboard })
     }
 
     @Test fun appLanguageChangesTheAppAndTheKeyboard() {
