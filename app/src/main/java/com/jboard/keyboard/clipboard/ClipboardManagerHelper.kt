@@ -69,7 +69,8 @@ class ClipboardManagerHelper(private val context: Context) {
 
     fun copyToClipboard(text: String) {
         val clip = android.content.ClipData.newPlainText("Copied Text", text)
-        clipboard?.setPrimaryClip(clip)
+        // A very large text can exceed Android's binder limit for the system clipboard.
+        try { clipboard?.setPrimaryClip(clip) } catch (e: RuntimeException) { Log.w("ClipboardManagerHelper", "Clip too large for the system clipboard", e) }
     }
 
     fun isSensitiveClip(description: ClipDescription?): Boolean {
@@ -170,7 +171,8 @@ class ClipboardManagerHelper(private val context: Context) {
                     ?: uri?.toString()
                     ?: item.coerceToText(context)?.toString())?.trim() ?: return
 
-                if (text.isNotEmpty() && text.length <= MAX_CLIP_CHARS) {
+                // No length limit: long copies are saved whole (large ones in a file, see ClipboardDatabase).
+                if (text.isNotEmpty()) {
                     if (historyEnabled()) {
                         val uriString = uri?.toString()
                         io(Runnable {
@@ -211,8 +213,6 @@ class ClipboardManagerHelper(private val context: Context) {
 
         /** Compat key matching ClipDescription.EXTRA_IS_SENSITIVE on API 33+. */
         const val EXTRA_IS_SENSITIVE_COMPAT = "android.content.extra.IS_SENSITIVE"
-        /** Longest copy kept in the history and offered for pasting. */
-        const val MAX_CLIP_CHARS = 100_000
         /** Maximum size of a cached clipboard image (10 MB). */
         const val MAX_MEDIA_BYTES = 10L * 1024L * 1024L
         /** How long after copying the bar offers to paste it. */

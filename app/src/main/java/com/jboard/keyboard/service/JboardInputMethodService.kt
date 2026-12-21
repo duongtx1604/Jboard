@@ -2461,6 +2461,26 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
         }
     }
 
+    /**
+     * Commits [text] of any length. One commit travels to the app in a single binder transaction,
+     * which Android drops above ~1 MB, so a long paste goes in 16k-char pieces (never splitting a
+     * surrogate pair); every 8 pieces a small synchronous read lets the app catch up first.
+     */
+    private fun commitTextChunked(ic: android.view.inputmethod.InputConnection, text: String) {
+        if (text.length <= PASTE_CHUNK_CHARS) { ic.commitText(text, 1); return }
+        var start = 0
+        var pieces = 0
+        while (start < text.length) {
+            var end = minOf(start + PASTE_CHUNK_CHARS, text.length)
+            if (end < text.length && Character.isHighSurrogate(text[end - 1])) end--
+            ic.commitText(text.substring(start, end), 1)
+            start = end
+            if (++pieces % 8 == 0 && start < text.length) {
+                try { ic.getTextBeforeCursor(1, 0) } catch (_: Exception) {}
+            }
+        }
+    }
+
     /** Samsung-style paste: replaces active composing word or selected text cleanly. */
     private fun pasteTextReplacingComposing(text: String) {
         val ic = currentInputConnection ?: return
@@ -2484,7 +2504,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
             currentWordTouches.clear()
         }
         clearCoreTouches()
-        ic.commitText(text, 1)
+        commitTextChunked(ic, text)
         ic.endBatchEdit()
         updateNextWordPredictions()
         refreshAutoCapitalization()
@@ -2507,6 +2527,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
         startClipboardEdit(clip)
 
     internal fun isClipboardEditActiveForTest(): Boolean = clipboardEditActive
+    internal fun showClipboardDrawerForTest() = showClipboardDrawer()
 
     private fun endClipboardEdit(reopenDrawer: Boolean) {
         if (!clipboardEditActive) return
@@ -4139,6 +4160,9 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
     companion object {
         /** Punctuation that takes the place of a space typed just before it ("word ." → "word."). */
         const val SPACE_HUGGING_PUNCT = ".,!?"
+
+        /** Largest piece of a paste sent in one commitText (16k chars ≈ 32 KB in a binder parcel). */
+        const val PASTE_CHUNK_CHARS = 16_000
 
         /** Gesture navigation (swipe bar) rather than the three navigation buttons. */
         @JvmStatic var gestureNavigationForTest: Boolean? = null
