@@ -44,15 +44,35 @@ data class ThemeColors(
     val glassKeys: Boolean = false,
     /** Colour of the separators between predictions. */
     val separator: Int = if (isDark) 0x33FFFFFF else 0x24000000,
-    /** Store themes: label colour of function keys (0 = same as [textPrimary]). */
+    /** Themes: label colour of function keys (0 = same as [textPrimary]). */
     val modifierText: Int = 0,
-    /** Store themes: the Shift icon while Shift is on (0 = no change). */
+    /** Themes: the Shift icon while Shift is on (0 = no change). */
     val shiftActive: Int = 0,
-    /** Store themes: the middle suggestion (0 = like the others). */
+    /** Themes: the middle suggestion (0 = like the others). */
     val suggestionHighlight: Int = 0,
-    /** Store themes: disc behind the tools above the keys. */
-    val toolDisc: Int = 0
+    /** Themes: disc behind the tools above the keys. */
+    val toolDisc: Int = 0,
+    /** Gradients of a colour set; the plain colour above stands in where a gradient can't be drawn. */
+    val backgroundFill: Fill? = null,
+    val keyFill: Fill? = null,
+    val functionFill: Fill? = null,
+    val actionFill: Fill? = null,
+    /** Key gradients run over the whole keyboard. */
+    val spreadKeys: Boolean = false,
+    /** Key corners picked in a colour set, or -1. */
+    val cornerDp: Float = -1f,
+    /** From a keyboard type or colour set: glass, tints, Blue Accents and the Colour Editor stay out. */
+    val themed: Boolean = false,
+    /** Return is always in the action colour, not only for Search / Send. */
+    val actionAlways: Boolean = false
 ) {
+    /** For the emoji, clipboard and editing panels, which write straight on the background. */
+    fun forPanels(): ThemeColors = if (!themed) this else copy(
+        textPrimary = suggestionStripText, textSecondary = ColorMath.withAlpha(suggestionStripText, 0xB4),
+        keyBackground = ColorMath.withAlpha(suggestionStripText, 0x1F), keyBackgroundPressed = ColorMath.withAlpha(suggestionStripText, 0x3D),
+        modifierKeyBackground = ColorMath.withAlpha(suggestionStripText, 0x14), modifierKeyBackgroundPressed = ColorMath.withAlpha(suggestionStripText, 0x3D)
+    )
+
     companion object {
         val Light = ThemeColors(
             isDark = false,

@@ -18,7 +18,7 @@ object BackupPrefPolicy {
         "appearance_key_tint", "appearance_key_tint_strength", "appearance_panel_tint",
         "appearance_panel_tint_strength", "appearance_per_key", "appearance_preset",
         "auto_capitalization_enabled", "auto_incognito", "auto_space_after_punctuation",
-        "autocorrect_enabled", "background_dim", "background_hidden", "background_stamp", "bilingual_en_vi_enabled",
+        "autocorrect_enabled", "background_dim", "background_hidden", "color_set", "color_sets", "background_stamp", "bilingual_en_vi_enabled",
         "blue_accents", "bottom_spacing_dp", "clipboard_auto_suggest", "clipboard_expiry_minutes",
         "clipboard_history_enabled", "custom_hints", "custom_long_press", "custom_symbols",
         "dictation_auto_punctuation", "dictation_enabled", "dictation_engine", "double_space_period",

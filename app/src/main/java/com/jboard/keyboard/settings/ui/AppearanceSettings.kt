@@ -99,6 +99,7 @@ internal fun applyPreviewPanelStyle(
     panel.cornerRadius = prefs.topCornerRadiusDp.coerceAtLeast(0) * d
     panel.roundAllCorners = prefs.floatingKeyboard
     panel.fillColor = theme.keyboardBackground
+    panel.gradient = theme.backgroundFill
     panel.highlightColor = theme.panelHighlight
     panel.image = com.jboard.keyboard.theme.KeyboardBackgrounds.bitmap(context, previewLandscape)
     panel.imageScrim = com.jboard.keyboard.theme.ColorMath.withAlpha(
@@ -437,6 +438,8 @@ fun TopBarKeyboardPreview(
     prefs: KeyboardPreferences,
     previewLandscape: Boolean = false,
     showBarOverride: Boolean? = null,
+    /** Light or dark whatever the setting is (the colour set editor). */
+    themeModeOverride: ThemeMode? = null,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -444,7 +447,7 @@ fun TopBarKeyboardPreview(
     tick.hashCode()
     val config = remember(context, tick) { AppearanceStore(context).load() }
     val themes = remember(context) { KeyboardTheme(context) }
-    val theme = ThemeEngine.finish(ThemeEngine.apply(themes.resolveBase(prefs.themeMode), config), config, prefs.blueAccents)
+    val theme = ThemeEngine.finish(ThemeEngine.apply(themes.resolveBase(themeModeOverride ?: prefs.themeMode), config), config, prefs.blueAccents)
     val showBar = showBarOverride ?: prefs.showTopBar
     val clipShape = previewCornerShape(prefs)
 
