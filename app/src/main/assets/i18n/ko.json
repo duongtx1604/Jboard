@@ -1161,5 +1161,17 @@
   "No matching shortcuts": "No matching shortcuts",
   "Loaded {0} Vietnamese shortcuts": "Loaded {0} Vietnamese shortcuts",
   "e.g. h, wfh, or my addr": "e.g. h, wfh, or my addr",
-  "Load 100 Vietnamese Shortcuts": "Load 100 Vietnamese Shortcuts"
+  "Load 100 Vietnamese Shortcuts": "Load 100 Vietnamese Shortcuts",
+  "Themes": "테마",
+  "Theme Store": "테마 스토어",
+  "Change the whole keyboard's look. Works offline.": "키보드 전체 모양을 바꿉니다. 오프라인에서 작동합니다.",
+  "Apply": "적용",
+  "In Use": "사용 중",
+  "{0} is on": "{0} 켜짐",
+  "Samsung Style": "삼성 스타일",
+  "Gboard Style": "Gboard 스타일",
+  "The original look, with your own style settings": "내 스타일 설정이 적용된 기본 모양",
+  "Number row, soft key shadows and a tool row": "숫자 행, 부드러운 키 그림자, 도구 행",
+  "Soft blue keys, round Enter and numbers on the top row": "연한 파란색 키, 둥근 Enter, 윗줄의 숫자",
+  "Themes change the number row, comma and period keys and height too. Switch back to Jboard to get your own settings back.": "테마는 숫자 행, 쉼표와 마침표 키, 높이도 바꿉니다. 내 설정을 되찾으려면 Jboard로 돌아가세요."
 }

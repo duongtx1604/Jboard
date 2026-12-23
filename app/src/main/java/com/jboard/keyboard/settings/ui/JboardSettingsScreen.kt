@@ -604,6 +604,33 @@ private fun JboardSettingsScreenContent(
                             KeyboardStatusCard()
                             Spacer(modifier = Modifier.height(4.dp))
 
+                            // Theme Store: themes that ship with the app
+                            JboardSectionHeader(title = "Themes")
+                            JboardGroupedCard {
+                                styleSummaryTick.hashCode()
+                                JboardSettingsActionRow(
+                                    title = "Theme Store",
+                                    subtitle = "Change the whole keyboard's look. Works offline.",
+                                    trailingText = com.jboard.keyboard.theme.ThemeCatalog.find(context, com.jboard.keyboard.theme.ThemeLibrary.activeId(context))?.name,
+                                    onClick = {
+                                        dialogs.showOverlay(onBack = { dialogs.close() }) {
+                                            ThemeStoreSheet(
+                                                onApplied = {
+                                                    refreshStyleState()
+                                                    showNumberRow = prefs.showNumberRow
+                                                    keyHeight = prefs.keyboardHeightFactor
+                                                    topCornerRadius = prefs.topCornerRadiusDp
+                                                    keysSummaryTick++
+                                                    sizeSummaryTick++
+                                                },
+                                                onDone = { dialogs.close() }
+                                            )
+                                        }
+                                    },
+                                    showDivider = false
+                                )
+                            }
+
                             // Studio 1: Size & Position (incl. Top Corner Radius)
                             JboardSectionHeader(title = "Size & Position")
                             JboardGroupedCard {

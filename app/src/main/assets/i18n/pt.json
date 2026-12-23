@@ -799,5 +799,17 @@
 "No matching shortcuts": "No matching shortcuts",
 "Loaded {0} Vietnamese shortcuts": "Loaded {0} Vietnamese shortcuts",
 "e.g. h, wfh, or my addr": "e.g. h, wfh, or my addr",
-"Load 100 Vietnamese Shortcuts": "Load 100 Vietnamese Shortcuts"
+"Load 100 Vietnamese Shortcuts": "Load 100 Vietnamese Shortcuts",
+  "Themes": "Temas",
+  "Theme Store": "Loja de temas",
+  "Change the whole keyboard's look. Works offline.": "Muda todo o aspeto do teclado. Funciona offline.",
+  "Apply": "Aplicar",
+  "In Use": "Em uso",
+  "{0} is on": "{0} está ativado",
+  "Samsung Style": "Estilo Samsung",
+  "Gboard Style": "Estilo Gboard",
+  "The original look, with your own style settings": "O aspeto original, com as suas próprias definições de estilo",
+  "Number row, soft key shadows and a tool row": "Linha de números, sombras suaves e uma linha de ferramentas",
+  "Soft blue keys, round Enter and numbers on the top row": "Teclas azul-claras, Enter redondo e números na linha superior",
+  "Themes change the number row, comma and period keys and height too. Switch back to Jboard to get your own settings back.": "Os temas também mudam a linha de números, as teclas de vírgula e ponto e a altura. Volte ao Jboard para recuperar as suas definições."
 }

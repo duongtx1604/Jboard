@@ -76,6 +76,9 @@ class KeyboardPreferences(context: Context) {
     private val prefs: SharedPreferences =
         context.getSharedPreferences("jboard_prefs", Context.MODE_PRIVATE)
 
+    /** For lookups that need the app's files or assets (the store theme in use). */
+    internal val appContext: Context = context.applicationContext ?: context
+
     init {
         // A dozen in-memory lookups; only writes when an old build left something behind.
         purgeLegacyNetworkPrefs(prefs)
