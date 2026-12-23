@@ -153,6 +153,8 @@ class JboardKeyboardView @JvmOverloads constructor(
                 if (previewMode) refreshSize()
             }
         }
+    /** Theme Store previews: draw this many rows at 100% height, whatever the user's settings are. */
+    var previewRowCount: Int? = null
     var onKeyPicked: ((KeyDefinition) -> Unit)? = null
     var highlightedKeyId: String? = null
         set(value) { if (field != value) { field = value; invalidateGridCache(); invalidate() } }
@@ -268,7 +270,7 @@ class JboardKeyboardView @JvmOverloads constructor(
     private fun sizeKey(): String {
         val c = resources.configuration
         return "${fixedRowCount()}|${layout?.barHeightDp}|${layout?.keysBottomPaddingDp}|${heightFactor()}|${preferences.originalKeySize}|" +
-            "${effectiveBottomSpacingDp()}|$bottomInset|${c.screenWidthDp}x${c.screenHeightDp}|${c.orientation}|$previewMode|$previewLandscape"
+            "${layout?.model?.id}|$previewRowCount|${effectiveBottomSpacingDp()}|$bottomInset|${c.screenWidthDp}x${c.screenHeightDp}|${c.orientation}|$previewMode|$previewLandscape"
     }
 
     /** Call after size settings change so the next frame uses them. */
@@ -427,6 +429,9 @@ class JboardKeyboardView @JvmOverloads constructor(
     companion object {
         /** Upper bound on buffered swipe points (thinned 2:1 when reached; Rust resamples to 256). */
         const val MAX_GLIDE_POINTS = 2048
+        /** The small keys beside the space bar. */
+        private val MATH_SIGNS = setOf('+', '×', '÷', '=', '<', '>')
+        private val SIDE_PUNCTUATION = setOf(",", ".", "<", ">", "/", "@")
         /** How far a key dips with the Bounce animation (subtle: 7%). */
         const val BOUNCE_DOWN = 0.93f
     }
@@ -553,6 +558,7 @@ class JboardKeyboardView @JvmOverloads constructor(
 
     /** Keyboard Height, or Landscape Height when the phone is sideways and one is set. */
     private fun heightFactor(): Float {
+        if (previewRowCount != null) return 1f
         val l = preferences.landscapeHeightFactor
         return if (isLandscapeMode() && l > 0f) l else preferences.keyboardHeightFactor
     }
@@ -576,12 +582,17 @@ class JboardKeyboardView @JvmOverloads constructor(
     private fun effectiveBottomInset(): Float = bottomInset + effectiveBottomSpacingDp() * density
 
     /** Canonical row count locked by settings so switching layouts (ABC / 123 / Numpad / Cheonjiin) never changes keyboard height. */
-    private fun fixedRowCount(): Int = if (preferences.showNumberRow) 5 else 4
+    private fun fixedRowCount(): Int = previewRowCount ?: if (preferences.showNumberRow) 5 else 4
 
     /** Exact keyboard height in pixels derived strictly from current height settings. */
     fun computeFixedKeyboardHeightPx(): Int {
         val l = layout
         val rows = fixedRowCount()
+        l?.model?.let { m ->
+            // Sideways phones have no room for full-height keys: same shrink as Jboard's own.
+            val shrink = if (isShortLandscape()) targetRowHeightDp() / m.rowDp else 1f
+            return (m.keysHeightDp(rows) * shrink * heightFactor() * density + effectiveBottomInset()).roundToInt()
+        }
         val rowH = targetRowHeightDp() * density
         val gap = rowGapDp() * density
         val keysHeight = rows * rowH + (rows - 1) * gap + 8f * density + (l?.keysBottomPaddingDp ?: 6f) * density
@@ -687,7 +698,7 @@ class JboardKeyboardView @JvmOverloads constructor(
                 } else if (pk != null && !pk.bounds.isEmpty) {
                     val b = pk.bounds
                     canvas.save()
-                    canvas.clipOutRect(b.left - 1f, b.top - 1f, b.right + 1f, b.bottom + 2f * d)
+                    canvas.clipOutRect(b.left - 1f, b.top - 1f, b.right + 1f, b.bottom + (if (l.model != null) 3f else 2f) * d)
                     canvas.drawBitmap(cached, 0f, 0f, null)
                     canvas.restore()
                     drawKey(canvas, l, pk, pressed = true, radius, d)
@@ -701,6 +712,7 @@ class JboardKeyboardView @JvmOverloads constructor(
                 if (popupOverlay == null && !previewMode) {
                     val p = pressedKey
                     if (p != null && letterPreviewOn() && !isGliding && !isTrackpadMode && accentItems == null) {
+                        magnifierPopup.model = l.model; magnifierPopup.modelTypeface = modelTypeface()
                         magnifierPopup.draw(canvas, p, currentTheme, d, width.toFloat())
                         if (magnifierPopup.isAnimating()) postInvalidateOnAnimation()
                     }
@@ -768,7 +780,8 @@ class JboardKeyboardView @JvmOverloads constructor(
         if (popupOverlay == null && !previewMode) {
             val p = pressedKey
             if (p != null && letterPreviewOn() && !isGliding && !isTrackpadMode && accentItems == null) {
-                magnifierPopup.draw(canvas, p, currentTheme, d, width.toFloat())
+                magnifierPopup.model = l.model; magnifierPopup.modelTypeface = modelTypeface()
+                        magnifierPopup.draw(canvas, p, currentTheme, d, width.toFloat())
                 if (magnifierPopup.isAnimating()) postInvalidateOnAnimation()
             }
         }
@@ -777,9 +790,172 @@ class JboardKeyboardView @JvmOverloads constructor(
     private fun styleFor(key: KeyDefinition): KeyStyle? =
         if (appearance.isStock) null else appearance.perKey[KeyIds.idFor(key)]
 
+    /** The store theme's font, or the user's own Key Font when one is picked; null without a theme. */
+    fun modelTypeface(medium: Boolean = false): Typeface? {
+        val m = layout?.model ?: return null
+        if (preferences.keyFont != "system") return Motion.keyTypeface
+        return if (medium) com.jboard.keyboard.theme.ModelFonts.medium(context, m) else com.jboard.keyboard.theme.ModelFonts.regular(context, m)
+    }
+
+    private fun drawModelText(canvas: Canvas, text: String, cx: Float, cy: Float, color: Int, size: Float, lift: Float = 0f, medium: Boolean = false, bold: Boolean = false) {
+        textPaint.color = color
+        textPaint.textSize = size
+        textPaint.typeface = if (com.jboard.keyboard.emoji.EmojiTextView.isEmoji(text))
+            com.jboard.keyboard.emoji.EmojiTextView.getBundledTypeface(context) ?: Motion.keyTypeface else modelTypeface(medium) ?: Motion.keyTypeface
+        textPaint.isFakeBoldText = bold
+        val fm = textPaint.fontMetrics
+        canvas.drawText(text, cx, cy - (fm.ascent + fm.descent) / 2f - lift, textPaint)
+        textPaint.isFakeBoldText = false
+    }
+
+    /** An icon at its own dp size (28 dp for the wide ⌫), scaled with the keys. */
+    private fun drawModelIcon(canvas: Canvas, m: com.jboard.keyboard.theme.KeyboardModel, what: String, cx: Float, cy: Float, sizeDp: Float, scale: Float, color: Int) =
+        drawIcon(canvas, m.icon(what), cx, cy, sizeDp * density * scale, color)
+
+    /** A key in a store theme's shape. */
+    private fun drawModelKey(canvas: Canvas, l: KeyboardLayout, m: com.jboard.keyboard.theme.KeyboardModel, key: KeyDefinition, pressed: Boolean, d: Float) {
+        val b = key.bounds
+        val t = currentTheme
+        val style = styleFor(key)
+        // Labels shrink with a lower keyboard, and grow only a little with a taller one.
+        val scale = (l.rowHeight / (m.rowDp * d)).coerceIn(0.6f, 1.15f)
+        val lastRow = l.rows.last()
+        val inBottomRow = lastRow.any { it === key }
+        val pill = m.pillEnds && inBottomRow &&
+            (key.keyType == KeyType.RETURN || key.keyType == KeyType.SWITCH_NUMERIC || key.keyType == KeyType.SWITCH_ALPHA)
+        val radius = if (pill) minOf(b.width(), b.height()) / 2f else m.radiusDp * d
+
+        if (isTrackpadMode) {
+            keyBgPaint.color = t.keyBackground
+            canvas.drawRoundRect(b, radius, radius, keyBgPaint)
+            return
+        }
+        val plainFunction = m.commaFirst && inBottomRow && (key.keyType == KeyType.GLOBE || key.keyType == KeyType.BAR_ACTION)
+        val function = key.isModifier() && !plainFunction ||
+            m.commaFirst && inBottomRow && key.keyType == KeyType.CHARACTER && key.label in SIDE_PUNCTUATION
+
+        if (m.softShadow && Color.alpha(t.keyShadow) != 0) {
+            // Six faint layers: darkest right under the key, gone after about 2 dp.
+            keyShadowPaint.color = t.keyShadow
+            for (i in 6 downTo 1) {
+                keyShadowPaint.alpha = Color.alpha(t.keyShadow) * (8 - i) / 24
+                shadowRect.set(b.left, b.top + i * 0.36f * d, b.right, b.bottom + i * 0.36f * d)
+                canvas.drawRoundRect(shadowRect, radius, radius, keyShadowPaint)
+            }
+        }
+        var surface = when {
+            function -> if (pressed) t.modifierKeyBackgroundPressed else t.modifierKeyBackground
+            pressed -> t.keyBackgroundPressed
+            else -> t.keyBackground
+        }
+        if (style?.tint != null) surface = ColorMath.mix(surface, style.tint, style.tintStrength + if (pressed) 0.15f else 0f)
+        keyBgPaint.color = surface
+        canvas.drawRoundRect(b, radius, radius, keyBgPaint)
+        style?.imagePath?.let { path -> imageShaderFor(key, path)?.let { shader ->
+            imagePaint.shader = shader
+            imagePaint.alpha = if (pressed) 170 else 255
+            canvas.drawRoundRect(b, radius, radius, imagePaint)
+        } }
+        if ((t.glassKeys && !appearance.isStock) || (style != null && style.glass && (style.tint != null || style.imagePath != null))) drawGlass(canvas, b, radius, d)
+        if (previewMode && highlightedKeyId != null && highlightedKeyId == KeyIds.idFor(key)) {
+            highlightPaint.color = t.accentBlue
+            highlightPaint.strokeWidth = 2.5f * d
+            tmpRect.set(b); tmpRect.inset(-1.5f * d, -1.5f * d)
+            canvas.drawRoundRect(tmpRect, radius + 1.5f * d, radius + 1.5f * d, highlightPaint)
+        }
+        if (style?.hideLabel == true) return
+
+        var fg = style?.textColor ?: when {
+            style?.tint != null -> ColorMath.contrastText(ColorMath.withAlpha(surface, 0xFF))
+            function && t.modifierText != 0 -> t.modifierText
+            else -> t.textPrimary
+        }
+        if (pressed && m.dimPressedLabel && !function && key.keyType == KeyType.CHARACTER) fg = ColorMath.withAlpha(fg, 0x4C)
+        val cx = b.centerX(); val cy = b.centerY()
+        when (key.keyType) {
+            KeyType.SHIFT -> {
+                val on = l.mode == KeyboardMode.UPPERCASE || l.mode == KeyboardMode.CAPS_LOCK
+                val icon = if (l.mode == KeyboardMode.CAPS_LOCK) "shift_caps" else if (on) "shift_on" else "shift"
+                drawModelIcon(canvas, m, icon, cx, cy, 24f, scale, if (on && t.shiftActive != 0 && style?.textColor == null) t.shiftActive else fg)
+            }
+            KeyType.DELETE -> drawModelIcon(canvas, m, "backspace", cx, cy, if (m.pillEnds) 28f else 24f, scale, fg)
+            KeyType.GLOBE -> drawModelIcon(canvas, m, "globe", cx, cy, 24f, scale, fg)
+            KeyType.EMOJI -> drawModelIcon(canvas, m, "emoji", cx, cy, 24f, scale, fg)
+            KeyType.DICTATION -> drawIcon(canvas, if (l.micIsTools) "ic_more_vert" else if (l.micIsTranslate) "ic_translate" else "ic_dictation", cx, cy, 22f * d * scale, fg)
+            KeyType.BAR_ACTION -> if (key.label == TopBarSlotCatalog.ACTION_NUMPAD) {
+                val size = 14f * d * scale
+                drawModelText(canvas, "1 2", cx, cy - size * 0.5f, fg, size, medium = true, bold = true)
+                drawModelText(canvas, "3 4", cx, cy + size * 0.5f, fg, size, medium = true, bold = true)
+            } else TopBarSlotCatalog.drawableNameFor(key.label)?.let { drawIcon(canvas, it, cx, cy, 22f * d * scale, fg) }
+            KeyType.RETURN -> when (l.returnKeyLabel.lowercase()) {
+                "return", "↵" -> drawModelIcon(canvas, m, "return", cx, cy, 24f, scale, fg)
+                "search" -> drawIcon(canvas, "ic_search", cx, cy, 22f * d * scale, fg)
+                else -> drawModelText(canvas, tr(l.returnKeyLabel), cx, cy, fg, 14.5f * d * scale, medium = true)
+            }
+            KeyType.SPACE -> {
+                val custom = l.spaceText?.takeIf { it.isNotBlank() }
+                if (key === lastRow.firstOrNull { it.keyType == KeyType.SPACE }) {
+                    textPaint.textSize = m.spaceDp * d * scale
+                    textPaint.typeface = modelTypeface() ?: Motion.keyTypeface
+                    spaceTextPaint.set(textPaint)
+                    val shown = TextUtils.ellipsize(custom ?: spaceLabel(l.language), spaceTextPaint, (b.width() - 16f * d).coerceAtLeast(0f), TextUtils.TruncateAt.END)
+                    drawModelText(canvas, shown.toString(), cx, cy, fg, m.spaceDp * d * scale)
+                }
+            }
+            KeyType.SWITCH_NUMERIC, KeyType.SWITCH_ALPHA, KeyType.SWITCH_SYMBOL -> {
+                // Gboard's page key (in ⇧'s place) is a bit larger and bolder than its 123 pill.
+                val pageKey = m.pillEnds && !inBottomRow
+                val size = if (!pageKey) m.switchDp else if (key.keyType == KeyType.SWITCH_SYMBOL) m.switchDp * 1.22f else m.switchDp * 1.08f
+                drawModelText(canvas, key.label, cx, cy, fg, size * d * scale, (if (pageKey) m.symbolLiftDp else m.switchLiftDp) * d * scale, medium = true, bold = pageKey)
+            }
+            else -> {
+                val punctuation = inBottomRow && key.label in SIDE_PUNCTUATION
+                val shape = key.label[0] in '\u25A0'..'\u26FF' || key.label[0] == '《' || key.label[0] == '》'
+                val numberRow = l.rows.size >= 5 && l.rows.first().any { it === key }
+                val size = when {
+                    punctuation -> m.commaDp
+                    key.label.length > 1 -> m.letterDp * 0.75f
+                    numberRow || key.label[0].isDigit() -> m.digitDp
+                    key.label[0].isUpperCase() -> m.capitalDp
+                    key.label[0].isLetter() || key.label[0] in MATH_SIGNS -> m.letterDp
+                    shape -> m.symbolDp * 0.78f
+                    else -> m.symbolDp
+                } * d * scale
+                val lift = if (key.label.length == 1 && key.label[0].isUpperCase()) m.capitalLiftDp * d * scale
+                    else if (key.label.length == 1 && key.label[0].isLetter()) m.letterLiftDp * d * scale else if (punctuation) 0f else m.symbolLiftDp * d * scale
+                val face = punctuation && key.label == "," && m.commaEmoji && lastRow.none { it.keyType == KeyType.SWITCH_ALPHA }
+                if (face) {
+                    drawModelIcon(canvas, m, "emoji", cx, cy - 8.1f * d * scale, 13.2f, scale, fg)
+                    drawModelText(canvas, key.label, cx, cy + 3f * d * scale, fg, size)
+                } else drawModelText(canvas, if (key.label == "-" && !m.pillEnds) "–" else key.label, cx, cy, fg, size, lift, bold = shape)
+                key.secondaryLabel?.let { hint ->
+                    tagPaint.color = t.textSecondary
+                    tagPaint.textSize = 10.2f * d * scale
+                    tagPaint.typeface = modelTypeface(medium = true) ?: tagTypeface
+                    tagPaint.textAlign = Paint.Align.CENTER
+                    canvas.drawText(hint, b.right - 4.6f * d, b.top + 10.7f * d * scale, tagPaint)
+                    tagPaint.textAlign = Paint.Align.RIGHT
+                }
+            }
+        }
+    }
+
+    private var spaceLabelFor: com.jboard.keyboard.layout.LanguageLayout? = null
+    private var spaceLabelText = ""
+    /** The keyboard's language in its own words ("Tiếng Việt", "한국어"). */
+    private fun spaceLabel(lang: com.jboard.keyboard.layout.LanguageLayout): String {
+        if (spaceLabelFor != lang) {
+            val loc = java.util.Locale.forLanguageTag(lang.localeCode.replace('_', '-'))
+            spaceLabelText = loc.getDisplayLanguage(loc).replaceFirstChar { if (it.isLowerCase()) it.titlecase(loc) else it.toString() }
+            spaceLabelFor = lang
+        }
+        return spaceLabelText
+    }
+
     private fun drawKey(canvas: Canvas, l: KeyboardLayout, key: KeyDefinition, pressed: Boolean, radius: Float, d: Float) {
         val b = key.bounds
         if (b.isEmpty) return
+        l.model?.let { drawModelKey(canvas, l, it, key, pressed, d); return }
         val t = currentTheme
         val retLabel = l.returnKeyLabel.lowercase()
         val blueReturn = key.keyType == KeyType.RETURN && (retLabel == "search" || retLabel == "go" || retLabel == "send" || retLabel == "insert")
@@ -1067,6 +1243,15 @@ class JboardKeyboardView @JvmOverloads constructor(
                 pressedKey = null
                 invalidate()
                 actionListener?.onGlobeLongPress(anchor)
+            }
+            key.keyType == KeyType.CHARACTER && key.label == "," && l.model?.commaEmoji == true && !previewMode &&
+                l.rows.last().none { it.keyType == KeyType.SWITCH_ALPHA } -> {
+                longPressConsumed = true
+                popupOverlay?.hideMagnifier()
+                longPressHaptic()
+                pressedKey = null
+                invalidate()
+                actionListener?.onEmojiPickerRequested()
             }
             key.keyType == KeyType.CHARACTER && key.label == "." && !previewMode -> {
                 longPressConsumed = true

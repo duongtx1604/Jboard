@@ -80,3 +80,12 @@ Rebuild with `python3 tools/build_dictionaries.py <SymSpell files dir> <main_en_
 ## Unicode emoji data
 
 `app/src/main/assets/emoji/emoji.tsv` is generated from Unicode's `emoji-test.txt` (version 16.0), © Unicode, Inc., used under the [Unicode License v3](https://www.unicode.org/license.txt).
+
+## Theme fonts and icons
+
+- `app/src/main/assets/themes/fonts/model_g_regular.ttf` and `model_g_medium.ttf`: a Latin, Greek and Cyrillic
+  subset of the Google Sans fonts, © 2025 The Google Sans Project Authors
+  (https://github.com/googlefonts/googlesans), under the SIL Open Font License 1.1 (`themes/fonts/OFL.txt`).
+  The subsets carry their own internal name; no affiliation with Google is implied.
+- `ic_gk_globe.xml`, `ic_gk_settings.xml` and `ic_gk_translate.xml` are Material Icons (Apache License 2.0).
+  The other `ic_sk_*` / `ic_gk_*` icons were drawn for Jboard.

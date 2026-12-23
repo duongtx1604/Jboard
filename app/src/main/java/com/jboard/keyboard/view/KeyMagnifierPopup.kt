@@ -23,6 +23,11 @@ class KeyMagnifierPopup {
         textAlign = Paint.Align.CENTER
     }
 
+    /** The store theme's bubble, or null for Jboard's own; [modelTypeface] is its font. */
+    var model: com.jboard.keyboard.theme.KeyboardModel? = null
+    var modelTypeface: Typeface? = null
+    private val modelRect = RectF()
+
     private var activeKey: KeyDefinition? = null
     private var pressStartTime: Long = 0L
     private val edgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
@@ -59,6 +64,7 @@ class KeyMagnifierPopup {
         if (key.isModifier() || key.label.length > 2) return
         val d = density
         val b = key.bounds
+        model?.let { drawModel(canvas, it, key, theme, d, viewWidth); return }
         val left: Float
         val right: Float
         val top: Float
@@ -148,6 +154,33 @@ class KeyMagnifierPopup {
         val cy = (top + shoulder) / 2f + 1f * d
         canvas.drawText(key.label, (left + right) / 2f, cy - (fm.ascent + fm.descent) / 2f, textPaint)
         canvas.restore()
+    }
+
+    /** A plain rounded box or circle floating above the key. */
+    private fun drawModel(canvas: Canvas, m: com.jboard.keyboard.theme.KeyboardModel, key: KeyDefinition, theme: ThemeColors, d: Float, viewWidth: Float) {
+        val p = m.popup
+        val b = key.bounds
+        val w = p.widthDp * d
+        val left = (b.centerX() - w / 2f).coerceIn(2f * d, maxOf(2f * d, viewWidth - 2f * d - w))
+        val bottom = b.top - p.gapDp * d
+        modelRect.set(left, bottom - p.heightDp * d, left + w, bottom)
+        val r = p.radiusDp * d
+        for (i in 3 downTo 1) {
+            shadowPaint.color = android.graphics.Color.argb(if (theme.isDark) 26 else 12, 0, 0, 0)
+            canvas.save()
+            canvas.translate(0f, i * 0.8f * d)
+            canvas.drawRoundRect(modelRect, r, r, shadowPaint)
+            canvas.restore()
+        }
+        bubblePaint.color = theme.popupBackground
+        canvas.drawRoundRect(modelRect, r, r, bubblePaint)
+        textPaint.color = theme.textPrimary
+        textPaint.textSize = p.textDp * d
+        textPaint.typeface = if (com.jboard.keyboard.emoji.EmojiTextView.isEmoji(key.label))
+            com.jboard.keyboard.emoji.EmojiTextView.loadedTypeface() ?: Typeface.DEFAULT
+            else modelTypeface ?: Motion.keyTypeface
+        val fm = textPaint.fontMetrics
+        canvas.drawText(key.label, modelRect.centerX(), modelRect.centerY() + p.dropDp * d - (fm.ascent + fm.descent) / 2f, textPaint)
     }
 
     companion object {

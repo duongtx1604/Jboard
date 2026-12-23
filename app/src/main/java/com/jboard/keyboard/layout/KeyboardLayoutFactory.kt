@@ -125,7 +125,8 @@ object KeyboardLayoutFactory {
         customLetters: String? = null,
         customNumbers: String? = null,
         customSymbolPage: String? = null,
-        koreanLongPressTense: Boolean = true
+        koreanLongPressTense: Boolean = true,
+        model: com.jboard.keyboard.theme.KeyboardModel? = null
     ): KeyboardLayout {
         val bottom = BottomRowSpec(showPeriodKey, emojiInRow, dictationInRow, split, globeInRow, showCommaKey, web = fieldKind)
         val upper = mode == KeyboardMode.UPPERCASE || mode == KeyboardMode.CAPS_LOCK
@@ -134,11 +135,13 @@ object KeyboardLayoutFactory {
         val mySymbols = CustomLayouts.parse(customSymbolPage)
         var rows = when (mode) {
             KeyboardMode.NUMERIC -> when {
+                myNumbers == null && model != null -> modelPageRows(model, model.page1, language, firstPage = true, bottom)
                 myNumbers != null -> customPageRows(myNumbers, KeyDefinition(code = -3, label = if (gboardSymbols) "=\\<" else "#+=", keyType = KeyType.SWITCH_SYMBOL, weight = 1.4f), bottom)
                 gboardSymbols -> createGboardNumericRows(bottom)
                 else -> createNumericRows(bottom)
             }
             KeyboardMode.SYMBOL -> when {
+                mySymbols == null && model != null -> modelPageRows(model, model.page2, language, firstPage = false, bottom)
                 mySymbols != null -> customPageRows(mySymbols, KeyDefinition(code = -2, label = if (gboardSymbols) "?123" else "123", keyType = KeyType.SWITCH_NUMERIC, weight = 1.4f), bottom)
                 gboardSymbols -> createGboardSymbolRows(bottom)
                 else -> createSymbolRows(bottom)
@@ -156,6 +159,7 @@ object KeyboardLayoutFactory {
                     koreanLongPressTense = koreanLongPressTense
                 )
         }
+        if (model != null && mode != KeyboardMode.NUMPAD) rows = modelBottomRow(model, rows, secondPage = mode == KeyboardMode.SYMBOL)
         // Link / email fields: "." holds the web endings (.com, .org…), on every page except Numpad.
         if (fieldKind != FIELD_TEXT && mode != KeyboardMode.NUMPAD) rows = rows.map { row -> row.map { k ->
             if (k.keyType == KeyType.CHARACTER && k.label == ".") k.copy(accents = WEB_ENDINGS) else k } }
@@ -184,10 +188,54 @@ object KeyboardLayoutFactory {
             rows = applyHints(rows, numberHints, symbolHints && myLetters == null && letterRows(language, false).size == 3, customHints)
 
         return KeyboardLayout(rows, mode, language).apply {
+            this.model = model
             this.oneHandedMode = oneHandedMode
             this.returnKeyLabel = returnKeyLabel
             this.split = split && mode != KeyboardMode.NUMPAD
         }
+    }
+
+    private fun currencyFor(language: LanguageLayout): String = when (language) {
+        LanguageLayout.VIETNAMESE -> "₫"
+        LanguageLayout.KOREAN -> "₩"
+        else -> "$"
+    }
+
+    /** A store theme's symbol page. ¤ is the local currency; where that would repeat a sign it becomes $ (or ₩). */
+    private fun modelPageRows(
+        model: com.jboard.keyboard.theme.KeyboardModel, page: List<String>, language: LanguageLayout, firstPage: Boolean, bottom: BottomRowSpec
+    ): List<List<KeyDefinition>> {
+        val local = currencyFor(language)
+        val money = if (firstPage) local else if (local == "$") "₩" else "$"
+        // Samsung's own ¤ key on its last row stays the generic currency sign.
+        val rows = page.mapIndexed { i, r -> r.map { c -> if (c == '¤' && !(i == page.lastIndex && !firstPage)) money else c.toString() } }
+        fun key(s: String) = KeyDefinition(code = s.codePointAt(0), label = s, keyType = KeyType.CHARACTER, accents = ACCENTS_MAP[s[0]] ?: emptyList())
+        val turn = if (firstPage) KeyDefinition(code = -3, label = model.page1Label, keyType = KeyType.SWITCH_SYMBOL, weight = 1.4f)
+            else KeyDefinition(code = -2, label = model.page2Label, keyType = KeyType.SWITCH_NUMERIC, weight = 1.4f)
+        val last = listOf(turn) + rows.last().map { key(it) } + KeyDefinition(code = -5, label = "⌫", keyType = KeyType.DELETE, weight = 1.4f)
+        val abc = KeyDefinition(code = -1, label = "ABC", keyType = KeyType.SWITCH_ALPHA, weight = 1.35f)
+        return rows.dropLast(1).map { r -> r.map { key(it) } } + listOf(last, bottomRow(abc, bottom))
+    }
+
+    /** The bottom row in the theme's order and with its labels. */
+    private fun modelBottomRow(model: com.jboard.keyboard.theme.KeyboardModel, rows: List<List<KeyDefinition>>, secondPage: Boolean): List<List<KeyDefinition>> {
+        val onSymbols = rows.last().any { it.keyType == KeyType.SWITCH_ALPHA }
+        val row = rows.last().map { k ->
+            when {
+                k.keyType == KeyType.SWITCH_NUMERIC -> k.copy(label = model.numericLabel)
+                k.keyType == KeyType.GLOBE && onSymbols && model.numpadKey ->
+                    KeyDefinition(code = -15, label = com.jboard.keyboard.settings.TopBarSlotCatalog.ACTION_NUMPAD, keyType = KeyType.BAR_ACTION)
+                else -> k
+            }
+        }.toMutableList()
+        val comma = row.indexOfFirst { it.label == "," && it.keyType == KeyType.CHARACTER }
+        if (model.commaFirst && comma > 1) row.add(1, row.removeAt(comma))
+        val ends = model.page2Ends
+        if (secondPage && ends != null) row.replaceAll { k ->
+            val to = if (k.keyType != KeyType.CHARACTER) null else if (k.label == ",") ends.first else if (k.label == ".") ends.second else null
+            if (to == null) k else KeyDefinition(code = to[0].code, label = to, keyType = KeyType.CHARACTER)
+        }
+        return rows.dropLast(1) + listOf(row)
     }
 
     /** Characters (emoji included) of the user's symbols row, at most 10. */

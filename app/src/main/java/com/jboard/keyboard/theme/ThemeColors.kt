@@ -43,7 +43,15 @@ data class ThemeColors(
     /** Draw keys with the Liquid Glass sheen + rim (custom themes). */
     val glassKeys: Boolean = false,
     /** Colour of the separators between predictions. */
-    val separator: Int = if (isDark) 0x33FFFFFF else 0x24000000
+    val separator: Int = if (isDark) 0x33FFFFFF else 0x24000000,
+    /** Store themes: label colour of function keys (0 = same as [textPrimary]). */
+    val modifierText: Int = 0,
+    /** Store themes: the Shift icon while Shift is on (0 = no change). */
+    val shiftActive: Int = 0,
+    /** Store themes: the middle suggestion (0 = like the others). */
+    val suggestionHighlight: Int = 0,
+    /** Store themes: disc behind the tools above the keys. */
+    val toolDisc: Int = 0
 ) {
     companion object {
         val Light = ThemeColors(
