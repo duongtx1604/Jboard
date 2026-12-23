@@ -7,14 +7,15 @@ class KeyboardTheme(private val context: Context) {
 
     private val store = AppearanceStore(context)
 
-    /** Stock light/dark palette for [mode], without user customisation. */
-    fun resolveBase(mode: ThemeMode): ThemeColors = when (mode) {
-        ThemeMode.LIGHT -> ThemeColors.Light
-        ThemeMode.DARK -> ThemeColors.Dark
-        ThemeMode.SYSTEM -> {
-            val night = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
-            if (night == Configuration.UI_MODE_NIGHT_YES) ThemeColors.Dark else ThemeColors.Light
+    /** Light/dark palette for [mode] (the store theme's, else stock), without user customisation. */
+    fun resolveBase(mode: ThemeMode): ThemeColors {
+        val dark = when (mode) {
+            ThemeMode.LIGHT -> false
+            ThemeMode.DARK -> true
+            ThemeMode.SYSTEM ->
+                (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
         }
+        return ThemeLibrary.active(context)?.colors(dark) ?: if (dark) ThemeColors.Dark else ThemeColors.Light
     }
 
     /** Final palette: stock iOS colours with the user's theme/tint applied (if enabled). */

@@ -57,6 +57,8 @@ class KeyPopupOverlayView(context: Context) : View(context) {
         this.keyboardView = originView
         this.activeKey = key
         this.isLongPress = false
+        magnifierPopup.model = originView.layout?.model
+        magnifierPopup.modelTypeface = originView.modelTypeface()
         magnifierPopup.onKeyDown(key)
         invalidate()
     }

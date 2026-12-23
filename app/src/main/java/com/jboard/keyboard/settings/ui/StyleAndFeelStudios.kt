@@ -130,7 +130,7 @@ internal fun backgroundOverGlassTintNote(hasBackgroundPicture: Boolean, config: 
         null
     }
 
-private fun studioToast(context: android.content.Context, text: String) =
+internal fun studioToast(context: android.content.Context, text: String) =
     Toast.makeText(context, tr(text), Toast.LENGTH_SHORT).show()
 
 /**

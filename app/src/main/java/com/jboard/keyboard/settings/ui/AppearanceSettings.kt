@@ -140,6 +140,7 @@ internal fun buildPreviewLayoutSpec(
     val below = prefs.keysBelowKeyboard
     val tools = prefs.toolsKey && !below
     return listOf(
+        com.jboard.keyboard.theme.ThemeLibrary.activeId(prefs.appContext),
         rows,
         below,
         tools,
@@ -179,6 +180,19 @@ internal fun createPreviewLayout(
     val tools = prefs.toolsKey && !below
     val split = effectivePreviewSplit(prefs, previewLandscape)
     val oneHanded = effectivePreviewOneHandedMode(prefs, previewLandscape)
+    val model = com.jboard.keyboard.theme.ThemeLibrary.activeModel(prefs.appContext)
+    if (model != null) return KeyboardLayoutFactory.createLayout(
+        LanguageLayout.QWERTY,
+        KeyboardMode.LOWERCASE,
+        oneHandedMode = oneHanded,
+        showNumberRow = prefs.showNumberRow,
+        showCommaKey = prefs.showCommaKey,
+        showPeriodKey = prefs.showPeriodKey,
+        numberHints = prefs.longPressNumbers,
+        customRows = rows,
+        split = split,
+        model = model
+    ).also { applyPreviewLayoutSettings(it, prefs, previewLandscape) }
     return KeyboardLayoutFactory.createLayout(
         LanguageLayout.QWERTY,
         KeyboardMode.LOWERCASE,
@@ -226,6 +240,9 @@ internal fun applyPreviewLayoutSettings(
         14f * prefs.spaceBelowPercent / 100f
     } else {
         32f + 14f * prefs.spaceBelowPercent / 100f
+    }
+    if (l.model != null) {
+        l.barLeftKey = null; l.barLeftAction = null; l.barRightAction = null; l.barHeightDp = 0f
     }
     l.keysBottomPaddingDp = 2f + 4f * prefs.spaceBelowPercent / 100f
     l.originalKeySize = prefs.originalKeySize
@@ -287,6 +304,7 @@ internal fun configureTopBarPreviewStrip(
     prefs: KeyboardPreferences,
     theme: ThemeColors
 ) {
+    strip.model = com.jboard.keyboard.theme.ThemeLibrary.activeModel(strip.context)
     strip.applyTheme(theme)
     strip.setTopBarSlots(prefs.topBarSlots)
     val active = HashSet<String>(3)

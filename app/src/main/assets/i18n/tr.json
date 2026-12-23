@@ -799,5 +799,17 @@
 "No matching shortcuts": "No matching shortcuts",
 "Loaded {0} Vietnamese shortcuts": "Loaded {0} Vietnamese shortcuts",
 "e.g. h, wfh, or my addr": "e.g. h, wfh, or my addr",
-"Load 100 Vietnamese Shortcuts": "Load 100 Vietnamese Shortcuts"
+"Load 100 Vietnamese Shortcuts": "Load 100 Vietnamese Shortcuts",
+  "Themes": "Temalar",
+  "Theme Store": "Tema Mağazası",
+  "Change the whole keyboard's look. Works offline.": "Tüm klavyenin görünümünü değiştirir. Çevrimdışı çalışır.",
+  "Apply": "Uygula",
+  "In Use": "Kullanımda",
+  "{0} is on": "{0} açık",
+  "Samsung Style": "Samsung Stili",
+  "Gboard Style": "Gboard Stili",
+  "The original look, with your own style settings": "Kendi stil ayarlarınızla orijinal görünüm",
+  "Number row, soft key shadows and a tool row": "Sayı satırı, yumuşak tuş gölgeleri ve araç satırı",
+  "Soft blue keys, round Enter and numbers on the top row": "Açık mavi tuşlar, yuvarlak Enter ve üst satırda sayılar",
+  "Themes change the number row, comma and period keys and height too. Switch back to Jboard to get your own settings back.": "Temalar sayı satırını, virgül ve nokta tuşlarını ve yüksekliği de değiştirir. Kendi ayarlarınızı geri almak için Jboard'a dönün."
 }

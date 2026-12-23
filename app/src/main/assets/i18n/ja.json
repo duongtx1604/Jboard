@@ -799,5 +799,17 @@
 "No matching shortcuts": "No matching shortcuts",
 "Loaded {0} Vietnamese shortcuts": "Loaded {0} Vietnamese shortcuts",
 "e.g. h, wfh, or my addr": "e.g. h, wfh, or my addr",
-"Load 100 Vietnamese Shortcuts": "Load 100 Vietnamese Shortcuts"
+"Load 100 Vietnamese Shortcuts": "Load 100 Vietnamese Shortcuts",
+  "Themes": "テーマ",
+  "Theme Store": "テーマストア",
+  "Change the whole keyboard's look. Works offline.": "キーボード全体の見た目を変更します。オフラインで使えます。",
+  "Apply": "適用",
+  "In Use": "使用中",
+  "{0} is on": "{0}をオンにしました",
+  "Samsung Style": "Samsung風",
+  "Gboard Style": "Gboard風",
+  "The original look, with your own style settings": "元の見た目に自分のスタイル設定を適用",
+  "Number row, soft key shadows and a tool row": "数字の行、やわらかいキーの影、ツールの行",
+  "Soft blue keys, round Enter and numbers on the top row": "淡い青のキー、丸いEnter、上の行に数字",
+  "Themes change the number row, comma and period keys and height too. Switch back to Jboard to get your own settings back.": "テーマは数字の行、カンマとピリオドのキー、高さも変更します。Jboardに戻すと自分の設定が元に戻ります。"
 }

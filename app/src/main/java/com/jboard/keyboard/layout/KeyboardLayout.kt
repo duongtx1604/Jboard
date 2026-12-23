@@ -25,6 +25,9 @@ class KeyboardLayout(
     var oneHandedMode: OneHandedMode = OneHandedMode.NORMAL
     var returnKeyLabel: String = "return"
 
+    /** The store theme's key shapes and sizes, or null for Jboard's own. */
+    var model: com.jboard.keyboard.theme.KeyboardModel? = null
+
     /** Two halves pushed to the screen edges (wide screens & landscape). */
     var split: Boolean = false
 
@@ -211,7 +214,10 @@ class KeyboardLayout(
         keyArea.set(effLeft, topPadding, effLeft + effWidth, keysBottom)
 
         var y = topPadding
-        if (isWeightedGrid) {
+        val m = model
+        if (m != null && !isWeightedGrid && !effectiveSplit) {
+            measureModel(m, effLeft, effWidth, viewHeight - bottomInset, density)
+        } else if (isWeightedGrid) {
             val rowWidth = effWidth - sideMargin * 2
             val x0 = effLeft + sideMargin
             measureWeightedGrid(x0, y, rowWidth, gap, rowGap)
@@ -273,6 +279,61 @@ class KeyboardLayout(
         barLeftActionKey.bounds.set(globeButtonBounds); barLeftActionKey.touchBounds.set(globeButtonBounds)
         barRightActionKey.bounds.set(dictationButtonBounds); barRightActionKey.touchBounds.set(dictationButtonBounds)
         layoutMenuKeyDefinition.bounds.set(layoutMenuButtonBounds); layoutMenuKeyDefinition.touchBounds.set(layoutMenuButtonBounds)
+    }
+
+    /** Rows placed with a store theme's sizes, stretched evenly to the keyboard's height. */
+    private fun measureModel(m: com.jboard.keyboard.theme.KeyboardModel, left: Float, width: Float, height: Float, density: Float) {
+        val scale = height / m.keysHeightDp(rows.size)
+        val gap = m.keyGapDp * density
+        val side = (m.sideMarginDp + extraSideDp.coerceIn(0f, 160f)) * density
+        val rowGap = m.rowGapDp * scale
+        val x0 = left + side
+        val rowWidth = width - side * 2
+        val hasNumberRow = rows.size >= 5
+        val cols = maxOf(10, rows[if (hasNumberRow) 1 else 0].size)
+        val base = (rowWidth - gap * (cols - 1)) / cols
+        val step = base + gap
+        var y = m.topPadDp * scale
+        for ((i, row) in rows.withIndex()) {
+            rowHeight = m.rowHeightDp(i, rows.size) * scale
+            val type = logicalRowType(i, hasNumberRow)
+            val ends = row.size >= 3 && row.last().keyType == KeyType.DELETE && row.first().keyType != KeyType.CHARACTER
+            when {
+                row.isEmpty() -> Unit
+                type == 3 && ends -> {
+                    val n = row.size - 2
+                    val letters = minOf(base, (rowWidth - 2 * (base + gap) - (n - 1) * gap) / n)
+                    val middle = n * letters + (n - 1) * gap
+                    val end = minOf(m.shiftUnits * step - gap, (rowWidth - middle) / 2f - gap)
+                    setKeyBounds(row.first(), x0, y, end, rowHeight, gap, rowGap)
+                    var x = x0 + (rowWidth - middle) / 2f
+                    for (k in row.subList(1, row.size - 1)) { setKeyBounds(k, x, y, letters, rowHeight, gap, rowGap); x += step - base + letters }
+                    setKeyBounds(row.last(), x0 + rowWidth - end, y, end, rowHeight, gap, rowGap)
+                }
+                type == 4 -> {
+                    val widths = row.map { k ->
+                        when (k.keyType) {
+                            KeyType.SPACE -> null
+                            KeyType.SWITCH_NUMERIC, KeyType.SWITCH_ALPHA -> m.switchUnits * step - gap
+                            KeyType.RETURN -> m.returnUnits * step - gap
+                            else -> base
+                        }
+                    }
+                    val spaces = widths.count { it == null }.coerceAtLeast(1)
+                    val space = ((rowWidth - widths.filterNotNull().sum() - gap * (row.size - 1)) / spaces).coerceAtLeast(base)
+                    var x = x0
+                    for ((j, k) in row.withIndex()) {
+                        val w = widths[j] ?: space
+                        setKeyBounds(k, x, y, w, rowHeight, gap, rowGap)
+                        x += w + gap
+                    }
+                }
+                else -> placeRow(row, type, x0, y, rowWidth, base, gap, rowGap)
+            }
+            y += rowHeight + rowGap
+        }
+        // Label sizes and the touch model follow the letter rows.
+        rowHeight = m.rowDp * scale
     }
 
     private fun measureWeightedGrid(
