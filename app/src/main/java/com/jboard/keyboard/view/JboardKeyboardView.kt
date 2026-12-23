@@ -153,7 +153,7 @@ class JboardKeyboardView @JvmOverloads constructor(
                 if (previewMode) refreshSize()
             }
         }
-    /** Theme Store previews: draw this many rows at 100% height, whatever the user's settings are. */
+    /** Themes previews: draw this many rows at 100% height, whatever the user's settings are. */
     var previewRowCount: Int? = null
     var onKeyPicked: ((KeyDefinition) -> Unit)? = null
     var highlightedKeyId: String? = null
@@ -214,7 +214,7 @@ class JboardKeyboardView @JvmOverloads constructor(
         val l = layout ?: return
         val d = density
         val t = currentTheme
-        val radius = (l.rowHeight * 0.205f).coerceIn(6f * d, 11f * d)
+        val radius = keyRadius(l, d)
         // The key it came from turns into an empty slot.
         dragDim.color = com.jboard.keyboard.theme.ColorMath.withAlpha(t.keyboardBackground or 0xFF000000.toInt(), 0xD9)
         canvas.drawRoundRect(k.bounds, radius, radius, dragDim)
@@ -368,6 +368,35 @@ class JboardKeyboardView @JvmOverloads constructor(
 
     // Paints
     private val keyBgPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val fillShaders = java.util.IdentityHashMap<com.jboard.keyboard.theme.Fill, android.graphics.Shader>()
+    private val fillMatrix = android.graphics.Matrix()
+
+    /** The shape of one key in [fill], over the key or (spread) over the whole keyboard. */
+    private fun drawFill(canvas: Canvas, b: RectF, radius: Float, fill: com.jboard.keyboard.theme.Fill) {
+        val shader = fillShaders[fill] ?: fill.unitShader().also { fillShaders[fill] = it }
+        if (currentTheme.spreadKeys) fillMatrix.setScale(width.toFloat(), height.toFloat())
+        else { fillMatrix.setScale(b.width(), b.height()); fillMatrix.postTranslate(b.left, b.top) }
+        shader.setLocalMatrix(fillMatrix)
+        keyBgPaint.color = Color.BLACK
+        keyBgPaint.shader = shader
+        canvas.drawRoundRect(b, radius, radius, keyBgPaint)
+        keyBgPaint.shader = null
+    }
+
+    /** A key's surface: its gradient (darkened or lightened while pressed), or [plain]. */
+    private fun drawSurface(canvas: Canvas, b: RectF, radius: Float, fill: com.jboard.keyboard.theme.Fill?, plain: Int, pressed: Boolean) {
+        if (fill == null) keyBgPaint.color = plain
+        else {
+            drawFill(canvas, b, radius, fill)
+            if (!pressed) return
+            keyBgPaint.color = ColorMath.withAlpha(currentTheme.textPrimary, 0x33)
+        }
+        canvas.drawRoundRect(b, radius, radius, keyBgPaint)
+    }
+
+    /** Key corners: a colour set's own, else Jboard's. */
+    private fun keyRadius(l: KeyboardLayout, d: Float): Float =
+        if (currentTheme.cornerDp >= 0f) minOf(currentTheme.cornerDp * d, l.rowHeight / 2f) else (l.rowHeight * 0.205f).coerceIn(6f * d, 11f * d)
     private val keyShadowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val glassPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
@@ -531,6 +560,7 @@ class JboardKeyboardView @JvmOverloads constructor(
         currentTheme = theme
         iconTints.clear()
         glassShaders.clear()
+        fillShaders.clear()
         invalidateGridCache()
         invalidate()
     }
@@ -669,7 +699,7 @@ class JboardKeyboardView @JvmOverloads constructor(
         super.onDraw(canvas)
         val l = layout ?: return
         val d = density
-        val radius = (l.rowHeight * 0.205f).coerceIn(6f * d, 11f * d)
+        val radius = keyRadius(l, d)
 
         // Key Press Animation (Settings): Bounce dips the key and springs it back,
         // Glow lights it up and fades out. iOS (default) draws nothing extra.
@@ -823,7 +853,7 @@ class JboardKeyboardView @JvmOverloads constructor(
         val inBottomRow = lastRow.any { it === key }
         val pill = m.pillEnds && inBottomRow &&
             (key.keyType == KeyType.RETURN || key.keyType == KeyType.SWITCH_NUMERIC || key.keyType == KeyType.SWITCH_ALPHA)
-        val radius = if (pill) minOf(b.width(), b.height()) / 2f else m.radiusDp * d
+        val radius = if (t.cornerDp >= 0f) minOf(t.cornerDp * d, b.height() / 2f) else if (pill) minOf(b.width(), b.height()) / 2f else m.radiusDp * d
 
         if (isTrackpadMode) {
             keyBgPaint.color = t.keyBackground
@@ -831,7 +861,8 @@ class JboardKeyboardView @JvmOverloads constructor(
             return
         }
         val plainFunction = m.commaFirst && inBottomRow && (key.keyType == KeyType.GLOBE || key.keyType == KeyType.BAR_ACTION)
-        val function = key.isModifier() && !plainFunction ||
+        val action = t.actionAlways && key.keyType == KeyType.RETURN
+        val function = !action && key.isModifier() && !plainFunction ||
             m.commaFirst && inBottomRow && key.keyType == KeyType.CHARACTER && key.label in SIDE_PUNCTUATION
 
         if (m.softShadow && Color.alpha(t.keyShadow) != 0) {
@@ -844,19 +875,20 @@ class JboardKeyboardView @JvmOverloads constructor(
             }
         }
         var surface = when {
+            action -> if (pressed) ColorMath.mix(t.returnKeyBlue, t.returnKeyText, 0.2f) else t.returnKeyBlue
             function -> if (pressed) t.modifierKeyBackgroundPressed else t.modifierKeyBackground
             pressed -> t.keyBackgroundPressed
             else -> t.keyBackground
         }
         if (style?.tint != null) surface = ColorMath.mix(surface, style.tint, style.tintStrength + if (pressed) 0.15f else 0f)
-        keyBgPaint.color = surface
-        canvas.drawRoundRect(b, radius, radius, keyBgPaint)
+        val fill = if (style?.tint != null) null else if (action) t.actionFill else if (function) t.functionFill else t.keyFill
+        drawSurface(canvas, b, radius, fill, surface, pressed)
         style?.imagePath?.let { path -> imageShaderFor(key, path)?.let { shader ->
             imagePaint.shader = shader
             imagePaint.alpha = if (pressed) 170 else 255
             canvas.drawRoundRect(b, radius, radius, imagePaint)
         } }
-        if ((t.glassKeys && !appearance.isStock) || (style != null && style.glass && (style.tint != null || style.imagePath != null))) drawGlass(canvas, b, radius, d)
+        if ((t.glassKeys && (t.themed || !appearance.isStock)) || (style != null && style.glass && (style.tint != null || style.imagePath != null))) drawGlass(canvas, b, radius, d)
         if (previewMode && highlightedKeyId != null && highlightedKeyId == KeyIds.idFor(key)) {
             highlightPaint.color = t.accentBlue
             highlightPaint.strokeWidth = 2.5f * d
@@ -867,6 +899,7 @@ class JboardKeyboardView @JvmOverloads constructor(
 
         var fg = style?.textColor ?: when {
             style?.tint != null -> ColorMath.contrastText(ColorMath.withAlpha(surface, 0xFF))
+            action -> t.returnKeyText
             function && t.modifierText != 0 -> t.modifierText
             else -> t.textPrimary
         }
@@ -903,7 +936,7 @@ class JboardKeyboardView @JvmOverloads constructor(
                 }
             }
             KeyType.SWITCH_NUMERIC, KeyType.SWITCH_ALPHA, KeyType.SWITCH_SYMBOL -> {
-                // Gboard's page key (in ⇧'s place) is a bit larger and bolder than its 123 pill.
+                // The page key in ⇧'s place is a bit larger and bolder than its 123 pill.
                 val pageKey = m.pillEnds && !inBottomRow
                 val size = if (!pageKey) m.switchDp else if (key.keyType == KeyType.SWITCH_SYMBOL) m.switchDp * 1.22f else m.switchDp * 1.08f
                 drawModelText(canvas, key.label, cx, cy, fg, size * d * scale, (if (pageKey) m.symbolLiftDp else m.switchLiftDp) * d * scale, medium = true, bold = pageKey)
@@ -958,7 +991,7 @@ class JboardKeyboardView @JvmOverloads constructor(
         l.model?.let { drawModelKey(canvas, l, it, key, pressed, d); return }
         val t = currentTheme
         val retLabel = l.returnKeyLabel.lowercase()
-        val blueReturn = key.keyType == KeyType.RETURN && (retLabel == "search" || retLabel == "go" || retLabel == "send" || retLabel == "insert")
+        val blueReturn = key.keyType == KeyType.RETURN && (t.actionAlways || retLabel == "search" || retLabel == "go" || retLabel == "send" || retLabel == "insert")
         val style = styleFor(key)
 
         if (isTrackpadMode) {
@@ -973,7 +1006,7 @@ class JboardKeyboardView @JvmOverloads constructor(
         canvas.drawRoundRect(shadowRect, radius, radius, keyShadowPaint)
 
         var surface = when {
-            blueReturn -> t.returnKeyBlue
+            blueReturn -> if (pressed && t.themed) ColorMath.mix(t.returnKeyBlue, t.returnKeyText, 0.2f) else t.returnKeyBlue
             pressed -> if (key.isModifier()) t.modifierKeyBackgroundPressed else t.keyBackgroundPressed
             key.isModifier() -> t.modifierKeyBackground
             else -> t.keyBackground
@@ -982,8 +1015,8 @@ class JboardKeyboardView @JvmOverloads constructor(
             val a = ColorMath.alpha(surface).coerceAtMost(if (style.glass) 0xE0 else 0xFF)
             surface = ColorMath.withAlpha(ColorMath.mix(surface, style.tint, style.tintStrength + if (pressed) 0.15f else 0f), a)
         }
-        keyBgPaint.color = surface
-        canvas.drawRoundRect(b, radius, radius, keyBgPaint)
+        val fill = if (style?.tint != null && !blueReturn) null else if (blueReturn) t.actionFill else if (key.isModifier()) t.functionFill else t.keyFill
+        drawSurface(canvas, b, radius, fill, surface, pressed)
 
         // User image, clipped to the pebble
         style?.imagePath?.let { path -> imageShaderFor(key, path)?.let { shader ->
@@ -993,7 +1026,7 @@ class JboardKeyboardView @JvmOverloads constructor(
         } }
 
         // Liquid Glass sheen + rim on tinted / image keys
-        val glass = (t.glassKeys && !appearance.isStock) || (style != null && style.glass && (style.tint != null || style.imagePath != null))
+        val glass = (t.glassKeys && (t.themed || !appearance.isStock)) || (style != null && style.glass && (style.tint != null || style.imagePath != null))
         if (glass) drawGlass(canvas, b, radius, d)
 
         if (previewMode && highlightedKeyId != null && highlightedKeyId == KeyIds.idFor(key)) {
@@ -1007,6 +1040,8 @@ class JboardKeyboardView @JvmOverloads constructor(
         val fg = style?.textColor ?: when {
             blueReturn -> t.returnKeyText
             style?.tint != null -> ColorMath.contrastText(ColorMath.withAlpha(surface, 0xFF))
+            t.modifierText != 0 && key.isModifier() ->
+                if (t.shiftActive != 0 && key.keyType == KeyType.SHIFT && (l.mode == KeyboardMode.UPPERCASE || l.mode == KeyboardMode.CAPS_LOCK)) t.shiftActive else t.modifierText
             else -> t.textPrimary
         }
         val iconSize = (l.rowHeight * 0.5f).coerceIn(18f * d, 26f * d)

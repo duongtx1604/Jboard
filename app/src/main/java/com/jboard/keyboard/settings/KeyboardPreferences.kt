@@ -82,6 +82,7 @@ class KeyboardPreferences(context: Context) {
     init {
         // A dozen in-memory lookups; only writes when an old build left something behind.
         purgeLegacyNetworkPrefs(prefs)
+        com.jboard.keyboard.theme.ThemeLibrary.migrate(prefs)
     }
 
     var themeMode: ThemeMode

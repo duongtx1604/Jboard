@@ -6,7 +6,7 @@
 
 ## [BACKLOG-01] In-App Theme Store (fully bundled) & Multi-Theme Library
 
-**Status:** In progress. The in-app store and two base themes (Samsung Style, Gboard Style) are built; see "Done". Colour and picture themes have not started.  
+**Status:** In progress. Keyboard types (Jboard, Classic, Rounded) and colour sets are built; see "Done". Picture themes have not started.
 **Goal:** A theme store screen inside Jboard with every theme shipped in the APK. Browsing, previewing and applying never touch the network.
 
 ### Decisions
@@ -15,11 +15,11 @@
 - **Size budget (proposed):** at most +40 MB over the 36 MB v2.3.7 release APK, enforced by a build check.
 
 ### Done (2026-12-23)
-- `KeyboardModel`: a keyboard's shape (sizes, corners, icons, labels, symbol pages, key popup, tool row). `SAMSUNG` and `GBOARD` were measured from the real keyboards on an S20+.
-- `ThemeCatalog` + `assets/themes/catalog.json`: a theme is a model plus light and dark colours. A new colour theme is a new JSON entry, no code.
-- `ThemeLibrary`: applies a theme, keeps the user's own settings and brings them back with Jboard, one-step undo.
-- `ThemeStoreSheet` (Look & Size → Theme Store): previews drawn by the real keyboard views, light / dark, Apply, Undo.
-- Not measured from the originals: landscape, tablets, Gboard's number row, Samsung without its number row, and Search / Go / Send on the Return key.
+- `KeyboardModel`: a keyboard's shape (sizes, corners, icons, labels, symbol pages, key popup, tool row): `CLASSIC` and `ROUNDED`.
+- `ThemeCatalog` + `assets/themes/catalog.json`: the keyboard types, each a model with its default colours.
+- `ThemeLibrary`: switches the type and the colours, keeps the user's own settings, one-step undo.
+- `ColorSet` + `assets/themes/colors.json`: 24 solid and gradient sets for every type, and the user's own sets.
+- `ThemesSheet` and `ColorSetEditor` (Settings → Themes & Colours): live preview, one tap to apply, Undo, and an editor for every part.
 
 ### Phase 0: Fix the current theme code
 - `ThemeFile.import` merges the current per-key styles into the loaded theme, so one theme leaks into the next. Applying a theme must replace them.
