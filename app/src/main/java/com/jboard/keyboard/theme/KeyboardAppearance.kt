@@ -201,7 +201,8 @@ object ColorMath {
 
 /** Builds the final [ThemeColors] from the stock palette and the user's appearance config. */
 object ThemeEngine {
-    fun apply(base: ThemeColors, cfg: AppearanceConfig): ThemeColors = applyCustom(applyGlass(base, cfg), cfg)
+    fun apply(base: ThemeColors, cfg: AppearanceConfig): ThemeColors =
+        if (base.themed) base else applyCustom(applyGlass(base, cfg), cfg)
 
     /**
      * Liquid Glass panel: the keyboard background becomes see-through (and is blurred
@@ -271,6 +272,7 @@ object ThemeEngine {
      * colours (only while Custom Look is on). Used by the keyboard and the Settings preview.
      */
     fun finish(t: ThemeColors, cfg: AppearanceConfig, blueAccents: Boolean): ThemeColors {
+        if (t.themed) return t
         val blue = if (blueAccents) KeyboardTheme.withBlueAccents(t) else t
         if (!cfg.customEnabled) return blue
         return ThemeElements.applyAll(blue, if (blue.isDark) cfg.colorsDark else cfg.colorsLight)
@@ -356,7 +358,7 @@ object ThemeElements {
 object ThemeFile {
     const val FORMAT = "ios-keyboard-theme"
 
-    fun export(c: AppearanceConfig, themeMode: String, blueAccents: Boolean): String = JSONObject().apply {
+    fun export(c: AppearanceConfig, themeMode: String, blueAccents: Boolean, keyboardType: String? = null, colorSet: ColorSet? = null): String = JSONObject().apply {
         put("format", FORMAT); put("version", 1)
         put("themeMode", themeMode); put("blueAccents", blueAccents)
         put("custom", c.customEnabled); put("preset", c.preset.name)
@@ -370,9 +372,23 @@ object ThemeFile {
         val keys = JSONObject()
         for ((id, st) in c.perKey) { val k = st.copy(imagePath = null); if (!k.isEmpty) keys.put(id, k.toJson()) }
         put("perKey", keys)
+        keyboardType?.let { put("keyboardType", it) }
+        colorSet?.let { put("colorSet", it.toJson()) }
     }.toString(2)
 
-    data class Loaded(val config: AppearanceConfig, val themeMode: String?, val blueAccents: Boolean?)
+    /** The theme as it is on this phone now, with its keyboard type and colour set. */
+    fun export(context: Context, c: AppearanceConfig, themeMode: String, blueAccents: Boolean): String =
+        export(c, themeMode, blueAccents, ThemeLibrary.activeId(context), ColorSets.active(context))
+
+    data class Loaded(val config: AppearanceConfig, val themeMode: String?, val blueAccents: Boolean?,
+                      val keyboardType: String? = null, val colorSet: ColorSet? = null) {
+        /** Switches to the file's type and colours; a file from before 2.5 has Jboard's own. */
+        fun applyTheme(context: Context) {
+            ThemeLibrary.applyType(context, keyboardType ?: ThemeCatalog.DEFAULT_ID)
+            val id = colorSet?.let { if (it.isCustom) ColorSets.adopt(context, it) else it.id }
+            ThemeLibrary.applyColors(context, id)
+        }
+    }
 
     /** The theme in [json] applied over [current] (key pictures kept), or null if it isn't a theme file. */
     fun import(json: String, current: AppearanceConfig): Loaded? = try {
@@ -394,7 +410,8 @@ object ThemeFile {
                 colorsLight = ThemeElements.parse(o.optJSONObject("colorsLight")?.toString()),
                 colorsDark = ThemeElements.parse(o.optJSONObject("colorsDark")?.toString()),
                 perKey = merged
-            ), o.optString("themeMode").takeIf { it.isNotEmpty() }, if (o.has("blueAccents")) o.getBoolean("blueAccents") else null)
+            ), o.optString("themeMode").takeIf { it.isNotEmpty() }, if (o.has("blueAccents")) o.getBoolean("blueAccents") else null,
+                o.optString("keyboardType").takeIf { it.isNotEmpty() }, o.optJSONObject("colorSet")?.let { ColorSet.fromJson(it) })
         }
     } catch (_: Exception) { null }
 }

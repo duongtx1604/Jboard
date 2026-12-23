@@ -63,16 +63,28 @@ if (nightModeFlags == Configuration.UI_MODE_NIGHT_YES) {
 ```
 Users can manually lock the theme to **Always Light** or **Always Dark** in the iOS Settings screen.
 
-## Theme Store themes
+## Keyboard types and colour sets
 
-Store themes ship in the app: `app/src/main/assets/themes/catalog.json`. Each entry has:
+Settings → Themes & Colours. The two are picked apart: every colour set works on every keyboard type.
+
+**Keyboard types** (`app/src/main/assets/themes/catalog.json`): Jboard, Classic, Rounded. Each entry has:
 
 | Field | Meaning |
 | --- | --- |
-| `id`, `name`, `summary` | Shown in the store. Add `name` and `summary` to `assets/i18n/keys.txt` and the translations. |
-| `model` | The keyboard shape: `samsung` or `gboard` (see `KeyboardModel.kt`). |
-| `light`, `dark` | Both required, all 16 colours each. |
-| `settings` | A value for every setting in `ThemeLibrary.MANAGED`. |
+| `id`, `name` | Add `name` to `assets/i18n/keys.txt` and the translations. |
+| `model` | The keyboard shape: `classic` or `rounded` (see `KeyboardModel.kt`). |
+| `light`, `dark` | The type's default colours. Both required, all 16 colours each. |
+| `settings` | A value for every setting in `ThemeLibrary.MANAGED`. The number row and key height always stay the user's. |
 
-To add a colour theme, copy an entry, change its `id`, names and colours, then add the `id` to the list in `ThemeStoreTest`.
-The test checks text contrast (at least 7:1), settings, icons and fonts, and writes a preview of every theme to `app/build/reports/screenshots/`.
+**Colour sets** (`app/src/main/assets/themes/colors.json`, `ColorSet.kt`). Each entry has `id`, `name`, `names` (`vi`, `ko`), and `light` and `dark` looks:
+
+| Field | Meaning |
+| --- | --- |
+| `bg`, `keys` | A fill: `c` = 1 colour (solid) or 2–3 (gradient), `a` = direction in degrees (0 down, 90 right). |
+| `text`, `accent` | Letters on the keys, and highlights. |
+| `fn`, `enter`, `fnText`, `hint`, `bar`, `popup`, `trail` | Optional. Left out, they follow the other colours. |
+
+Set-wide options: `corners` (dp), `shadow`, `gloss`, `spread` (key gradient over the whole keyboard), `transparency` (0–100).
+
+The user's own sets are stored the same way in the `color_sets` setting; `color_set` is the one in use.
+`ColorSetTest` checks every built-in set's text contrast in light and dark, and writes previews to `app/build/reports/screenshots/`.

@@ -4,21 +4,20 @@ import android.content.Context
 import android.graphics.Color
 import org.json.JSONObject
 
-/** One theme in the Theme Store. [light] / [dark] are null only for Jboard's own look. */
+/** A keyboard type. [model], [light] and [dark] are null only for Jboard's own. */
 data class ThemeSpec(
     val id: String,
     val name: String,
-    val summary: String,
     val model: KeyboardModel?,
     val light: ThemeColors?,
     val dark: ThemeColors?,
-    /** Keyboard settings this theme starts with (see [ThemeLibrary.MANAGED]). */
+    /** Keyboard settings this type starts with (see [ThemeLibrary.MANAGED]). */
     val settings: Map<String, Any>
 ) {
     fun colors(isDark: Boolean): ThemeColors = (if (isDark) dark else light) ?: if (isDark) ThemeColors.Dark else ThemeColors.Light
 }
 
-/** Every theme that ships in the app: `assets/themes/catalog.json`. Nothing is downloaded. */
+/** The keyboard types in the app, with their default colours: `assets/themes/catalog.json`. */
 object ThemeCatalog {
     const val DEFAULT_ID = "jboard"
     private const val ASSET = "themes/catalog.json"
@@ -30,7 +29,7 @@ object ThemeCatalog {
             parse(context.assets.open(ASSET).bufferedReader().use { it.readText() })
         } catch (e: Exception) {
             android.util.Log.e("ThemeCatalog", "The theme catalog can't be read", e)
-            listOf(ThemeSpec(DEFAULT_ID, "Jboard", "", null, null, null, emptyMap()))
+            listOf(ThemeSpec(DEFAULT_ID, "Jboard", null, null, null, emptyMap()))
         }).also { loaded = it }
     }
 
@@ -38,7 +37,7 @@ object ThemeCatalog {
 
     /** Strict: a theme with a missing colour or an unknown model is an error, not a half-drawn keyboard. */
     fun parse(json: String): List<ThemeSpec> {
-        val arr = JSONObject(json).getJSONArray("themes")
+        val arr = JSONObject(json).getJSONArray("types")
         return (0 until arr.length()).map { i ->
             val o = arr.getJSONObject(i)
             val id = o.getString("id")
@@ -48,7 +47,7 @@ object ThemeCatalog {
             val settings = LinkedHashMap<String, Any>()
             o.optJSONObject("settings")?.let { s -> for (k in s.keys()) settings[k] = s.get(k) }
             ThemeSpec(
-                id = id, name = o.getString("name"), summary = o.optString("summary"), model = model,
+                id = id, name = o.getString("name"), model = model,
                 light = o.optJSONObject("light")?.let { colors(it, false) },
                 dark = o.optJSONObject("dark")?.let { colors(it, true) },
                 settings = settings
@@ -82,7 +81,8 @@ object ThemeCatalog {
             modifierText = functionText,
             shiftActive = c("shiftActive"),
             suggestionHighlight = c("suggestion"),
-            toolDisc = c("toolDisc")
+            toolDisc = c("toolDisc"),
+            themed = true
         )
     }
 }

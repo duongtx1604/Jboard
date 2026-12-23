@@ -51,7 +51,7 @@ data class KeyboardModel(
     /** The page keys on the two symbol pages. */
     val page1Label: String,
     val page2Label: String,
-    /** Symbol rows of both pages; ¤ is the local currency, ¢ on its own row stays a cent sign. */
+    /** Symbol rows of both pages with the number row on; ¤ is the local currency, ¢ on its own row stays a cent sign. */
     val page1: List<String>,
     val page2: List<String>,
     /** What the comma and period keys type on the second page, or null for the same. */
@@ -90,14 +90,24 @@ data class KeyboardModel(
         else -> rowDp
     }
 
+    /**
+     * Symbol rows for the keyboard's height: a page with a digit row and three more rows loses one
+     * when the number row is off, and the second page takes over its signs.
+     */
+    fun symbolRows(first: Boolean, numberRow: Boolean): List<String> {
+        val full = if (first) page1 else page2
+        if (numberRow || full.size <= 3) return full
+        return if (first) listOf(page1[0], page1[2], page1[3]) else listOf(page1[1], page2[1], page2[3])
+    }
+
     fun icon(what: String): String = "ic_${iconPrefix}_$what"
 
     companion object {
         const val TOOL_TRANSLATE = "translate"
 
-        /** Measured from Samsung Keyboard 5.6 on a Galaxy S20+. */
-        val SAMSUNG = KeyboardModel(
-            id = "samsung",
+        /** Square keys with a soft shadow and thin icons. */
+        val CLASSIC = KeyboardModel(
+            id = "classic",
             sideMarginDp = 7.82f, keyGapDp = 4.98f, topPadDp = 8.18f,
             numberRowDp = 34.1f, rowDp = 41.5f, bottomRowDp = 41.5f, rowGapDp = 11.73f, bottomPadDp = 11.4f,
             stripDp = 43.73f, radiusDp = 5.2f, pillEnds = false,
@@ -116,9 +126,9 @@ data class KeyboardModel(
             wordsFrom = 0.119f, wordsTo = 0.879f, wordDividers = false
         )
 
-        /** Measured from Gboard 18.8 on a Galaxy S20+. */
-        val GBOARD = KeyboardModel(
-            id = "gboard",
+        /** Flat keys, pill-shaped ends and bold icons. */
+        val ROUNDED = KeyboardModel(
+            id = "rounded",
             sideMarginDp = 4.8f, keyGapDp = 5.2f, topPadDp = 8.3f,
             numberRowDp = 36f, rowDp = 40f, bottomRowDp = 42f, rowGapDp = 10.5f, bottomPadDp = 9.04f,
             stripDp = 44f, radiusDp = 6.2f, pillEnds = true,
@@ -138,8 +148,8 @@ data class KeyboardModel(
         )
 
         fun byId(id: String?): KeyboardModel? = when (id) {
-            SAMSUNG.id -> SAMSUNG
-            GBOARD.id -> GBOARD
+            CLASSIC.id -> CLASSIC
+            ROUNDED.id -> ROUNDED
             else -> null
         }
     }

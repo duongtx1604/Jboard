@@ -34,6 +34,11 @@ class FrostedGlassPanelDrawable(private val density: Float) : Drawable() {
     /** How dark (dark theme) or light the layer over the picture is, 0..255. */
     var imageScrim: Int = 0x40000000
         set(v) { field = v; invalidateSelf() }
+    /** A gradient instead of [fillColor], over the whole panel. */
+    var gradient: com.jboard.keyboard.theme.Fill? = null
+        set(v) { if (field != v) { field = v; gradientShader = v?.unitShader(); invalidateSelf() } }
+    private var gradientShader: Shader? = null
+    private val gradientMatrix = android.graphics.Matrix()
     private var imageShader: android.graphics.BitmapShader? = null
     private val imagePaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -86,7 +91,17 @@ class FrostedGlassPanelDrawable(private val density: Float) : Drawable() {
             canvas.drawPath(path, imagePaint)
             fill.color = imageScrim
         } else fill.color = fillColor
+        val g = gradientShader.takeIf { sh == null }
+        if (g != null) {
+            val b = bounds
+            gradientMatrix.setScale(b.width().toFloat(), b.height().toFloat())
+            gradientMatrix.postTranslate(b.left.toFloat(), b.top.toFloat())
+            g.setLocalMatrix(gradientMatrix)
+            fill.color = 0xFF000000.toInt()
+        }
+        fill.shader = g
         canvas.drawPath(path, fill)
+        fill.shader = null
         canvas.drawPath(path, sheen)
         rim.strokeWidth = 1f * density
         canvas.save()

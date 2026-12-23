@@ -115,7 +115,7 @@ fun LayoutEditorSheet(prefs: KeyboardPreferences, config: AppearanceConfig, onDo
                 },
                 update = { frame ->
                     val panel = frame.tag as FrostedGlassPanelDrawable
-                    panel.fillColor = theme.keyboardBackground; panel.highlightColor = theme.panelHighlight
+                    panel.fillColor = theme.keyboardBackground; panel.gradient = theme.backgroundFill; panel.highlightColor = theme.panelHighlight
                     val kv = frame.getChildAt(0) as JboardKeyboardView
                     kv.applyTheme(theme)
                     kv.appearance = config

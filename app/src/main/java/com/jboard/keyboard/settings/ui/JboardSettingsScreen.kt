@@ -604,21 +604,23 @@ private fun JboardSettingsScreenContent(
                             KeyboardStatusCard()
                             Spacer(modifier = Modifier.height(4.dp))
 
-                            // Theme Store: themes that ship with the app
+                            // Keyboard type and colour set
                             JboardSectionHeader(title = "Themes")
                             JboardGroupedCard {
                                 styleSummaryTick.hashCode()
+                                val typeName = com.jboard.keyboard.theme.ThemeCatalog.find(context, com.jboard.keyboard.theme.ThemeLibrary.activeId(context))?.name ?: "Jboard"
+                                val setName = com.jboard.keyboard.theme.ColorSets.active(context)?.title()
                                 JboardSettingsActionRow(
-                                    title = "Theme Store",
-                                    subtitle = "Change the whole keyboard's look. Works offline.",
-                                    trailingText = com.jboard.keyboard.theme.ThemeCatalog.find(context, com.jboard.keyboard.theme.ThemeLibrary.activeId(context))?.name,
+                                    title = "Themes & Colours",
+                                    subtitle = "Keyboard type and colour sets, solid or gradient",
+                                    trailingText = if (setName == null) typeName else setName,
                                     onClick = {
                                         dialogs.showOverlay(onBack = { dialogs.close() }) {
-                                            ThemeStoreSheet(
+                                            ThemesSheet(
+                                                prefs = prefs,
+                                                dialogs = dialogs,
                                                 onApplied = {
                                                     refreshStyleState()
-                                                    showNumberRow = prefs.showNumberRow
-                                                    keyHeight = prefs.keyboardHeightFactor
                                                     topCornerRadius = prefs.topCornerRadiusDp
                                                     keysSummaryTick++
                                                     sizeSummaryTick++
