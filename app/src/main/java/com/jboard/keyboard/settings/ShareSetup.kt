@@ -52,7 +52,7 @@ object ShareSetup {
         "top_spacing_dp" to 'i', "top_corner_radius_dp" to 'i', "show_top_bar" to 'b',
         "top_bar_slot_left_outer" to 's', "top_bar_slot_left_inner" to 's',
         "top_bar_slot_right_inner" to 's', "top_bar_slot_right_outer" to 's',
-        "keyboard_theme" to 's',
+        "keyboard_theme" to 's', "color_set" to 's', "color_sets" to 's', "background_hidden" to 'b',
         "bottom_bar_slot_left" to 's', "bottom_bar_slot_right" to 's',
         "floating_keyboard" to 'b', "floating_width_percent" to 'i', "floating_alpha_percent" to 'i',
         "landscape_width_percent" to 'i', "landscape_horizontal_bias" to 'i',
@@ -64,6 +64,8 @@ object ShareSetup {
         "ko_hanja_suggestions" to 'b', "korean_double_tap_tense" to 'b',
         "vi_input_method" to 's', "ko_layout_style" to 's', "bilingual_en_vi_enabled" to 'b'
     )
+    private const val SETS = com.jboard.keyboard.theme.ColorSets.KEY_MINE
+    private const val ACTIVE_SET = com.jboard.keyboard.theme.ColorSets.KEY_ACTIVE
     private const val LAYOUT_PREFIX = "layout_rows_"
 
     private fun typeOf(key: String): Char? = KEYS[key] ?: if (key.startsWith(LAYOUT_PREFIX) &&
@@ -88,6 +90,10 @@ object ShareSetup {
             if ((t == 'b' && v is Boolean) || (t == 'i' && v is Int) || (t == 'f' && v is Float) || (t == 's' && v is String))
                 values.put(k, if (v is Float) v.toDouble() else v)
         }
+        // Only the colour set in use, not the whole collection.
+        val set = com.jboard.keyboard.theme.ColorSets.active(context)
+        values.remove(SETS)
+        if (set?.isCustom == true) values.put(SETS, org.json.JSONArray().put(set.toJson()).toString())
         // Pictures travel in "img"; paths on this phone mean nothing elsewhere.
         if (values.has("appearance_per_key")) values.put("appearance_per_key",
             AppearanceConfig(perKey = AppearanceConfig.parsePerKey(values.getString("appearance_per_key")).mapValues { if (it.value.imagePath != null) it.value.copy(imagePath = "picture") else it.value }).perKeyJson())
@@ -201,7 +207,8 @@ object ShareSetup {
         val edit = prefs.edit()
         // A setup describes the whole look: anything shareable it doesn't set goes back to
         // its default (so the result is exactly the sender's, and Undo is exact too).
-        prefs.all.keys.filter { typeOf(it) != null }.forEach { edit.remove(it) }
+        // The receiver's own colour sets stay.
+        prefs.all.keys.filter { typeOf(it) != null && it != SETS }.forEach { edit.remove(it) }
         // Pictures first, so per-key styles can point at them.
         val dir = File(context.filesDir, "key_images").apply { mkdirs() }
         val imgs = setup.optJSONObject("img")
@@ -243,6 +250,12 @@ object ShareSetup {
                                 val lang = com.jboard.keyboard.layout.LanguageLayout.valueOf(k.removePrefix(LAYOUT_PREFIX))
                                 val rows = v.split('|')
                                 if (com.jboard.keyboard.layout.KeyboardLayoutFactory.isValidArrangement(lang, rows)) edit.putString(k, v)
+                            }
+                            k == SETS -> continue
+                            // The sender's own set joins the receiver's; without room its colours are left out.
+                            k == ACTIVE_SET && v.startsWith(com.jboard.keyboard.theme.ColorSet.CUSTOM_PREFIX) -> {
+                                val sent = com.jboard.keyboard.theme.ColorSets.parse(p.getString(SETS)).first { it.id == v }
+                                com.jboard.keyboard.theme.ColorSets.adopt(context, sent)?.let { edit.putString(k, it) }
                             }
                             k == "key_remap" -> edit.putString(k, JSONObject(v).toString())
                             k == "key_font" && v.startsWith(CustomFonts.PREFIX) -> {

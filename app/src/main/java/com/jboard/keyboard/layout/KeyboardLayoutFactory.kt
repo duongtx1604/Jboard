@@ -135,13 +135,13 @@ object KeyboardLayoutFactory {
         val mySymbols = CustomLayouts.parse(customSymbolPage)
         var rows = when (mode) {
             KeyboardMode.NUMERIC -> when {
-                myNumbers == null && model != null -> modelPageRows(model, model.page1, language, firstPage = true, bottom)
+                myNumbers == null && model != null -> modelPageRows(model, model.symbolRows(true, showNumberRow), language, firstPage = true, bottom)
                 myNumbers != null -> customPageRows(myNumbers, KeyDefinition(code = -3, label = if (gboardSymbols) "=\\<" else "#+=", keyType = KeyType.SWITCH_SYMBOL, weight = 1.4f), bottom)
                 gboardSymbols -> createGboardNumericRows(bottom)
                 else -> createNumericRows(bottom)
             }
             KeyboardMode.SYMBOL -> when {
-                mySymbols == null && model != null -> modelPageRows(model, model.page2, language, firstPage = false, bottom)
+                mySymbols == null && model != null -> modelPageRows(model, model.symbolRows(false, showNumberRow), language, firstPage = false, bottom)
                 mySymbols != null -> customPageRows(mySymbols, KeyDefinition(code = -2, label = if (gboardSymbols) "?123" else "123", keyType = KeyType.SWITCH_NUMERIC, weight = 1.4f), bottom)
                 gboardSymbols -> createGboardSymbolRows(bottom)
                 else -> createSymbolRows(bottom)
@@ -207,7 +207,7 @@ object KeyboardLayoutFactory {
     ): List<List<KeyDefinition>> {
         val local = currencyFor(language)
         val money = if (firstPage) local else if (local == "$") "₩" else "$"
-        // Samsung's own ¤ key on its last row stays the generic currency sign.
+        // A ¤ on the last row stays the generic currency sign.
         val rows = page.mapIndexed { i, r -> r.map { c -> if (c == '¤' && !(i == page.lastIndex && !firstPage)) money else c.toString() } }
         fun key(s: String) = KeyDefinition(code = s.codePointAt(0), label = s, keyType = KeyType.CHARACTER, accents = ACCENTS_MAP[s[0]] ?: emptyList())
         val turn = if (firstPage) KeyDefinition(code = -3, label = model.page1Label, keyType = KeyType.SWITCH_SYMBOL, weight = 1.4f)

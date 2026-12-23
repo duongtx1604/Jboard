@@ -107,7 +107,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
     private var appearanceCache: com.jboard.keyboard.theme.AppearanceConfig? = null
 
     /** Appearance settings, parsed once and refreshed when preferences change. */
-    /** The store theme's keyboard model (null = Jboard's own), refreshed with the appearance. */
+    /** The keyboard type's model (null = Jboard's own), refreshed with the appearance. */
     private var modelCache: Pair<com.jboard.keyboard.theme.KeyboardModel?, Boolean> = null to false
     private fun model(): com.jboard.keyboard.theme.KeyboardModel? {
         if (!modelCache.second) modelCache = com.jboard.keyboard.theme.ThemeLibrary.activeModel(this) to true
@@ -949,7 +949,9 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
         val win = window?.window ?: return
         // Solid keyboards: opaque so the navigation-bar area cannot read as a gap.
         // Liquid Glass: the same see-through glass colour as the panel.
-        val bg = if (appearance().glassBackground) currentTheme.keyboardBackground else opaqueBackground()
+        // Under a gradient: the colour it ends in.
+        val bg = currentTheme.backgroundFill?.bottom()
+            ?: if (appearance().glassBackground) currentTheme.keyboardBackground else opaqueBackground()
         bottomGapDrawable.color = bg
         // Pre-Android 15: the system draws the nav bar outside our window, so tint it.
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
@@ -1792,6 +1794,10 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
                 val floor = minOf(MIN_BLUR_ALPHA, frostedAlpha(appearance.glassTransparency) - 0x10)
                 com.jboard.keyboard.theme.ColorMath.withAlpha(bg, maxOf(android.graphics.Color.alpha(bg), floor))
             } else currentTheme.keyboardBackground
+            // A gradient follows the same see-through rules as the plain colour.
+            gradient = currentTheme.backgroundFill?.let { g ->
+                val a = android.graphics.Color.alpha(fillColor); g.map { com.jboard.keyboard.theme.ColorMath.withAlpha(it, a) }
+            }
             highlightColor = currentTheme.panelHighlight
             // Your background picture, under a layer that keeps the keys readable.
             image = com.jboard.keyboard.theme.KeyboardBackgrounds.bitmap(this@JboardInputMethodService,
@@ -1809,13 +1815,14 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
         suggestionStripView?.applyTheme(currentTheme)
         suggestionStripView?.showOrb = false
         syncTopBarSlots()
-        emojiPickerView?.applyTheme(currentTheme)
+        val panelTheme = currentTheme.forPanels()
+        emojiPickerView?.applyTheme(panelTheme)
         syncEmojiPickerBottomBar()
         clipboardDrawerView?.historyEnabled = preferences.clipboardHistoryEnabled
-        clipboardDrawerView?.applyTheme(currentTheme)
-        writingToolsView?.applyTheme(currentTheme)
-        textEditPanelView?.applyTheme(currentTheme)
-        translatePanel?.applyTheme(currentTheme)
+        clipboardDrawerView?.applyTheme(panelTheme)
+        writingToolsView?.applyTheme(panelTheme)
+        textEditPanelView?.applyTheme(panelTheme)
+        translatePanel?.applyTheme(panelTheme)
         keyPopupOverlayView?.setTheme(currentTheme)
     }
 
@@ -1869,7 +1876,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
             shortLandscape = shortLand, emojiInRowPref = emojiInRowPref, toolsKey = tools, multiLanguage = multi
         )
         val themeModel = model()
-        // Store themes: emoji lives in the bar above, the globe always in the row, nothing below the keys.
+        // Other keyboard types: emoji lives in the bar above, the globe always in the row, nothing below the keys.
         val emojiInRowFlag = bar.emojiInRow && themeModel == null
         val globeInRowFlag = if (themeModel != null) multi else bar.globeInRow
         val customRows = preferences.customLetterRows(currentLanguage)
@@ -2102,7 +2109,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
         }
 
         contentContainer?.addView(emojiPickerView, 0)
-        emojiPickerView!!.applyTheme(currentTheme)
+        emojiPickerView!!.applyTheme(currentTheme.forPanels())
         syncEmojiPickerBottomBar(emojiPickerView)
         return emojiPickerView!!
     }
@@ -2133,7 +2140,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
 
         contentContainer?.addView(clipboardDrawerView, 0)
         clipboardDrawerView!!.historyEnabled = preferences.clipboardHistoryEnabled
-        clipboardDrawerView!!.applyTheme(currentTheme)
+        clipboardDrawerView!!.applyTheme(currentTheme.forPanels())
         return clipboardDrawerView!!
     }
 
@@ -2280,7 +2287,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
 
     fun showTextEditPanel() {
         val panel = ensureTextEditPanel()
-        panel.applyTheme(currentTheme)
+        panel.applyTheme(currentTheme.forPanels())
         panel.applyOrientationMetrics()
         panel.setSelecting(false)
         textEditSelectionAnchor = -1
@@ -4081,7 +4088,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
         val autoCapOn = preferences.autoCapitalizationEnabled
         val autocorrectOn = preferences.autocorrectEnabled
         val gen = suggestionGeneration.incrementAndGet()
-        // Store themes show their tools in an empty field instead of first words.
+        // Other keyboard types show their tools in an empty field instead of first words.
         val toolsWhenEmpty = model() != null
 
         val compute: () -> com.jboard.keyboard.dictionary.AutocorrectResult? = {
@@ -6041,7 +6048,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
         }
         translateActive = true
         panel.clear()
-        panel.applyTheme(currentTheme)
+        panel.applyTheme(currentTheme.forPanels())
         // Start from the app language (App Language in Settings), whichever it is; with
         // the app in English, from the language the keyboard is typing in.
         val global = preferences.appLanguage.takeIf { it != "system" }?.let { com.jboard.keyboard.i18n.I18n.resolve(it) }

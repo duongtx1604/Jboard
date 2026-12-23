@@ -209,7 +209,7 @@ fun StyleStudioSheet(
         if (uri == null) return@rememberLauncherForActivityResult
         try {
             context.contentResolver.openOutputStream(uri)?.use {
-                it.write(ThemeFile.export(config, prefs.themeMode.name, prefs.blueAccents).toByteArray())
+                it.write(ThemeFile.export(context, config, prefs.themeMode.name, prefs.blueAccents).toByteArray())
             }
             studioToast(context, "Theme saved")
         } catch (_: Exception) {
@@ -246,6 +246,7 @@ fun StyleStudioSheet(
                 blueAccents = it
                 prefs.blueAccents = it
             }
+            loaded.applyTheme(context)
             updateConfig(loaded.config)
             studioToast(context, "Theme loaded")
         }
@@ -395,7 +396,7 @@ fun StyleStudioSheet(
                         thickness = 0.5.dp,
                         color = sep
                     )
-                    JboardSettingsToggleRow(
+                    if (!com.jboard.keyboard.theme.ThemeLibrary.isThemed(context)) JboardSettingsToggleRow(
                         title = "Blue Accents",
                         subtitle = blueAccentsInterlockSubtitle(config, blueAccents),
                         checked = blueAccents,
@@ -409,6 +410,12 @@ fun StyleStudioSheet(
                     )
                 }
 
+                val themed = com.jboard.keyboard.theme.ThemeLibrary.isThemed(context)
+                if (themed) Text(
+                    "Colours and glass come from Themes & Colours. Pick the Jboard type with Default colours there to use the tints and glass here.",
+                    fontSize = 13.sp, color = sub, modifier = Modifier.padding(horizontal = 32.dp, vertical = 12.dp)
+                )
+                if (!themed) {
                 // 2. Frosted Glass
                 JboardSectionHeader(title = "Frosted Glass")
                 JboardGroupedCard {
@@ -534,6 +541,8 @@ fun StyleStudioSheet(
                     }
                 }
 
+                }
+
                 // 4. Background Picture
                 JboardSectionHeader(title = "Background Picture")
                 JboardGroupedCard {
@@ -624,7 +633,7 @@ fun StyleStudioSheet(
                 JboardSectionHeader(title = "Colours & Theme Files")
                 JboardGroupedCard {
                     val colorCount = config.colorsLight.size + config.colorsDark.size
-                    JboardSettingsActionRow(
+                    if (!themed) JboardSettingsActionRow(
                         title = "Colour Editor",
                         subtitle = "Pick any colour, with transparency, for each part of the keyboard (Light & Dark)",
                         trailingText = if (colorCount > 0) "$colorCount" else null,
@@ -653,7 +662,7 @@ fun StyleStudioSheet(
                             try {
                                 val dir = java.io.File(context.cacheDir, "share").apply { mkdirs() }
                                 val f = java.io.File(dir, "keyboard-theme.json")
-                                f.writeText(ThemeFile.export(config, prefs.themeMode.name, prefs.blueAccents))
+                                f.writeText(ThemeFile.export(context, config, prefs.themeMode.name, prefs.blueAccents))
                                 val uri = androidx.core.content.FileProvider.getUriForFile(
                                     context,
                                     context.packageName + ".fileprovider",
@@ -672,7 +681,7 @@ fun StyleStudioSheet(
                                     .setType("text/plain")
                                     .putExtra(
                                         Intent.EXTRA_TEXT,
-                                        ThemeFile.export(config, prefs.themeMode.name, prefs.blueAccents)
+                                        ThemeFile.export(context, config, prefs.themeMode.name, prefs.blueAccents)
                                     )
                                 try {
                                     context.startActivity(

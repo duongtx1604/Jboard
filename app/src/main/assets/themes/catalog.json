@@ -1,53 +1,21 @@
 {
-  "themes": [
+  "types": [
+    { "id": "jboard", "name": "Jboard" },
     {
-      "id": "jboard",
-      "name": "Jboard",
-      "summary": "The original look, with your own style settings"
+      "id": "classic",
+      "name": "Classic",
+      "model": "classic",
+      "settings": { "show_comma_key": true, "show_period_key": true, "top_corner_radius_dp": 0, "side_padding_dp": 0 },
+      "light": { "background": "#E6E6E6", "strip": "#F6F6F6", "key": "#FDFDFD", "keyPressed": "#A6A6A6", "shadow": "#26000000", "function": "#D1D1D1", "functionPressed": "#A6A6A6", "text": "#252525", "functionText": "#252525", "hint": "#787878", "accent": "#007BFF", "shiftActive": "#007BFF", "popup": "#FDFDFD", "divider": "#24000000", "suggestion": "#008CFF", "toolDisc": "#EAEAEA" },
+      "dark": { "background": "#0A0A0A", "strip": "#262626", "key": "#2D2D2D", "keyPressed": "#3D3D3D", "shadow": "#00000000", "function": "#171717", "functionPressed": "#3D3D3D", "text": "#FAFAFA", "functionText": "#FAFAFA", "hint": "#A0A0A0", "accent": "#3E91FF", "shiftActive": "#3E91FF", "popup": "#252525", "divider": "#33FFFFFF", "suggestion": "#FAFAFA", "toolDisc": "#404040" }
     },
     {
-      "id": "samsung",
-      "name": "Samsung Style",
-      "summary": "Number row, soft key shadows and a tool row",
-      "model": "samsung",
-      "settings": {
-        "show_number_row": true, "long_press_numbers": false, "symbol_hints": false,
-        "show_comma_key": true, "show_period_key": true,
-        "keyboard_height_factor": 1.0, "top_corner_radius_dp": 0, "side_padding_dp": 0,
-        "glass_background": false, "appearance_custom": false, "blue_accents": false, "background_hidden": true
-      },
-      "light": {
-        "background": "#E6E6E6", "strip": "#F6F6F6", "key": "#FDFDFD", "keyPressed": "#A6A6A6", "shadow": "#26000000",
-        "function": "#D1D1D1", "functionPressed": "#A6A6A6", "text": "#252525", "functionText": "#252525", "hint": "#787878",
-        "accent": "#007BFF", "shiftActive": "#007BFF", "popup": "#FDFDFD", "divider": "#24000000", "suggestion": "#008CFF", "toolDisc": "#EAEAEA"
-      },
-      "dark": {
-        "background": "#0A0A0A", "strip": "#262626", "key": "#2D2D2D", "keyPressed": "#3D3D3D", "shadow": "#00000000",
-        "function": "#171717", "functionPressed": "#3D3D3D", "text": "#FAFAFA", "functionText": "#FAFAFA", "hint": "#A0A0A0",
-        "accent": "#3E91FF", "shiftActive": "#3E91FF", "popup": "#252525", "divider": "#33FFFFFF", "suggestion": "#FAFAFA", "toolDisc": "#404040"
-      }
-    },
-    {
-      "id": "gboard",
-      "name": "Gboard Style",
-      "summary": "Soft blue keys, round Enter and numbers on the top row",
-      "model": "gboard",
-      "settings": {
-        "show_number_row": false, "long_press_numbers": true, "symbol_hints": false,
-        "show_comma_key": true, "show_period_key": true,
-        "keyboard_height_factor": 1.0, "top_corner_radius_dp": 0, "side_padding_dp": 0,
-        "glass_background": false, "appearance_custom": false, "blue_accents": false, "background_hidden": true
-      },
-      "light": {
-        "background": "#E8EFF6", "strip": "#E8EFF6", "key": "#FFFFFF", "keyPressed": "#E8EFF6", "shadow": "#00000000",
-        "function": "#D1E5F4", "functionPressed": "#B7CBDA", "text": "#191C1E", "functionText": "#091E28", "hint": "#40484D",
-        "accent": "#00658E", "shiftActive": "#091E28", "popup": "#FFFFFF", "divider": "#C0C7CD", "suggestion": "#191C1E", "toolDisc": "#FFFFFF"
-      },
-      "dark": {
-        "background": "#1A2026", "strip": "#1A2026", "key": "#333A40", "keyPressed": "#1A2026", "shadow": "#00000000",
-        "function": "#374955", "functionPressed": "#4B5D6A", "text": "#E1E3E5", "functionText": "#D1E5F4", "hint": "#C0C7CD",
-        "accent": "#82CFFF", "shiftActive": "#D1E5F4", "popup": "#333A40", "divider": "#40484D", "suggestion": "#E1E3E5", "toolDisc": "#333A40"
-      }
+      "id": "rounded",
+      "name": "Rounded",
+      "model": "rounded",
+      "settings": { "show_comma_key": true, "show_period_key": true, "top_corner_radius_dp": 0, "side_padding_dp": 0 },
+      "light": { "background": "#E8EFF6", "strip": "#E8EFF6", "key": "#FFFFFF", "keyPressed": "#E8EFF6", "shadow": "#00000000", "function": "#D1E5F4", "functionPressed": "#B7CBDA", "text": "#191C1E", "functionText": "#091E28", "hint": "#40484D", "accent": "#00658E", "shiftActive": "#091E28", "popup": "#FFFFFF", "divider": "#C0C7CD", "suggestion": "#191C1E", "toolDisc": "#FFFFFF" },
+      "dark": { "background": "#1A2026", "strip": "#1A2026", "key": "#333A40", "keyPressed": "#1A2026", "shadow": "#00000000", "function": "#374955", "functionPressed": "#4B5D6A", "text": "#E1E3E5", "functionText": "#D1E5F4", "hint": "#C0C7CD", "accent": "#82CFFF", "shiftActive": "#D1E5F4", "popup": "#333A40", "divider": "#40484D", "suggestion": "#E1E3E5", "toolDisc": "#333A40" }
     }
   ]
 }

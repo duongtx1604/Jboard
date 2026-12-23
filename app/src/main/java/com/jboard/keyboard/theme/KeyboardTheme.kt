@@ -7,7 +7,7 @@ class KeyboardTheme(private val context: Context) {
 
     private val store = AppearanceStore(context)
 
-    /** Light/dark palette for [mode] (the store theme's, else stock), without user customisation. */
+    /** Light/dark palette for [mode] (the colour set's or keyboard type's, else stock), without user customisation. */
     fun resolveBase(mode: ThemeMode): ThemeColors {
         val dark = when (mode) {
             ThemeMode.LIGHT -> false
@@ -15,7 +15,7 @@ class KeyboardTheme(private val context: Context) {
             ThemeMode.SYSTEM ->
                 (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
         }
-        return ThemeLibrary.active(context)?.colors(dark) ?: if (dark) ThemeColors.Dark else ThemeColors.Light
+        return ColorSets.active(context)?.colors(dark) ?: ThemeLibrary.active(context)?.colors(dark) ?: if (dark) ThemeColors.Dark else ThemeColors.Light
     }
 
     /** Final palette: stock iOS colours with the user's theme/tint applied (if enabled). */
@@ -33,5 +33,11 @@ class KeyboardTheme(private val context: Context) {
         }
     }
 
-    fun appearance(): AppearanceConfig = store.load()
+    /** The appearance the keyboard draws with. A colour set decides itself how see-through it is. */
+    fun appearance(): AppearanceConfig {
+        val raw = store.load()
+        if (!ThemeLibrary.isThemed(context)) return raw
+        val clear = ColorSets.active(context)?.transparency ?: 0f
+        return raw.copy(glassBackground = clear > 0f, glassTransparency = clear, glassTint = 0, glassBlur = true)
+    }
 }

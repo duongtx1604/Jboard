@@ -787,14 +787,42 @@ Loaded {0} Vietnamese shortcuts
 e.g. h, wfh, or my addr
 Load 100 Vietnamese Shortcuts
 Themes
-Theme Store
-Change the whole keyboard's look. Works offline.
 Apply
-In Use
-{0} is on
-Samsung Style
-Gboard Style
-The original look, with your own style settings
-Number row, soft key shadows and a tool row
-Soft blue keys, round Enter and numbers on the top row
-Themes change the number row, comma and period keys and height too. Switch back to Jboard to get your own settings back.
+Add Colour
+All
+Background Transparency
+Classic
+Colours
+Colours and glass come from Themes & Colours. Pick the Jboard type with Default colours there to use the tints and glass here.
+Copy to Dark
+Copy to Light
+Customize
+Delete one of your own first.
+Direction
+Effects
+Follows the other colours.
+Function Key Text
+Glossy Keys
+Gradient
+Key Corners
+Key Shadows
+Keyboard Type
+Keyboard type and colour sets, solid or gradient
+Mine
+My Colours
+New
+Off: every key has its own gradient
+Off: the keyboard type decides
+One Colour
+Own Key Corners
+Pick Any Colour
+Pick one colour and the whole keyboard follows.
+Remove Colour
+Rename
+Rounded
+Solid
+Spread Over the Whole Keyboard
+Swap Colours
+Tap + to make your own colours, or pick any set and tap Customize.
+Themes & Colours
+Too Many Colour Sets
