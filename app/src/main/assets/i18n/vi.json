@@ -1213,5 +1213,17 @@
   "Search shortcuts or phrases": "Tìm phím tắt hoặc cụm từ",
   "No matching shortcuts": "Không tìm thấy phím tắt phù hợp",
   "Loaded {0} Vietnamese shortcuts": "Đã nạp {0} phím tắt tiếng Việt",
-  "e.g. h, wfh, or my addr": "VD: h, wfh, hoặc địa chỉ"
+  "e.g. h, wfh, or my addr": "VD: h, wfh, hoặc địa chỉ",
+  "Themes": "Giao diện",
+  "Theme Store": "Kho giao diện",
+  "Change the whole keyboard's look. Works offline.": "Đổi toàn bộ giao diện bàn phím. Dùng được khi không có mạng.",
+  "Apply": "Áp dụng",
+  "In Use": "Đang dùng",
+  "{0} is on": "Đã bật {0}",
+  "Samsung Style": "Kiểu Samsung",
+  "Gboard Style": "Kiểu Gboard",
+  "The original look, with your own style settings": "Giao diện gốc, kèm các tuỳ chỉnh của bạn",
+  "Number row, soft key shadows and a tool row": "Hàng số, bóng phím mềm và thanh công cụ",
+  "Soft blue keys, round Enter and numbers on the top row": "Phím xanh nhạt, Enter bo tròn, giữ hàng trên để gõ số",
+  "Themes change the number row, comma and period keys and height too. Switch back to Jboard to get your own settings back.": "Giao diện cũng đổi hàng số, phím phẩy, phím chấm và chiều cao. Chọn lại Jboard để lấy lại cài đặt của bạn."
 }

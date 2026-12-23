@@ -107,6 +107,12 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
     private var appearanceCache: com.jboard.keyboard.theme.AppearanceConfig? = null
 
     /** Appearance settings, parsed once and refreshed when preferences change. */
+    /** The store theme's keyboard model (null = Jboard's own), refreshed with the appearance. */
+    private var modelCache: Pair<com.jboard.keyboard.theme.KeyboardModel?, Boolean> = null to false
+    private fun model(): com.jboard.keyboard.theme.KeyboardModel? {
+        if (!modelCache.second) modelCache = com.jboard.keyboard.theme.ThemeLibrary.activeModel(this) to true
+        return modelCache.first
+    }
     private fun appearance() = appearanceCache ?: themeResolver.appearance().also { appearanceCache = it }
     private var openMenu: JboardContextMenu? = null
 
@@ -233,7 +239,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
         mainHandler.postDelayed(refreshFromPrefs, 120)
     }
     private val refreshFromPrefs = Runnable {
-        appearanceCache = null
+        appearanceCache = null; modelCache = null to false
         if (rootLayout?.isAttachedToWindow == true) {
             applyNonVisualSettings()
             if (!supportsAutoCapitalization(currentLanguage) && currentMode == KeyboardMode.UPPERCASE) {
@@ -474,6 +480,10 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
     }
 
     fun handleTopBarSlotTap(actionId: String) {
+        if (actionId == com.jboard.keyboard.theme.KeyboardModel.TOOL_TRANSLATE) {
+            if (translationOn()) startTranslate() else openSettings()
+            return
+        }
         when (TopBarSlotCatalog.normalizeAction(actionId)) {
             TopBarSlotCatalog.ACTION_DICTATION -> suggestionStripView?.onMicRequested?.invoke() ?: toggleDictation()
             TopBarSlotCatalog.ACTION_CLIPBOARD -> suggestionStripView?.onClipboardRequested?.invoke() ?: showClipboardDrawer()
@@ -1274,7 +1284,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
         // Android 13+: clipboard access requires IME window focus, which can arrive ~150ms after onStartInputView.
         mainHandler.postDelayed(checkClipRunnables[0], 220L)
         mainHandler.postDelayed(checkClipRunnables[1], 700L)
-        appearanceCache = null
+        appearanceCache = null; modelCache = null to false
         rootFrame?.post { updateBottomGap() }
 
         val imeAction = (info?.imeOptions ?: 0) and EditorInfo.IME_MASK_ACTION
@@ -1795,6 +1805,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
 
         keyboardView?.applyTheme(currentTheme)
         keyboardView?.appearance = appearance()
+        suggestionStripView?.model = model()
         suggestionStripView?.applyTheme(currentTheme)
         suggestionStripView?.showOrb = false
         syncTopBarSlots()
@@ -1857,14 +1868,16 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
             left = barSlotLeft, right = barSlotRight, keysBelow = preferences.keysBelowKeyboard,
             shortLandscape = shortLand, emojiInRowPref = emojiInRowPref, toolsKey = tools, multiLanguage = multi
         )
-        val emojiInRowFlag = bar.emojiInRow
-        val globeInRowFlag = bar.globeInRow
+        val themeModel = model()
+        // Store themes: emoji lives in the bar above, the globe always in the row, nothing below the keys.
+        val emojiInRowFlag = bar.emojiInRow && themeModel == null
+        val globeInRowFlag = if (themeModel != null) multi else bar.globeInRow
         val customRows = preferences.customLetterRows(currentLanguage)
         val customLetters = preferences.customPage("letters_" + currentLanguage.name)
         val customNumbers = preferences.customPage("numbers")
         val customSymbolPage = preferences.customPage("symbols")
         val cacheKey = buildString(128) {
-            append(currentLanguage.name).append('|').append(currentMode.name).append('|')
+            append(themeModel?.id).append('|').append(currentLanguage.name).append('|').append(currentMode.name).append('|')
             append(effectiveOneHanded.name).append('|').append(returnLabel).append('|')
             append(preferences.showNumberRow).append('|').append(preferences.showPeriodKey).append('|')
             append(preferences.showCommaKey).append('|').append(emojiInRowFlag).append('|')
@@ -1899,7 +1912,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
                 // Mic lives in the top suggestion strip (left, matching clipboard on the right)
                 // so the space bar stays wide even when keysBelowKeyboard is turned off.
                 emojiInRow = emojiInRowFlag,
-                dictationInRow = tools || translateInRow,
+                dictationInRow = (tools || translateInRow) && themeModel == null,
                 // When keysBelowKeyboard is off, hide Globe from the bottom row to keep Space wide
                 // (hold Emoji for the language menu or swipe left/right on Space to switch languages).
                 globeInRow = globeInRowFlag,
@@ -1915,7 +1928,8 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
                 customLetters = customLetters,
                 customNumbers = customNumbers,
                 customSymbolPage = customSymbolPage,
-                koreanLongPressTense = preferences.koreanLongPressTense
+                koreanLongPressTense = preferences.koreanLongPressTense,
+                model = themeModel
             )
         }.also { layoutCache[cacheKey] = it }).apply {
             // Space Below the Keys also tightens the bar of icons under the keys (46 → 32 dp;
@@ -1930,6 +1944,10 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
             barShowsLayoutMenu = wide
             // Nothing left in the bar under the keys (emoji key moved in, mic in top strip): collapse it.
             if (!shortLand && barLeftKey == null && barLeftAction == null && !barShowsMic && barRightAction == null && !wide) barHeightDp = 14f * preferences.spaceBelowPercent / 100f
+            model = themeModel
+            if (themeModel != null) {
+                barLeftKey = null; barLeftAction = null; barRightAction = null; barShowsLayoutMenu = false; barHeightDp = 0f
+            }
             val floating = isFloating()
             autoNarrow = !floating && wide && !preferences.keyboardWidthManual
             originalKeySize = preferences.originalKeySize
@@ -1945,7 +1963,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
             }
             splitGapFraction = preferences.splitGapPercent / 100f
             oneHandedWidthFraction = preferences.oneHandedWidthPercent / 100f
-            spaceTag = if (multi) languageTag(currentLanguage) else null
+            spaceTag = if (multi && themeModel == null) languageTag(currentLanguage) else null
             spaceText = preferences.spaceBarText.takeIf { it.isNotBlank() }
             extraSideDp = (if (land && preferences.landscapeSidePaddingDp >= 0) preferences.landscapeSidePaddingDp else preferences.sidePaddingDp).toFloat()
         }
@@ -1959,7 +1977,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
 
     private fun suggestionStripHeightPx(): Int {
         val density = resources.displayMetrics.density
-        val dp = if (isShortLandscape()) 38f else 46f
+        val dp = if (isShortLandscape()) 38f else model()?.stripDp ?: 46f
         return (dp * density).toInt()
     }
 
@@ -4063,11 +4081,14 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
         val autoCapOn = preferences.autoCapitalizationEnabled
         val autocorrectOn = preferences.autocorrectEnabled
         val gen = suggestionGeneration.incrementAndGet()
+        // Store themes show their tools in an empty field instead of first words.
+        val toolsWhenEmpty = model() != null
 
         val compute: () -> com.jboard.keyboard.dictionary.AutocorrectResult? = {
             val textBefore = try { ic.getTextBeforeCursor(100, 0)?.toString() ?: "" } catch (_: Throwable) { "" }
             // Mid-word (cursor right after letters) there is nothing to predict yet.
-            if (textBefore.isNotEmpty() && textBefore.last().isLetterOrDigit()) {
+            if (toolsWhenEmpty && textBefore.isBlank()) null
+            else if (textBefore.isNotEmpty() && textBefore.last().isLetterOrDigit()) {
                 null
             } else {
                 val previousWords = extractPreviousWordsFor(textBefore, "")

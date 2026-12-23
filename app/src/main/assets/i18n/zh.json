@@ -799,5 +799,17 @@
 "No matching shortcuts": "No matching shortcuts",
 "Loaded {0} Vietnamese shortcuts": "Loaded {0} Vietnamese shortcuts",
 "e.g. h, wfh, or my addr": "e.g. h, wfh, or my addr",
-"Load 100 Vietnamese Shortcuts": "Load 100 Vietnamese Shortcuts"
+"Load 100 Vietnamese Shortcuts": "Load 100 Vietnamese Shortcuts",
+  "Themes": "主题",
+  "Theme Store": "主题商店",
+  "Change the whole keyboard's look. Works offline.": "更改整个键盘的外观。可离线使用。",
+  "Apply": "应用",
+  "In Use": "使用中",
+  "{0} is on": "已启用{0}",
+  "Samsung Style": "Samsung 风格",
+  "Gboard Style": "Gboard 风格",
+  "The original look, with your own style settings": "原始外观,保留您自己的样式设置",
+  "Number row, soft key shadows and a tool row": "数字行、柔和的按键阴影和工具栏",
+  "Soft blue keys, round Enter and numbers on the top row": "浅蓝色按键、圆形 Enter 键,顶行可输入数字",
+  "Themes change the number row, comma and period keys and height too. Switch back to Jboard to get your own settings back.": "主题还会更改数字行、逗号键、句号键和高度。切换回 Jboard 即可恢复您自己的设置。"
 }

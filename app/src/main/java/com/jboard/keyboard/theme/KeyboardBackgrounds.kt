@@ -15,12 +15,17 @@ object KeyboardBackgrounds {
 
     private fun dir(context: Context) = File(context.filesDir, "backgrounds")
     fun file(context: Context, landscape: Boolean) = File(dir(context), if (landscape) "landscape.jpg" else "portrait.jpg")
-    fun has(context: Context, landscape: Boolean) = file(context, landscape).isFile
+    fun has(context: Context, landscape: Boolean) = !hidden(context) && file(context, landscape).isFile
+
+    private fun prefs(context: Context) = context.getSharedPreferences("jboard_prefs", Context.MODE_PRIVATE)
+    /** A store theme is in use: the pictures are kept, but not shown (picking one shows them again). */
+    private fun hidden(context: Context) = prefs(context).getBoolean("background_hidden", false)
 
     @Volatile private var cache: Triple<String, Long, Bitmap>? = null
 
     /** The picture to draw for this orientation (landscape falls back to portrait), or null. */
     fun bitmap(context: Context, landscape: Boolean): Bitmap? {
+        if (hidden(context)) return null
         val f = file(context, landscape).takeIf { it.isFile } ?: file(context, false).takeIf { it.isFile } ?: return null
         cache?.let { (path, stamp, bmp) -> if (path == f.path && stamp == f.lastModified()) return bmp }
         val bmp = try { BitmapFactory.decodeFile(f.path) } catch (_: Throwable) { null } ?: return null
@@ -44,6 +49,7 @@ object KeyboardBackgrounds {
                 dir(context).mkdirs()
                 file(context, landscape).outputStream().use { out.compress(Bitmap.CompressFormat.JPEG, 90, it) }
                 cache = null
+                if (hidden(context)) prefs(context).edit().putBoolean("background_hidden", false).apply()
                 true
             }
         }

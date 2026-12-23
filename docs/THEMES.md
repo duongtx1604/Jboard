@@ -62,3 +62,17 @@ if (nightModeFlags == Configuration.UI_MODE_NIGHT_YES) {
 }
 ```
 Users can manually lock the theme to **Always Light** or **Always Dark** in the iOS Settings screen.
+
+## Theme Store themes
+
+Store themes ship in the app: `app/src/main/assets/themes/catalog.json`. Each entry has:
+
+| Field | Meaning |
+| --- | --- |
+| `id`, `name`, `summary` | Shown in the store. Add `name` and `summary` to `assets/i18n/keys.txt` and the translations. |
+| `model` | The keyboard shape: `samsung` or `gboard` (see `KeyboardModel.kt`). |
+| `light`, `dark` | Both required, all 16 colours each. |
+| `settings` | A value for every setting in `ThemeLibrary.MANAGED`. |
+
+To add a colour theme, copy an entry, change its `id`, names and colours, then add the `id` to the list in `ThemeStoreTest`.
+The test checks text contrast (at least 7:1), settings, icons and fonts, and writes a preview of every theme to `app/build/reports/screenshots/`.

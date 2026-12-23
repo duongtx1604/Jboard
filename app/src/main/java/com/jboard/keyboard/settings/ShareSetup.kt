@@ -52,6 +52,7 @@ object ShareSetup {
         "top_spacing_dp" to 'i', "top_corner_radius_dp" to 'i', "show_top_bar" to 'b',
         "top_bar_slot_left_outer" to 's', "top_bar_slot_left_inner" to 's',
         "top_bar_slot_right_inner" to 's', "top_bar_slot_right_outer" to 's',
+        "keyboard_theme" to 's',
         "bottom_bar_slot_left" to 's', "bottom_bar_slot_right" to 's',
         "floating_keyboard" to 'b', "floating_width_percent" to 'i', "floating_alpha_percent" to 'i',
         "landscape_width_percent" to 'i', "landscape_horizontal_bias" to 'i',

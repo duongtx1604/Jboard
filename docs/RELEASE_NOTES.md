@@ -6,6 +6,7 @@ Full notes, APKs and checksums are on [GitHub Releases](https://github.com/duong
 
 | Version | Date | Highlights |
 |---|---|---|
+| [2.4.0](https://github.com/duongtx1604/Jboard/releases/tag/jboard-v2.4.0) | 2026-12-23 | Theme Store with Samsung Style & Gboard Style |
 | [2.3.7](https://github.com/duongtx1604/Jboard/releases/tag/jboard-v2.3.7) | 2026-12-22 | Dark Mode Contrast, Text Replacement Search & Clean Default Shortcuts |
 | [2.3.6](https://github.com/duongtx1604/Jboard/releases/tag/jboard-v2.3.6) | 2026-12-21 | Unlimited Clipboard History Length |
 | [2.3.5](https://github.com/duongtx1604/Jboard/releases/tag/jboard-v2.3.5) | 2026-12-21 | Fix Words After Space, Live Typing in Termux & Korean Tense Hold |

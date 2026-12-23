@@ -2,6 +2,7 @@ package com.jboard.keyboard.view
 
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
@@ -145,6 +146,75 @@ class SuggestionStripView @JvmOverloads constructor(
     private var activeSlotActions: Set<String> = emptySet()
     private val iconCache = HashMap<String, Drawable?>()
 
+    /**
+     * The store theme's bar: its own tools while there is nothing to suggest, else three words
+     * between its end buttons. It replaces the four corner slots. Null = Jboard's own bar.
+     */
+    var model: com.jboard.keyboard.theme.KeyboardModel? = null
+        set(v) { if (field !== v) { field = v; toolsForced = false; invalidate() } }
+    /** The user went back to the tools while words were showing (until the next words). */
+    private var toolsForced = false
+    private val toolRects = Array(5) { RectF() }
+    private val toolActions = arrayOfNulls<String>(5)
+
+    private fun showsWords(): Boolean = (hasSuggestions() && !toolsForced) || quickPaste != null || quickPasteMedia != null || status != null
+
+    private fun computeModelRects(m: com.jboard.keyboard.theme.KeyboardModel) {
+        val w = width.toFloat(); val h = height.toFloat()
+        val words = showsWords()
+        orbRect.setEmpty(); incognitoRect.setEmpty()
+        cornerSlotRects.forEach { it.setEmpty() }
+        val half = 24f * d
+        for ((i, tool) in m.tools.withIndex()) {
+            val end = i == 0 || i == m.tools.lastIndex
+            toolActions[i] = when {
+                !words -> tool.first
+                !end -> null
+                // Tools that open with a chevron keep it on the left while words show.
+                i == 0 && !m.wordDividers -> SHOW_TOOLS
+                else -> tool.first
+            }
+            val cx = if (words && i == 0 && !m.wordDividers) 0.058f * w else tool.second * w
+            if (toolActions[i] == null) toolRects[i].setEmpty()
+            else toolRects[i].set((cx - half).coerceAtLeast(0f), 0f, (cx + half).coerceAtMost(w), h)
+        }
+        val from = m.wordsFrom * w; val slotW = (m.wordsTo * w - from) / 3f
+        for (i in 0..2) if (words) slotRects[i].set(from + slotW * i, 0f, from + slotW * (i + 1), h) else slotRects[i].setEmpty()
+    }
+
+    private fun drawModelTools(canvas: Canvas, m: com.jboard.keyboard.theme.KeyboardModel) {
+        val words = showsWords()
+        for (i in m.tools.indices) {
+            val action = toolActions[i] ?: continue
+            val r = toolRects[i]
+            val cx = m.tools[i].second * width
+            val x = if (action == SHOW_TOOLS) 0.058f * width else cx
+            val cy = height / 2f
+            val last = i == m.tools.lastIndex
+            if (action != SHOW_TOOLS && (if (m.discOnlyLast) last else !last && !words)) {
+                fillPaint.color = theme.toolDisc
+                canvas.drawCircle(x, cy, m.discDp / 2f * d, fillPaint)
+            }
+            if (pressed == MODEL_TOOL_BASE + i) {
+                fillPaint.color = theme.selectionFill
+                canvas.drawCircle(x, cy, 17f * d, fillPaint)
+            }
+            val name = m.icon(if (action == SHOW_TOOLS) "back" else action)
+            val on = action in activeSlotActions || (action == TopBarSlotCatalog.ACTION_DICTATION && micActive)
+            iconCache.getOrPut(name) { drawable(name) }?.let {
+                val s = (12f * d).toInt()
+                it.setBounds(x.toInt() - s, cy.toInt() - s, x.toInt() + s, cy.toInt() + s)
+                it.setTint(if (on) theme.accentBlue else theme.suggestionStripText)
+                it.draw(canvas)
+            }
+            if (r.isEmpty) continue
+        }
+    }
+
+    /** Tests: the tools on the bar right now, left to right. */
+    fun modelToolsForTest(): List<String> { computeRects(); return if (model == null) emptyList() else toolActions.filterNotNull() }
+    fun modelToolRectForTest(index: Int): RectF { computeRects(); return RectF(toolRects[index]) }
+
     private var theme: ThemeColors = ThemeColors.Light
     private val slots = arrayOf("", "", "")
     private var raw = ""
@@ -260,6 +330,7 @@ class SuggestionStripView @JvmOverloads constructor(
     // ---------------------------------------------------------------- API
 
     fun setSuggestions(result: AutocorrectResult) {
+        if (result.rawTypedWord != raw || result.centerCandidate != slots[1]) toolsForced = false
         raw = result.rawTypedWord
         slots[0] = result.leftCandidate
         slots[1] = result.centerCandidate
@@ -370,6 +441,12 @@ class SuggestionStripView @JvmOverloads constructor(
         val btn = btnDp * d
         var left = 6f * d
         var right = w - 6f * d
+        val m = model
+        if (m != null) {
+            computeModelRects(m)
+            left = m.wordsFrom * w
+            right = m.wordsTo * w
+        } else {
         orbRect.setEmpty(); incognitoRect.setEmpty()
         // Left side in order: [leftOuter, leftInner]
         if (cornerSlots[TopBarSlotCatalog.LEFT_OUTER] != TopBarSlotCatalog.ACTION_NONE) {
@@ -391,9 +468,10 @@ class SuggestionStripView @JvmOverloads constructor(
             cornerSlotRects[TopBarSlotCatalog.RIGHT_INNER].set(right - btn, 0f, right, h)
             right -= btn
         }
+        }
         val availW = (right - left).coerceAtLeast(0f)
         val slotW = availW / 3f
-        for (i in 0..2) slotRects[i].set(left + slotW * i, 0f, left + slotW * (i + 1), h)
+        if (m == null || showsWords()) for (i in 0..2) slotRects[i].set(left + slotW * i, 0f, left + slotW * (i + 1), h)
         pasteRect.setEmpty()
         pasteDismissRect.setEmpty()
         quickPasteFullWidth = false
@@ -455,6 +533,13 @@ class SuggestionStripView @JvmOverloads constructor(
 
     override fun onDraw(canvas: Canvas) {
         computeRects()
+        model?.let {
+            // Not drawColor: this view isn't clipped, it would paint over the keys.
+            if (Color.alpha(theme.suggestionStripBackground) != 0) {
+                fillPaint.color = theme.suggestionStripBackground
+                canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), fillPaint)
+            }
+        }
         accentItems?.let { drawAccentBar(canvas, it); return }
         loupeBefore?.let { drawLoupe(canvas, it, loupeAfter); return }
 
@@ -464,6 +549,7 @@ class SuggestionStripView @JvmOverloads constructor(
         }
         val iconSize = (if (activeSlots >= 4) 20f else 21f) * d
         val halfIcon = (iconSize / 2f).toInt()
+        model?.let { drawModelTools(canvas, it) }
         for (i in 0 until TopBarSlotCatalog.SLOT_COUNT) {
             val actionId = cornerSlots[i]
             if (actionId == TopBarSlotCatalog.ACTION_NONE) continue
@@ -499,14 +585,16 @@ class SuggestionStripView @JvmOverloads constructor(
 
         val showQuickPasteCenter = !pasteRect.isEmpty && (quickPasteMedia != null || quickPaste != null)
         if (!hasSuggestions() && !showQuickPasteCenter) return
+        if (model != null && !showsWords()) return
 
-        val drawDividers = hasSuggestions() && !quickPasteFullWidth
+        val drawDividers = hasSuggestions() && !quickPasteFullWidth && model?.wordDividers != false
         if (drawDividers) {
             linePaint.color = theme.separator
             linePaint.strokeWidth = maxOf(1f, 0.75f * d)
             for (i in 1..2) {
                 val x = slotRects[i].left
-                canvas.drawLine(x, height * 0.28f, x, height * 0.72f, linePaint)
+                val inset = if (model != null) 0.22f else 0.28f
+                canvas.drawLine(x, height * inset, x, height * (1f - inset), linePaint)
             }
         }
         for (i in 0..2) {
@@ -538,15 +626,15 @@ class SuggestionStripView @JvmOverloads constructor(
             val text = slots[i]
             if (text.isBlank()) continue
             val r = slotRects[i]
-            if (i == autocorrectSlot || pressed == i) {
+            if ((i == autocorrectSlot && model == null) || pressed == i) {
                 fillPaint.color = if (pressed == i) theme.selectionFill else theme.suggestionAutocorrectBackground
                 rect.set(r.left + 4f * d, r.top + 6f * d, r.right - 4f * d, r.bottom - 6f * d)
                 canvas.drawRoundRect(rect, 9f * d, 9f * d, fillPaint)
             }
-            val quoted = raw.isNotEmpty() && i != autocorrectSlot && text.equals(raw, ignoreCase = true)
+            val quoted = model == null && raw.isNotEmpty() && i != autocorrectSlot && text.equals(raw, ignoreCase = true)
             val display = if (quoted) "“$text”" else text
             if (i == emojiSlot) drawText(canvas, display, r, theme.suggestionStripText, 21f, emoji = true)
-            else drawText(canvas, display, r, theme.suggestionStripText, 16.5f)
+            else drawText(canvas, display, r, if (i == 1 && theme.suggestionHighlight != 0) theme.suggestionHighlight else theme.suggestionStripText, model?.stripTextDp ?: 16.5f)
         }
     }
 
@@ -633,7 +721,7 @@ class SuggestionStripView @JvmOverloads constructor(
         textPaint.typeface = when {
             emoji -> emojiTypeface ?: Typeface.DEFAULT
             bold -> Typeface.DEFAULT_BOLD
-            else -> regular
+            else -> model?.let { com.jboard.keyboard.theme.ModelFonts.regular(context, it) } ?: regular
         }
         val avail = area.width() - 10f * d
         // Like iOS: a long word first shrinks a little, then is cut with "…" so it never
@@ -660,6 +748,11 @@ class SuggestionStripView @JvmOverloads constructor(
 
     private fun hit(x: Float, y: Float): Int {
         if (accentItems != null) return NONE
+        if (model != null) for (i in toolRects.indices) {
+            val r = toolRects[i]
+            if (toolActions[i] != null && r.contains(x, y))
+                return if (y > r.bottom - kotlin.math.min(CORNER_EDGE_GUARD_DP * d, r.height() * 0.25f)) NONE else MODEL_TOOL_BASE + i
+        }
         for (i in 0 until TopBarSlotCatalog.SLOT_COUNT) {
             val r = cornerSlotRects[i]
             if (cornerSlots[i] != TopBarSlotCatalog.ACTION_NONE && !r.isEmpty && r.contains(x, y)) {
@@ -739,6 +832,9 @@ class SuggestionStripView @JvmOverloads constructor(
                 if (p != NONE && hit(e.x, e.y) == p) {
                     performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
                     when {
+                        p >= MODEL_TOOL_BASE -> toolActions.getOrNull(p - MODEL_TOOL_BASE)?.let {
+                            if (it == SHOW_TOOLS) { toolsForced = true; invalidate() } else onSlotTapped?.invoke(it)
+                        }
                         p in CORNER_SLOT_BASE until CORNER_SLOT_BASE + TopBarSlotCatalog.SLOT_COUNT -> {
                             val actionId = cornerSlots[p - CORNER_SLOT_BASE]
                             if (actionId != TopBarSlotCatalog.ACTION_NONE) {
@@ -796,5 +892,8 @@ class SuggestionStripView @JvmOverloads constructor(
         private const val STATUS = 13
         private const val PASTE_DISMISS = 16
         private const val CORNER_SLOT_BASE = 20
+        private const val MODEL_TOOL_BASE = 40
+        /** The chevron that swaps the words for the tools. */
+        private const val SHOW_TOOLS = "show_tools"
     }
 }

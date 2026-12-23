@@ -253,6 +253,8 @@ object ThemeEngine {
             modifierKeyBackground = key,
             modifierKeyBackgroundPressed = keyPressed,
             textPrimary = text,
+            modifierText = 0,
+            shiftActive = 0,
             accentBlue = accent,
             returnKeyBlue = accent,
             gestureTrailColor = ColorMath.withAlpha(accent, 0x88),
@@ -322,11 +324,11 @@ object ThemeElements {
             "keyBackground" -> r.copy(keyBackground = c, suggestionAutocorrectBackground = ColorMath.withAlpha(c, 0xFF))
             "keyBackgroundPressed" -> r.copy(keyBackgroundPressed = c, modifierKeyBackgroundPressed = c)
             "modifierKeyBackground" -> r.copy(modifierKeyBackground = c)
-            "textPrimary" -> r.copy(textPrimary = c)
+            "textPrimary" -> r.copy(textPrimary = c, modifierText = 0, shiftActive = 0)
             "textSecondary" -> r.copy(textSecondary = c)
             "returnKeyBlue" -> r.copy(returnKeyBlue = c)
             "returnKeyText" -> r.copy(returnKeyText = c)
-            "suggestionStripText" -> r.copy(suggestionStripText = c)
+            "suggestionStripText" -> r.copy(suggestionStripText = c, suggestionHighlight = 0)
             "popupBackground" -> r.copy(popupBackground = c)
             "gestureTrailColor" -> r.copy(gestureTrailColor = c)
             "bottomIcon" -> r.copy(bottomIcon = c)
