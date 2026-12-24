@@ -9,7 +9,7 @@ Giao diện kiểu iOS · lõi gõ viết bằng Rust · hoàn toàn offline · 
 ![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3ddc84)
 ![Offline](https://img.shields.io/badge/m%E1%BA%A1ng-kh%C3%B4ng-success)
 
-[**⬇ Tải APK**](https://github.com/duongtx1604/Jboard/releases/latest) · [Báo cáo đo đạc](benchmarks/README.md) · [English](README.md)
+[**⬇ Tải APK**](https://github.com/duongtx1604/Jboard/releases/latest) · [Trang web](https://jboard.kapydo.me/vi/) · [Báo cáo đo đạc](benchmarks/README.md) · [English](README.md)
 
 <img src="docs/images/jboard-hero.png" alt="Jboard gõ tiếng Anh, tiếng Việt Telex và tiếng Hàn" width="100%">
 
