@@ -11,7 +11,7 @@ iOS-inspired look · Rust typing engine · 100% offline · no ads, no tracking
 ![Offline](https://img.shields.io/badge/network-none-success)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
 
-[**⬇ Download the APK**](https://github.com/duongtx1604/Jboard/releases/latest) · [Benchmark report](benchmarks/README.md) · [Tiếng Việt](README.vi.md)
+[**⬇ Download the APK**](https://github.com/duongtx1604/Jboard/releases/latest) · [Website](https://jboard.kapydo.me/) · [Benchmark report](benchmarks/README.md) · [Tiếng Việt](README.vi.md)
 
 <img src="docs/images/jboard-hero.png" alt="Jboard typing English, Vietnamese Telex and Korean" width="100%">
 
