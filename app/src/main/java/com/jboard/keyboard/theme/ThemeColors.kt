@@ -64,7 +64,9 @@ data class ThemeColors(
     /** From a keyboard type or colour set: glass, tints, Blue Accents and the Colour Editor stay out. */
     val themed: Boolean = false,
     /** Return is always in the action colour, not only for Search / Send. */
-    val actionAlways: Boolean = false
+    val actionAlways: Boolean = false,
+    /** A drawing on the panel, behind the keys. */
+    val art: PanelArt? = null
 ) {
     /** For the emoji, clipboard and editing panels, which write straight on the background. */
     fun forPanels(): ThemeColors = if (!themed) this else copy(

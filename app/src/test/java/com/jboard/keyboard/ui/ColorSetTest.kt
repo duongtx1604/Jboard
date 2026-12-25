@@ -25,6 +25,9 @@ import com.jboard.keyboard.theme.ColorSet.Companion.opaque
 import com.jboard.keyboard.theme.ColorSets
 import com.jboard.keyboard.theme.Fill
 import com.jboard.keyboard.theme.KeyboardTheme
+import com.jboard.keyboard.theme.ColorMath
+import com.jboard.keyboard.theme.PanelArt
+import com.jboard.keyboard.theme.PanelArtPainter
 import com.jboard.keyboard.theme.ThemeCatalog
 import com.jboard.keyboard.theme.ThemeColors
 import com.jboard.keyboard.theme.ThemeFile
@@ -49,7 +52,9 @@ import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [34], qualifiers = "w384dp-h853dp-xxhdpi")
+// Not 34: AppLanguageTest opens the real Settings screen in that sandbox without a Compose rule, and a rule
+// that starts there later never gets idle. With both in one JVM (as in CI) every test here timed out.
+@Config(sdk = [35], qualifiers = "w384dp-h853dp-xxhdpi")
 class ColorSetTest {
     @get:Rule val compose = createComposeRule()
     private val context: Context get() = ApplicationProvider.getApplicationContext()
@@ -64,7 +69,9 @@ class ColorSetTest {
 
     @Test fun everyBuiltInSetCanBeRead() {
         val all = ColorSets.builtIn(context)
-        assertEquals(24, all.size)
+        assertEquals(44, all.size)
+        assertEquals("every drawing is used once", PanelArt.Kind.entries.toSet(), all.mapNotNull { it.art }.toSet())
+        assertEquals(PanelArt.Kind.entries.size, all.count { it.art != null })
         assertEquals(all.size, all.map { it.id }.toSet().size)
         assertTrue(all.count { it.isGradient } >= 10 && all.count { !it.isGradient } >= 10)
         val bad = mutableListOf<String>()
@@ -83,7 +90,12 @@ class ColorSetTest {
             val worst = fills.minOf { contrast(text, it) }
             if (worst < min) bad += "${s.id} ${if (dark) "dark" else "light"} $what %.2f < $min".format(worst)
         }
-        val papers = l.background.colors
+        // Also right on a line of the drawing, where it is strongest.
+        val papers = l.background.colors.flatMap { p ->
+            val a = c.art ?: return@flatMap listOf(p)
+            val lit = ColorMath.mix(p, a.lines.colors.first(), PanelArt.GLOW)
+            listOf(p) + a.lines.colors.map { ColorMath.mix(lit, it, a.strength) }
+        }
         val keys = papers.flatMap { p -> l.keys.colors.map { opaque(it, p) } }
         val fn = c.functionFill?.colors ?: listOf(c.modifierKeyBackground)
         need("letters", 4.5, c.textPrimary, keys)
@@ -108,7 +120,7 @@ class ColorSetTest {
         for (dark in listOf(false, true)) {
             val sets = ColorSets.builtIn(context)
             val w = 384; val h = 250
-            val sheet = Bitmap.createBitmap(w * 4, h * 6, Bitmap.Config.ARGB_8888)
+            val sheet = Bitmap.createBitmap(w * 4, h * ((sets.size + 3) / 4), Bitmap.Config.ARGB_8888)
             val c = Canvas(sheet)
             for ((i, s) in sets.withIndex()) {
                 val b = ThemePreviewRenderer.render(context, types[i % 3], s, dark, numberRow = false)
@@ -129,6 +141,24 @@ class ColorSetTest {
                 action = Fill.of(0xFFFF0000.toInt(), 0xFF00FF00.toInt()), functionText = 0xFFABCDEF.toInt(), hint = 0x80FFFFFF.toInt(), barText = 0xFF010203.toInt(), popup = 0xFF333333.toInt(), trail = 0x55667788))
         }
         assertEquals(s, ColorSet.fromJson(JSONObject(s.toJson().toString())))
+    }
+
+    @Test fun aDrawingIsKeptAndAnUnknownOneIsLeftOut() {
+        val s = mine().copy(art = PanelArt.Kind.LOTUS).let { it.with(false, it.light.copy(lines = Fill.of(Color.RED, Color.BLUE))) }
+        assertEquals(s, ColorSet.fromJson(JSONObject(s.toJson().toString())))
+        assertEquals("without its own colours it follows the accent", listOf(s.dark.accent), s.colors(true).art!!.lines.colors)
+        assertEquals(s.copy(art = null), ColorSet.fromJson(s.toJson().put("art", "from_a_newer_version")))
+    }
+
+    @Test fun everyDrawingStartsInTheUpperRightAndFadesOut() {
+        for (kind in PanelArt.Kind.entries) {
+            val b = Bitmap.createBitmap(1152, 870, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.BLACK) }
+            PanelArtPainter().draw(Canvas(b), b.width, b.height, 3f, PanelArt(kind, Fill.of(Color.WHITE)))
+            fun light(x0: Int, y0: Int): Int { var n = 0; for (x in x0 until x0 + 300 step 2) for (y in y0 until y0 + 300 step 2) n += Color.red(b.getPixel(x, y)); return n }
+            val corner = light(852, 0); val far = light(0, 570)
+            assertTrue("$kind corner $corner, far $far", corner > 0 && corner > far * 3)
+            b.recycle()
+        }
     }
 
     @Test fun badSetsAreSkippedAndGoodOnesStay() {

@@ -82,9 +82,12 @@ Settings → Themes & Colours. The two are picked apart: every colour set works 
 | --- | --- |
 | `bg`, `keys` | A fill: `c` = 1 colour (solid) or 2–3 (gradient), `a` = direction in degrees (0 down, 90 right). |
 | `text`, `accent` | Letters on the keys, and highlights. |
+| `lines` | The drawing's colours: in the corner, then further away. Left out, it uses the accent. |
 | `fn`, `enter`, `fnText`, `hint`, `bar`, `popup`, `trail` | Optional. Left out, they follow the other colours. |
 
-Set-wide options: `corners` (dp), `shadow`, `gloss`, `spread` (key gradient over the whole keyboard), `transparency` (0–100).
+Set-wide options: `corners` (dp), `shadow`, `gloss`, `spread` (key gradient over the whole keyboard), `transparency` (0–100), `art`.
+
+`art` is a drawing of thin lines behind the keys (`PanelArt.kt`): `sakura`, `snow`, `stars`, `waves`, `maple`, `lotus`, `aurora`, `bamboo`, `newyear` and `peaks` (the motifs of Modern Ditto's themes); `seigaiha`, `asanoha`, `shippo`, `kikko` and `zen` (Japan); `clouds`, `crackle`, `fret`, `lattice` and `porcelain` (China). It is made from code, starts in the upper right corner and fades out; keys should be a little see-through so it shows.
 
 The user's own sets are stored the same way in the `color_sets` setting; `color_set` is the one in use.
 `ColorSetTest` checks every built-in set's text contrast in light and dark, and writes previews to `app/build/reports/screenshots/`.

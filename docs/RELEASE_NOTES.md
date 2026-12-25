@@ -6,6 +6,7 @@ Full notes, APKs and checksums are on [GitHub Releases](https://github.com/duong
 
 | Version | Date | Highlights |
 |---|---|---|
+| [2.6.0](https://github.com/duongtx1604/Jboard/releases/tag/jboard-v2.6.0) | 2026-12-26 | 20 Themes with a Line Drawing |
 | [2.5.0](https://github.com/duongtx1604/Jboard/releases/tag/jboard-v2.5.0) | 2026-12-24 | Colour Sets: Solid & Gradient, Fully Customizable |
 | [2.4.0](https://github.com/duongtx1604/Jboard/releases/tag/jboard-v2.4.0) | 2026-12-23 | Theme Store with Samsung Style & Gboard Style |
 | [2.3.7](https://github.com/duongtx1604/Jboard/releases/tag/jboard-v2.3.7) | 2026-12-22 | Dark Mode Contrast, Text Replacement Search & Clean Default Shortcuts |

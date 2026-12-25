@@ -18,7 +18,7 @@
 - `KeyboardModel`: a keyboard's shape (sizes, corners, icons, labels, symbol pages, key popup, tool row): `CLASSIC` and `ROUNDED`.
 - `ThemeCatalog` + `assets/themes/catalog.json`: the keyboard types, each a model with its default colours.
 - `ThemeLibrary`: switches the type and the colours, keeps the user's own settings, one-step undo.
-- `ColorSet` + `assets/themes/colors.json`: 24 solid and gradient sets for every type, and the user's own sets.
+- `ColorSet` + `assets/themes/colors.json`: 44 sets for every type (solid, gradient, and 20 with a line drawing, `PanelArt`), and the user's own sets.
 - `ThemesSheet` and `ColorSetEditor` (Settings → Themes & Colours): live preview, one tap to apply, Undo, and an editor for every part.
 
 ### Phase 0: Fix the current theme code

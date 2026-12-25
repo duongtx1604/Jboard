@@ -73,7 +73,9 @@ data class Look(
     val hint: Int? = null,
     val barText: Int? = null,
     val popup: Int? = null,
-    val trail: Int? = null
+    val trail: Int? = null,
+    /** Lines of the set's drawing: in the corner, then further away. */
+    val lines: Fill? = null
 )
 
 /** A colour set for any keyboard type: a light and a dark look, and how the keys are finished. */
@@ -90,7 +92,9 @@ data class ColorSet(
     val spread: Boolean = false,
     /** 0 = solid background, 1 = almost clear (with blur behind it where the phone can). */
     val transparency: Float = 0f,
-    val names: Map<String, String> = emptyMap()
+    val names: Map<String, String> = emptyMap(),
+    /** The drawing behind the keys, or null for none. */
+    val art: PanelArt.Kind? = null
 ) {
     val isCustom: Boolean get() = id.startsWith(CUSTOM_PREFIX)
     val isGradient: Boolean get() = listOf(light, dark).any { it.background.isGradient || it.keys.isGradient }
@@ -150,6 +154,7 @@ data class ColorSet(
             spreadKeys = spread,
             cornerDp = corners.toFloat(),
             themed = true,
+            art = art?.let { PanelArt(it, l.lines ?: Fill.of(l.accent), dark) },
             actionAlways = true
         )
     }
@@ -159,6 +164,7 @@ data class ColorSet(
         put("light", lookJson(light)); put("dark", lookJson(dark))
         put("corners", corners); put("shadow", shadow); put("gloss", gloss); put("spread", spread)
         put("transparency", (transparency * 100).roundToInt())
+        art?.let { put("art", it.id) }
     }
 
     companion object {
@@ -183,7 +189,7 @@ data class ColorSet(
             put("bg", fillJson(l.background)); put("keys", fillJson(l.keys)); put("text", hex(l.text)); put("accent", hex(l.accent))
             l.functionKeys?.let { put("fn", fillJson(it)) }; l.action?.let { put("enter", fillJson(it)) }
             l.functionText?.let { put("fnText", hex(it)) }; l.hint?.let { put("hint", hex(it)) }; l.barText?.let { put("bar", hex(it)) }
-            l.popup?.let { put("popup", hex(it)) }; l.trail?.let { put("trail", hex(it)) }
+            l.popup?.let { put("popup", hex(it)) }; l.trail?.let { put("trail", hex(it)) }; l.lines?.let { put("lines", fillJson(it)) }
         }
 
         private fun fill(o: JSONObject): Fill {
@@ -198,7 +204,8 @@ data class ColorSet(
                 background = fill(o.getJSONObject("bg")).map { ColorMath.withAlpha(it, 0xFF) }, keys = fill(o.getJSONObject("keys")),
                 text = requireNotNull(solid("text")), accent = requireNotNull(solid("accent")),
                 functionKeys = o.optJSONObject("fn")?.let { fill(it) }, action = o.optJSONObject("enter")?.let { fill(it) },
-                functionText = solid("fnText"), hint = color("hint"), barText = solid("bar"), popup = solid("popup"), trail = color("trail")
+                functionText = solid("fnText"), hint = color("hint"), barText = solid("bar"), popup = solid("popup"), trail = color("trail"),
+                lines = o.optJSONObject("lines")?.let { fill(it) }
             )
         }
 
@@ -211,7 +218,9 @@ data class ColorSet(
                 light = look(o.getJSONObject("light")), dark = look(o.getJSONObject("dark")),
                 corners = o.optInt("corners", -1).coerceIn(-1, MAX_CORNERS), shadow = o.optBoolean("shadow", true),
                 gloss = o.optBoolean("gloss", false), spread = o.optBoolean("spread", false),
-                transparency = (o.optInt("transparency", 0) / 100f).coerceIn(0f, 1f), names = names
+                transparency = (o.optInt("transparency", 0) / 100f).coerceIn(0f, 1f), names = names,
+                // A drawing this version doesn't know is left out; the colours still work.
+                art = PanelArt.Kind.of(o.optString("art"))
             )
         }
 

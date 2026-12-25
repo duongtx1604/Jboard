@@ -40,7 +40,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -61,6 +63,7 @@ import com.jboard.keyboard.theme.AppearanceConfig
 import com.jboard.keyboard.theme.ColorSet
 import com.jboard.keyboard.theme.ColorSets
 import com.jboard.keyboard.theme.Fill
+import com.jboard.keyboard.theme.PanelArtPainter
 import com.jboard.keyboard.theme.ThemeCatalog
 import com.jboard.keyboard.theme.ThemeColors
 import com.jboard.keyboard.theme.ThemeEngine
@@ -107,7 +110,7 @@ object ThemePreviewRenderer {
         val c = Canvas(bmp)
         c.drawColor(if (dark) 0xFF000000.toInt() else 0xFFFFFFFF.toInt())
         FrostedGlassPanelDrawable(d).apply {
-            cornerRadius = 0f; fillColor = colors.keyboardBackground; gradient = colors.backgroundFill; highlightColor = colors.panelHighlight
+            cornerRadius = 0f; fillColor = colors.keyboardBackground; gradient = colors.backgroundFill; art = colors.art; highlightColor = colors.panelHighlight
             setBounds(0, 0, bmp.width, bmp.height)
         }.draw(c)
         strip.draw(c)
@@ -127,9 +130,12 @@ internal fun Fill.brush(size: Size): Brush {
 /** A tiny keyboard in [colors]: enough to tell sets apart at a glance. */
 @Composable
 internal fun MiniKeyboard(colors: ThemeColors, modifier: Modifier = Modifier) {
+    val artPainter = remember(colors.art) { PanelArtPainter() }
     androidx.compose.foundation.Canvas(modifier) {
         drawRect(Color(if (colors.isDark) 0xFF000000 else 0xFFFFFFFF))
         drawRect((colors.backgroundFill ?: Fill.of(colors.keyboardBackground)).brush(size))
+        // Half size: a tile is about a third as wide as the keyboard, and thinner lines would blur together.
+        colors.art?.let { a -> drawIntoCanvas { artPainter.draw(it.nativeCanvas, size.width.toInt(), size.height.toInt(), density * 0.5f, a) } }
         val u = size.width / 34f
         val h = (size.height - u * 7f) / 4f
         val r = CornerRadius(if (colors.cornerDp >= 0f) minOf(colors.cornerDp / 5f * u, h / 2f) else u * 1.1f)
