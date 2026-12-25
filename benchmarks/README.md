@@ -4,7 +4,9 @@ On-device keyboard measurements made with [`tools/imebench`](../tools/imebench/R
 
 - **[`index.html`](index.html)** — the full report (self-contained, opens offline). Regenerate with
   `cd tools/imebench && python3 -m imebench report`.
-- `<date>-<device>/` — one study (session): `session.json` (findings, method, caveats, comparisons) and one
+- **[`index.vi.html`](index.vi.html)** — the same report in Vietnamese. `site.json` holds the title, description and links of
+  both pages on the website (`/report/` and `/vi/report/`).
+- `<date>-<device>/` — one study (session): `session.json` (findings, method, caveats, comparisons, in Vietnamese; `session.en.json` has the English texts) and one
   folder per run with `manifest.json` + per-keyboard phase files (raw results, device conditions, CPU/RAM,
   frames). Perfetto traces are summarised in `perfetto/summary.json`; raw `.pftrace` files are not committed.
 - `runs/` — new runs from the CLI land here until they are moved into a session.

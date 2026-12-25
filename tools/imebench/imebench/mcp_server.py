@@ -111,7 +111,7 @@ def _call(d: Device, name: str, a: dict):
     if name == "build_report":
         root = a.get("root") or str(HERE.parent.parent / "benchmarks")
         out = a.get("out") or str(Path(root) / "index.html")
-        report.build(root, out)
+        report.build_all(root, out)
         return {"report": out}
     raise ValueError(f"unknown tool {name}")
 
