@@ -188,9 +188,7 @@
 "OK": "ठीक है",
 "Open Fork": "फ़ोर्क खोलें",
 "Legal": "कानूनी",
-"Not affiliated with Apple Inc.": "Apple Inc. से जुड़ा नहीं",
 "Disclaimer": "अस्वीकरण",
-"iOS Keyboard for Android is an independent, unofficial open-source project. It is not made, endorsed or sponsored by Apple Inc.\n\nApple, iOS, iPhone, Siri, Apple Intelligence and Liquid Glass are trademarks of Apple Inc. and are used only to describe the style this keyboard follows.\n\nThe code, icons and the round Writing Tools symbol are original work, not Apple assets. Writing Tools uses your own Google Gemini key and is not Apple Intelligence.\n\nProvided as is, without warranty (Apache License 2.0).": "Android के लिए iOS Keyboard एक स्वतंत्र, अनौपचारिक ओपन-सोर्स प्रोजेक्ट है। इसे Apple Inc. ने नहीं बनाया, न इसका समर्थन या प्रायोजन किया है।\n\nApple, iOS, iPhone, Siri, Apple Intelligence और Liquid Glass Apple Inc. के ट्रेडमार्क हैं और इनका इस्तेमाल सिर्फ़ उस शैली को बताने के लिए है जिस पर यह कीबोर्ड चलता है।\n\nकोड, आइकन और लेखन टूल का गोल चिह्न मूल काम है, Apple की सामग्री नहीं। लेखन टूल आपकी अपनी Google Gemini कुंजी इस्तेमाल करते हैं और Apple Intelligence नहीं हैं।\n\nजैसा है वैसा, बिना वारंटी के दिया गया (Apache लाइसेंस 2.0)।",
 "Full Text": "पूरा टेक्स्ट",
 "Version": "वर्ज़न",
 "Open Source License": "ओपन-सोर्स लाइसेंस",
@@ -839,5 +837,6 @@
 "Swap Colours": "रंग अदला-बदली करें",
 "Tap + to make your own colours, or pick any set and tap Customize.": "अपने रंग बनाने के लिए + पर टैप करें, या कोई सेट चुनकर अनुकूलित करें पर टैप करें।",
 "Themes & Colours": "थीम और रंग",
-"Too Many Colour Sets": "बहुत सारे रंग सेट"
+"Too Many Colour Sets": "बहुत सारे रंग सेट",
+"Made by Duong Truong": "Duong Truong द्वारा निर्मित"
 }

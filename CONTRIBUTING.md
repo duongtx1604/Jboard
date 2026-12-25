@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for wanting to help! This is a small fan project, so the process is light. A few things make it much easier to take your change.
+Thanks for wanting to help! This is a small project, so the process is light. A few things make it much easier to take your change.
 
 ## Reporting things
 

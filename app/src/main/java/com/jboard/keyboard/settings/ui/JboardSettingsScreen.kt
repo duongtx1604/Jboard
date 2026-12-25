@@ -1353,6 +1353,18 @@ private fun JboardSettingsScreenContent(
                                     }
                                 )
                                 JboardSettingsActionRow(
+                                    title = "Made by Duong Truong",
+                                    subtitle = "jboard.kapydo.me",
+                                    onClick = {
+                                        try {
+                                            context.startActivity(
+                                                Intent(Intent.ACTION_VIEW, Uri.parse("https://jboard.kapydo.me/"))
+                                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                            )
+                                        } catch (_: Exception) {}
+                                    }
+                                )
+                                JboardSettingsActionRow(
                                     title = "Credits",
                                     subtitle = "Includes fixes from Coopsec161's fork",
                                     onClick = {

@@ -187,9 +187,7 @@ Built by qxmcu.\n\nThe bottom-gap fix, German keyboard, auto-capitalization and 
 OK
 Open Fork
 Legal
-Not affiliated with Apple Inc.
 Disclaimer
-iOS Keyboard for Android is an independent, unofficial open-source project. It is not made, endorsed or sponsored by Apple Inc.\n\nApple, iOS, iPhone, Siri, Apple Intelligence and Liquid Glass are trademarks of Apple Inc. and are used only to describe the style this keyboard follows.\n\nThe code, icons and the round Writing Tools symbol are original work, not Apple assets. Writing Tools uses your own Google Gemini key and is not Apple Intelligence.\n\nProvided as is, without warranty (Apache License 2.0).
 Full Text
 Version
 Open Source License
@@ -826,3 +824,4 @@ Swap Colours
 Tap + to make your own colours, or pick any set and tap Customize.
 Themes & Colours
 Too Many Colour Sets
+Made by Duong Truong

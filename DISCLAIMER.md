@@ -1,9 +1,7 @@
 # Disclaimer
 
-**Jboard is an independent, unofficial, non-commercial, 100% offline open-source Android
-keyboard project (forked from `qxmcu/ios-keyboard-android`). It is not made, endorsed,
-sponsored, approved or supported by Apple Inc., and has no affiliation with Apple Inc. or
-any of its subsidiaries.**
+Jboard is a free, 100% offline, open-source Android keyboard by
+[Duong Truong](https://github.com/duongtx1604), a fork of `qxmcu/ios-keyboard-android`.
 
 ## Trademarks
 Apple, iPhone, iPad, iOS, Liquid Glass, SF Pro and other Apple product and service names

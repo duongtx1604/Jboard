@@ -92,8 +92,15 @@ The app contains no networking code, and CI rejects any build that requests a ne
 - **Benchmark any keyboard:** [`tools/imebench`](tools/imebench/README.md) measures latency, accuracy, autocorrect, frames, CPU/RAM and more on a real phone over ADB. Use it as a CLI, a Python API, or an **MCP server** for AI agents. Results are in [`benchmarks/`](benchmarks/README.md).
 - **Docs:** [design](docs/JBOARD_DESIGN.md) · [engineering rules](.agents/rules/jboard-android-rules.md) · [agent guide](AGENTS.md) · [testing](TESTING.md) · [contributing](CONTRIBUTING.md) · [changelog](docs/RELEASE_NOTES.md)
 
-## Credits & license
+## Made by
+
+I'm [Duong Truong](https://github.com/duongtx1604). I type in Vietnamese, English and Korean, and Jboard is my keyboard for all three. My other projects:
+
+- [Modern Ditto](https://ditto.kapydo.me/) ([source](https://github.com/duongtx1604/modern-ditto)): a clipboard manager for Windows. Its 10 line drawings are themes in Jboard too.
+- [Kapydo](https://kapydo.me/): Korean listening and dictation practice.
+
+## License
+
 
 Apache License 2.0. See [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
-Started as a fork of [`qxmcu/ios-keyboard-android`](https://github.com/qxmcu/ios-keyboard-android) (Apache-2.0). Vietnamese Telex by [`bamboo-core`](https://github.com/bamboo-vi/bamboo-core) (MIT); dictionaries with [`fst`](https://github.com/BurntSushi/fst).
-Jboard is an independent project, not affiliated with Apple, Google or Samsung. See [DISCLAIMER.md](DISCLAIMER.md).
+Jboard is a fork of [`qxmcu/ios-keyboard-android`](https://github.com/qxmcu/ios-keyboard-android). Vietnamese Telex by [`bamboo-core`](https://github.com/bamboo-vi/bamboo-core) (MIT); dictionaries with [`fst`](https://github.com/BurntSushi/fst).

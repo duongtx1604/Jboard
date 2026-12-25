@@ -28,7 +28,7 @@ class AppLanguageTest {
     @After fun back() { KeyboardPreferences(ctx).appLanguage = "system"; I18n.load(ctx, "en"); I18n.recordMissing = false; I18n.missing.clear() }
 
     /** Text that is the same in every language (names, brands, units). */
-    private val sameEverywhere = Regex("""^(v?[\d.]+.*|iOS Keyboard|Gemini|Vosk|GitHub|Google|OK|Auto|ABC|Liquid Glass|Apache 2\.0|.*\d+%|.*\d+dp|[A-Z]{2,}|Emoji)$""")
+    private val sameEverywhere = Regex("""^(v?[\d.]+.*|iOS Keyboard|Gemini|Vosk|GitHub|Google|OK|Auto|ABC|Liquid Glass|Apache 2\.0|.*\d+%|.*\d+dp|[A-Z]{2,}|Emoji|jboard\.kapydo\.me)$""")
 
     private fun openSettings(code: String): List<String> {
         KeyboardPreferences(ctx).appLanguage = code

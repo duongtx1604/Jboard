@@ -1,6 +1,6 @@
 """Model Context Protocol server for imebench (stdio, newline-delimited JSON-RPC 2.0, no dependencies).
 
-Register it in any MCP client, e.g. Claude Code `.mcp.json`:
+Register it in any MCP client, e.g. in `.mcp.json`:
   {"mcpServers": {"imebench": {"command": "python3", "args": ["-m", "imebench", "mcp"],
                                "cwd": "tools/imebench", "env": {"IMEBENCH_ADB": "adb"}}}}
 Benchmarks take minutes, so `start_run` returns at once; poll `run_status`.

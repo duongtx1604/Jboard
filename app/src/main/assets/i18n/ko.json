@@ -188,9 +188,7 @@
   "OK": "확인",
   "Open Fork": "포크 열기",
   "Legal": "법적 고지",
-  "Not affiliated with Apple Inc.": "Apple Inc.와 관련 없음",
   "Disclaimer": "면책 조항",
-  "iOS Keyboard for Android is an independent, unofficial open-source project. It is not made, endorsed or sponsored by Apple Inc.\n\nApple, iOS, iPhone, Siri, Apple Intelligence and Liquid Glass are trademarks of Apple Inc. and are used only to describe the style this keyboard follows.\n\nThe code, icons and the round Writing Tools symbol are original work, not Apple assets. Writing Tools uses your own Google Gemini key and is not Apple Intelligence.\n\nProvided as is, without warranty (Apache License 2.0).": "Android용 iOS Keyboard는 독립적인 비공식 오픈 소스 프로젝트입니다. Apple Inc.가 만들거나 보증하거나 후원하지 않았습니다.\n\nApple, iOS, iPhone, Siri, Apple Intelligence, Liquid Glass는 Apple Inc.의 상표이며 이 키보드가 따르는 스타일을 설명하는 데에만 쓰입니다.\n\n코드, 아이콘, 글쓰기 도구의 둥근 기호는 직접 만든 것이며 Apple의 자산이 아닙니다. 글쓰기 도구는 본인의 Google Gemini 키를 쓰며 Apple Intelligence가 아닙니다.\n\n있는 그대로, 보증 없이 제공됩니다 (Apache 라이선스 2.0).",
   "Full Text": "전체 텍스트",
   "Version": "버전",
   "Open Source License": "오픈 소스 라이선스",
@@ -1199,5 +1197,6 @@
   "Swap Colours": "색 순서 바꾸기",
   "Tap + to make your own colours, or pick any set and tap Customize.": "+를 눌러 나만의 색을 만들거나, 세트를 고른 뒤 사용자화를 누르세요.",
   "Themes & Colours": "테마 및 색상",
-  "Too Many Colour Sets": "색상 세트가 너무 많음"
+  "Too Many Colour Sets": "색상 세트가 너무 많음",
+  "Made by Duong Truong": "만든 사람: Duong Truong"
 }

@@ -190,7 +190,6 @@
   "Legal": "Pháp lý",
   "Independent open-source software (Apache-2.0)": "Phần mềm mã nguồn mở độc lập (Apache-2.0)",
   "Disclaimer": "Tuyên bố miễn trừ trách nhiệm",
-  "Jboard Keyboard for Android is an independent, unofficial open-source project. It is not made, endorsed or sponsored by Jboard\n\nJboard is an independent open-source project under Apache-2.0 and are used only to describe the style this keyboard follows.\n\nThe code, icons and the round Writing Tools symbol are original work, not Jboard assets. Writing Tools uses your own Google Gemini key and is not Writing Tools.\n\nProvided as is, without warranty (Apache License 2.0).": "Jboard Keyboard for Android là dự án mã nguồn mở độc lập, không chính thức. Ứng dụng không được tạo ra, xác nhận hay tài trợ bởi Jboard\n\nJboard, Jboard, Classic, Assistant, Writing Tools và Frosted Glass là nhãn hiệu của Jboard và chỉ được dùng để mô tả phong cách bàn phím này.\n\nMã nguồn, biểu tượng và ký hiệu Công cụ viết hình tròn là sản phẩm gốc, không phải tài nguyên của Jboard. Công cụ viết sử dụng khóa Google Gemini riêng của bạn và không phải Writing Tools.\n\nĐược cung cấp nguyên trạng, không kèm bảo đảm (Giấy phép Apache 2.0).",
   "Full Text": "Xem toàn văn",
   "Version": "Phiên bản",
   "Open Source License": "Giấy phép mã nguồn mở",
@@ -1156,8 +1155,6 @@
   "To get authentic iOS emojis inside Notes, Instagram, and all apps system-wide:\n\n1. Tap 'Export iOS 26.4 Emoji Font' above.\n\n2. Install zFont 3 and Shizuku from Google Play.\n\n3. In zFont 3, tap 'Load Custom Font', pick 'iOS_26.4_AppleColorEmoji.ttf' from your Downloads folder, and tap 'Apply (Shizuku)'.\n\nAll apps across Nothing OS (Notes, Instagram, WhatsApp) will now render Apple iOS emojis natively!": "Để có emoji iOS chính hiệu trong Ghi chú, Instagram và mọi ứng dụng trên toàn hệ thống:\n\n1. Chạm 'Xuất phông emoji iOS 26.4' ở trên.\n\n2. Cài zFont 3 và Shizuku từ Google Play.\n\n3. Trong zFont 3, chạm 'Load Custom Font', chọn 'iOS_26.4_AppleColorEmoji.ttf' trong thư mục Tải xuống rồi chạm 'Apply (Shizuku)'.\n\nMọi ứng dụng trên Nothing OS (Ghi chú, Instagram, WhatsApp) sẽ hiển thị emoji iOS của Apple!",
   "iOS Keyboard is up to date ({0})": "iOS Keyboard đã là bản mới nhất ({0})",
   "iOS Keyboard is up to date (v{0})": "iOS Keyboard đã là bản mới nhất (v{0})",
-  "Not affiliated with Apple Inc.": "Không liên kết với Apple Inc.",
-  "iOS Keyboard for Android is an independent, unofficial open-source project. It is not made, endorsed or sponsored by Apple Inc.\n\nApple, iOS, iPhone, Siri, Apple Intelligence and Liquid Glass are trademarks of Apple Inc. and are used only to describe the style this keyboard follows.\n\nThe code, icons and the round Writing Tools symbol are original work, not Apple assets. Writing Tools uses your own Google Gemini key and is not Apple Intelligence.\n\nProvided as is, without warranty (Apache License 2.0).": "iOS Keyboard cho Android là dự án mã nguồn mở độc lập, không chính thức. Dự án không do Apple Inc. tạo ra, xác nhận hay tài trợ.\n\nApple, iOS, iPhone, Siri, Apple Intelligence và Liquid Glass là nhãn hiệu của Apple Inc. và chỉ được dùng để mô tả phong cách mà bàn phím này theo đuổi.\n\nMã nguồn, biểu tượng và biểu tượng Writing Tools hình tròn là sản phẩm gốc, không phải tài nguyên của Apple. Writing Tools dùng khóa Google Gemini của riêng bạn và không phải Apple Intelligence.\n\nCung cấp nguyên trạng, không bảo hành (Giấy phép Apache 2.0).",
   "Saves learned vocabulary and habits to Documents/iOSKeyboard": "Lưu từ vựng và thói quen đã học vào Documents/iOSKeyboard",
   "Backed up {0} learned items to Documents/iOSKeyboard": "Đã sao lưu {0} mục đã học vào Documents/iOSKeyboard",
   "Uninstall iOS Keyboard": "Gỡ cài đặt iOS Keyboard",
@@ -1251,5 +1248,6 @@
   "Swap Colours": "Đảo màu",
   "Tap + to make your own colours, or pick any set and tap Customize.": "Chạm + để tạo màu riêng, hoặc chọn một bộ bất kỳ rồi chạm Tuỳ biến.",
   "Themes & Colours": "Giao diện & màu",
-  "Too Many Colour Sets": "Quá nhiều bộ màu"
+  "Too Many Colour Sets": "Quá nhiều bộ màu",
+  "Made by Duong Truong": "Người làm: Duong Truong"
 }

@@ -68,4 +68,13 @@ Xem [README tiếng Anh](README.md#for-developers). Công cụ đo bàn phím [`
 
 ---
 
-Giấy phép Apache 2.0. Jboard là dự án độc lập, không liên kết với Apple, Google hay Samsung ([DISCLAIMER.md](DISCLAIMER.md)).
+## Người làm
+
+Mình là [Duong Truong](https://github.com/duongtx1604). Mình gõ tiếng Việt, Anh và Hàn, và Jboard là bàn phím mình làm cho cả ba. Các dự án khác:
+
+- [Modern Ditto](https://ditto.kapydo.me/vi/) ([mã nguồn](https://github.com/duongtx1604/modern-ditto)): trình quản lý clipboard cho Windows. 10 hình vẽ nét mảnh của app này cũng là theme trong Jboard.
+- [Kapydo](https://kapydo.me/vi): luyện nghe và chép chính tả tiếng Hàn.
+
+## Giấy phép
+
+[Apache 2.0](LICENSE), xem thêm [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Jboard là bản fork của [`qxmcu/ios-keyboard-android`](https://github.com/qxmcu/ios-keyboard-android).
