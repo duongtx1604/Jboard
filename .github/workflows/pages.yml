@@ -10,6 +10,7 @@ on:
 
 permissions:
   contents: write
+  pages: read
 
 concurrency:
   group: pages
@@ -35,3 +36,19 @@ jobs:
           git add -A
           git commit -qm "Deploy website from ${GITHUB_SHA::7}"
           git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" gh-pages
+      - name: Tell Bing and Naver about the update (IndexNow)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SITE: https://jboard.kapydo.me
+          KEY: 063e3d129f47dedee8490d0013cd700b
+        run: |
+          sha=$(git -C site rev-parse HEAD)
+          for i in $(seq 40); do
+            state=$(gh api "repos/$GITHUB_REPOSITORY/pages/builds/latest" --jq '.commit + " " + .status')
+            [ "$state" = "$sha built" ] && break
+            [ "$i" = 40 ] && { echo "GitHub Pages did not publish $sha in time ($state)"; exit 1; }
+            sleep 15
+          done
+          grep -o '<loc>[^<]*' site/sitemap.xml | sed 's/<loc>//' \
+            | jq -Rn --arg host "${SITE#https://}" --arg key "$KEY" '{host: $host, key: $key, urlList: [inputs]}' \
+            | curl -sS --fail-with-body -X POST https://api.indexnow.org/indexnow -H 'Content-Type: application/json; charset=utf-8' -d @-
