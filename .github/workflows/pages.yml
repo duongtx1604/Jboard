@@ -22,8 +22,9 @@ jobs:
       - uses: actions/checkout@v5
       - name: Add the benchmark report
         run: |
-          mkdir -p site/report
+          mkdir -p site/report site/vi/report
           cp benchmarks/index.html site/report/index.html
+          cp benchmarks/index.vi.html site/vi/report/index.html
       - name: Push site/ to gh-pages
         run: |
           cd site

@@ -1,0 +1,67 @@
+{
+ "name": "Jboard",
+ "base": "https://jboard.kapydo.me/",
+ "image": "https://jboard.kapydo.me/img/jboard-hero.png",
+ "icon": "/logo.png",
+ "published": "2026-12-20",
+ "modified": "2026-12-25",
+ "author": {
+  "@type": "Person",
+  "name": "duongtx1604",
+  "url": "https://github.com/duongtx1604"
+ },
+ "pages": {
+  "en": {
+   "path": "report/",
+   "home": "",
+   "locale": "en_US",
+   "title": "Jboard vs Gboard vs Samsung Keyboard: benchmark report",
+   "description": "Accuracy, typing latency, memory and dropped frames of Jboard, Gboard and Samsung Keyboard, measured on one Galaxy S20+ with the method and raw numbers.",
+   "links": [
+    [
+     "Jboard",
+     "https://jboard.kapydo.me/"
+    ],
+    [
+     "Tiếng Việt",
+     "https://jboard.kapydo.me/vi/report/"
+    ],
+    [
+     "Download",
+     "https://github.com/duongtx1604/Jboard/releases/latest"
+    ],
+    [
+     "Raw data",
+     "https://github.com/duongtx1604/Jboard/tree/main/benchmarks"
+    ]
+   ],
+   "intro_html": "<p>In these tests Jboard typed the most Vietnamese words right and used the least memory. Gboard dropped fewer frames, and both Gboard and Samsung Keyboard can be read by TalkBack while Jboard cannot yet. The tests were made by the author of Jboard on one phone; the tool and the raw data are public.</p>"
+  },
+  "vi": {
+   "path": "vi/report/",
+   "home": "vi/",
+   "locale": "vi_VN",
+   "title": "So sánh Jboard, Gboard và Samsung Keyboard: kết quả đo",
+   "description": "Độ chính xác, độ trễ, bộ nhớ và độ giật của Jboard, Gboard và Samsung Keyboard, đo trên cùng một máy Galaxy S20+, kèm cách đo và số liệu gốc.",
+   "links": [
+    [
+     "Jboard",
+     "https://jboard.kapydo.me/vi/"
+    ],
+    [
+     "English",
+     "https://jboard.kapydo.me/report/"
+    ],
+    [
+     "Tải về",
+     "https://github.com/duongtx1604/Jboard/releases/latest"
+    ],
+    [
+     "Số liệu gốc",
+     "https://github.com/duongtx1604/Jboard/tree/main/benchmarks"
+    ]
+   ],
+   "intro_html": "<p>Trong các bài đo này, Jboard gõ đúng nhiều từ tiếng Việt nhất và dùng ít bộ nhớ nhất. Gboard ít giật hơn, còn TalkBack đọc được phím của Gboard và Samsung Keyboard nhưng chưa đọc được phím của Jboard. Người làm Jboard tự đo trên một điện thoại; công cụ và số liệu gốc đều công khai.</p>"
+  }
+ }
+}

@@ -90,8 +90,7 @@ def main(argv=None):
         print(f"run dir: {r.dir}  status: {man['status']}")
     elif a.cmd == "report":
         out = a.out or str(Path(a.root) / "index.html")
-        report.build(a.root, out)
-        print(out)
+        print("\n".join(report.build_all(a.root, out)))
     elif a.cmd == "trace":
         from . import perfetto_trace
         _, _, pkg = keyboards.resolve(a.keyboard)

@@ -1,0 +1,29 @@
+{
+ "summary_html": "\n<p><b>Device:</b> Samsung Galaxy S20+ (SM-G986N), Android 13, not rooted, driven over USB ADB. Keyboards: <b>Jboard 2.3.1</b>, <b>Gboard 18.8.4</b>, <b>Samsung Keyboard 5.6.10</b>.</p>\n<ul>\n<li><b>Vietnamese (Telex):</b> Jboard got the most words right: <b>100%</b> with clean typing (Gboard 98.0%, Samsung 95.9%) and <b>91.8%</b> with noisy typing (83.7%, 79.6%). Gboard and Samsung both wrongly change <i>ba</i> → <i>bà</i>, and Samsung also <i>nay</i> → <i>này</i>.</li>\n<li><b>English (Jboard vs Samsung):</b> after the fixes Jboard reached 100% with clean typing and 93.5% with noisy typing (Samsung 92.5%), corrected 55 of 58 typos (Samsung 49 of 58) and kept 20 of 20 rare words (Samsung 19 of 20).</li>\n<li><b>Lightest:</b> Jboard needs only about ¼ to ⅓ of the APK size, RAM and CPU per tap of Gboard and Samsung.</li>\n<li><b>4 Jboard problems found and fixed (PR #3, v2.3.2):</b>\n<ol>\n<li>The key sound called audioserver synchronously on the main thread, about 6 ms per tap (Perfetto).</li>\n<li>It read the text field 8.7 times per tap (Gboard 0.04).</li>\n<li>A tap that slipped onto the Clipboard button in the corner lost the next 29 taps.</li>\n<li>The typo table wrongly changed <i>weather</i> → <i>whether</i>.</li>\n</ol>\nResult: janky frames <b>17.4% → 4.1%</b>, space → text shown <b>18.0 → 10.4 ms</b>, opening the keyboard <b>79 → 61 ms</b>.</li>\n<li><b>Still weak:</b> Jboard has <b>no accessibility tree</b> (TalkBack can read 0 of 26 keys), while Gboard and Samsung have 26 of 26. Jboard also still drops more frames than Gboard (4.1% against 1.7%).</li>\n</ul>",
+ "method_html": "\n<ul>\n<li><b>imebench:</b> a test app whose text field counts every InputConnection call, plus an Instrumentation that taps with <code>UiAutomation</code> while accessibility is off (the keyboard behaves as it does for a real user). The time from tap to text is measured on one clock, <code>System.nanoTime</code>.</li>\n<li><b>Calibration:</b> about 270 probe taps find the positions of the 26 letter keys and the space bar, then all 26 letters are checked again.</li>\n<li><b>Tests:</b>\n<ul>\n<li>10 English sentences, clean and noisy (Gaussian offset σ = 0.25 of the key size, the same seed for every keyboard);</li>\n<li>58 typos;</li>\n<li>20 rare but correct words;</li>\n<li>fast typing at about 240 WPM;</li>\n<li>10 Telex sentences.</li>\n</ul></li>\n<li><b>On the device:</b> CPU (<code>/proc/pid/stat</code>), PSS, <code>dumpsys gfxinfo</code> (jank / framestats), the time to open the keyboard when it is already running and after <code>force-stop</code>, and Perfetto (sched + binder + atrace) for the main thread of Jboard.</li>\n</ul>",
+ "caveats_html": "\n<ul>\n<li><b>Gboard only had Vietnamese and Korean enabled on this phone:</b> its English accuracy rows in r2 mean nothing; its latency, CPU, RAM and frame figures are usable.</li>\n<li><b>The taps are injected, not made by a real finger;</b> only one device was measured; the S20 was still running homelab services, so there is background noise (load about 2). From imebench 1.0 on, every phase also records the state of the device.</li>\n<li><b>Gboard and Samsung kept the settings of the user</b> (sound, vibration, suggestions).</li>\n<li><b>r1-pilot is discarded:</b> calibration from the accessibility tree did not match the key positions with accessibility off.</li>\n</ul>",
+ "comparisons": [
+  {
+   "title": "Repeatability: the same Jboard 2.3.1, measured again with imebench 1.0"
+  },
+  {
+   "title": "Jboard before and after the fixes: English (r2 → r3)"
+  },
+  {
+   "title": "Jboard before and after the fixes: Vietnamese and InputConnection"
+  },
+  {
+   "title": "Vietnamese: all three keyboards (vi1)"
+  },
+  {
+   "title": "English: Jboard 2.3.2 vs Samsung vs Gboard (Gboard: performance only)",
+   "note": "Gboard typed Vietnamese in this run because English was not enabled, so its English accuracy is not compared."
+  }
+ ],
+ "extras": [
+  {
+   "title": "Perfetto: the main thread of Jboard while it handles each tap (typing Vietnamese)",
+   "note": "Time to handle one touch event on the main thread of Jboard. <code>S</code> = sleeping or waiting. Before the fix, almost all of the waiting was a synchronous binder call to <code>audioserver</code> (the key sound)."
+  }
+ ]
+}
