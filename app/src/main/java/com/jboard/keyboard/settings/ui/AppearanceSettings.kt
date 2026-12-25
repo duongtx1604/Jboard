@@ -100,6 +100,7 @@ internal fun applyPreviewPanelStyle(
     panel.roundAllCorners = prefs.floatingKeyboard
     panel.fillColor = theme.keyboardBackground
     panel.gradient = theme.backgroundFill
+    panel.art = theme.art
     panel.highlightColor = theme.panelHighlight
     panel.image = com.jboard.keyboard.theme.KeyboardBackgrounds.bitmap(context, previewLandscape)
     panel.imageScrim = com.jboard.keyboard.theme.ColorMath.withAlpha(

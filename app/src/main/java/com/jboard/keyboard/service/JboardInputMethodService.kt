@@ -1798,6 +1798,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
             gradient = currentTheme.backgroundFill?.let { g ->
                 val a = android.graphics.Color.alpha(fillColor); g.map { com.jboard.keyboard.theme.ColorMath.withAlpha(it, a) }
             }
+            art = currentTheme.art
             highlightColor = currentTheme.panelHighlight
             // Your background picture, under a layer that keeps the keys readable.
             image = com.jboard.keyboard.theme.KeyboardBackgrounds.bitmap(this@JboardInputMethodService,

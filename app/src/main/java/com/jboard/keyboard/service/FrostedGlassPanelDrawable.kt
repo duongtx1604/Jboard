@@ -37,6 +37,10 @@ class FrostedGlassPanelDrawable(private val density: Float) : Drawable() {
     /** A gradient instead of [fillColor], over the whole panel. */
     var gradient: com.jboard.keyboard.theme.Fill? = null
         set(v) { if (field != v) { field = v; gradientShader = v?.unitShader(); invalidateSelf() } }
+    /** A colour set's drawing, over the fill. Not shown over a background picture. */
+    var art: com.jboard.keyboard.theme.PanelArt? = null
+        set(v) { if (field != v) { field = v; if (v == null) artPainter = null; invalidateSelf() } }
+    private var artPainter: com.jboard.keyboard.theme.PanelArtPainter? = null
     private var gradientShader: Shader? = null
     private val gradientMatrix = android.graphics.Matrix()
     private var imageShader: android.graphics.BitmapShader? = null
@@ -102,6 +106,14 @@ class FrostedGlassPanelDrawable(private val density: Float) : Drawable() {
         fill.shader = g
         canvas.drawPath(path, fill)
         fill.shader = null
+        art?.takeIf { sh == null }?.let { a ->
+            val painter = artPainter ?: com.jboard.keyboard.theme.PanelArtPainter().also { artPainter = it }
+            canvas.save()
+            canvas.clipPath(path)
+            canvas.translate(bounds.left.toFloat(), bounds.top.toFloat())
+            painter.draw(canvas, bounds.width(), bounds.height(), density, a)
+            canvas.restore()
+        }
         canvas.drawPath(path, sheen)
         rim.strokeWidth = 1f * density
         canvas.save()

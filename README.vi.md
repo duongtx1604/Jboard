@@ -43,7 +43,7 @@ Giao diện kiểu iOS · lõi gõ viết bằng Rust · hoàn toàn offline · 
 - **Gõ tắt (Text Replacement)** ở mọi ngôn ngữ (`ko` → *không*), nhập/xuất file.
 - **Clipboard:** lịch sử và ghim mục; công cụ viết (soát lỗi, viết lại, tóm tắt) chạy ngay trên máy.
 - **Giao diện:**
-  - sáng/tối, kính mờ, Material You, chỉnh màu, ảnh nền, phông chữ riêng cho phím;
+  - sáng/tối, kính mờ, Material You, 44 bộ màu (20 bộ có hình vẽ nét mảnh), ảnh nền, phông chữ riêng cho phím;
   - **4 nút góc trên thanh trên** tự chọn;
   - chế độ một tay, bàn phím nổi, chia đôi, sửa bố cục phím.
 - **Chia sẻ & sao lưu:** chia sẻ toàn bộ cài đặt bằng một đường link; sao lưu và khôi phục bằng file do bạn giữ.
