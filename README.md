@@ -58,7 +58,7 @@ iOS-inspired look · Rust typing engine · 100% offline · no ads, no tracking
 
 **Look & layout**
 - iOS-style keys with sound and haptics.
-- Light/dark, Frosted Glass, Material You, colour editor, background pictures, custom key fonts and per-key styles.
+- Light/dark, Frosted Glass, Material You, 44 colour sets (20 with a line drawing), background pictures, custom key fonts and per-key styles.
 - A **4-corner Top Bar** you configure (mic, clipboard, tools, undo, incognito…).
 - One-handed and floating modes, split keyboard, number row, layout editor (Colemak, Dvorak…).
 - Share your whole setup as one link; full backup and restore to a file you keep.
