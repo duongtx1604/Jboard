@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jboard: free offline Android keyboard (Vietnamese, Korean)</title>
+<meta name="description" content="Free Android keyboard for Vietnamese Telex and VNI, English and Korean. Works fully offline with no internet permission, no ads and no tracking.">
+<link rel="canonical" href="https://jboard.kapydo.me/">
+<meta name="msvalidate.01" content="D18EEA63B03B45B3CD5475DD8DFD050F">
+<link rel="alternate" hreflang="en" href="https://jboard.kapydo.me/">
+<link rel="alternate" hreflang="vi" href="https://jboard.kapydo.me/vi/">
+<link rel="alternate" hreflang="x-default" href="https://jboard.kapydo.me/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Jboard">
+<meta property="og:title" content="Jboard: free offline Android keyboard (Vietnamese, Korean)">
+<meta property="og:description" content="Free Android keyboard for Vietnamese Telex and VNI, English and Korean. Works fully offline with no internet permission, no ads and no tracking.">
+<meta property="og:url" content="https://jboard.kapydo.me/">
+<meta property="og:image" content="https://jboard.kapydo.me/img/jboard-hero.png">
+<meta property="og:locale" content="en_US">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">[{"@context": "https://schema.org", "@type": "SoftwareApplication", "author": {"@type": "Person", "name": "Duong Truong", "url": "https://github.com/duongtx1604"}, "name": "Jboard", "description": "Free Android keyboard for Vietnamese Telex and VNI, English and Korean. Works fully offline with no internet permission, no ads and no tracking.", "url": "https://jboard.kapydo.me/", "image": "https://jboard.kapydo.me/img/jboard-hero.png", "applicationCategory": "UtilitiesApplication", "operatingSystem": "Android 8.0+", "downloadUrl": "https://github.com/duongtx1604/Jboard/releases/latest", "inLanguage": "en", "license": "https://www.apache.org/licenses/LICENSE-2.0", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}}, {"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "Is Jboard free?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. Jboard is free and open source under Apache-2.0, with no ads."}}, {"@type": "Question", "name": "Does Jboard send what I type anywhere?", "acceptedAnswer": {"@type": "Answer", "text": "No. The app has no internet permission, so it cannot send your words. Voice typing is optional and uses the speech service of your phone."}}, {"@type": "Question", "name": "Which typing methods does it support?", "acceptedAnswer": {"@type": "Answer", "text": "Vietnamese Telex and VNI, English, and Korean 2-beolsik and Cheonjiin."}}, {"@type": "Question", "name": "Which phones does it run on?", "acceptedAnswer": {"@type": "Answer", "text": "Phones with Android 8.0 or later and a 64-bit ARM processor."}}, {"@type": "Question", "name": "How do I update it?", "acceptedAnswer": {"@type": "Answer", "text": "Download the latest APK from GitHub Releases and install it over the old one. Your settings and learned words stay."}}]}]</script>
+<meta name="theme-color" content="#3d7bff">
+<link rel="icon" href="logo.png">
+<style>
+:root{--blue:#3d7bff;--violet:#6a4cf0;--ink:#0f172a;--muted:#64748b;--card:#fff;--bg:#f5f7fb;--line:#e2e8f0}
+@media (prefers-color-scheme:dark){:root{--ink:#e5e7eb;--muted:#94a3b8;--card:#111827;--bg:#0b1020;--line:#1f2937}}
+*{box-sizing:border-box}body{margin:0;font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--bg)}
+a{color:var(--blue)}.wrap{max-width:1120px;margin:auto;padding:0 22px}
+header{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 85%,transparent);backdrop-filter:blur(12px);border-bottom:1px solid var(--line)}
+header .wrap{display:flex;align-items:center;gap:14px;height:62px}header img{width:34px;height:34px;border-radius:9px}
+header b{font-size:19px}header nav{margin-left:auto;display:flex;gap:18px;align-items:center}header nav a{color:var(--ink);text-decoration:none;font-size:15px}
+.lang{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:20px;padding:4px 12px;cursor:pointer;font:inherit;font-size:14px}
+.hero{padding:64px 22px 34px;text-align:center}.hero h1{font-size:clamp(34px,5vw,58px);line-height:1.08;margin:0 0 16px;letter-spacing:-.02em}
+.hero h1 span{background:linear-gradient(90deg,var(--blue),var(--violet));-webkit-background-clip:text;background-clip:text;color:transparent}
+.hero p{font-size:19px;color:var(--muted);max-width:720px;margin:0 auto 26px}
+.btn{display:inline-flex;align-items:center;gap:8px;background:linear-gradient(90deg,var(--blue),var(--violet));color:#fff;text-decoration:none;font-weight:650;padding:14px 26px;border-radius:14px;box-shadow:0 10px 30px -10px var(--blue)}
+.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line);box-shadow:none}
+.chips{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:22px}.chips span{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:5px 13px;font-size:14px;color:var(--muted)}
+.shot{margin:36px auto 0;max-width:1100px}.shot img{width:100%;border-radius:18px;box-shadow:0 30px 60px -30px rgba(15,23,42,.45)}
+section{padding:58px 0}h2{font-size:clamp(26px,3.4vw,38px);margin:0 0 10px;letter-spacing:-.01em}.lead{color:var(--muted);margin:0 0 28px;max-width:760px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:22px}.card h3{margin:6px 0 6px;font-size:18px}.card p{margin:0;color:var(--muted);font-size:15px}.ic{font-size:28px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:20px}.stat .n{font-size:36px;font-weight:750;background:linear-gradient(90deg,var(--blue),var(--violet));-webkit-background-clip:text;background-clip:text;color:transparent}
+.stat .t{color:var(--muted);font-size:14px}
+table{width:100%;border-collapse:collapse;background:var(--card);border-radius:14px;overflow:hidden;border:1px solid var(--line);font-size:15px}
+th,td{padding:11px 14px;border-bottom:1px solid var(--line);text-align:left}th{font-weight:650}td.win{font-weight:700;color:var(--blue)}
+.phones{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:18px}.phones figure{margin:0}.phones img{width:100%;border-radius:16px;border:1px solid var(--line)}
+.phones figcaption{text-align:center;color:var(--muted);font-size:14px;margin-top:8px}
+ol.steps{counter-reset:s;list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:16px}
+ol.steps li{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:20px 20px 20px 62px;position:relative}
+ol.steps li::before{counter-increment:s;content:counter(s);position:absolute;left:18px;top:18px;width:30px;height:30px;border-radius:50%;background:var(--blue);color:#fff;display:grid;place-items:center;font-weight:700}
+.cta{text-align:center;background:linear-gradient(135deg,var(--blue),var(--violet));color:#fff;border-radius:26px;padding:46px 22px;margin:20px 0 60px}.cta p{opacity:.9}.cta .btn{background:#fff;color:var(--blue)}
+footer{border-top:1px solid var(--line);padding:26px 0 40px;color:var(--muted);font-size:14px}
+.faq h3{font-size:18px;margin:22px 0 4px}.faq p{margin:0;color:var(--muted);max-width:760px}
+@media (max-width:720px){header nav a.hide-s{display:none}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <img src="logo.png" alt=""><b>Jboard</b>
+  <nav>
+    <a class="hide-s" href="#why"><span>Why Jboard</span></a>
+    <a class="hide-s" href="#features"><span>Features</span></a>
+    <a class="hide-s" href="report/"><span>Benchmarks</span></a>
+    <a href="https://github.com/duongtx1604/Jboard">GitHub</a>
+    <a class="lang" href="vi/" hreflang="vi">Tiếng Việt</a>
+  </nav>
+</div></header>
+
+<main>
+<div class="wrap hero">
+  <h1>The <span>private keyboard</span><br>for English, Vietnamese &amp; Korean</h1>
+
+  <p>iOS-inspired look, a Rust typing engine and the most accurate Vietnamese Telex in our tests. 100% offline: your words never leave your phone. Free, no ads, no tracking.</p>
+
+  <a class="btn" href="https://github.com/duongtx1604/Jboard/releases/latest">⬇ <span>Download for Android</span></a>
+  &nbsp;<a class="btn ghost" href="report/"><span>See the benchmark</span></a>
+  <div class="chips"><span>Android 8.0+</span><span>No internet permission</span><span>Telex · VNI</span><span>2-beolsik · Cheonjiin</span><span>Open source</span></div>
+  <div class="shot"><img src="img/jboard-hero.png" alt="Jboard typing English, Vietnamese and Korean"></div>
+</div>
+
+<section id="why"><div class="wrap">
+  <h2>Measured, not claimed</h2>
+  <p class="lead">Same Galaxy S20+, same sentences, same touches: Jboard against Gboard and Samsung Keyboard. Every number comes from <a href="report/">the published report</a>.</p>
+
+  <div class="stats">
+    <div class="stat"><div class="n">100%</div><div class="t">Vietnamese words right, clean typing (Gboard 98%, Samsung 95.9%)</div></div>
+    <div class="stat"><div class="n">91.8%</div><div class="t">Vietnamese words right with sloppy touches (83.7%, 79.6%)</div></div>
+    <div class="stat"><div class="n">7.2 ms</div><div class="t">touch → letter on screen, p90 (Samsung 14.5 ms)</div></div>
+    <div class="stat"><div class="n">~57 MB</div><div class="t">RAM while typing (Gboard ~150, Samsung ~250)</div></div>
+  </div>
+  <p></p>
+  <table>
+    <thead><tr><th>English test</th><th>Jboard 2.3.2</th><th>Samsung 5.6</th></tr></thead>
+    <tbody>
+      <tr><td>Common typos fixed</td><td class="win">55 / 58</td><td>49 / 58</td></tr>
+      <tr><td>Rare real words left alone</td><td class="win">20 / 20</td><td>19 / 20</td></tr>
+      <tr><td>Words right, sloppy typing</td><td class="win">93.5%</td><td>92.5%</td></tr>
+      <tr><td>App size</td><td class="win">36 MB</td><td>87 MB</td></tr>
+    </tbody>
+  </table>
+</div></section>
+
+<section id="features"><div class="wrap">
+  <h2>Everything you type, done well</h2>
+  <p class="lead">Three languages in one keyboard. Switch with 🌐 or a swipe on the space bar.</p>
+
+  <div class="grid">
+    <div class="card"><div class="ic">🇻🇳</div><h3>Real Vietnamese Telex</h3><p>w→ư, dd→đ, ươ, gi/qu, modern or classic tone marks, fix a word with Backspace, English words stay English.</p></div>
+    <div class="card"><div class="ic">🇰🇷</div><h3>Korean, properly</h3><p>2-beolsik and Cheonjiin, dokkaebibul, jamo-level Backspace, Hanja suggestions, auto-spacing.</p></div>
+    <div class="card"><div class="ic">✨</div><h3>Smart, not pushy</h3><p>Autocorrect that learns your fixes, 1-tap undo, predictions and next words, an adaptive touch model.</p></div>
+    <div class="card"><div class="ic">⌨️</div><h3>Shortcuts &amp; clipboard</h3><p>Text Replacement in every language, clipboard history with pins, on-device Writing Tools.</p></div>
+    <div class="card"><div class="ic">🎨</div><h3>Make it yours</h3><p>Light/dark, Frosted Glass, Material You, 44 colour sets, pictures, key fonts, a 4-corner Top Bar, one-handed and floating modes.</p></div>
+    <div class="card"><div class="ic">🔒</div><h3>Private by design</h3><p>No internet permission. Passwords never learned. Incognito mode. Backups are files you keep.</p></div>
+  </div>
+</div></section>
+
+<section><div class="wrap">
+  <div class="phones">
+    <figure><img src="img/jboard-vi.png" alt="Vietnamese Telex"><figcaption>Tiếng Việt · Telex</figcaption></figure>
+    <figure><img src="img/jboard-en.png" alt="English"><figcaption>English</figcaption></figure>
+    <figure><img src="img/jboard-ko.png" alt="Korean"><figcaption>Korean · 2-beolsik</figcaption></figure>
+  </div>
+</div></section>
+
+<section id="faq"><div class="wrap faq">
+  <h2>Questions</h2>
+  <h3>Is Jboard free?</h3><p>Yes. Jboard is free and open source under Apache-2.0, with no ads.</p>
+  <h3>Does Jboard send what I type anywhere?</h3><p>No. The app has no internet permission, so it cannot send your words. Voice typing is optional and uses the speech service of your phone.</p>
+  <h3>Which typing methods does it support?</h3><p>Vietnamese Telex and VNI, English, and Korean 2-beolsik and Cheonjiin.</p>
+  <h3>Which phones does it run on?</h3><p>Phones with Android 8.0 or later and a 64-bit ARM processor.</p>
+  <h3>How do I update it?</h3><p>Download the latest APK from GitHub Releases and install it over the old one. Your settings and learned words stay.</p>
+</div></section>
+
+<section id="install"><div class="wrap">
+  <h2>Install in a minute</h2>
+  <ol class="steps">
+    <li><b>Download</b><br><span>Get the latest <code>Jboard-…-arm64-release.apk</code> from GitHub Releases.</span></li>
+    <li><b>Install</b><br><span>Open the file and allow the install. Updates keep your settings.</span></li>
+    <li><b>Turn it on</b><br><span>Open Jboard, enable it and choose it as your keyboard.</span></li>
+  </ol>
+  <div class="cta">
+    <h2>Type freely. Keep it private.</h2>
+    <p>Free and open source (Apache-2.0). Android 8.0+, 64-bit.</p>
+    <a class="btn" href="https://github.com/duongtx1604/Jboard/releases/latest">⬇ <span>Download Jboard</span></a>
+  </div>
+</div></section>
+</main>
+
+<footer><div class="wrap">
+  <span>Made by <a href="https://github.com/duongtx1604" rel="author">Duong Truong</a>. Jboard is a fork of <a href="https://github.com/qxmcu/ios-keyboard-android">ios-keyboard-android</a>.</span>
+
+  · <a href="https://github.com/duongtx1604/Jboard">GitHub</a> · <a href="report/"><span>Benchmark report</span></a> · <a href="https://github.com/duongtx1604/Jboard/blob/main/LICENSE">Apache-2.0</a>
+  <br>More from me: <a href="https://ditto.kapydo.me/">Modern Ditto</a>, a clipboard manager for Windows, and <a href="https://kapydo.me/">Kapydo</a>, Korean listening and dictation practice.
+</div></footer>
+<script>if(/[?&]lang=vi/.test(location.search))location.replace('vi/')</script>
+</body>
+</html>

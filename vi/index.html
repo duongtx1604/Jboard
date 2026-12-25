@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jboard: bàn phím tiếng Việt offline miễn phí cho Android</title>
+<meta name="description" content="Bàn phím Android miễn phí, gõ tiếng Việt Telex và VNI, tiếng Anh và tiếng Hàn. Chạy hoàn toàn offline, không quyền mạng, không quảng cáo, không theo dõi.">
+<link rel="canonical" href="https://jboard.kapydo.me/vi/">
+<link rel="alternate" hreflang="en" href="https://jboard.kapydo.me/">
+<link rel="alternate" hreflang="vi" href="https://jboard.kapydo.me/vi/">
+<link rel="alternate" hreflang="x-default" href="https://jboard.kapydo.me/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Jboard">
+<meta property="og:title" content="Jboard: bàn phím tiếng Việt offline miễn phí cho Android">
+<meta property="og:description" content="Bàn phím Android miễn phí, gõ tiếng Việt Telex và VNI, tiếng Anh và tiếng Hàn. Chạy hoàn toàn offline, không quyền mạng, không quảng cáo, không theo dõi.">
+<meta property="og:url" content="https://jboard.kapydo.me/vi/">
+<meta property="og:image" content="https://jboard.kapydo.me/img/jboard-hero.png">
+<meta property="og:locale" content="vi_VN">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">[{"@context": "https://schema.org", "@type": "SoftwareApplication", "author": {"@type": "Person", "name": "Duong Truong", "url": "https://github.com/duongtx1604"}, "name": "Jboard", "description": "Bàn phím Android miễn phí, gõ tiếng Việt Telex và VNI, tiếng Anh và tiếng Hàn. Chạy hoàn toàn offline, không quyền mạng, không quảng cáo, không theo dõi.", "url": "https://jboard.kapydo.me/vi/", "image": "https://jboard.kapydo.me/img/jboard-hero.png", "applicationCategory": "UtilitiesApplication", "operatingSystem": "Android 8.0+", "downloadUrl": "https://github.com/duongtx1604/Jboard/releases/latest", "inLanguage": "vi", "license": "https://www.apache.org/licenses/LICENSE-2.0", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}}, {"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "Jboard có miễn phí không?", "acceptedAnswer": {"@type": "Answer", "text": "Có. Jboard miễn phí, mã nguồn mở theo giấy phép Apache-2.0 và không có quảng cáo."}}, {"@type": "Question", "name": "Jboard có gửi nội dung tôi gõ đi đâu không?", "acceptedAnswer": {"@type": "Answer", "text": "Không. Ứng dụng không có quyền mạng nên không thể gửi chữ bạn gõ. Gõ bằng giọng nói là tuỳ chọn và dùng dịch vụ giọng nói của điện thoại."}}, {"@type": "Question", "name": "Jboard hỗ trợ những kiểu gõ nào?", "acceptedAnswer": {"@type": "Answer", "text": "Tiếng Việt Telex và VNI, tiếng Anh, tiếng Hàn 2-beolsik và Cheonjiin."}}, {"@type": "Question", "name": "Jboard chạy trên điện thoại nào?", "acceptedAnswer": {"@type": "Answer", "text": "Điện thoại Android 8.0 trở lên, chip ARM 64-bit."}}, {"@type": "Question", "name": "Cập nhật Jboard thế nào?", "acceptedAnswer": {"@type": "Answer", "text": "Tải file APK mới nhất từ GitHub Releases rồi cài đè lên bản cũ. Cài đặt và từ đã học vẫn được giữ."}}]}]</script>
+<meta name="theme-color" content="#3d7bff">
+<link rel="icon" href="../logo.png">
+<style>
+:root{--blue:#3d7bff;--violet:#6a4cf0;--ink:#0f172a;--muted:#64748b;--card:#fff;--bg:#f5f7fb;--line:#e2e8f0}
+@media (prefers-color-scheme:dark){:root{--ink:#e5e7eb;--muted:#94a3b8;--card:#111827;--bg:#0b1020;--line:#1f2937}}
+*{box-sizing:border-box}body{margin:0;font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--bg)}
+a{color:var(--blue)}.wrap{max-width:1120px;margin:auto;padding:0 22px}
+header{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 85%,transparent);backdrop-filter:blur(12px);border-bottom:1px solid var(--line)}
+header .wrap{display:flex;align-items:center;gap:14px;height:62px}header img{width:34px;height:34px;border-radius:9px}
+header b{font-size:19px}header nav{margin-left:auto;display:flex;gap:18px;align-items:center}header nav a{color:var(--ink);text-decoration:none;font-size:15px}
+.lang{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:20px;padding:4px 12px;cursor:pointer;font:inherit;font-size:14px}
+.hero{padding:64px 22px 34px;text-align:center}.hero h1{font-size:clamp(34px,5vw,58px);line-height:1.08;margin:0 0 16px;letter-spacing:-.02em}
+.hero h1 span{background:linear-gradient(90deg,var(--blue),var(--violet));-webkit-background-clip:text;background-clip:text;color:transparent}
+.hero p{font-size:19px;color:var(--muted);max-width:720px;margin:0 auto 26px}
+.btn{display:inline-flex;align-items:center;gap:8px;background:linear-gradient(90deg,var(--blue),var(--violet));color:#fff;text-decoration:none;font-weight:650;padding:14px 26px;border-radius:14px;box-shadow:0 10px 30px -10px var(--blue)}
+.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line);box-shadow:none}
+.chips{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:22px}.chips span{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:5px 13px;font-size:14px;color:var(--muted)}
+.shot{margin:36px auto 0;max-width:1100px}.shot img{width:100%;border-radius:18px;box-shadow:0 30px 60px -30px rgba(15,23,42,.45)}
+section{padding:58px 0}h2{font-size:clamp(26px,3.4vw,38px);margin:0 0 10px;letter-spacing:-.01em}.lead{color:var(--muted);margin:0 0 28px;max-width:760px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:22px}.card h3{margin:6px 0 6px;font-size:18px}.card p{margin:0;color:var(--muted);font-size:15px}.ic{font-size:28px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:20px}.stat .n{font-size:36px;font-weight:750;background:linear-gradient(90deg,var(--blue),var(--violet));-webkit-background-clip:text;background-clip:text;color:transparent}
+.stat .t{color:var(--muted);font-size:14px}
+table{width:100%;border-collapse:collapse;background:var(--card);border-radius:14px;overflow:hidden;border:1px solid var(--line);font-size:15px}
+th,td{padding:11px 14px;border-bottom:1px solid var(--line);text-align:left}th{font-weight:650}td.win{font-weight:700;color:var(--blue)}
+.phones{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:18px}.phones figure{margin:0}.phones img{width:100%;border-radius:16px;border:1px solid var(--line)}
+.phones figcaption{text-align:center;color:var(--muted);font-size:14px;margin-top:8px}
+ol.steps{counter-reset:s;list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:16px}
+ol.steps li{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:20px 20px 20px 62px;position:relative}
+ol.steps li::before{counter-increment:s;content:counter(s);position:absolute;left:18px;top:18px;width:30px;height:30px;border-radius:50%;background:var(--blue);color:#fff;display:grid;place-items:center;font-weight:700}
+.cta{text-align:center;background:linear-gradient(135deg,var(--blue),var(--violet));color:#fff;border-radius:26px;padding:46px 22px;margin:20px 0 60px}.cta p{opacity:.9}.cta .btn{background:#fff;color:var(--blue)}
+footer{border-top:1px solid var(--line);padding:26px 0 40px;color:var(--muted);font-size:14px}
+.faq h3{font-size:18px;margin:22px 0 4px}.faq p{margin:0;color:var(--muted);max-width:760px}
+@media (max-width:720px){header nav a.hide-s{display:none}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <img src="../logo.png" alt=""><b>Jboard</b>
+  <nav>
+    <a class="hide-s" href="#why"><span>Vì sao</span></a>
+    <a class="hide-s" href="#features"><span>Tính năng</span></a>
+    <a class="hide-s" href="report/"><span>Đo đạc</span></a>
+    <a href="https://github.com/duongtx1604/Jboard">GitHub</a>
+    <a class="lang" href="../" hreflang="en">English</a>
+  </nav>
+</div></header>
+
+<main>
+<div class="wrap hero">
+
+  <h1>Bàn phím <span>riêng tư</span><br>cho tiếng Việt, Anh &amp; Hàn</h1>
+
+  <p>Giao diện kiểu iOS, lõi gõ viết bằng Rust, và gõ Telex chính xác nhất trong các bàn phím chúng tôi đã đo. Hoàn toàn offline: chữ bạn gõ không bao giờ rời khỏi máy. Miễn phí, không quảng cáo, không theo dõi.</p>
+  <a class="btn" href="https://github.com/duongtx1604/Jboard/releases/latest">⬇<span>Tải cho Android</span></a>
+  &nbsp;<a class="btn ghost" href="report/"><span>Xem kết quả đo</span></a>
+  <div class="chips"><span>Android 8.0+</span><span>Không quyền mạng</span><span>Telex · VNI</span><span>2-beolsik · Cheonjiin</span><span>Mã nguồn mở</span></div>
+  <div class="shot"><img src="../img/jboard-hero.png" alt="Jboard typing English, Vietnamese and Korean"></div>
+</div>
+
+<section id="why"><div class="wrap">
+<h2>Đo thật, không nói suông</h2>
+
+  <p class="lead">Cùng một chiếc Galaxy S20+, cùng câu chữ, cùng cách chạm: Jboard đặt cạnh Gboard và Samsung Keyboard. Mọi con số đều lấy từ <a href="report/">báo cáo công khai</a>.</p>
+  <div class="stats">
+    <div class="stat"><div class="n">100%</div><div class="t">số từ tiếng Việt đúng khi gõ chuẩn (Gboard 98%, Samsung 95,9%)</div></div>
+    <div class="stat"><div class="n">91.8%</div><div class="t">số từ đúng khi chạm lệch (83,7%, 79,6%)</div></div>
+    <div class="stat"><div class="n">7.2 ms</div><div class="t">từ chạm đến lúc chữ hiện, p90 (Samsung 14,5 ms)</div></div>
+    <div class="stat"><div class="n">~57 MB</div><div class="t">RAM khi gõ (Gboard ~150, Samsung ~250)</div></div>
+  </div>
+  <p></p>
+  <table>
+    <thead><tr><th>Bài tiếng Anh</th><th>Jboard 2.3.2</th><th>Samsung 5.6</th></tr></thead>
+    <tbody>
+      <tr><td>Sửa lỗi chính tả phổ biến</td><td class="win">55 / 58</td><td>49 / 58</td></tr>
+      <tr><td>Giữ nguyên từ hiếm nhưng đúng</td><td class="win">20 / 20</td><td>19 / 20</td></tr>
+      <tr><td>Số từ đúng khi gõ ẩu</td><td class="win">93.5%</td><td>92.5%</td></tr>
+      <tr><td>Dung lượng ứng dụng</td><td class="win">36 MB</td><td>87 MB</td></tr>
+    </tbody>
+  </table>
+</div></section>
+
+<section id="features"><div class="wrap">
+<h2>Gõ gì cũng mượt</h2>
+
+  <p class="lead">Ba ngôn ngữ trong một bàn phím. Đổi bằng 🌐 hoặc vuốt phím cách.</p>
+  <div class="grid">
+    <div class="card"><div class="ic">🇻🇳</div><h3>Telex chuẩn</h3><p>w→ư, dd→đ, ươ, gi/qu, đặt dấu kiểu mới hoặc kiểu cũ, sửa từ bằng phím xoá, chữ tiếng Anh giữ nguyên.</p></div>
+    <div class="card"><div class="ic">🇰🇷</div><h3>Tiếng Hàn chuẩn</h3><p>2-beolsik và Cheonjiin, dokkaebibul, xoá từng jamo, gợi ý Hán tự, tự thêm dấu cách.</p></div>
+    <div class="card"><div class="ic">✨</div><h3>Thông minh, không phiền</h3><p>Tự sửa lỗi và học cách bạn sửa, hoàn tác một chạm, gợi ý từ, tự học cách bạn chạm phím.</p></div>
+    <div class="card"><div class="ic">⌨️</div><h3>Gõ tắt &amp; clipboard</h3><p>Gõ tắt ở mọi ngôn ngữ, lịch sử clipboard có ghim, công cụ viết chạy ngay trên máy.</p></div>
+    <div class="card"><div class="ic">🎨</div><h3>Tuỳ biến thoải mái</h3><p>Sáng/tối, kính mờ, Material You, màu sắc, ảnh nền, phông chữ phím, thanh trên 4 góc, chế độ một tay và bàn phím nổi.</p></div>
+    <div class="card"><div class="ic">🔒</div><h3>Riêng tư từ thiết kế</h3><p>Không có quyền mạng. Không học mật khẩu. Có chế độ Ẩn danh. Bản sao lưu là file do bạn giữ.</p></div>
+  </div>
+</div></section>
+
+<section><div class="wrap">
+  <div class="phones">
+    <figure><img src="../img/jboard-vi.png" alt="Vietnamese Telex"><figcaption>Tiếng Việt · Telex</figcaption></figure>
+    <figure><img src="../img/jboard-en.png" alt="English"><figcaption>English</figcaption></figure>
+    <figure><img src="../img/jboard-ko.png" alt="Korean"><figcaption>Korean · 2-beolsik</figcaption></figure>
+  </div>
+</div></section>
+
+<section id="faq"><div class="wrap faq">
+  <h2>Câu hỏi thường gặp</h2>
+  <h3>Jboard có miễn phí không?</h3><p>Có. Jboard miễn phí, mã nguồn mở theo giấy phép Apache-2.0 và không có quảng cáo.</p>
+  <h3>Jboard có gửi nội dung tôi gõ đi đâu không?</h3><p>Không. Ứng dụng không có quyền mạng nên không thể gửi chữ bạn gõ. Gõ bằng giọng nói là tuỳ chọn và dùng dịch vụ giọng nói của điện thoại.</p>
+  <h3>Jboard hỗ trợ những kiểu gõ nào?</h3><p>Tiếng Việt Telex và VNI, tiếng Anh, tiếng Hàn 2-beolsik và Cheonjiin.</p>
+  <h3>Jboard chạy trên điện thoại nào?</h3><p>Điện thoại Android 8.0 trở lên, chip ARM 64-bit.</p>
+  <h3>Cập nhật Jboard thế nào?</h3><p>Tải file APK mới nhất từ GitHub Releases rồi cài đè lên bản cũ. Cài đặt và từ đã học vẫn được giữ.</p>
+</div></section>
+
+<section id="install"><div class="wrap">
+<h2>Cài trong một phút</h2>
+  <ol class="steps">
+    <li><b>Tải về</b><br><span>Tải file <code>Jboard-…-arm64-release.apk</code> mới nhất từ GitHub Releases.</span></li>
+    <li><b>Cài đặt</b><br><span>Mở file và cho phép cài. Cập nhật vẫn giữ nguyên cài đặt.</span></li>
+    <li><b>Bật lên</b><br><span>Mở Jboard, bật bàn phím và chọn làm mặc định.</span></li>
+  </ol>
+  <div class="cta">
+<h2>Gõ thoải mái. Giữ riêng tư.</h2>
+<p>Miễn phí, mã nguồn mở (Apache-2.0). Android 8.0+, 64-bit.</p>
+    <a class="btn" href="https://github.com/duongtx1604/Jboard/releases/latest">⬇<span>Tải Jboard</span></a>
+  </div>
+</div></section>
+</main>
+
+<footer><div class="wrap">
+
+  <span>Người làm: <a href="https://github.com/duongtx1604" rel="author">Duong Truong</a>. Jboard là bản fork của <a href="https://github.com/qxmcu/ios-keyboard-android">ios-keyboard-android</a>.</span>
+  · <a href="https://github.com/duongtx1604/Jboard">GitHub</a> · <a href="report/"><span>Báo cáo đo đạc</span></a> · <a href="https://github.com/duongtx1604/Jboard/blob/main/LICENSE">Apache-2.0</a>
+  <br>Dự án khác của mình: <a href="https://ditto.kapydo.me/vi/">Modern Ditto</a>, trình quản lý clipboard cho Windows, và <a href="https://kapydo.me/vi">Kapydo</a>, luyện nghe và chép chính tả tiếng Hàn.
+</div></footer>
+
+</body>
+</html>
