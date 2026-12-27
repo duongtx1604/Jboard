@@ -543,9 +543,17 @@ class KeyboardTouchTest {
         // Next time the same slip is fixed by itself.
         h.tapType("nosjjssjtsj ")
         assertTrue(h.text, h.text.endsWith("nothing nothing "))
-        // Undoing that correction (delete right after) means "I meant it": the fix is dropped.
+        // Deleting right after autocorrect removes characters from the corrected word ("nothing"),
+        // rather than reverting to the mistyped characters ("nosjjssjtsj").
         h.tapKey(del, 0f)
-        assertTrue(h.text, h.text.endsWith("nosjjssjtsj"))
+        assertTrue(h.text, h.text.endsWith("nothing nothing"))
+        h.tapKey(del, 0f)
+        assertTrue(h.text, h.text.endsWith("nothing nothin"))
+        // Tapping the typed raw word on the suggestion bar means "I meant it": the learned fix is dropped.
+        h.tapKey(del, 0f)
+        repeat("nothi".length) { h.tapKey(del, 0f) }
+        h.tapType("nosjjssjtsj")
+        h.tap("nosjjssjtsj")
         assertEquals(null, e.learnedFixFor("nosjjssjtsj"))
     }
 

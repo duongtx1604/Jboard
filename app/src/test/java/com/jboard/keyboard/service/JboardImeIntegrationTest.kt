@@ -519,8 +519,8 @@ class JboardImeIntegrationTest {
     }
 
     @Test
-    fun twoStrikeBackspaceUndoSuppressionNoDoubleSpacePeriodAndStaleSelectionGuard() {
-        // Vietnamese 2-strike undo + stale onUpdateSelection + no false double-space period
+    fun backspaceAfterAutocorrectDeletesOnCorrectedWordAcrossViKoEn() {
+        // Vietnamese: Backspace after autocorrect deletes space then characters of "không" (NOT reverting to "khômg")
         withHarness(configure = {
             enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.VIETNAMESE, LanguageLayout.KOREAN)
             activeLanguage = LanguageLayout.VIETNAMESE
@@ -530,43 +530,20 @@ class JboardImeIntegrationTest {
             autoCapitalizationEnabled = false
         }) { h ->
             h.forceCase = true
-            // Strike 1
             h.raw("khômg")
             h.space()
             assertEquals("không ", h.text)
 
             h.backspace()
-            // Simulate stale async onUpdateSelection right after Backspace undo
             h.service.onUpdateSelection(6, 6, 5, 5, -1, -1)
-            assertEquals("khômg", h.text)
-            assertTrue("Backspace undo must set manualEditNoAutocorrect", h.service.isManualEditNoAutocorrectForTest())
-            assertTrue("Strike 1 must set suppressedOnce", h.service.undoManagerForTest().isSuppressedOnce("khômg"))
-            assertFalse("Strike 1 must not permanently ignore yet", h.service.undoManagerForTest().isIgnored("khômg"))
-
-            // Immediate Space must preserve "khômg " verbatim and NOT trigger double-space period ("khômg. ")
-            h.space()
-            assertEquals("khômg ", h.text)
-
-            // Strike 2: fresh typing of "khômg" autocorrects again, second undo permanently ignores
-            h.raw("khômg")
-            h.space()
-            assertEquals("khômg không ", h.text)
-
+            assertEquals("không", h.text)
             h.backspace()
-            h.service.onUpdateSelection(12, 12, 11, 11, -1, -1)
-            assertEquals("khômg khômg", h.text)
-            assertTrue("Strike 2 must permanently ignore 'khômg'", h.service.undoManagerForTest().isIgnored("khômg"))
-
-            h.space()
-            assertEquals("khômg khômg ", h.text)
-
-            // 3rd typing must stay literal permanently
-            h.raw("khômg")
-            h.space()
-            assertEquals("khômg khômg khômg ", h.text)
+            assertEquals("khôn", h.text)
+            h.backspace()
+            assertEquals("khô", h.text)
         }
 
-        // Korean 2-strike undo
+        // Korean: Backspace after autocorrect deletes space then jamo of "안녕" (NOT reverting to "안넝")
         withHarness(configure = {
             enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.VIETNAMESE, LanguageLayout.KOREAN)
             activeLanguage = LanguageLayout.KOREAN
@@ -580,28 +557,14 @@ class JboardImeIntegrationTest {
 
             h.backspace()
             h.service.onUpdateSelection(3, 3, 2, 2, -1, -1)
-            assertEquals("안넝", h.text)
-            assertTrue(h.service.isManualEditNoAutocorrectForTest())
-
-            h.space()
-            assertEquals("안넝 ", h.text)
-
-            // 2nd strike
-            h.raw("ㅇㅏㄴㄴㅓㅇ")
-            h.space()
-            assertEquals("안넝 안녕 ", h.text)
-
+            assertEquals("안녕", h.text)
             h.backspace()
-            assertEquals("안넝 안넝", h.text)
-            assertTrue(h.service.undoManagerForTest().isIgnored("안넝"))
-
-            h.space()
-            h.raw("ㅇㅏㄴㄴㅓㅇ")
-            h.space()
-            assertEquals("안넝 안넝 안넝 ", h.text)
+            assertEquals("안녀", h.text)
+            h.backspace()
+            assertEquals("안ㄴ", h.text)
         }
 
-        // English 2-strike undo + no double-space period
+        // English: Backspace after autocorrect deletes space then characters of "the" (NOT reverting to "teh")
         withHarness(configure = {
             enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.VIETNAMESE, LanguageLayout.KOREAN)
             activeLanguage = LanguageLayout.QWERTY
@@ -616,25 +579,11 @@ class JboardImeIntegrationTest {
 
             h.backspace()
             h.service.onUpdateSelection(4, 4, 3, 3, -1, -1)
-            assertEquals("teh", h.text)
-            assertTrue(h.service.isManualEditNoAutocorrectForTest())
-
-            h.space()
-            assertEquals("teh ", h.text)
-
-            // 2nd strike
-            h.raw("teh")
-            h.space()
-            assertEquals("teh the ", h.text)
-
+            assertEquals("the", h.text)
             h.backspace()
-            assertEquals("teh teh", h.text)
-            assertTrue(h.service.undoManagerForTest().isIgnored("teh"))
-
-            h.space()
-            h.raw("teh")
-            h.space()
-            assertEquals("teh teh teh ", h.text)
+            assertEquals("th", h.text)
+            h.backspace()
+            assertEquals("t", h.text)
         }
     }
 
@@ -1768,8 +1717,7 @@ class JboardImeIntegrationTest {
             h.space()
             assertEquals("the don't ", h.text)
 
-            // Context fix "your welcome " -> "you're welcome ", Backspace reverts it,
-            // and immediate Space keeps "your welcome " literal (1st-strike consumeSuppressedOnce).
+            // Context fix "your welcome " -> "you're welcome ", Backspace deletes from the corrected text
             h.field.setText("")
             h.field.setSelection(0)
             h.raw("your")
@@ -1779,13 +1727,12 @@ class JboardImeIntegrationTest {
             assertEquals("you're welcome ", h.text)
 
             h.backspace()
-            assertEquals("your welcome", h.text)
-
-            h.space()
-            assertEquals("your welcome ", h.text)
+            assertEquals("you're welcome", h.text)
+            h.backspace()
+            assertEquals("you're welcom", h.text)
 
             // Punctuation-triggered context fix "to much!" -> "too much!":
-            // 1st-strike undo suppresses immediate re-fix; 2nd-strike permanently ignores "to much".
+            // Backspace deletes from the corrected text ("too much" -> "too muc").
             h.prefs.autoSpaceAfterPunctuation = false
             h.field.setText("")
             h.field.setSelection(0)
@@ -1795,41 +1742,18 @@ class JboardImeIntegrationTest {
             h.raw("!")
             assertEquals("too much!", h.text)
 
-            // Strike 1 undo + immediate '!' stays literal
             h.backspace()
-            assertEquals("to much", h.text)
-            h.raw("!")
-            assertEquals("to much!", h.text)
-
-            // Strike 2: fresh typing fixes again, 2nd undo permanently ignores "to much"
-            h.field.setText("")
-            h.field.setSelection(0)
-            h.raw("to")
-            h.space()
-            h.raw("much")
-            h.raw("!")
-            assertEquals("too much!", h.text)
-
+            assertEquals("too much", h.text)
             h.backspace()
-            assertEquals("to much", h.text)
-            assertTrue(
-                "2nd-strike undo must permanently ignore origCore 'to much'",
-                h.service.undoManagerForTest().isIgnored("to much")
-            )
-
-            // 3rd typing must stay literal permanently
-            h.field.setText("")
-            h.field.setSelection(0)
-            h.raw("to")
-            h.space()
-            h.raw("much")
-            h.raw("!")
-            assertEquals("to much!", h.text)
+            assertEquals("too muc", h.text)
         }
     }
 
     @Test
     fun postUndoBackspaceGuardAllowsRapidManualTapsAndThrottlesHoldRepeat() {
+        val trm = TextReplacementManager(appContext)
+        trm.addOrUpdateShortcut("omw", "On my way!", instant = false, lang = "en")
+
         withHarness(configure = {
             enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.VIETNAMESE, LanguageLayout.KOREAN)
             activeLanguage = LanguageLayout.QWERTY
@@ -1838,16 +1762,17 @@ class JboardImeIntegrationTest {
             swipeToDeleteWords = false
         }) { h ->
             h.forceCase = true
+            h.service.syncCoreShortcutsForTest()
             val delKey = h.keyboard.layout!!.rows.flatten().first { it.keyType == KeyType.DELETE }
             val cx = delKey.bounds.centerX()
             val cy = delKey.bounds.centerY()
 
             // 1. Rapid manual Backspace taps (<50ms apart) with swipeToDeleteWords=false must NEVER be swallowed
-            h.raw("teh")
+            h.raw("omw")
             h.space()
-            assertEquals("the ", h.text)
+            assertEquals("On my way! ", h.text)
 
-            // Tap 1: undoes "the " -> "teh" on ACTION_DOWN (backspaceRepeatCount == 0)
+            // Tap 1: undoes "On my way! " -> "omw" on ACTION_DOWN (backspaceRepeatCount == 0)
             val t1 = SystemClock.uptimeMillis()
             val down1 = MotionEvent.obtain(t1, t1, MotionEvent.ACTION_DOWN, cx, cy, 0)
             h.keyboard.onTouchEvent(down1)
@@ -1856,10 +1781,10 @@ class JboardImeIntegrationTest {
             val up1 = MotionEvent.obtain(t1, SystemClock.uptimeMillis(), MotionEvent.ACTION_UP, cx, cy, 0)
             h.keyboard.onTouchEvent(up1)
             up1.recycle()
-            assertEquals("teh", h.text)
+            assertEquals("omw", h.text)
             assertFalse("Manual tap must not report isBackspaceRepeating", h.keyboard.isBackspaceRepeating)
 
-            // Tap 2 just 30ms later (<90ms & <240ms): MUST delete 'h' -> "te" (NOT swallowed!)
+            // Tap 2 just 30ms later (<90ms & <240ms): MUST delete 'w' -> "om" (NOT swallowed!)
             h.idle(30)
             val t2 = SystemClock.uptimeMillis()
             val down2 = MotionEvent.obtain(t2, t2, MotionEvent.ACTION_DOWN, cx, cy, 0)
@@ -1869,10 +1794,10 @@ class JboardImeIntegrationTest {
             val up2 = MotionEvent.obtain(t2, SystemClock.uptimeMillis(), MotionEvent.ACTION_UP, cx, cy, 0)
             h.keyboard.onTouchEvent(up2)
             up2.recycle()
-            assertEquals("Rapid manual tap right after undo must NOT be swallowed", "te", h.text)
+            assertEquals("Rapid manual tap right after undo must NOT be swallowed", "om", h.text)
         }
 
-        // 2. Hold-repeat right after undo IS throttled so held Backspace does not chew restored word
+        // 2. Hold-repeat right after shortcut undo IS throttled so held Backspace does not chew restored shortcut
         withHarness(configure = {
             enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.VIETNAMESE, LanguageLayout.KOREAN)
             activeLanguage = LanguageLayout.QWERTY
@@ -1881,36 +1806,36 @@ class JboardImeIntegrationTest {
             swipeToDeleteWords = false
         }) { h ->
             h.forceCase = true
-            h.service.undoManagerForTest().clearAllIgnored()
+            h.service.syncCoreShortcutsForTest()
             val delKey = h.keyboard.layout!!.rows.flatten().first { it.keyType == KeyType.DELETE }
             val cx = delKey.bounds.centerX()
             val cy = delKey.bounds.centerY()
 
-            h.raw("teh")
+            h.raw("omw")
             h.space()
-            assertEquals("the ", h.text)
+            assertEquals("On my way! ", h.text)
 
-            // Append 'x' so ACTION_DOWN deletes 'x', repeat tick #1 (+450ms) undoes "the " -> "teh",
-            // and repeat tick #2 (+70ms) is throttled while isBackspaceRepeating == true!
+            // Append 'x' so ACTION_DOWN deletes 'x', repeat tick #1 (+450ms) undoes "On my way! " -> "omw",
+            // and repeat tick #2 (+75ms) is throttled while isBackspaceRepeating == true!
             h.field.append("x")
             h.field.setSelection(h.text.length)
-            assertEquals("the x", h.text)
+            assertEquals("On my way! x", h.text)
 
             val tHold = SystemClock.uptimeMillis()
             val downHold = MotionEvent.obtain(tHold, tHold, MotionEvent.ACTION_DOWN, cx, cy, 0)
             h.keyboard.onTouchEvent(downHold)
             downHold.recycle()
-            // ACTION_DOWN deleted 'x' -> "the "
-            assertEquals("the ", h.text)
+            // ACTION_DOWN deleted 'x' -> "On my way! "
+            assertEquals("On my way! ", h.text)
 
-            // Advance 460ms: repeat tick #1 fires -> undoes "the " -> "teh"
+            // Advance 460ms: repeat tick #1 fires -> undoes "On my way! " -> "omw"
             h.idle(460)
             assertTrue("Hold-repeat must report isBackspaceRepeating=true", h.keyboard.isBackspaceRepeating)
-            assertEquals("Hold-repeat #1 should undo autocorrect to 'teh'", "teh", h.text)
+            assertEquals("Hold-repeat #1 should undo shortcut to 'omw'", "omw", h.text)
 
             // Advance 75ms: repeat tick #2 fires (<240ms since undo, <130ms since tick #1) -> THROTTLED!
             h.idle(75)
-            assertEquals("Hold-repeat #2 right after undo must be throttled", "teh", h.text)
+            assertEquals("Hold-repeat #2 right after undo must be throttled", "omw", h.text)
 
             val upHold = MotionEvent.obtain(tHold, SystemClock.uptimeMillis(), MotionEvent.ACTION_UP, cx, cy, 0)
             h.keyboard.onTouchEvent(upHold)
@@ -2209,6 +2134,204 @@ class JboardImeIntegrationTest {
             h.service.onTrackpadStateChanged(false)
             h.idle(20)
             assertEquals("Ending trackpad must hide SuggestionStripView again when showTopBar=false", View.GONE, h.service.topBarVisibilityForTest())
+        }
+    }
+
+    @Test
+    fun doubleSpacePeriodAfterAutocorrectSuggestionAndBackspaceAcrossEnViKo() {
+        // 1. Immediate double-space after autocorrect in EN, VI, KO
+        withHarness(configure = {
+            enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.VIETNAMESE, LanguageLayout.KOREAN)
+            activeLanguage = LanguageLayout.QWERTY
+            autocorrectEnabled = true
+            doubleSpacePeriodEnabled = true
+            autoCapitalizationEnabled = false
+        }) { h ->
+            h.forceCase = true
+            h.raw("teh")
+            h.space()
+            h.space()
+            assertEquals("the. ", h.text)
+        }
+
+        withHarness(configure = {
+            enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.VIETNAMESE, LanguageLayout.KOREAN)
+            activeLanguage = LanguageLayout.VIETNAMESE
+            autocorrectEnabled = true
+            viKoSpatialAutocorrectEnabled = true
+            doubleSpacePeriodEnabled = true
+            autoCapitalizationEnabled = false
+        }) { h ->
+            h.forceCase = true
+            h.raw("khômg")
+            h.space()
+            h.space()
+            assertEquals("không. ", h.text)
+        }
+
+        withHarness(configure = {
+            enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.VIETNAMESE, LanguageLayout.KOREAN)
+            activeLanguage = LanguageLayout.KOREAN
+            autocorrectEnabled = true
+            viKoSpatialAutocorrectEnabled = true
+            doubleSpacePeriodEnabled = true
+        }) { h ->
+            h.raw("ㅇㅏㄴㄴㅓㅇ")
+            h.space()
+            h.space()
+            assertEquals("안녕. ", h.text)
+        }
+
+        // 2. Delayed (>700ms pause) double-space after autocorrect in EN & VI
+        withHarness(configure = {
+            enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.VIETNAMESE, LanguageLayout.KOREAN)
+            activeLanguage = LanguageLayout.QWERTY
+            autocorrectEnabled = true
+            doubleSpacePeriodEnabled = true
+            autoCapitalizationEnabled = false
+        }) { h ->
+            h.forceCase = true
+            h.raw("teh")
+            h.space()
+            assertEquals("the ", h.text)
+            h.idle(900)
+            h.space()
+            h.space()
+            assertEquals("the. ", h.text)
+        }
+
+        withHarness(configure = {
+            enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.VIETNAMESE, LanguageLayout.KOREAN)
+            activeLanguage = LanguageLayout.VIETNAMESE
+            autocorrectEnabled = true
+            viKoSpatialAutocorrectEnabled = true
+            doubleSpacePeriodEnabled = true
+            autoCapitalizationEnabled = false
+        }) { h ->
+            h.forceCase = true
+            h.raw("khômg")
+            h.space()
+            assertEquals("không ", h.text)
+            h.idle(900)
+            h.space()
+            h.space()
+            assertEquals("không. ", h.text)
+        }
+
+        // 3. Double-space after tapping a suggestion/correction in EN & VI (and single space does not double)
+        withHarness(configure = {
+            enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.VIETNAMESE, LanguageLayout.KOREAN)
+            activeLanguage = LanguageLayout.QWERTY
+            predictiveTextEnabled = true
+            doubleSpacePeriodEnabled = true
+            autoCapitalizationEnabled = false
+        }) { h ->
+            h.forceCase = true
+            h.raw("teh")
+            h.tap("the")
+            assertEquals("the ", h.text)
+            h.space()
+            assertEquals("Single space after suggestion tap must not double-space", "the ", h.text)
+            h.space()
+            assertEquals("the. ", h.text)
+        }
+
+        withHarness(configure = {
+            enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.VIETNAMESE, LanguageLayout.KOREAN)
+            activeLanguage = LanguageLayout.VIETNAMESE
+            predictiveTextEnabled = true
+            doubleSpacePeriodEnabled = true
+            autoCapitalizationEnabled = false
+        }) { h ->
+            h.forceCase = true
+            h.raw("xin")
+            h.space()
+            h.raw("lo")
+            h.service.tapSuggestionForTest("loi")
+            h.idle(20)
+            assertEquals("xin loi ", h.text)
+            h.space()
+            assertEquals("xin loi ", h.text)
+            h.space()
+            assertEquals("xin loi. ", h.text)
+        }
+
+        // 4. Double-space after autocorrect + Backspace (removes trailing space, then double-space -> ". ")
+        withHarness(configure = {
+            enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.VIETNAMESE, LanguageLayout.KOREAN)
+            activeLanguage = LanguageLayout.QWERTY
+            autocorrectEnabled = true
+            doubleSpacePeriodEnabled = true
+            autoCapitalizationEnabled = false
+        }) { h ->
+            h.forceCase = true
+            h.raw("teh")
+            h.space()
+            assertEquals("the ", h.text)
+            h.backspace()
+            assertEquals("the", h.text)
+            h.space()
+            h.space()
+            assertEquals("the. ", h.text)
+        }
+
+        withHarness(configure = {
+            enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.VIETNAMESE, LanguageLayout.KOREAN)
+            activeLanguage = LanguageLayout.VIETNAMESE
+            autocorrectEnabled = true
+            viKoSpatialAutocorrectEnabled = true
+            doubleSpacePeriodEnabled = true
+            autoCapitalizationEnabled = false
+        }) { h ->
+            h.forceCase = true
+            h.raw("khômg")
+            h.space()
+            assertEquals("không ", h.text)
+            h.backspace()
+            assertEquals("không", h.text)
+            h.space()
+            h.space()
+            assertEquals("không. ", h.text)
+        }
+
+        // 5. Negative guards: disabled toggle and punctuation + spaces never insert '.'
+        withHarness(configure = {
+            enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.VIETNAMESE, LanguageLayout.KOREAN)
+            activeLanguage = LanguageLayout.QWERTY
+            autocorrectEnabled = true
+            doubleSpacePeriodEnabled = false
+            autoCapitalizationEnabled = false
+        }) { h ->
+            h.forceCase = true
+            h.raw("teh")
+            h.space()
+            h.space()
+            assertEquals("the  ", h.text)
+            h.idle(900)
+            h.space()
+            h.space()
+            assertEquals("the    ", h.text)
+        }
+
+        withHarness(configure = {
+            enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.VIETNAMESE, LanguageLayout.KOREAN)
+            activeLanguage = LanguageLayout.QWERTY
+            autocorrectEnabled = true
+            doubleSpacePeriodEnabled = true
+            autoCapitalizationEnabled = false
+        }) { h ->
+            h.forceCase = true
+            h.raw("ok?")
+            h.space()
+            h.space()
+            h.space()
+            assertEquals("ok?   ", h.text)
+
+            h.raw("Yes.")
+            h.space()
+            h.space()
+            h.space()
+            assertEquals("ok?   Yes.   ", h.text)
         }
     }
 }

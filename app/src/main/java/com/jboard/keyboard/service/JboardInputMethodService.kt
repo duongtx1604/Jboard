@@ -1248,6 +1248,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
         punctSpaceRemoved = null
         pendingShortcutUndo = null
         suppressedShortcutOnce = null
+        resetDoubleSpaceState()
         manualEditNoAutocorrect = false
         lastAutocorrectUndoAt = 0L
         autocorrectEligibleField = isAutocorrectEligibleInputType(attribute?.inputType ?: 0)
@@ -1406,6 +1407,9 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
         // "word ." → "word." leaves the cursor where it was; any other move ends the backspace undo.
         if (punctSpaceRemoved != null && (newSelStart != oldSelStart || newSelEnd != newSelStart)) punctSpaceRemoved = null
         // Don't wipe pendingShortcutUndo on the async selection callback triggered by the expansion itself!
+        if (newSelStart != newSelEnd) {
+            resetDoubleSpaceState()
+        }
         pendingShortcutUndo?.let { undo ->
             val elapsed = System.currentTimeMillis() - undo.timestamp
             if (newSelStart != newSelEnd) {
@@ -2618,16 +2622,35 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
                 pendingShortcutUndo = null
                 val now = android.os.SystemClock.uptimeMillis()
                 // Double tap space for period
-                val spaceBefore = ic.getTextBeforeCursor(2, 0)?.toString().orEmpty()
+                val spaceBefore = ic.getTextBeforeCursor(3, 0)?.toString().orEmpty()
+                val endsWithWordSpace = spaceBefore.length >= 2 &&
+                    spaceBefore.last() == ' ' &&
+                    isDoubleSpacePeriodAnchor(spaceBefore[spaceBefore.length - 2])
+                val endsWithWordTwoSpaces = spaceBefore.length >= 3 &&
+                    spaceBefore.endsWith("  ") &&
+                    isDoubleSpacePeriodAnchor(spaceBefore[spaceBefore.length - 3])
+                // A suggestion or glide commit already appended a trailing space: absorb a redundant
+                // Space tap so tapping the bar + double-space inserts ". " cleanly instead of "  ".
+                if (autoSpacePending && wordBuffer.isEmpty() && endsWithWordSpace) {
+                    autoSpacePending = false
+                    lastKeyWasSpace = true
+                    spaceFollowedWord = true
+                    spaceAfterWordSpace = false
+                    lastSpacePressTime = now
+                    updateNextWordPredictions()
+                    return
+                }
+                autoSpacePending = false
                 // Our own record of "the last key was a space right after a word" decides; what the
                 // app reports only vetoes when it clearly disagrees (some apps answer late).
-                val appAgrees = spaceBefore.length < 2 || (spaceBefore[1] == ' ' && spaceBefore[0].isLetterOrDigit())
-                if (preferences.doubleSpacePeriodEnabled && lastKeyWasSpace && spaceFollowedWord && (now - lastSpacePressTime < 700) &&
-                    wordBuffer.isEmpty() && appAgrees) {
+                val appAgrees = spaceBefore.length < 2 || endsWithWordSpace
+                if (preferences.doubleSpacePeriodEnabled && lastKeyWasSpace && spaceFollowedWord &&
+                    (now - lastSpacePressTime < 700) && wordBuffer.isEmpty() && appAgrees) {
                     ic.deleteSurroundingText(1, 0)
                     ic.commitText(". ", 1)
-                    lastSpacePressTime = 0
+                    lastSpacePressTime = 0L
                     spaceFollowedWord = false
+                    spaceAfterWordSpace = false
                     if (preferences.autoCapitalizationEnabled && supportsAutoCapitalization(currentLanguage)) {
                         currentMode = KeyboardMode.UPPERCASE
                     } else if (currentMode == KeyboardMode.UPPERCASE) {
@@ -2637,7 +2660,27 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
                     updateNextWordPredictions()
                     return
                 }
-                spaceFollowedWord = !lastKeyWasSpace && (wordBuffer.isNotEmpty() || spaceBefore.lastOrNull()?.isLetterOrDigit() == true)
+                // Delayed double-space right after an existing word-trailing space (e.g. user paused
+                // > 700 ms after autocorrect finished on Space #1, then tapped Space twice).
+                if (preferences.doubleSpacePeriodEnabled && lastKeyWasSpace && spaceAfterWordSpace &&
+                    (now - lastSpacePressTime < 700) && wordBuffer.isEmpty() && endsWithWordTwoSpaces) {
+                    ic.deleteSurroundingText(2, 0)
+                    ic.commitText(". ", 1)
+                    lastSpacePressTime = 0L
+                    spaceFollowedWord = false
+                    spaceAfterWordSpace = false
+                    if (preferences.autoCapitalizationEnabled && supportsAutoCapitalization(currentLanguage)) {
+                        currentMode = KeyboardMode.UPPERCASE
+                    } else if (currentMode == KeyboardMode.UPPERCASE) {
+                        currentMode = KeyboardMode.LOWERCASE
+                    }
+                    updateKeyboardLayout()
+                    updateNextWordPredictions()
+                    return
+                }
+                spaceFollowedWord = !lastKeyWasSpace &&
+                    (wordBuffer.isNotEmpty() || spaceBefore.lastOrNull()?.let { isDoubleSpacePeriodAnchor(it) } == true)
+                spaceAfterWordSpace = wordBuffer.isEmpty() && endsWithWordSpace
                 lastSpacePressTime = now
                 lastKeyWasSpace = true
                 // iOS: a space after punctuation typed on the 123 / #+= page goes back to letters
@@ -2648,7 +2691,14 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
                     updateKeyboardLayout()
                 }
 
-                if (tryExpandEnglishShortcut(ic, " ") != ShortcutExpandOutcome.NONE) return
+                when (tryExpandEnglishShortcut(ic, " ")) {
+                    ShortcutExpandOutcome.EXPANDED_WITH_CURSOR -> {
+                        resetDoubleSpaceState()
+                        return
+                    }
+                    ShortcutExpandOutcome.EXPANDED -> return
+                    ShortcutExpandOutcome.NONE -> Unit
+                }
                 suppressedShortcutOnce = null
                 if (autocorrectPendingWord(" ")) return
                 val textBefore = ic.getTextBeforeCursor(100, 0)?.toString() ?: ""
@@ -2681,7 +2731,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
                 if (!handledByComposeEnd) {
                     pendingShortcutUndo = null
                 }
-                lastKeyWasSpace = false
+                resetDoubleSpaceState()
                 if (!handledByComposeEnd) {
                     val expandOutcome = tryExpandEnglishShortcut(ic, "")
                     suppressedShortcutOnce = null
@@ -2745,10 +2795,10 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
             return
         }
         pendingShortcutUndo = null
+        resetDoubleSpaceState()
         if (composeText(text, touchX, touchY)) return
         // Typing while dictating (iOS): keep listening; the live words step aside.
         if (voiceDictationEngine.isDictationActive) liveDictation.userEdited()
-        lastKeyWasSpace = false
         val ic = currentInputConnection ?: return
         punctSpaceRemoved = null
         // "word ." → "word." and "word? ?" → "word??": punctuation typed after a space hugs the word
@@ -2911,6 +2961,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
             retranslate()
             return
         }
+        resetDoubleSpaceState()
         val icForUndo = currentInputConnection
         if (icForUndo != null && tryUndoTextReplacement(icForUndo)) return
         if (composeDelete()) return
@@ -2928,78 +2979,9 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
             }
         }
 
-        // iOS: backspace right after an autocorrection restores what was typed
-        val undoRecord = dictionaryEngine.undoManager.shouldUndoOnDelete(textBefore)
-        if (undoRecord != null) {
-            val replacedWithSep = undoRecord.autocorrectedTo + undoRecord.separator
-            val len = if (undoRecord.separator.isNotEmpty() && textBefore.endsWith(replacedWithSep)) {
-                replacedWithSep.length
-            } else {
-                undoRecord.autocorrectedTo.length
-            }
-            lastAutocorrectUndoAt = android.os.SystemClock.uptimeMillis()
-            lastUndoRevertUptimeMs = lastAutocorrectUndoAt
-            lastKeyWasSpace = false
-            spaceFollowedWord = false
-            lastSpacePressTime = 0L
-            manualEditNoAutocorrect = true
-            currentWordTouches.clear()
-            clearCoreTouches()
-            performSoftUndoFeedback()
-            when (currentLanguage) {
-                LanguageLayout.VIETNAMESE -> {
-                    val orig = undoRecord.originalTyped
-                    if (coreHandle != 0L) {
-                        val res = JboardCore.viRebuild(coreHandle, orig)
-                        viComposing = orig
-                        viRaw = res.raw.ifEmpty { orig }
-                    } else {
-                        viComposing = orig
-                        viRaw = orig
-                    }
-                    lastViReopenAt = lastAutocorrectUndoAt
-                    ic.beginBatchEdit()
-                    ic.deleteSurroundingText(len, 0)
-                    ic.setComposingText(orig, 1)
-                    ic.endBatchEdit()
-                    wordBuffer.clear()
-                    if (preferences.predictiveTextEnabled) {
-                        suggestionStripView?.showSmoothUndoRevert(orig, undoRecord.autocorrectedTo)
-                    }
-                }
-                LanguageLayout.KOREAN -> {
-                    val orig = undoRecord.originalTyped
-                    ic.beginBatchEdit()
-                    ic.deleteSurroundingText(len, 0)
-                    ic.commitText(orig, 1)
-                    ic.endBatchEdit()
-                    resetKoState()
-                    if (!orig.contains(' ') && !reopenKoreanLastSyllable(ic, orig)) {
-                        koCommittedPrefix.append(orig)
-                        koWordBuffer.append(orig)
-                    }
-                    wordBuffer.clear()
-                    if (preferences.predictiveTextEnabled) {
-                        suggestionStripView?.showSmoothUndoRevert(orig, undoRecord.autocorrectedTo)
-                    }
-                }
-                else -> {
-                    ic.beginBatchEdit()
-                    ic.deleteSurroundingText(len, 0)
-                    ic.commitText(undoRecord.originalTyped, 1)
-                    ic.endBatchEdit()
-                    dictionaryEngine.learnWordNow(undoRecord.originalTyped)
-                    wordBuffer.clear()
-                    if (!isIncognito() && !isPasswordField && !undoRecord.originalTyped.contains(' ')) {
-                        wordBuffer.append(undoRecord.originalTyped)
-                    }
-                    if (preferences.predictiveTextEnabled) {
-                        suggestionStripView?.showSmoothUndoRevert(undoRecord.originalTyped, undoRecord.autocorrectedTo)
-                    }
-                }
-            }
-            return
-        }
+        // After autocorrection finishes, Backspace deletes normally on the corrected word
+        // (removing the trailing separator, then reopening the corrected word char-by-char
+        // via the normal delete path below) instead of reverting to the mistyped characters.
 
         val selected = ic.getSelectedText(0)
         var deleted = 0
@@ -3719,6 +3701,8 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
         val top = words.first()
         ic.commitText("$lead$top ", 1)
         lastGlideWord = "$top "
+        resetDoubleSpaceState()
+        autoSpacePending = top.lastOrNull()?.let { isDoubleSpacePeriodAnchor(it) } == true
         if (isViOrKo) {
             recordViKoCommittedWord(top)
         } else {
@@ -3818,6 +3802,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
             else ic.setSelection(swipeAnchor, swipeAnchor)
         }
         swipeAnchor = -1; swipeLen = 0
+        resetDoubleSpaceState()
         wordBuffer.clear(); currentWordTouches.clear()
         updateNextWordPredictions()
         refreshAutoCapitalization()
@@ -3860,6 +3845,21 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
 
     /** The last space typed came straight after a word (so a second one makes a period). */
     private var spaceFollowedWord = false
+    /** The last space was typed right after an existing word-trailing space ("word  "). */
+    private var spaceAfterWordSpace = false
+    /** A trailing space was auto-inserted by a suggestion tap or glide commit. */
+    private var autoSpacePending = false
+
+    private fun isDoubleSpacePeriodAnchor(c: Char): Boolean =
+        c.isLetterOrDigit() || Character.getType(c) == Character.NON_SPACING_MARK.toInt()
+
+    private fun resetDoubleSpaceState() {
+        lastKeyWasSpace = false
+        spaceFollowedWord = false
+        spaceAfterWordSpace = false
+        autoSpacePending = false
+        lastSpacePressTime = 0L
+    }
 
     private fun autocorrectPendingWord(separator: String): Boolean {
         val ic = currentInputConnection ?: return false
@@ -3984,6 +3984,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
             ic.commitText(candidate, 1)
             ic.endBatchEdit()
             if (!isIncognito() && !isPasswordField) dictionaryEngine.onWordCommitted(candidate)
+            resetDoubleSpaceState()
             updateNextWordPredictions()
             return
         }
@@ -3996,6 +3997,8 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
             if (candidate == glided.trim()) { updateNextWordPredictions(); return }
             ic.deleteSurroundingText(glided.length, 0)
             ic.commitText("$candidate ", 1)
+            resetDoubleSpaceState()
+            autoSpacePending = candidate.lastOrNull()?.let { isDoubleSpacePeriodAnchor(it) } == true
             updateNextWordPredictions()
             return
         }
@@ -4009,6 +4012,8 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
             ic.deleteSurroundingText(wordBuffer.length, 0)
         }
         ic.commitText(candidate + " ", 1)
+        resetDoubleSpaceState()
+        autoSpacePending = candidate.lastOrNull()?.let { isDoubleSpacePeriodAnchor(it) } == true
         if (currentLanguage == LanguageLayout.VIETNAMESE || currentLanguage == LanguageLayout.KOREAN) {
             recordViKoCommittedWord(candidate)
         } else {
@@ -4572,9 +4577,11 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
 
     private fun tryUndoTextReplacement(ic: android.view.inputmethod.InputConnection): Boolean {
         val undo = pendingShortcutUndo ?: return false
-        pendingShortcutUndo = null
         val now = System.currentTimeMillis()
-        if (now - undo.timestamp > 5000L) return false
+        if (now - undo.timestamp > 5000L) {
+            pendingShortcutUndo = null
+            return false
+        }
         val before = try {
             if (undo.expandedBeforeCursor.isEmpty()) "" else
                 ic.getTextBeforeCursor(undo.expandedBeforeCursor.length + 16, 0)?.toString().orEmpty()
@@ -4584,6 +4591,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
                 ic.getTextAfterCursor(undo.expandedAfterCursor.length + 16, 0)?.toString().orEmpty()
         } catch (_: Exception) { "" }
         if (!before.endsWith(undo.expandedBeforeCursor) || !after.startsWith(undo.expandedAfterCursor)) return false
+        pendingShortcutUndo = null
         val nowUptime = android.os.SystemClock.uptimeMillis()
         ic.beginBatchEdit()
         ic.deleteSurroundingText(undo.expandedBeforeCursor.length, undo.expandedAfterCursor.length)
@@ -4609,9 +4617,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
         performSoftUndoFeedback()
         dictionaryEngine.undoManager.reset()
         suppressedShortcutOnce = undo.originalTyped.trim().lowercase()
-        lastKeyWasSpace = false
-        spaceFollowedWord = false
-        lastSpacePressTime = 0L
+        resetDoubleSpaceState()
         wordBuffer.clear()
         currentWordTouches.clear()
         clearCoreTouches()
@@ -5621,7 +5627,9 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
             recordViKoCommittedWord(committedWord)
             if (space) {
                 lastKeyWasSpace = true
-                spaceFollowedWord = true
+                spaceFollowedWord = !expandedWithCursor
+                spaceAfterWordSpace = false
+                autoSpacePending = false
                 lastSpacePressTime = android.os.SystemClock.uptimeMillis()
             }
             updateNextWordPredictions()
@@ -5717,7 +5725,9 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
             recordViKoCommittedWord(committedWord)
             if (space) {
                 lastKeyWasSpace = true
-                spaceFollowedWord = true
+                spaceFollowedWord = !expandedWithCursor
+                spaceAfterWordSpace = false
+                autoSpacePending = false
                 lastSpacePressTime = android.os.SystemClock.uptimeMillis()
             }
             updateNextWordPredictions()
@@ -5740,6 +5750,8 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
             if (coreHandle != 0L) JboardCore.viReset(coreHandle)
             clearCoreTouches()
             recordViKoCommittedWord(word)
+            resetDoubleSpaceState()
+            autoSpacePending = word.lastOrNull()?.let { isDoubleSpacePeriodAnchor(it) } == true
             updateNextWordPredictions()
             refreshAutoCapitalization()
             return true
@@ -5755,6 +5767,8 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
             resetKoState()
             clearCoreTouches()
             recordViKoCommittedWord(word)
+            resetDoubleSpaceState()
+            autoSpacePending = word.lastOrNull()?.let { isDoubleSpacePeriodAnchor(it) } == true
             updateNextWordPredictions()
             return true
         }
@@ -5764,6 +5778,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
         val fullKey = if (ja) com.jboard.keyboard.ime.KanaConverter.toHiragana(reading.toString(), finish = true) else reading.toString()
         val rest = fullKey.drop(cand.consumes)
         ic.commitText(word, 1)
+        resetDoubleSpaceState()
         reading.setLength(0); reading.append(rest)
         if (reading.isNotEmpty()) showComposition() else { cjkCandidates = emptyList(); suggestionStripView?.clearSuggestions() }
         return true
