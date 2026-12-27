@@ -59,12 +59,40 @@ class EndToEndTypingTest {
         assertTrue(wrong.joinToString("\n"), wrong.isEmpty())
     }
 
-    @Test fun backspaceRightAfterAFixUndoesIt() {
+    @Test fun backspaceRightAfterAFixDeletesFromCorrectedWord() {
         val h = TypingHarness()
         h.type("teh ")
         assertEquals("The ", h.text)
         h.type("\b")
-        assertEquals("teh", h.text.lowercase().trimEnd().let { if (it == "teh") "teh" else h.text })
+        assertEquals("The", h.text)
+        h.type("\b")
+        assertEquals("Th", h.text)
+        h.type("\b")
+        assertEquals("T", h.text)
+    }
+
+    @Test fun doubleSpacePeriodWorksAfterAutocorrectAndSuggestionTap() {
+        // Immediate double-space right after autocorrect ("teh  " -> "The. ")
+        val h = TypingHarness()
+        h.type("teh  ")
+        assertEquals("The. ", h.text)
+
+        // Delayed double-space (>700ms pause) after autocorrect ("teh " + pause + "  " -> "The. ")
+        val h2 = TypingHarness()
+        h2.type("teh ")
+        assertEquals("The ", h2.text)
+        h2.idle(900)
+        h2.type("  ")
+        assertEquals("The. ", h2.text)
+
+        // Tapping a suggestion then double-spacing inserts ". " cleanly
+        val h3 = TypingHarness()
+        h3.type("thank ")
+        assertTrue(h3.suggestions.toString(), "you" in h3.suggestions)
+        h3.tap("you")
+        assertEquals("Thank you ", h3.text)
+        h3.type("  ")
+        assertEquals("Thank you. ", h3.text)
     }
 
     @Test fun tappingAPredictionTypesIt() {
