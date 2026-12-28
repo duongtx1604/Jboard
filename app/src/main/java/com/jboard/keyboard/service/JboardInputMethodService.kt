@@ -356,7 +356,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
     private fun isAutocorrectAllowedForCurrentField(): Boolean {
         if (!preferences.autocorrectEnabled) return false
         if (!autocorrectEligibleField) return false
-        if (fieldKind != KeyboardLayoutFactory.FIELD_TEXT) return false
+        if (fieldKind == KeyboardLayoutFactory.FIELD_EMAIL) return false
         return true
     }
 
@@ -1251,9 +1251,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
         resetDoubleSpaceState()
         manualEditNoAutocorrect = false
         lastAutocorrectUndoAt = 0L
-        autocorrectEligibleField = isAutocorrectEligibleInputType(attribute?.inputType ?: 0)
-        isPasswordField = isPasswordInputType(attribute?.inputType ?: 0)
-        updateShortcutFieldFlags(attribute?.inputType ?: 0)
+        updateInputFieldFlags(attribute?.inputType ?: 0)
         // Hardware-keyboard path may never reach onStartInputView: gate learning here too.
         if (::dictionaryEngine.isInitialized) applyIncognito()
         if (isPasswordField) editHistory.clear()
@@ -1306,31 +1304,17 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
         val isCapSentences = (inputType and EditorInfo.TYPE_TEXT_FLAG_CAP_SENTENCES) != 0
         val isCapWords = (inputType and EditorInfo.TYPE_TEXT_FLAG_CAP_WORDS) != 0
         val isCapCharacters = (inputType and EditorInfo.TYPE_TEXT_FLAG_CAP_CHARACTERS) != 0
-        val inputClass = inputType and EditorInfo.TYPE_MASK_CLASS
-        val inputVariation = inputType and EditorInfo.TYPE_MASK_VARIATION
-        val noCapVariation = inputVariation == EditorInfo.TYPE_TEXT_VARIATION_URI ||
-            inputVariation == EditorInfo.TYPE_TEXT_VARIATION_EMAIL_ADDRESS ||
-            inputVariation == EditorInfo.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS ||
-            inputVariation == EditorInfo.TYPE_TEXT_VARIATION_PASSWORD ||
-            inputVariation == EditorInfo.TYPE_TEXT_VARIATION_WEB_PASSWORD ||
-            inputVariation == EditorInfo.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
-        autoCapEligibleField = inputClass == EditorInfo.TYPE_CLASS_TEXT && !noCapVariation
-        telexDisabledField = noCapVariation
-        autocorrectEligibleField = isAutocorrectEligibleInputType(inputType)
+        updateInputFieldFlags(inputType)
         fieldNoLearning = ((info?.imeOptions ?: 0) and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0
         if (!restarting) fieldIncognitoOff = false
-        fieldKind = if (inputClass != EditorInfo.TYPE_CLASS_TEXT) KeyboardLayoutFactory.FIELD_TEXT else when (inputVariation) {
-            EditorInfo.TYPE_TEXT_VARIATION_URI -> KeyboardLayoutFactory.FIELD_URL
-            EditorInfo.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, EditorInfo.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS -> KeyboardLayoutFactory.FIELD_EMAIL
-            else -> KeyboardLayoutFactory.FIELD_TEXT
-        }
         val autoCapWanted = preferences.autoCapitalizationEnabled && autoCapEligibleField
         val textBeforeCursor = try { currentInputConnection?.getTextBeforeCursor(48, 0)?.toString() } catch (e: Exception) { null }
 
-        // Number / phone fields open on the 123 page like iOS.
-        val numericField = inputClass == EditorInfo.TYPE_CLASS_NUMBER || inputClass == EditorInfo.TYPE_CLASS_PHONE
+        // Number, phone, and date/time fields open directly on the tailored vertical 10-key Numpad
+        // (Gboard / Samsung Keyboard / iOS style).
+        val numericField = InputFieldPolicy.isNumericInputType(inputType)
         currentMode = when {
-            numericField -> KeyboardMode.NUMERIC
+            numericField -> KeyboardMode.NUMPAD
             // Auto-Capitalization off wins over the app's own caps hints (issue #5).
             !autoCapWanted -> KeyboardMode.LOWERCASE
             isCapCharacters -> KeyboardMode.CAPS_LOCK
@@ -1873,7 +1857,12 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
             else -> returnActionLabel
         }
         val effectiveOneHanded = if (split || isFloating()) OneHandedMode.NORMAL else oneHandedMode
-        val effectiveFieldKind = if (preferences.webKeys && !emojiSearchActive && !translateActive && !wtDescribeActive) fieldKind else KeyboardLayoutFactory.FIELD_TEXT
+        val effectiveFieldKind = when {
+            emojiSearchActive || translateActive || wtDescribeActive || clipboardEditActive -> KeyboardLayoutFactory.FIELD_TEXT
+            KeyboardLayoutFactory.isNumericFieldKind(fieldKind) -> fieldKind
+            preferences.webKeys -> fieldKind
+            else -> KeyboardLayoutFactory.FIELD_TEXT
+        }
         // Settings › Bottom Bar: the 2 buttons under the keys, and which of Emoji / Globe go in the row.
         val (barSlotLeft, barSlotRight) = bottomBarSlotActions()
         val bar = BottomBarSlotCatalog.resolve(
@@ -2622,7 +2611,9 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
                 pendingShortcutUndo = null
                 val now = android.os.SystemClock.uptimeMillis()
                 // Double tap space for period
-                val spaceBefore = ic.getTextBeforeCursor(3, 0)?.toString().orEmpty()
+                val spaceBefore = ic.getTextBeforeCursor(48, 0)?.toString().orEmpty()
+                val inUrlTokenBeforeSpace = fieldKind == KeyboardLayoutFactory.FIELD_URL &&
+                    InputFieldPolicy.isInActiveUrlToken(spaceBefore.trimEnd())
                 val endsWithWordSpace = spaceBefore.length >= 2 &&
                     spaceBefore.last() == ' ' &&
                     isDoubleSpacePeriodAnchor(spaceBefore[spaceBefore.length - 2])
@@ -2641,17 +2632,19 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
                     return
                 }
                 autoSpacePending = false
+                val allowDoubleSpacePeriod = preferences.doubleSpacePeriodEnabled && !inUrlTokenBeforeSpace &&
+                    currentMode != KeyboardMode.NUMPAD && !KeyboardLayoutFactory.isNumericFieldKind(fieldKind)
                 // Our own record of "the last key was a space right after a word" decides; what the
                 // app reports only vetoes when it clearly disagrees (some apps answer late).
                 val appAgrees = spaceBefore.length < 2 || endsWithWordSpace
-                if (preferences.doubleSpacePeriodEnabled && lastKeyWasSpace && spaceFollowedWord &&
+                if (allowDoubleSpacePeriod && lastKeyWasSpace && spaceFollowedWord &&
                     (now - lastSpacePressTime < 700) && wordBuffer.isEmpty() && appAgrees) {
                     ic.deleteSurroundingText(1, 0)
                     ic.commitText(". ", 1)
                     lastSpacePressTime = 0L
                     spaceFollowedWord = false
                     spaceAfterWordSpace = false
-                    if (preferences.autoCapitalizationEnabled && supportsAutoCapitalization(currentLanguage)) {
+                    if (preferences.autoCapitalizationEnabled && autoCapEligibleField && supportsAutoCapitalization(currentLanguage)) {
                         currentMode = KeyboardMode.UPPERCASE
                     } else if (currentMode == KeyboardMode.UPPERCASE) {
                         currentMode = KeyboardMode.LOWERCASE
@@ -2662,14 +2655,14 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
                 }
                 // Delayed double-space right after an existing word-trailing space (e.g. user paused
                 // > 700 ms after autocorrect finished on Space #1, then tapped Space twice).
-                if (preferences.doubleSpacePeriodEnabled && lastKeyWasSpace && spaceAfterWordSpace &&
+                if (allowDoubleSpacePeriod && lastKeyWasSpace && spaceAfterWordSpace &&
                     (now - lastSpacePressTime < 700) && wordBuffer.isEmpty() && endsWithWordTwoSpaces) {
                     ic.deleteSurroundingText(2, 0)
                     ic.commitText(". ", 1)
                     lastSpacePressTime = 0L
                     spaceFollowedWord = false
                     spaceAfterWordSpace = false
-                    if (preferences.autoCapitalizationEnabled && supportsAutoCapitalization(currentLanguage)) {
+                    if (preferences.autoCapitalizationEnabled && autoCapEligibleField && supportsAutoCapitalization(currentLanguage)) {
                         currentMode = KeyboardMode.UPPERCASE
                     } else if (currentMode == KeyboardMode.UPPERCASE) {
                         currentMode = KeyboardMode.LOWERCASE
@@ -2733,7 +2726,13 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
                 }
                 resetDoubleSpaceState()
                 if (!handledByComposeEnd) {
-                    val expandOutcome = tryExpandEnglishShortcut(ic, "")
+                    val urlSingleToken = fieldKind == KeyboardLayoutFactory.FIELD_URL &&
+                        !(ic.getTextBeforeCursor(64, 0)?.toString().orEmpty().any { it.isWhitespace() })
+                    val expandOutcome = if (urlSingleToken) {
+                        ShortcutExpandOutcome.NONE
+                    } else {
+                        tryExpandEnglishShortcut(ic, "")
+                    }
                     suppressedShortcutOnce = null
                     if (expandOutcome == ShortcutExpandOutcome.EXPANDED_WITH_CURSOR) {
                         wordBuffer.clear()
@@ -2743,7 +2742,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
                         suggestionStripView?.clearSuggestions()
                         return
                     }
-                    if (expandOutcome == ShortcutExpandOutcome.NONE) {
+                    if (expandOutcome == ShortcutExpandOutcome.NONE && !urlSingleToken) {
                         autocorrectPendingWord("")
                     }
                 }
@@ -2795,16 +2794,40 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
             return
         }
         pendingShortcutUndo = null
+        val hadAutoSpace = autoSpacePending
         resetDoubleSpaceState()
         if (composeText(text, touchX, touchY)) return
         // Typing while dictating (iOS): keep listening; the live words step aside.
         if (voiceDictationEngine.isDictationActive) liveDictation.userEdited()
         val ic = currentInputConnection ?: return
         punctSpaceRemoved = null
+        // URL fields: ".com", ".vn", "://", or "/" hug the word when a trailing space was just inserted.
+        if (fieldKind == KeyboardLayoutFactory.FIELD_URL && wordBuffer.isEmpty() &&
+            (InputFieldPolicy.isUrlTldOrSchemeChip(text) || text == "/")
+        ) {
+            val before = ic.getTextBeforeCursor(64, 0)?.toString().orEmpty()
+            val selected = ic.getSelectedText(0)
+            val shouldHug = InputFieldPolicy.isUrlTldOrSchemeChip(text) ||
+                (text == "/" && (hadAutoSpace || !before.dropLast(1).any { it.isWhitespace() }))
+            if (shouldHug && selected.isNullOrEmpty() && before.length >= 2 &&
+                before.last() == ' ' && before[before.length - 2].isLetterOrDigit()
+            ) {
+                ic.beginBatchEdit()
+                ic.deleteSurroundingText(1, 0)
+                ic.commitText(text, 1)
+                ic.endBatchEdit()
+                punctSpaceRemoved = if (text.length == 1) text[0] else null
+                wordBuffer.clear(); currentWordTouches.clear()
+                refreshAutoCapitalization()
+                updateNextWordPredictions()
+                return
+            }
+        }
         // "word ." → "word." and "word? ?" → "word??": punctuation typed after a space hugs the word
         // (and repeated .!? hugs the previous .!? so "???", "...", "!!!", "?!" never get split by auto-space).
         // French keeps its space before ! and ? (French typography); ; and : are left alone so ":)" still works.
         if (text.length == 1 && text[0] in SPACE_HUGGING_PUNCT && wordBuffer.isEmpty() &&
+            currentMode != KeyboardMode.NUMPAD && !KeyboardLayoutFactory.isNumericFieldKind(fieldKind) &&
             !(preferences.activeLanguage == LanguageLayout.AZERTY && text[0] in "!?")) {
             val before = ic.getTextBeforeCursor(3, 0)?.toString().orEmpty()
             val selected = ic.getSelectedText(0)
@@ -2819,7 +2842,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
                 punctSpaceRemoved = if (hugsWord) text[0] else null
                 wordBuffer.clear(); currentWordTouches.clear()
                 if (text[0] in ".!?" && currentMode != KeyboardMode.NUMERIC && currentMode != KeyboardMode.SYMBOL && currentMode != KeyboardMode.NUMPAD &&
-                    preferences.autoCapitalizationEnabled && supportsAutoCapitalization(currentLanguage)) {
+                    preferences.autoCapitalizationEnabled && autoCapEligibleField && supportsAutoCapitalization(currentLanguage)) {
                     currentMode = KeyboardMode.UPPERCASE; updateKeyboardLayout()
                 } else refreshAutoCapitalization()
                 updateNextWordPredictions()
@@ -2829,24 +2852,28 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
         // Punctuation ends the word: expand Text Replacement first, then autocorrect ("helo," → "hello,").
         val autoSpacePunct = shouldAutoSpaceAfterPunctuation(ic, text)
         val punctSeparator = if (autoSpacePunct) "$text " else text
-        if (text.length == 1 && text[0] in ".,!?;:") {
+        val allowPunctFix = text.length == 1 && text[0] in ".,!?;:" &&
+            (fieldKind != KeyboardLayoutFactory.FIELD_URL || text[0] !in ".:/?;")
+        if (allowPunctFix) {
             if (tryExpandEnglishShortcut(ic, punctSeparator) != ShortcutExpandOutcome.NONE) {
                 if (text[0] in ".!?" && currentMode != KeyboardMode.NUMERIC && currentMode != KeyboardMode.SYMBOL && currentMode != KeyboardMode.NUMPAD &&
-                    preferences.autoCapitalizationEnabled && supportsAutoCapitalization(currentLanguage)) {
+                    preferences.autoCapitalizationEnabled && autoCapEligibleField && supportsAutoCapitalization(currentLanguage)) {
                     currentMode = KeyboardMode.UPPERCASE; updateKeyboardLayout()
                 }
                 return
             }
             if (autocorrectPendingWord(punctSeparator)) {
                 if (text[0] in ".!?" && currentMode != KeyboardMode.NUMERIC && currentMode != KeyboardMode.SYMBOL && currentMode != KeyboardMode.NUMPAD &&
-                    preferences.autoCapitalizationEnabled && supportsAutoCapitalization(currentLanguage)) {
+                    preferences.autoCapitalizationEnabled && autoCapEligibleField && supportsAutoCapitalization(currentLanguage)) {
                     currentMode = KeyboardMode.UPPERCASE; updateKeyboardLayout()
                 }
                 return
             }
         }
         ic.commitText(if (autoSpacePunct) "$text " else text, 1)
-        if (text.length == 1 && text[0] in ".,!?") applyContextFix()
+        if (text.length == 1 && text[0] in ".,!?" && !(fieldKind == KeyboardLayoutFactory.FIELD_URL && text[0] in ".?")) {
+            applyContextFix()
+        }
 
         if (text.length == 1 && (text[0].isLetter() || text[0] == '\'')) {
             wordKeyMatrix()
@@ -2896,7 +2923,9 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
         ic: android.view.inputmethod.InputConnection,
         text: String
     ): Boolean {
-        if (!preferences.autoSpaceAfterPunctuation || !autoCapEligibleField || fieldKind != KeyboardLayoutFactory.FIELD_TEXT) {
+        if (!preferences.autoSpaceAfterPunctuation || !autoCapEligibleField ||
+            fieldKind != KeyboardLayoutFactory.FIELD_TEXT || currentMode == KeyboardMode.NUMPAD
+        ) {
             return false
         }
         if (text.length != 1 || text[0] !in ",.!?;:") return false
@@ -2912,6 +2941,15 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
             return false
         }
         return true
+    }
+
+    private fun updateInputFieldFlags(inputType: Int) {
+        isPasswordField = isPasswordInputType(inputType)
+        autoCapEligibleField = InputFieldPolicy.isAutoCapEligible(inputType)
+        telexDisabledField = InputFieldPolicy.isTelexDisabled(inputType)
+        autocorrectEligibleField = isAutocorrectEligibleInputType(inputType)
+        fieldKind = InputFieldPolicy.fieldKindFor(inputType)
+        updateShortcutFieldFlags(inputType)
     }
 
     private fun updateShortcutFieldFlags(inputType: Int) {
@@ -3010,10 +3048,20 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
             val now = if (deleted > 0) textBefore.dropLast(deleted) else ""
             val after = try { ic.getTextAfterCursor(2, 0)?.toString().orEmpty() } catch (_: Exception) { "" }
             val word = now.takeLastWhile { it.isLetter() || it == '\'' }
-            if (currentLanguage == LanguageLayout.VIETNAMESE && word.isNotEmpty() && word.length <= 32 &&
+            if (currentLanguage == LanguageLayout.VIETNAMESE && !telexDisabledField && !isNonTelexText(now) &&
+                word.isNotEmpty() && word.length <= 32 &&
                 word.all { isLatinOrVietnameseLetter(it) } && (after.isEmpty() || !isLatinOrVietnameseLetter(after[0]))
             ) {
                 reopenVietnameseWord(ic, word)
+            } else if (currentLanguage == LanguageLayout.VIETNAMESE && isNonTelexText(now) &&
+                fieldKind == KeyboardLayoutFactory.FIELD_URL && word.isNotEmpty() && word.length <= 32 &&
+                (after.isEmpty() || !after[0].isLetter())
+            ) {
+                currentWordTouches.clear()
+                clearCoreTouches()
+                manualEditNoAutocorrect = true
+                if (!isPasswordField) wordBuffer.append(word)
+                updateSuggestions()
             } else if (currentLanguage == LanguageLayout.KOREAN && word.isNotEmpty() && word.length <= 32 && (after.isEmpty() || !after[0].isLetter())) {
                 clearCoreTouches()
                 manualEditNoAutocorrect = true
@@ -3278,7 +3326,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
     /** Builds the Period (.) long-press floating popup with quick punctuation chips + power actions. */
     private fun buildPeriodContextMenu(): JboardContextMenu {
         val menu = JboardContextMenu(this, currentTheme)
-        val isWebField = preferences.webKeys && fieldKind != KeyboardLayoutFactory.FIELD_TEXT
+        val isWebField = preferences.webKeys && KeyboardLayoutFactory.isWebFieldKind(fieldKind)
         var addedAny = false
         fun addPunctuationChips() {
             if (isWebField) {
@@ -3526,7 +3574,8 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
         val before = try { ic.getTextBeforeCursor(40, 0)?.toString().orEmpty() } catch (_: Exception) { "" }
         val after = try { ic.getTextAfterCursor(2, 0)?.toString().orEmpty() } catch (_: Exception) { "" }
         val word = before.takeLastWhile { it.isLetter() || it == '\'' }
-        if (currentLanguage == LanguageLayout.VIETNAMESE && word.isNotEmpty() && word.length <= 32 &&
+        if (currentLanguage == LanguageLayout.VIETNAMESE && !telexDisabledField && !isNonTelexText(before) &&
+            word.isNotEmpty() && word.length <= 32 &&
             word.all { isLatinOrVietnameseLetter(it) } && (after.isEmpty() || !isLatinOrVietnameseLetter(after[0]))
         ) {
             reopenVietnameseWord(ic, word)
@@ -3696,13 +3745,16 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
         }
         val words = candidates.map { cased(it) }
         // A swiped word gets a space before it if it would otherwise touch the previous word.
-        val before = ic.getTextBeforeCursor(1, 0)?.toString().orEmpty()
-        val lead = if (before.isNotEmpty() && !before.last().isWhitespace() && before.last() !in "([{\"'“‘/@#") " " else ""
+        val before = ic.getTextBeforeCursor(64, 0)?.toString().orEmpty()
+        val lead = if (before.isNotEmpty() && !before.last().isWhitespace() && before.last() !in "([{\"'“‘/@#.:=?&-_") " " else ""
         val top = words.first()
-        ic.commitText("$lead$top ", 1)
-        lastGlideWord = "$top "
+        val suppressSpace = fieldKind == KeyboardLayoutFactory.FIELD_URL &&
+            InputFieldPolicy.shouldSuppressTrailingSpaceInUrl(before, 0)
+        val committed = if (suppressSpace) "$lead$top" else "$lead$top "
+        ic.commitText(committed, 1)
+        lastGlideWord = if (suppressSpace) top else "$top "
         resetDoubleSpaceState()
-        autoSpacePending = top.lastOrNull()?.let { isDoubleSpacePeriodAnchor(it) } == true
+        autoSpacePending = !suppressSpace && top.lastOrNull()?.let { isDoubleSpacePeriodAnchor(it) } == true
         if (isViOrKo) {
             recordViKoCommittedWord(top)
         } else {
@@ -3761,6 +3813,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
         if (!isAutocorrectAllowedForCurrentField() || currentLanguage != LanguageLayout.QWERTY) return false
         val ic = currentInputConnection ?: return false
         val before = ic.getTextBeforeCursor(60, 0)?.toString() ?: return false
+        if (fieldKind == KeyboardLayoutFactory.FIELD_URL && InputFieldPolicy.isInActiveUrlToken(before.trimEnd())) return false
         val (n, repl) = com.jboard.keyboard.dictionary.ContextFixes.fix(before) ?: return false
         val orig = before.takeLast(n)
         val trailingSep = repl.takeLastWhile { it.isWhitespace() || it in ".!?," }
@@ -3868,6 +3921,10 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
         val previousWords = extractPreviousWords(textBefore)
         val typed = wordBuffer.toString()
         if (!textBefore.endsWith(typed)) return false
+        if (fieldKind == KeyboardLayoutFactory.FIELD_URL) {
+            if (separator.isNotEmpty() && separator[0] in ".:/?;@") return false
+            if (InputFieldPolicy.isUrlSyntaxToken(typed) || InputFieldPolicy.isInActiveUrlToken(textBefore)) return false
+        }
         val textAfter = try { ic.getTextAfterCursor(2, 0)?.toString().orEmpty() } catch (_: Exception) { "" }
         if (!com.jboard.keyboard.dictionary.TextReplacementManager.hasBilateralWordBoundary(
                 textBeforeCursor = textBefore,
@@ -4008,12 +4065,15 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
         else if (wordBuffer.isNotEmpty() && !dictionaryEngine.isKnownWord(wordBuffer.toString()) && candidate.all { it.isLetter() || it == '\'' })
             dictionaryEngine.learnFix(wordBuffer.toString(), candidate)
         learnFromEdit(candidate)
+        val beforeCommit = try { ic.getTextBeforeCursor(64, 0)?.toString().orEmpty() } catch (_: Exception) { "" }
+        val suppressSpace = fieldKind == KeyboardLayoutFactory.FIELD_URL &&
+            InputFieldPolicy.shouldSuppressTrailingSpaceInUrl(beforeCommit, wordBuffer.length)
         if (wordBuffer.isNotEmpty()) {
             ic.deleteSurroundingText(wordBuffer.length, 0)
         }
-        ic.commitText(candidate + " ", 1)
+        ic.commitText(if (suppressSpace) candidate else "$candidate ", 1)
         resetDoubleSpaceState()
-        autoSpacePending = candidate.lastOrNull()?.let { isDoubleSpacePeriodAnchor(it) } == true
+        autoSpacePending = !suppressSpace && candidate.lastOrNull()?.let { isDoubleSpacePeriodAnchor(it) } == true
         if (currentLanguage == LanguageLayout.VIETNAMESE || currentLanguage == LanguageLayout.KOREAN) {
             recordViKoCommittedWord(candidate)
         } else {
@@ -4030,6 +4090,11 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
     }
 
     private fun updateSuggestions() {
+        if (currentMode == KeyboardMode.NUMPAD || KeyboardLayoutFactory.isNumericFieldKind(fieldKind)) {
+            suggestionGeneration.incrementAndGet()
+            suggestionStripView?.clearSuggestions()
+            return
+        }
         if (!preferences.predictiveTextEnabled || wordBuffer.isEmpty()) {
             updateNextWordPredictions()
             return
@@ -4045,20 +4110,43 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
 
         val compute: () -> com.jboard.keyboard.dictionary.AutocorrectResult = {
             val textBefore = try { ic.getTextBeforeCursor(100, 0)?.toString() ?: "" } catch (_: Throwable) { "" }
-            val previousWords = extractPreviousWordsFor(textBefore, rawInput)
-            val rawResult = dictionaryEngine.getSuggestions(
-                rawInput = rawInput,
-                previousWords = previousWords,
-                autocorrectEnabled = autocorrectOn,
-                touchPoints = touchPoints,
-                keyMatrix = keyMatrix
-            )
-            val rep = rawResult.shortcutReplacement
-            if (rep != null && rep.contains("\$|\$")) {
-                val clean = com.jboard.keyboard.dictionary.TextReplacementManager.splitCursorMarker(rep).first
-                rawResult.copy(centerCandidate = clean, shortcutReplacement = clean)
+            val urlField = fieldKind == KeyboardLayoutFactory.FIELD_URL
+            val tlds = if (urlField) {
+                InputFieldPolicy.urlTldCandidates(textBefore, currentLanguage == LanguageLayout.VIETNAMESE)
             } else {
-                rawResult
+                emptyList()
+            }
+            if (tlds.isNotEmpty()) {
+                com.jboard.keyboard.dictionary.AutocorrectResult(
+                    centerCandidate = tlds[0],
+                    leftCandidate = tlds.getOrElse(1) { "" },
+                    rightCandidate = tlds.getOrElse(2) { "" },
+                    isExactMatch = true,
+                    rawTypedWord = rawInput,
+                    isAutocorrectCandidate = false
+                )
+            } else {
+                val inActiveUrl = urlField && InputFieldPolicy.isInActiveUrlToken(textBefore)
+                val previousWords = extractPreviousWordsFor(textBefore, rawInput)
+                val rawResult = dictionaryEngine.getSuggestions(
+                    rawInput = rawInput,
+                    previousWords = previousWords,
+                    autocorrectEnabled = autocorrectOn && !inActiveUrl,
+                    touchPoints = touchPoints,
+                    keyMatrix = keyMatrix
+                )
+                val cleanedResult = if (inActiveUrl && rawResult.shortcutReplacement != null) {
+                    rawResult.copy(shortcutReplacement = null)
+                } else {
+                    rawResult
+                }
+                val rep = cleanedResult.shortcutReplacement
+                if (rep != null && rep.contains("\$|\$")) {
+                    val clean = com.jboard.keyboard.dictionary.TextReplacementManager.splitCursorMarker(rep).first
+                    cleanedResult.copy(centerCandidate = clean, shortcutReplacement = clean)
+                } else {
+                    cleanedResult
+                }
             }
         }
         if (!asyncSuggestionsEnabled) {
@@ -4082,7 +4170,9 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
     }
 
     private fun updateNextWordPredictions() {
-        if (!preferences.predictiveTextEnabled) {
+        if (!preferences.predictiveTextEnabled || currentMode == KeyboardMode.NUMPAD ||
+            KeyboardLayoutFactory.isNumericFieldKind(fieldKind)
+        ) {
             suggestionGeneration.incrementAndGet()
             suggestionStripView?.clearSuggestions()
             return
@@ -4099,9 +4189,28 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
 
         val compute: () -> com.jboard.keyboard.dictionary.AutocorrectResult? = {
             val textBefore = try { ic.getTextBeforeCursor(100, 0)?.toString() ?: "" } catch (_: Throwable) { "" }
-            // Mid-word (cursor right after letters) there is nothing to predict yet.
-            if (toolsWhenEmpty && textBefore.isBlank()) null
-            else if (textBefore.isNotEmpty() && textBefore.last().isLetterOrDigit()) {
+            val urlField = fieldKind == KeyboardLayoutFactory.FIELD_URL
+            val tlds = if (urlField) {
+                InputFieldPolicy.urlTldCandidates(textBefore, lang == LanguageLayout.VIETNAMESE)
+            } else {
+                emptyList()
+            }
+            if (tlds.isNotEmpty()) {
+                com.jboard.keyboard.dictionary.AutocorrectResult(
+                    centerCandidate = tlds[0],
+                    leftCandidate = tlds.getOrElse(1) { "" },
+                    rightCandidate = tlds.getOrElse(2) { "" },
+                    isExactMatch = true,
+                    rawTypedWord = "",
+                    isAutocorrectCandidate = false
+                )
+            } else if (toolsWhenEmpty && textBefore.isBlank()) {
+                null
+            } else if (urlField && textBefore.isNotEmpty() && !textBefore.last().isWhitespace() &&
+                InputFieldPolicy.isInActiveUrlToken(textBefore)
+            ) {
+                null
+            } else if (textBefore.isNotEmpty() && textBefore.last().isLetterOrDigit()) {
                 null
             } else {
                 val previousWords = extractPreviousWordsFor(textBefore, "")
@@ -4114,7 +4223,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
                         emptyList()
                     }
                     val atSentenceStart = lang == LanguageLayout.VIETNAMESE &&
-                        autoCapOn &&
+                        autoCapOn && autoCapEligibleField &&
                         isAtSentenceStart(textBefore)
                     val viLocale = java.util.Locale("vi", "VN")
                     val nextWords = if (atSentenceStart) {
@@ -4469,6 +4578,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
             ic.getTextBeforeCursor(maxKeyLen + 2, 0)?.toString().orEmpty()
         } catch (_: Exception) { "" }
         if (beforeFull.isEmpty()) return null
+        if (fieldKind == KeyboardLayoutFactory.FIELD_URL && InputFieldPolicy.isInActiveUrlToken(beforeFull)) return null
         val afterFull = try {
             ic.getTextAfterCursor(2, 0)?.toString().orEmpty()
         } catch (_: Exception) { "" }
@@ -4526,6 +4636,23 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
         }
         if (!isCurrentTokenOnStandaloneLeftBoundary(currentInputConnection, displayed)) {
             return null
+        }
+        if (fieldKind == KeyboardLayoutFactory.FIELD_URL) {
+            val before = try { currentInputConnection?.getTextBeforeCursor(64, 0)?.toString().orEmpty() } catch (_: Exception) { "" }
+            if (InputFieldPolicy.isInActiveUrlToken(before) ||
+                InputFieldPolicy.isUrlSyntaxToken(displayed) ||
+                InputFieldPolicy.isUrlSyntaxToken(raw)
+            ) {
+                return null
+            }
+            if (!triggerIsBoundary) {
+                val beforeToken = if (displayed.isNotEmpty() && before.endsWith(displayed)) {
+                    before.dropLast(displayed.length)
+                } else {
+                    before
+                }
+                if (!beforeToken.any { it.isWhitespace() }) return null
+            }
         }
         val suppressed = suppressedShortcutOnce
         if (suppressed != null) {
@@ -4786,6 +4913,11 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
     ): String? {
         if (typed.isEmpty() || coreHandle == 0L) return null
         if (!isViKoSpatialAutocorrectAllowed()) return null
+        if (fieldKind == KeyboardLayoutFactory.FIELD_URL) {
+            if (InputFieldPolicy.isUrlSyntaxToken(typed) || InputFieldPolicy.isUrlSyntaxToken(raw)) return null
+            val before = try { ic.getTextBeforeCursor(64, 0)?.toString().orEmpty() } catch (_: Exception) { "" }
+            if (InputFieldPolicy.isInActiveUrlToken(before)) return null
+        }
         if (!isCurrentTokenOnStandaloneLeftBoundary(ic, typed)) return null
         if (manualEditNoAutocorrect) {
             dictionaryEngine.undoManager.consumeSuppressedOnce(typed)
@@ -5108,13 +5240,17 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
      * Returns true when the cursor sits inside an inline technical token (URL, email, handle,
      * file path, snake_case identifier, or digit-attached code) where Vietnamese Telex should pause.
      */
-    private fun isNonTelexInlineToken(ic: android.view.inputmethod.InputConnection): Boolean {
-        val before = try { ic.getTextBeforeCursor(48, 0)?.toString().orEmpty() } catch (_: Exception) { "" }
+    private fun isNonTelexText(before: String): Boolean {
         if (before.isEmpty()) return false
         val token = before.takeLastWhile { !it.isWhitespace() }
         if (token.isEmpty()) return false
         if (token.last().isDigit()) return true
-        return token.any { it == '@' || it == '/' || it == '\\' || it == '_' || it == ':' || it == '.' }
+        return token.any { it in "@/\\_:.=&" || (fieldKind == KeyboardLayoutFactory.FIELD_URL && it == '?') }
+    }
+
+    private fun isNonTelexInlineToken(ic: android.view.inputmethod.InputConnection): Boolean {
+        val before = try { ic.getTextBeforeCursor(48, 0)?.toString().orEmpty() } catch (_: Exception) { "" }
+        return isNonTelexText(before)
     }
 
     /** Tests: the conversion candidates on offer. */
@@ -5171,6 +5307,29 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
             }
             return false
         }
+        // URL TLD / scheme chips (e.g. ".com", ".vn", "://") restore raw ASCII keystrokes when
+        // composing Vietnamese Telex/VNI in a URL field (e.g. "docs" + ".com" -> "docs.com").
+        if (currentLanguage == LanguageLayout.VIETNAMESE && viComposing.isNotEmpty() &&
+            fieldKind == KeyboardLayoutFactory.FIELD_URL && InputFieldPolicy.isUrlTldOrSchemeChip(text)
+        ) {
+            val icChip = currentInputConnection ?: return false
+            val beforeRaw = try { icChip.getTextBeforeCursor(64, 0)?.toString().orEmpty() } catch (_: Exception) { "" }
+            val beforeComposing = if (beforeRaw.endsWith(viComposing)) beforeRaw.dropLast(viComposing.length) else beforeRaw
+            if (InputFieldPolicy.shouldRestoreRawViOnUrlDelimiter(beforeComposing, text)) {
+                val restored = viRaw.ifEmpty { viComposing }
+                icChip.beginBatchEdit()
+                icChip.commitText(restored + text, 1)
+                icChip.endBatchEdit()
+                viComposing = ""
+                viRaw = ""
+                manualEditNoAutocorrect = false
+                if (coreHandle != 0L) JboardCore.viReset(coreHandle)
+                clearCoreTouches()
+                updateNextWordPredictions()
+                refreshAutoCapitalization()
+                return true
+            }
+        }
         if (!composerLanguage() || text.length != 1) { if (isComposing()) resetComposition(commit = true); return false }
         val c = text[0]
         val ic = currentInputConnection ?: return false
@@ -5191,7 +5350,26 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
                 !shouldSkipVniDigitReopen(viComposing)
             if (!c.isLetter() && !isVniToneDigit) {
                 if (viComposing.isNotEmpty()) {
-                    if (c in ".,!?;:") {
+                    if (fieldKind == KeyboardLayoutFactory.FIELD_URL) {
+                        val beforeRaw = try { ic.getTextBeforeCursor(64, 0)?.toString().orEmpty() } catch (_: Exception) { "" }
+                        val beforeComposing = if (beforeRaw.endsWith(viComposing)) beforeRaw.dropLast(viComposing.length) else beforeRaw
+                        if (InputFieldPolicy.shouldRestoreRawViOnUrlDelimiter(beforeComposing, text)) {
+                            val restored = viRaw.ifEmpty { viComposing }
+                            ic.beginBatchEdit()
+                            ic.commitText(restored + text, 1)
+                            ic.endBatchEdit()
+                            viComposing = ""
+                            viRaw = ""
+                            manualEditNoAutocorrect = false
+                            if (coreHandle != 0L) JboardCore.viReset(coreHandle)
+                            clearCoreTouches()
+                            updateNextWordPredictions()
+                            refreshAutoCapitalization()
+                            return true
+                        }
+                    }
+                    val allowPunctFix = c in ".,!?;:" && (fieldKind != KeyboardLayoutFactory.FIELD_URL || c !in ".:/?;")
+                    if (allowPunctFix) {
                         matchMultiWordReplacement(
                             ic = ic,
                             triggerIsBoundary = true,
@@ -5211,13 +5389,13 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
                             clearCoreTouches()
                             updateNextWordPredictions()
                             if (c in ".!?" && currentMode != KeyboardMode.NUMERIC && currentMode != KeyboardMode.SYMBOL && currentMode != KeyboardMode.NUMPAD &&
-                                preferences.autoCapitalizationEnabled && supportsAutoCapitalization(currentLanguage)) {
+                                preferences.autoCapitalizationEnabled && autoCapEligibleField && supportsAutoCapitalization(currentLanguage)) {
                                 currentMode = KeyboardMode.UPPERCASE; updateKeyboardLayout()
                             } else refreshAutoCapitalization()
                             return true
                         }
                     }
-                    val phrase = if (c in ".,!?;:") matchTextReplacement(raw = viRaw, composed = viComposing, triggerIsBoundary = true) else null
+                    val phrase = if (allowPunctFix) matchTextReplacement(raw = viRaw, composed = viComposing, triggerIsBoundary = true) else null
                     if (phrase != null) {
                         val orig = viComposing.ifEmpty { viRaw }
                         val sep = if (shouldAutoSpaceAfterPunctuation(ic, text)) "$text " else text
@@ -5230,14 +5408,14 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
                         clearCoreTouches()
                         updateNextWordPredictions()
                         if (c in ".!?" && currentMode != KeyboardMode.NUMERIC && currentMode != KeyboardMode.SYMBOL && currentMode != KeyboardMode.NUMPAD &&
-                            preferences.autoCapitalizationEnabled && supportsAutoCapitalization(currentLanguage)) {
+                            preferences.autoCapitalizationEnabled && autoCapEligibleField && supportsAutoCapitalization(currentLanguage)) {
                             currentMode = KeyboardMode.UPPERCASE; updateKeyboardLayout()
                         } else refreshAutoCapitalization()
                         return true
                     }
                     val currentRaw = viRaw
                     val committed = (if (coreHandle != 0L) JboardCore.viCommitWord(coreHandle) else "").ifEmpty { viComposing }
-                    val spatialFix = if (c in ".,!?;:") {
+                    val spatialFix = if (allowPunctFix) {
                         tryViKoSpatialAutocorrect(ic, JboardCore.LANG_VI, committed, currentRaw)
                     } else null
                     if (spatialFix != null) {
@@ -5254,7 +5432,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
                         recordViKoCommittedWord(spatialFix)
                         updateNextWordPredictions()
                         if (c in ".!?" && currentMode != KeyboardMode.NUMERIC && currentMode != KeyboardMode.SYMBOL && currentMode != KeyboardMode.NUMPAD &&
-                            preferences.autoCapitalizationEnabled && supportsAutoCapitalization(currentLanguage)) {
+                            preferences.autoCapitalizationEnabled && autoCapEligibleField && supportsAutoCapitalization(currentLanguage)) {
                             currentMode = KeyboardMode.UPPERCASE; updateKeyboardLayout()
                         } else refreshAutoCapitalization()
                         return true
@@ -5302,7 +5480,8 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
         } else if (currentLanguage == LanguageLayout.KOREAN) {
             if (!hangul.handles(c)) {
                 if (koComposing.isNotEmpty() || koWordBuffer.isNotEmpty()) {
-                    val multiWordMatch = if (c in ".,!?;:") {
+                    val allowPunctFix = c in ".,!?;:" && (fieldKind != KeyboardLayoutFactory.FIELD_URL || c !in ".:/?;")
+                    val multiWordMatch = if (allowPunctFix) {
                         matchMultiWordReplacement(ic = ic, triggerIsBoundary = true)
                     } else null
                     val tail: String
@@ -5328,7 +5507,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
                         updateNextWordPredictions()
                         return true
                     }
-                    val phrase = if (c in ".,!?;:") matchTextReplacement(raw = fullWord, composed = fullWord, triggerIsBoundary = true) else null
+                    val phrase = if (allowPunctFix) matchTextReplacement(raw = fullWord, composed = fullWord, triggerIsBoundary = true) else null
                     if (phrase != null) {
                         val sep = if (shouldAutoSpaceAfterPunctuation(ic, text)) "$text " else text
                         val hadComposing = koComposing.isNotEmpty()
@@ -5345,7 +5524,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
                         updateNextWordPredictions()
                         return true
                     }
-                    val spatialFix = if (c in ".,!?;:") {
+                    val spatialFix = if (allowPunctFix) {
                         tryViKoSpatialAutocorrect(ic, JboardCore.LANG_KO, fullWord, fullWord)
                     } else null
                     if (spatialFix != null) {
@@ -5558,13 +5737,18 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
             val separator = if (space) " " else ""
             val currentComposing = viComposing
             val currentRaw = viRaw
-            val multiWordMatch = matchMultiWordReplacement(
+            val urlReturnSingleToken = if (!space && fieldKind == KeyboardLayoutFactory.FIELD_URL) {
+                val beforeAll = try { ic.getTextBeforeCursor(64, 0)?.toString().orEmpty() } catch (_: Exception) { "" }
+                val beforeComp = if (beforeAll.endsWith(currentComposing)) beforeAll.dropLast(currentComposing.length) else beforeAll
+                !beforeComp.any { it.isWhitespace() }
+            } else false
+            val multiWordMatch = if (urlReturnSingleToken) null else matchMultiWordReplacement(
                 ic = ic,
                 triggerIsBoundary = true,
                 activeComposing = currentComposing,
                 activeRaw = currentRaw
             )
-            val phrase = if (multiWordMatch == null) {
+            val phrase = if (multiWordMatch == null && !urlReturnSingleToken) {
                 matchTextReplacement(raw = currentRaw, composed = currentComposing, triggerIsBoundary = true)
             } else null
             val committedWord: String
@@ -5643,7 +5827,13 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
             }
             if (koComposing.isEmpty() && koWordBuffer.isEmpty() && hangul.isEmpty && cheonjiin.isEmpty) return false
             val separator = if (space) " " else ""
-            val multiWordMatch = matchMultiWordReplacement(ic = ic, triggerIsBoundary = true)
+            val urlReturnSingleToken = if (!space && fieldKind == KeyboardLayoutFactory.FIELD_URL) {
+                val beforeAll = try { ic.getTextBeforeCursor(64, 0)?.toString().orEmpty() } catch (_: Exception) { "" }
+                val currentWord = koWordBuffer.toString()
+                val beforeComp = if (currentWord.isNotEmpty() && beforeAll.endsWith(currentWord)) beforeAll.dropLast(currentWord.length) else beforeAll
+                !beforeComp.any { it.isWhitespace() }
+            } else false
+            val multiWordMatch = if (urlReturnSingleToken) null else matchMultiWordReplacement(ic = ic, triggerIsBoundary = true)
             val tail: String
             val fullWord: String
             if (!cheonjiin.isEmpty) {
@@ -5657,7 +5847,7 @@ class JboardInputMethodService : InputMethodService(), KeyboardActionListener {
                 tail = hangul.flush()
                 fullWord = (koCommittedPrefix.toString() + tail).ifEmpty { koWordBuffer.toString() }
             }
-            val phrase = if (multiWordMatch == null) {
+            val phrase = if (multiWordMatch == null && !urlReturnSingleToken) {
                 matchTextReplacement(raw = fullWord, composed = fullWord, triggerIsBoundary = true)
             } else null
             val committedWord: String

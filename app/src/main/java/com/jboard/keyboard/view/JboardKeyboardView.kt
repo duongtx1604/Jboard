@@ -453,7 +453,9 @@ class JboardKeyboardView @JvmOverloads constructor(
     private val released = java.util.IdentityHashMap<KeyDefinition, Long>()
 
     /** The iOS letter preview; Bounce, Glow and Classic Android replace it (it would cover the key). */
-    private fun letterPreviewOn() = preferences.keyPopupsEnabled && (previewMode || preferences.keyPressAnimation == "ios")
+    private fun letterPreviewOn() = preferences.keyPopupsEnabled &&
+        layout?.mode != KeyboardMode.NUMPAD &&
+        (previewMode || preferences.keyPressAnimation == "ios")
 
     companion object {
         /** Upper bound on buffered swipe points (thinned 2:1 when reached; Rust resamples to 256). */
@@ -860,10 +862,17 @@ class JboardKeyboardView @JvmOverloads constructor(
             canvas.drawRoundRect(b, radius, radius, keyBgPaint)
             return
         }
+        val isNumpad = l.mode == KeyboardMode.NUMPAD
+        val isNumpadDigit = isNumpad && key.keyType == KeyType.CHARACTER && key.label.length == 1 && key.label[0].isDigit()
         val plainFunction = m.commaFirst && inBottomRow && (key.keyType == KeyType.GLOBE || key.keyType == KeyType.BAR_ACTION)
-        val action = t.actionAlways && key.keyType == KeyType.RETURN
-        val function = !action && key.isModifier() && !plainFunction ||
-            m.commaFirst && inBottomRow && key.keyType == KeyType.CHARACTER && key.label in SIDE_PUNCTUATION
+        val action = (t.actionAlways || isNumpad) && key.keyType == KeyType.RETURN
+        val function = !action && (
+            (isNumpad && !isNumpadDigit) ||
+                (!isNumpad && (
+                    key.isModifier() && !plainFunction ||
+                        m.commaFirst && inBottomRow && key.keyType == KeyType.CHARACTER && key.label in SIDE_PUNCTUATION
+                    ))
+            )
 
         if (m.softShadow && Color.alpha(t.keyShadow) != 0) {
             // Six faint layers: darkest right under the key, gone after about 2 dp.
@@ -933,6 +942,10 @@ class JboardKeyboardView @JvmOverloads constructor(
                     spaceTextPaint.set(textPaint)
                     val shown = TextUtils.ellipsize(custom ?: spaceLabel(l.language), spaceTextPaint, (b.width() - 16f * d).coerceAtLeast(0f), TextUtils.TruncateAt.END)
                     drawModelText(canvas, shown.toString(), cx, cy, fg, m.spaceDp * d * scale)
+                } else {
+                    val label = if (isNumpad) "␣" else key.label.ifBlank { "␣" }
+                    val size = (if (isNumpad) m.symbolDp * 1.05f else m.switchDp) * d * scale
+                    drawModelText(canvas, label, cx, cy, fg, size)
                 }
             }
             KeyType.SWITCH_NUMERIC, KeyType.SWITCH_ALPHA, KeyType.SWITCH_SYMBOL -> {
@@ -942,32 +955,52 @@ class JboardKeyboardView @JvmOverloads constructor(
                 drawModelText(canvas, key.label, cx, cy, fg, size * d * scale, (if (pageKey) m.symbolLiftDp else m.switchLiftDp) * d * scale, medium = true, bold = pageKey)
             }
             else -> {
-                val punctuation = inBottomRow && key.label in SIDE_PUNCTUATION
-                val shape = key.label[0] in '\u25A0'..'\u26FF' || key.label[0] == '《' || key.label[0] == '》'
-                val numberRow = l.rows.size >= 5 && l.rows.first().any { it === key }
-                val size = when {
-                    punctuation -> m.commaDp
-                    key.label.length > 1 -> m.letterDp * 0.75f
-                    numberRow || key.label[0].isDigit() -> m.digitDp
-                    key.label[0].isUpperCase() -> m.capitalDp
-                    key.label[0].isLetter() || key.label[0] in MATH_SIGNS -> m.letterDp
-                    shape -> m.symbolDp * 0.78f
-                    else -> m.symbolDp
-                } * d * scale
-                val lift = if (key.label.length == 1 && key.label[0].isUpperCase()) m.capitalLiftDp * d * scale
-                    else if (key.label.length == 1 && key.label[0].isLetter()) m.letterLiftDp * d * scale else if (punctuation) 0f else m.symbolLiftDp * d * scale
-                val face = punctuation && key.label == "," && m.commaEmoji && lastRow.none { it.keyType == KeyType.SWITCH_ALPHA }
-                if (face) {
-                    drawModelIcon(canvas, m, "emoji", cx, cy - 8.1f * d * scale, 13.2f, scale, fg)
-                    drawModelText(canvas, key.label, cx, cy + 3f * d * scale, fg, size)
-                } else drawModelText(canvas, if (key.label == "-" && !m.pillEnds) "–" else key.label, cx, cy, fg, size, lift, bold = shape)
-                key.secondaryLabel?.let { hint ->
-                    tagPaint.color = t.textSecondary
-                    tagPaint.textSize = 10.2f * d * scale
-                    tagPaint.typeface = modelTypeface(medium = true) ?: tagTypeface
-                    tagPaint.textAlign = Paint.Align.CENTER
-                    canvas.drawText(hint, b.right - 4.6f * d, b.top + 10.7f * d * scale, tagPaint)
-                    tagPaint.textAlign = Paint.Align.RIGHT
+                if (isNumpadDigit) {
+                    val digitSize = maxOf(m.digitDp * 1.18f, 25f) * d * scale
+                    val sub = key.secondaryLabel
+                    if (sub != null) {
+                        drawModelText(canvas, key.label, cx, cy, fg, digitSize, lift = l.rowHeight * 0.14f)
+                        tagPaint.color = t.textSecondary
+                        tagPaint.textSize = (l.rowHeight * 0.20f).coerceIn(9.5f * d, 12.5f * d)
+                        tagPaint.typeface = modelTypeface(medium = true) ?: tagTypeface
+                        tagPaint.textAlign = Paint.Align.CENTER
+                        val fm = tagPaint.fontMetrics
+                        canvas.drawText(sub, cx, cy + l.rowHeight * 0.27f - (fm.ascent + fm.descent) / 2f, tagPaint)
+                        tagPaint.textAlign = Paint.Align.RIGHT
+                    } else {
+                        drawModelText(canvas, key.label, cx, cy, fg, digitSize)
+                    }
+                } else {
+                    val punctuation = inBottomRow && key.label in SIDE_PUNCTUATION
+                    val shape = key.label[0] in '\u25A0'..'\u26FF' || key.label[0] == '《' || key.label[0] == '》'
+                    val numberRow = l.rows.size >= 5 && l.rows.first().any { it === key }
+                    val size = when {
+                        isNumpad -> m.symbolDp * 1.05f
+                        punctuation -> m.commaDp
+                        key.label.length > 1 -> m.letterDp * 0.75f
+                        numberRow || key.label[0].isDigit() -> m.digitDp
+                        key.label[0].isUpperCase() -> m.capitalDp
+                        key.label[0].isLetter() || key.label[0] in MATH_SIGNS -> m.letterDp
+                        shape -> m.symbolDp * 0.78f
+                        else -> m.symbolDp
+                    } * d * scale
+                    val lift = if (isNumpad) 0f
+                        else if (key.label.length == 1 && key.label[0].isUpperCase()) m.capitalLiftDp * d * scale
+                        else if (key.label.length == 1 && key.label[0].isLetter()) m.letterLiftDp * d * scale
+                        else if (punctuation) 0f else m.symbolLiftDp * d * scale
+                    val face = !isNumpad && punctuation && key.label == "," && m.commaEmoji && lastRow.none { it.keyType == KeyType.SWITCH_ALPHA }
+                    if (face) {
+                        drawModelIcon(canvas, m, "emoji", cx, cy - 8.1f * d * scale, 13.2f, scale, fg)
+                        drawModelText(canvas, key.label, cx, cy + 3f * d * scale, fg, size)
+                    } else drawModelText(canvas, if (key.label == "-" && !m.pillEnds && !isNumpad) "–" else key.label, cx, cy, fg, size, lift, bold = shape)
+                    key.secondaryLabel?.let { hint ->
+                        tagPaint.color = t.textSecondary
+                        tagPaint.textSize = 10.2f * d * scale
+                        tagPaint.typeface = modelTypeface(medium = true) ?: tagTypeface
+                        tagPaint.textAlign = Paint.Align.CENTER
+                        canvas.drawText(hint, b.right - 4.6f * d, b.top + 10.7f * d * scale, tagPaint)
+                        tagPaint.textAlign = Paint.Align.RIGHT
+                    }
                 }
             }
         }
@@ -991,7 +1024,10 @@ class JboardKeyboardView @JvmOverloads constructor(
         l.model?.let { drawModelKey(canvas, l, it, key, pressed, d); return }
         val t = currentTheme
         val retLabel = l.returnKeyLabel.lowercase()
-        val blueReturn = key.keyType == KeyType.RETURN && (t.actionAlways || retLabel == "search" || retLabel == "go" || retLabel == "send" || retLabel == "insert")
+        val isNumpad = l.mode == KeyboardMode.NUMPAD
+        val isNumpadDigit = isNumpad && key.keyType == KeyType.CHARACTER && key.label.length == 1 && key.label[0].isDigit()
+        val isFunctionKey = if (isNumpad) (!isNumpadDigit && key.keyType != KeyType.RETURN) else key.isModifier()
+        val blueReturn = key.keyType == KeyType.RETURN && (isNumpad || t.actionAlways || retLabel == "search" || retLabel == "go" || retLabel == "send" || retLabel == "insert")
         val style = styleFor(key)
 
         if (isTrackpadMode) {
@@ -1007,15 +1043,15 @@ class JboardKeyboardView @JvmOverloads constructor(
 
         var surface = when {
             blueReturn -> if (pressed && t.themed) ColorMath.mix(t.returnKeyBlue, t.returnKeyText, 0.2f) else t.returnKeyBlue
-            pressed -> if (key.isModifier()) t.modifierKeyBackgroundPressed else t.keyBackgroundPressed
-            key.isModifier() -> t.modifierKeyBackground
+            pressed -> if (isFunctionKey) t.modifierKeyBackgroundPressed else t.keyBackgroundPressed
+            isFunctionKey -> t.modifierKeyBackground
             else -> t.keyBackground
         }
         if (style?.tint != null && !blueReturn) {
             val a = ColorMath.alpha(surface).coerceAtMost(if (style.glass) 0xE0 else 0xFF)
             surface = ColorMath.withAlpha(ColorMath.mix(surface, style.tint, style.tintStrength + if (pressed) 0.15f else 0f), a)
         }
-        val fill = if (style?.tint != null && !blueReturn) null else if (blueReturn) t.actionFill else if (key.isModifier()) t.functionFill else t.keyFill
+        val fill = if (style?.tint != null && !blueReturn) null else if (blueReturn) t.actionFill else if (isFunctionKey) t.functionFill else t.keyFill
         drawSurface(canvas, b, radius, fill, surface, pressed)
 
         // User image, clipped to the pebble
@@ -1040,7 +1076,7 @@ class JboardKeyboardView @JvmOverloads constructor(
         val fg = style?.textColor ?: when {
             blueReturn -> t.returnKeyText
             style?.tint != null -> ColorMath.contrastText(ColorMath.withAlpha(surface, 0xFF))
-            t.modifierText != 0 && key.isModifier() ->
+            t.modifierText != 0 && isFunctionKey ->
                 if (t.shiftActive != 0 && key.keyType == KeyType.SHIFT && (l.mode == KeyboardMode.UPPERCASE || l.mode == KeyboardMode.CAPS_LOCK)) t.shiftActive else t.modifierText
             else -> t.textPrimary
         }
@@ -1068,8 +1104,9 @@ class JboardKeyboardView @JvmOverloads constructor(
             KeyType.SPACE -> {
                 val lastRow = l.rows.lastOrNull()
                 if (lastRow == null || lastRow.none { it === key }) {
-                    val label = key.label.ifBlank { "␣" }
-                    drawLabel(canvas, label, b, fg, (l.rowHeight * 0.37f).coerceAtMost(17f * d))
+                    val label = if (isNumpad) "␣" else key.label.ifBlank { "␣" }
+                    val size = if (isNumpad) (l.rowHeight * 0.44f).coerceAtMost(21f * d) else (l.rowHeight * 0.37f).coerceAtMost(17f * d)
+                    drawLabel(canvas, label, b, fg, size)
                 } else {
                     val isPrimarySpace = key === lastRow.firstOrNull { it.keyType == KeyType.SPACE }
                     // Your own space bar text (Settings), centred like a label.
@@ -1101,17 +1138,37 @@ class JboardKeyboardView @JvmOverloads constructor(
             KeyType.SWITCH_NUMERIC, KeyType.SWITCH_ALPHA, KeyType.SWITCH_SYMBOL ->
                 drawLabel(canvas, key.label, b, fg, (l.rowHeight * 0.39f).coerceAtMost(18f * d))
             else -> {
-                val size = if (key.label.length > 1) l.rowHeight * 0.4f else (l.rowHeight * 0.54f).coerceAtMost(25f * d)
-                // Lowercase letters sit a touch high on iOS (optical centring on x-height).
-                val lift = if (key.label.length == 1 && key.label[0].isLowerCase()) 1.2f * d else 0f
-                drawLabel(canvas, key.label, b, fg, size, lift)
-                // Long-press number hint (Settings › Long-Press for Numbers).
-                key.secondaryLabel?.let { hint ->
-                    tagPaint.color = t.textSecondary
-                    tagPaint.textSize = 10f * d
-                    tagPaint.typeface = tagTypeface
-                    tagPaint.textAlign = Paint.Align.RIGHT
-                    canvas.drawText(hint, b.right - 4f * d, b.top + 12f * d, tagPaint)
+                if (isNumpadDigit) {
+                    val size = (l.rowHeight * 0.56f).coerceAtMost(27f * d)
+                    val sub = key.secondaryLabel
+                    if (sub != null) {
+                        drawLabel(canvas, key.label, b, fg, size, lift = l.rowHeight * 0.14f)
+                        tagPaint.color = t.textSecondary
+                        tagPaint.textSize = (l.rowHeight * 0.20f).coerceIn(9.5f * d, 12.5f * d)
+                        tagPaint.typeface = tagTypeface
+                        tagPaint.textAlign = Paint.Align.CENTER
+                        val fm = tagPaint.fontMetrics
+                        val subY = b.centerY() + l.rowHeight * 0.27f - (fm.ascent + fm.descent) / 2f
+                        canvas.drawText(sub, b.centerX(), subY, tagPaint)
+                        tagPaint.textAlign = Paint.Align.RIGHT
+                    } else {
+                        drawLabel(canvas, key.label, b, fg, size)
+                    }
+                } else if (isNumpad) {
+                    drawLabel(canvas, key.label, b, fg, (l.rowHeight * 0.48f).coerceAtMost(23f * d))
+                } else {
+                    val size = if (key.label.length > 1) l.rowHeight * 0.4f else (l.rowHeight * 0.54f).coerceAtMost(25f * d)
+                    // Lowercase letters sit a touch high on iOS (optical centring on x-height).
+                    val lift = if (key.label.length == 1 && key.label[0].isLowerCase()) 1.2f * d else 0f
+                    drawLabel(canvas, key.label, b, fg, size, lift)
+                    // Long-press number hint (Settings › Long-Press for Numbers).
+                    key.secondaryLabel?.let { hint ->
+                        tagPaint.color = t.textSecondary
+                        tagPaint.textSize = 10f * d
+                        tagPaint.typeface = tagTypeface
+                        tagPaint.textAlign = Paint.Align.RIGHT
+                        canvas.drawText(hint, b.right - 4f * d, b.top + 12f * d, tagPaint)
+                    }
                 }
             }
         }
@@ -1279,7 +1336,7 @@ class JboardKeyboardView @JvmOverloads constructor(
                 invalidate()
                 actionListener?.onGlobeLongPress(anchor)
             }
-            key.keyType == KeyType.CHARACTER && key.label == "," && l.model?.commaEmoji == true && !previewMode &&
+            l.mode != KeyboardMode.NUMPAD && key.keyType == KeyType.CHARACTER && key.label == "," && l.model?.commaEmoji == true && !previewMode &&
                 l.rows.last().none { it.keyType == KeyType.SWITCH_ALPHA } -> {
                 longPressConsumed = true
                 popupOverlay?.hideMagnifier()
@@ -1288,7 +1345,7 @@ class JboardKeyboardView @JvmOverloads constructor(
                 invalidate()
                 actionListener?.onEmojiPickerRequested()
             }
-            key.keyType == KeyType.CHARACTER && key.label == "." && !previewMode -> {
+            l.mode != KeyboardMode.NUMPAD && key.keyType == KeyType.CHARACTER && key.label == "." && !previewMode -> {
                 longPressConsumed = true
                 popupOverlay?.hideMagnifier()
                 longPressHaptic()
@@ -1570,7 +1627,7 @@ class JboardKeyboardView @JvmOverloads constructor(
                             }
                         }
                         KeyboardPreferences.SPACE_SWIPE_LANGUAGE -> {
-                            if (!spaceLanguageSwiped && abs(x - downX) >= 38f * d && abs(x - downX) > abs(y - downY) * 1.4f) {
+                            if (l.mode != KeyboardMode.NUMPAD && !spaceLanguageSwiped && abs(x - downX) >= 38f * d && abs(x - downX) > abs(y - downY) * 1.4f) {
                                 mainHandler.removeCallbacks(longPressRunnable)
                                 spaceLanguageSwiped = true
                                 playFeedback(SoundType.STANDARD, soundToo = false)

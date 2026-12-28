@@ -689,9 +689,8 @@ class JboardImeIntegrationTest {
             assertEquals("teh ", h.text)
         }
 
-        // 3. URL / Email / Password field guardrails block autocorrect
+        // 3. Email / Password field guardrails block autocorrect
         val restrictedInputTypes = listOf(
-            EditorInfo.TYPE_CLASS_TEXT or EditorInfo.TYPE_TEXT_VARIATION_URI,
             EditorInfo.TYPE_CLASS_TEXT or EditorInfo.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
             EditorInfo.TYPE_CLASS_TEXT or EditorInfo.TYPE_TEXT_VARIATION_PASSWORD
         )
@@ -2332,6 +2331,284 @@ class JboardImeIntegrationTest {
             h.space()
             h.space()
             assertEquals("ok?   Yes.   ", h.text)
+        }
+    }
+
+    @Test
+    fun urlFieldSmartTypingVietnameseTelexVniSuggestionsAndUrlProtection() {
+        val trm = TextReplacementManager(appContext)
+        trm.addOrUpdateShortcut("ddc", "được", instant = false, lang = "vi")
+        trm.addOrUpdateShortcut("vn", "Việt Nam", instant = true, lang = "vi")
+
+        val urlInputTypes = listOf(
+            EditorInfo.TYPE_CLASS_TEXT or EditorInfo.TYPE_TEXT_VARIATION_URI,
+            EditorInfo.TYPE_CLASS_TEXT or EditorInfo.TYPE_TEXT_VARIATION_URI or EditorInfo.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        )
+
+        for (urlType in urlInputTypes) {
+            // Vietnamese Telex: smart search query, spatial fix, shortcuts, domain protection & chips
+            withHarness(inputType = urlType, configure = {
+                enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.VIETNAMESE, LanguageLayout.KOREAN)
+                activeLanguage = LanguageLayout.VIETNAMESE
+                viInputMethod = KeyboardPreferences.VI_INPUT_TELEX
+                autocorrectEnabled = true
+                viKoSpatialAutocorrectEnabled = true
+                predictiveTextEnabled = true
+                autoCapitalizationEnabled = true
+            }) { h ->
+                h.forceCase = true
+                h.service.syncCoreShortcutsForTest()
+                assertEquals("URL field must stay lowercase", KeyboardMode.LOWERCASE, h.service.currentModeForTest())
+
+                // Vietnamese Telex works in URL search queries (w -> ư in both native and fallback; full words in native)
+                h.raw("w")
+                h.space()
+                assertEquals("VI Telex w->ư in urlType=$urlType", "ư ", h.text)
+                if (JboardCore.isNativeLoaded) {
+                    h.field.setText("")
+                    h.field.setSelection(0)
+                    h.raw("thowif")
+                    h.space()
+                    h.raw("tieets")
+                    h.space()
+                    h.raw("haf")
+                    h.space()
+                    h.raw("nooij")
+                    h.space()
+                    assertEquals("VI Telex search query in urlType=$urlType", "thời tiết hà nội ", h.text)
+                }
+
+                // Vietnamese spatial autocorrect on Space
+                h.field.setText("")
+                h.field.setSelection(0)
+                h.raw("khômg")
+                h.space()
+                assertEquals("VI spatial fix in URL bar", "không ", h.text)
+
+                // Vietnamese shortcut works on Space in search query
+                h.field.setText("")
+                h.field.setSelection(0)
+                h.raw("ddc")
+                h.space()
+                assertEquals("VI shortcut on Space in URL bar", "được ", h.text)
+
+                // Shortcut must NOT trigger on '.' inside domain ("ddc.com" stays "ddc.com")
+                h.field.setText("")
+                h.field.setSelection(0)
+                h.raw("ddc.com")
+                assertEquals("Shortcut must not fire on domain dot", "ddc.com", h.text)
+
+                // Instant shortcut "vn" must NOT expand on first URL token ("vnexpress.net")
+                h.field.setText("")
+                h.field.setSelection(0)
+                h.raw("vnexpress.net")
+                assertEquals("Instant shortcut must not fire mid-domain", "vnexpress.net", h.text)
+
+                // Instant shortcut "vn" DOES expand after a space in a search query
+                h.field.setText("")
+                h.field.setSelection(0)
+                h.raw("du lich vn")
+                assertEquals("Instant shortcut expands in multi-word query", "du lich Việt Nam", h.text)
+
+                // Vietnamese Telex domain restoration on '.', ':', '/', '.com', '.vn'
+                val domains = listOf(
+                    "docs.google.com",
+                    "www.vnexpress.net",
+                    "aws.amazon.com",
+                    "maps.google.com",
+                    "https://github.com/user"
+                )
+                for (d in domains) {
+                    h.field.setText("")
+                    h.field.setSelection(0)
+                    h.raw(d)
+                    assertEquals("Domain must stay raw ASCII in urlType=$urlType", d, h.text)
+                }
+
+                // TLD chip restores raw ASCII composing buffer ("w" + ".com" -> "w.com", "w" + ".vn" -> "w.vn", "docs" + ".com" -> "docs.com")
+                h.field.setText("")
+                h.field.setSelection(0)
+                h.raw("w")
+                assertEquals("ư", h.text)
+                h.service.onText(".com")
+                h.idle(20)
+                assertEquals("w.com", h.text)
+
+                h.field.setText("")
+                h.field.setSelection(0)
+                h.raw("w")
+                h.service.onText(".vn")
+                h.idle(20)
+                assertEquals("w.vn", h.text)
+
+                h.field.setText("")
+                h.field.setSelection(0)
+                h.raw("docs")
+                h.service.onText(".com")
+                h.idle(20)
+                assertEquals("docs.com", h.text)
+
+                h.field.setText("")
+                h.field.setSelection(0)
+                h.raw("tinhte")
+                h.service.onText(".vn")
+                h.idle(20)
+                assertEquals("tinhte.vn", h.text)
+
+                // Multi-word Vietnamese text ending with '.' keeps diacritics (does not restore raw ASCII)
+                h.field.setText("")
+                h.field.setSelection(0)
+                if (JboardCore.isNativeLoaded) {
+                    h.raw("thowif tieets haf nooij.")
+                    assertEquals("thời tiết hà nội.", h.text)
+                } else {
+                    h.raw("tim w.")
+                    assertEquals("tim ư.", h.text)
+                }
+                assertEquals(KeyboardMode.LOWERCASE, h.service.currentModeForTest())
+
+                // TLD suggestions on strip in Vietnamese mode ("google." -> com, vn, net)
+                h.field.setText("")
+                h.field.setSelection(0)
+                h.raw("google.")
+                h.idle(40)
+                assertTrue("Expected com/vn/net TLD suggestions, got: ${h.suggestions}", h.suggestions.containsAll(listOf("com", "vn", "net")))
+                h.tap("com")
+                assertEquals("Tapping TLD must not add trailing space", "google.com", h.text)
+
+                // Partial TLD completion ("google.c" -> tap "com" -> "google.com")
+                h.field.setText("")
+                h.field.setSelection(0)
+                h.raw("google.c")
+                h.idle(40)
+                assertTrue("Expected 'com' in ${h.suggestions}", "com" in h.suggestions)
+                h.tap("com")
+                assertEquals("google.com", h.text)
+
+                // "https://" clears prose predictions
+                h.field.setText("")
+                h.field.setSelection(0)
+                h.raw("https://")
+                h.idle(40)
+                assertTrue("Expected empty suggestions after https://, got ${h.suggestions}", h.suggestions.all { it.isBlank() })
+
+                // Backspace into "google.com" -> "google.co" must NOT reopen Telex ("google.co" + "o" -> "google.coo")
+                h.field.setText("google.com")
+                h.field.setSelection(10)
+                h.backspace()
+                assertEquals("google.co", h.text)
+                h.raw("o")
+                assertEquals("google.coo", h.text)
+            }
+
+            // Vietnamese VNI in URL field
+            withHarness(inputType = urlType, configure = {
+                enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.VIETNAMESE, LanguageLayout.KOREAN)
+                activeLanguage = LanguageLayout.VIETNAMESE
+                viInputMethod = KeyboardPreferences.VI_INPUT_VNI
+                autocorrectEnabled = true
+                autoCapitalizationEnabled = false
+            }) { h ->
+                h.forceCase = true
+                if (JboardCore.isNativeLoaded) {
+                    h.raw("thoi72")
+                    h.space()
+                    h.raw("tie61t")
+                    h.space()
+                    assertEquals("VI VNI search query in URL bar", "thời tiết ", h.text)
+                } else {
+                    h.raw("o7")
+                    h.space()
+                    h.raw("d9")
+                    h.space()
+                    assertEquals("VI VNI fallback search query in URL bar", "ơ đ ", h.text)
+                }
+
+                h.field.setText("")
+                h.field.setSelection(0)
+                h.raw("kenh14.vn")
+                assertEquals("kenh14.vn", h.text)
+            }
+
+            // English smart search query, URL protection, Go/Return guard & chip space-hugging
+            withHarness(inputType = urlType, configure = {
+                enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.VIETNAMESE, LanguageLayout.KOREAN)
+                activeLanguage = LanguageLayout.QWERTY
+                autocorrectEnabled = true
+                predictiveTextEnabled = true
+                autoCapitalizationEnabled = true
+            }) { h ->
+                h.forceCase = true
+                h.raw("teh")
+                h.space()
+                h.raw("weather")
+                h.space()
+                assertEquals("EN search query in URL bar", "the weather ", h.text)
+
+                for (url in listOf("teh.com", "kapydo.me", "localhost:3000", "example.com/teh ")) {
+                    h.field.setText("")
+                    h.field.setSelection(0)
+                    h.raw(url)
+                    assertEquals("EN URL token must stay untouched", url, h.text)
+                }
+
+                // Single-token hostname + Return/Go must NOT autocorrect
+                h.field.setText("")
+                h.field.setSelection(0)
+                h.raw("teh")
+                h.service.onKey(h.keyboard.layout!!.rows.flatten().first { it.keyType == KeyType.RETURN })
+                h.idle(20)
+                assertEquals("Single-token Return/Go must keep literal 'teh'", "teh", h.text.trimEnd('\n'))
+
+                // Suggestion tap + ".com" / "/" hugs the word and stays LOWERCASE
+                h.field.setText("")
+                h.field.setSelection(0)
+                h.raw("wea")
+                h.tap("weather")
+                assertEquals("weather ", h.text)
+                h.service.onText(".com")
+                h.idle(20)
+                assertEquals("weather.com", h.text)
+                assertEquals(KeyboardMode.LOWERCASE, h.service.currentModeForTest())
+
+                h.field.setText("")
+                h.field.setSelection(0)
+                h.raw("wea")
+                h.tap("weather")
+                assertEquals("weather ", h.text)
+                h.service.onText("/")
+                h.idle(20)
+                assertEquals("weather/", h.text)
+            }
+
+            // Korean spatial autocorrect in URL field
+            withHarness(inputType = urlType, configure = {
+                enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.VIETNAMESE, LanguageLayout.KOREAN)
+                activeLanguage = LanguageLayout.KOREAN
+                autocorrectEnabled = true
+                viKoSpatialAutocorrectEnabled = true
+            }) { h ->
+                h.raw("ㅇㅏㄴㄴㅓㅇ")
+                h.space()
+                assertEquals("안녕 ", h.text)
+            }
+        }
+
+        // Email & Password fields must still disable Vietnamese Telex
+        for (lockedType in listOf(
+            EditorInfo.TYPE_CLASS_TEXT or EditorInfo.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
+            EditorInfo.TYPE_CLASS_TEXT or EditorInfo.TYPE_TEXT_VARIATION_PASSWORD
+        )) {
+            withHarness(inputType = lockedType, configure = {
+                enabledLanguages = listOf(LanguageLayout.QWERTY, LanguageLayout.VIETNAMESE, LanguageLayout.KOREAN)
+                activeLanguage = LanguageLayout.VIETNAMESE
+                viInputMethod = KeyboardPreferences.VI_INPUT_TELEX
+                autoCapitalizationEnabled = false
+            }) { h ->
+                h.forceCase = true
+                h.raw("w")
+                assertEquals("Telex must stay disabled for inputType=$lockedType", "w", h.text)
+            }
         }
     }
 }
