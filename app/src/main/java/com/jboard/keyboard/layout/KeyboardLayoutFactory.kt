@@ -146,7 +146,7 @@ object KeyboardLayoutFactory {
                 gboardSymbols -> createGboardSymbolRows(bottom)
                 else -> createSymbolRows(bottom)
             }
-            KeyboardMode.NUMPAD -> createNumpadRows()
+            KeyboardMode.NUMPAD -> createNumpadRows(fieldKind)
             KeyboardMode.LOWERCASE, KeyboardMode.UPPERCASE, KeyboardMode.CAPS_LOCK ->
                 if (myLetters != null) customAlphaRows(language, myLetters, upper, showNumberRow, bottom)
                 else createAlphaRows(
@@ -161,7 +161,7 @@ object KeyboardLayoutFactory {
         }
         if (model != null && mode != KeyboardMode.NUMPAD) rows = modelBottomRow(model, rows, secondPage = mode == KeyboardMode.SYMBOL)
         // Link / email fields: "." holds the web endings (.com, .org…), on every page except Numpad.
-        if (fieldKind != FIELD_TEXT && mode != KeyboardMode.NUMPAD) rows = rows.map { row -> row.map { k ->
+        if (isWebFieldKind(fieldKind) && mode != KeyboardMode.NUMPAD) rows = rows.map { row -> row.map { k ->
             if (k.keyType == KeyType.CHARACTER && k.label == ".") k.copy(accents = WEB_ENDINGS) else k } }
         // Gboard style: the letters page opens "?123".
         if (gboardSymbols) rows = rows.map { row -> row.map { if (it.keyType == KeyType.SWITCH_NUMERIC && it.label == "123") it.copy(label = "?123") else it } }
@@ -266,8 +266,23 @@ object KeyboardLayoutFactory {
     const val FIELD_TEXT = 0
     const val FIELD_URL = 1
     const val FIELD_EMAIL = 2
+    const val FIELD_NUMBER = 3
+    const val FIELD_PHONE = 4
+    const val FIELD_DATE = 5
+    const val FIELD_TIME = 6
+    const val FIELD_DATETIME = 7
+
+    fun isWebFieldKind(fieldKind: Int): Boolean =
+        fieldKind == FIELD_URL || fieldKind == FIELD_EMAIL
+
+    fun isNumericFieldKind(fieldKind: Int): Boolean =
+        fieldKind == FIELD_NUMBER ||
+            fieldKind == FIELD_PHONE ||
+            fieldKind == FIELD_DATE ||
+            fieldKind == FIELD_TIME ||
+            fieldKind == FIELD_DATETIME
     /** What "." offers when held in link and email fields (like iOS's .com key). */
-    val WEB_ENDINGS = listOf(".", ".com", ".org", ".net", ".edu", ".io", ".co")
+    val WEB_ENDINGS = listOf(".", ".com", ".vn", ".org", ".net", ".edu", ".io", ".co")
     /** Quick punctuation accents offered when holding "." on the bottom row in text fields (Gboard / Laban Key style). */
     val PERIOD_QUICK_ACCENTS = listOf(".", ",", "?", "!", "'", "\"", "-", ":", ";", "(", ")", "/", "@", "~")
     /** Symbol hints for the three letter rows (Gboard style). */
@@ -337,18 +352,19 @@ object KeyboardLayoutFactory {
      * added); split keyboards get a space bar on each half.
      */
     private fun bottomRow(switchKey: KeyDefinition, spec: BottomRowSpec): List<KeyDefinition> {
+        val webField = isWebFieldKind(spec.web)
         val row = mutableListOf(switchKey)
         if (spec.globe) row.add(KeyDefinition(code = -6, label = "🌐", keyType = KeyType.GLOBE, weight = 1.2f))
         if (spec.emoji) row.add(KeyDefinition(code = -7, label = "🙂", keyType = KeyType.EMOJI, weight = 1.2f))
         if (spec.dictation) row.add(KeyDefinition(code = -11, label = "🎙", keyType = KeyType.DICTATION, weight = 1.2f))
-        if (spec.comma && spec.web == FIELD_TEXT) row.add(KeyDefinition(code = 44, label = ",", keyType = KeyType.CHARACTER, weight = 1.0f))
-        row.add(KeyDefinition(code = 32, label = "space", keyType = KeyType.SPACE, weight = if (spec.web != FIELD_TEXT) 3.6f else 5.0f))
+        if (spec.comma && !webField) row.add(KeyDefinition(code = 44, label = ",", keyType = KeyType.CHARACTER, weight = 1.0f))
+        row.add(KeyDefinition(code = 32, label = "space", keyType = KeyType.SPACE, weight = if (webField) 3.6f else 5.0f))
         if (spec.split) row.add(KeyDefinition(code = 32, label = "space", keyType = KeyType.SPACE, weight = 3.0f))
         // Link fields get "/" and ".", email fields "@" and "." next to the space bar (iOS).
-        if (spec.web == FIELD_URL) row.add(KeyDefinition(code = '/'.code, label = "/", keyType = KeyType.CHARACTER, weight = 1.0f, accents = listOf("/", "\\", ":")))
+        if (spec.web == FIELD_URL) row.add(KeyDefinition(code = '/'.code, label = "/", keyType = KeyType.CHARACTER, weight = 1.0f, accents = listOf("/", "://", ":", "\\", "-")))
         if (spec.web == FIELD_EMAIL) row.add(KeyDefinition(code = '@'.code, label = "@", keyType = KeyType.CHARACTER, weight = 1.0f))
-        if (spec.period || spec.web != FIELD_TEXT) {
-            val periodAccents = if (spec.web == FIELD_TEXT) PERIOD_QUICK_ACCENTS else WEB_ENDINGS
+        if (spec.period || webField) {
+            val periodAccents = if (!webField) PERIOD_QUICK_ACCENTS else WEB_ENDINGS
             row.add(KeyDefinition(code = 46, label = ".", keyType = KeyType.CHARACTER, weight = 1.0f, accents = periodAccents))
         }
         row.add(KeyDefinition(code = -4, label = "↵", keyType = KeyType.RETURN, weight = 2.45f))
@@ -559,36 +575,120 @@ object KeyboardLayoutFactory {
     }
 
     /**
-     * 3x4 calculator-style Numpad layout:
-     *   1 2 3 | ⌫
-     *   4 5 6 | space
-     *   7 8 9 | 123
-     *   ABC + 0 . | ↵
+     * Vertical 10-key Numpad layouts:
+     * - Numeric / Phone / Date / Time / DateTime fields get an exact 4x4 grid (weight 1.0f)
+     *   with backspace directly above return (Gboard / Samsung Keyboard / iOS style).
+     * - Manual Numpad in text/web fields keeps the 3x4 calculator layout with ABC / 123.
      */
-    private fun createNumpadRows(): List<List<KeyDefinition>> {
-        fun numKey(ch: Char, accents: List<String> = emptyList(), weight: Float = 1.0f) =
-            KeyDefinition(code = ch.code, label = ch.toString(), keyType = KeyType.CHARACTER, weight = weight, accents = accents)
+    private fun createNumpadRows(fieldKind: Int = FIELD_TEXT): List<List<KeyDefinition>> {
+        fun numKey(
+            ch: Char,
+            accents: List<String> = emptyList(),
+            weight: Float = 1.0f,
+            secondaryLabel: String? = null
+        ) = KeyDefinition(
+            code = ch.code,
+            label = ch.toString(),
+            secondaryLabel = secondaryLabel,
+            keyType = KeyType.CHARACTER,
+            weight = weight,
+            accents = accents
+        )
 
-        val row1 = listOf(
-            numKey('1'), numKey('2'), numKey('3'),
-            KeyDefinition(code = -5, label = "⌫", keyType = KeyType.DELETE, weight = 1.2f)
-        )
-        val row2 = listOf(
-            numKey('4'), numKey('5'), numKey('6'),
-            KeyDefinition(code = 32, label = "space", keyType = KeyType.SPACE, weight = 1.2f)
-        )
-        val row3 = listOf(
-            numKey('7'), numKey('8'), numKey('9'),
-            KeyDefinition(code = -2, label = "123", keyType = KeyType.SWITCH_NUMERIC, weight = 1.2f)
-        )
-        val row4 = listOf(
-            KeyDefinition(code = -1, label = "ABC", keyType = KeyType.SWITCH_ALPHA, weight = 0.8f),
-            numKey('+', listOf("+", "-", "*", "/", "="), weight = 0.6f),
-            numKey('0', listOf("0", "°", "#"), weight = 1.0f),
-            numKey('.', listOf(".", ",", ":"), weight = 0.6f),
-            KeyDefinition(code = -4, label = "↵", keyType = KeyType.RETURN, weight = 1.2f)
-        )
-        return listOf(row1, row2, row3, row4)
+        return when (fieldKind) {
+            FIELD_NUMBER -> listOf(
+                listOf(numKey('1'), numKey('2'), numKey('3'), numKey('-', listOf("-", "+", "*", "/", "=", "_"))),
+                listOf(numKey('4'), numKey('5'), numKey('6'), KeyDefinition(code = 32, label = "space", keyType = KeyType.SPACE, weight = 1.0f)),
+                listOf(numKey('7'), numKey('8'), numKey('9'), KeyDefinition(code = -5, label = "⌫", keyType = KeyType.DELETE, weight = 1.0f)),
+                listOf(
+                    numKey(',', listOf(",", "+", "(", ")", "*", "#")),
+                    numKey('0', listOf("0", "+", "°")),
+                    numKey('.', listOf(".", ",", ":", "/")),
+                    KeyDefinition(code = -4, label = "↵", keyType = KeyType.RETURN, weight = 1.0f)
+                )
+            )
+            FIELD_PHONE -> listOf(
+                listOf(
+                    numKey('1'),
+                    numKey('2', secondaryLabel = "ABC"),
+                    numKey('3', secondaryLabel = "DEF"),
+                    numKey('-', listOf("-", "+", "(", ")"))
+                ),
+                listOf(
+                    numKey('4', secondaryLabel = "GHI"),
+                    numKey('5', secondaryLabel = "JKL"),
+                    numKey('6', secondaryLabel = "MNO"),
+                    KeyDefinition(code = 32, label = "space", keyType = KeyType.SPACE, weight = 1.0f)
+                ),
+                listOf(
+                    numKey('7', secondaryLabel = "PQRS"),
+                    numKey('8', secondaryLabel = "TUV"),
+                    numKey('9', secondaryLabel = "WXYZ"),
+                    KeyDefinition(code = -5, label = "⌫", keyType = KeyType.DELETE, weight = 1.0f)
+                ),
+                listOf(
+                    numKey('*', listOf("*", "(", ")", ",", ";", "N")),
+                    numKey('0', listOf("+", "0"), secondaryLabel = "+"),
+                    numKey('#', listOf("#", ".", "P", "W")),
+                    KeyDefinition(code = -4, label = "↵", keyType = KeyType.RETURN, weight = 1.0f)
+                )
+            )
+            FIELD_DATE -> listOf(
+                listOf(numKey('1'), numKey('2'), numKey('3'), numKey('/', listOf("/", "-", ".", ":"))),
+                listOf(numKey('4'), numKey('5'), numKey('6'), KeyDefinition(code = 32, label = "space", keyType = KeyType.SPACE, weight = 1.0f)),
+                listOf(numKey('7'), numKey('8'), numKey('9'), KeyDefinition(code = -5, label = "⌫", keyType = KeyType.DELETE, weight = 1.0f)),
+                listOf(
+                    numKey('-', listOf("-", "/", ":", ",")),
+                    numKey('0', listOf("0", "+")),
+                    numKey('.', listOf(".", ":", "/")),
+                    KeyDefinition(code = -4, label = "↵", keyType = KeyType.RETURN, weight = 1.0f)
+                )
+            )
+            FIELD_TIME -> listOf(
+                listOf(numKey('1'), numKey('2'), numKey('3'), numKey(':', listOf(":", "/", "-", "."))),
+                listOf(numKey('4'), numKey('5'), numKey('6'), KeyDefinition(code = 32, label = "space", keyType = KeyType.SPACE, weight = 1.0f)),
+                listOf(numKey('7'), numKey('8'), numKey('9'), KeyDefinition(code = -5, label = "⌫", keyType = KeyType.DELETE, weight = 1.0f)),
+                listOf(
+                    numKey('-', listOf("-", ":", "/", ",")),
+                    numKey('0', listOf("0", "+")),
+                    numKey('.', listOf(".", ":", "/")),
+                    KeyDefinition(code = -4, label = "↵", keyType = KeyType.RETURN, weight = 1.0f)
+                )
+            )
+            FIELD_DATETIME -> listOf(
+                listOf(numKey('1'), numKey('2'), numKey('3'), numKey('/', listOf("/", "-", ":", "."))),
+                listOf(numKey('4'), numKey('5'), numKey('6'), KeyDefinition(code = 32, label = "space", keyType = KeyType.SPACE, weight = 1.0f)),
+                listOf(numKey('7'), numKey('8'), numKey('9'), KeyDefinition(code = -5, label = "⌫", keyType = KeyType.DELETE, weight = 1.0f)),
+                listOf(
+                    numKey('-', listOf("-", "/", ".", ",")),
+                    numKey('0', listOf("0", "+")),
+                    numKey(':', listOf(":", ".", "/")),
+                    KeyDefinition(code = -4, label = "↵", keyType = KeyType.RETURN, weight = 1.0f)
+                )
+            )
+            else -> {
+                val row1 = listOf(
+                    numKey('1'), numKey('2'), numKey('3'),
+                    KeyDefinition(code = -5, label = "⌫", keyType = KeyType.DELETE, weight = 1.2f)
+                )
+                val row2 = listOf(
+                    numKey('4'), numKey('5'), numKey('6'),
+                    KeyDefinition(code = 32, label = "space", keyType = KeyType.SPACE, weight = 1.2f)
+                )
+                val row3 = listOf(
+                    numKey('7'), numKey('8'), numKey('9'),
+                    KeyDefinition(code = -2, label = "123", keyType = KeyType.SWITCH_NUMERIC, weight = 1.2f)
+                )
+                val row4 = listOf(
+                    KeyDefinition(code = -1, label = "ABC", keyType = KeyType.SWITCH_ALPHA, weight = 0.8f),
+                    numKey('+', listOf("+", "-", "*", "/", "="), weight = 0.6f),
+                    numKey('0', listOf("0", "°", "#"), weight = 1.0f),
+                    numKey('.', listOf(".", ",", ":"), weight = 0.6f),
+                    KeyDefinition(code = -4, label = "↵", keyType = KeyType.RETURN, weight = 1.2f)
+                )
+                listOf(row1, row2, row3, row4)
+            }
+        }
     }
 
     /**

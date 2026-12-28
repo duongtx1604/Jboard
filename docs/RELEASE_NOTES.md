@@ -6,6 +6,7 @@ Full notes, APKs and checksums are on [GitHub Releases](https://github.com/duong
 
 | Version | Date | Highlights |
 |---|---|---|
+| [2.7.0](https://github.com/duongtx1604/Jboard/releases/tag/jboard-v2.7.0) | 2026-12-29 | Vertical 10-Key Numeric Pad & Smart URL Bar Typing |
 | [2.6.1](https://github.com/duongtx1604/Jboard/releases/tag/jboard-v2.6.1) | 2026-12-28 | Backspace on Autocorrected Words & Reliable Double-Space Period |
 | [2.6.0](https://github.com/duongtx1604/Jboard/releases/tag/jboard-v2.6.0) | 2026-12-26 | 20 Themes with a Line Drawing |
 | [2.5.0](https://github.com/duongtx1604/Jboard/releases/tag/jboard-v2.5.0) | 2026-12-24 | Colour Sets: Solid & Gradient, Fully Customizable |

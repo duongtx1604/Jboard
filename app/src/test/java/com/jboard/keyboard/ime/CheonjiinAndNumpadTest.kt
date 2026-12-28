@@ -8,6 +8,7 @@ import com.jboard.keyboard.layout.KeyType
 import com.jboard.keyboard.layout.KeyboardLayoutFactory
 import com.jboard.keyboard.layout.KeyboardMode
 import com.jboard.keyboard.layout.LanguageLayout
+import com.jboard.keyboard.theme.KeyboardModel
 import com.jboard.keyboard.theme.ThemeColors
 import com.jboard.keyboard.view.TextEditPanelView
 import org.junit.Assert.assertEquals
@@ -329,6 +330,104 @@ class CheonjiinAndNumpadTest {
             split = true
         )
         assertFalse("Numpad layout must not be split", splitNumpad.split)
+    }
+
+    @Test
+    fun testVerticalTenKeyNumericLayoutsAcrossModels() {
+        val numericKinds = listOf(
+            KeyboardLayoutFactory.FIELD_NUMBER,
+            KeyboardLayoutFactory.FIELD_PHONE,
+            KeyboardLayoutFactory.FIELD_DATE,
+            KeyboardLayoutFactory.FIELD_TIME,
+            KeyboardLayoutFactory.FIELD_DATETIME
+        )
+        val models = listOf(null, KeyboardModel.CLASSIC, KeyboardModel.ROUNDED)
+
+        for (kind in numericKinds) {
+            for (model in models) {
+                val layout = KeyboardLayoutFactory.createLayout(
+                    language = LanguageLayout.QWERTY,
+                    mode = KeyboardMode.NUMPAD,
+                    fieldKind = kind,
+                    model = model
+                )
+                assertEquals("kind=$kind model=${model?.id} must have 4 rows", 4, layout.rows.size)
+                assertFalse("Numpad must not be split for kind=$kind", layout.split)
+                for ((ri, row) in layout.rows.withIndex()) {
+                    assertEquals("kind=$kind row $ri must have 4 keys", 4, row.size)
+                    for (k in row) {
+                        assertEquals("kind=$kind key ${k.label} weight must be 1.0f", 1.0f, k.weight, 1e-5f)
+                    }
+                }
+                assertEquals(listOf("1", "2", "3"), layout.rows[0].take(3).map { it.label })
+                assertEquals(listOf("4", "5", "6"), layout.rows[1].take(3).map { it.label })
+                assertEquals(KeyType.SPACE, layout.rows[1][3].keyType)
+                assertEquals(listOf("7", "8", "9"), layout.rows[2].take(3).map { it.label })
+                assertEquals(KeyType.DELETE, layout.rows[2][3].keyType)
+                assertEquals("0", layout.rows[3][1].label)
+                assertEquals(KeyType.RETURN, layout.rows[3][3].keyType)
+
+                layout.measure(1080f, 720f, 3f)
+                // Exact vertical X-alignment for all 4 columns (1-4-7, 2-5-8-0, 3-6-9, actions)
+                for (col in 0..3) {
+                    val refLeft = layout.rows[0][col].bounds.left
+                    val refRight = layout.rows[0][col].bounds.right
+                    for (rowIdx in 1..3) {
+                        assertEquals("kind=$kind col=$col row=$rowIdx left", refLeft, layout.rows[rowIdx][col].bounds.left, 0.5f)
+                        assertEquals("kind=$kind col=$col row=$rowIdx right", refRight, layout.rows[rowIdx][col].bounds.right, 0.5f)
+                    }
+                }
+                // Non-overlapping key bounds across the entire 4x4 grid
+                val allKeys = layout.rows.flatten()
+                for (i in allKeys.indices) {
+                    assertTrue("kind=$kind key ${allKeys[i].label} width > 0", allKeys[i].bounds.width() > 0f)
+                    assertTrue("kind=$kind key ${allKeys[i].label} height > 0", allKeys[i].bounds.height() > 0f)
+                    for (j in i + 1 until allKeys.size) {
+                        assertFalse(
+                            "kind=$kind model=${model?.id} keys ${allKeys[i].label} and ${allKeys[j].label} overlap",
+                            android.graphics.RectF.intersects(allKeys[i].bounds, allKeys[j].bounds)
+                        )
+                    }
+                }
+            }
+        }
+
+        // FIELD_PHONE T9 sub-labels & 0 -> + long-press
+        val phone = KeyboardLayoutFactory.createLayout(LanguageLayout.QWERTY, KeyboardMode.NUMPAD, fieldKind = KeyboardLayoutFactory.FIELD_PHONE)
+        val phoneKeys = phone.rows.flatten().associateBy { it.label }
+        assertEquals("ABC", phoneKeys["2"]?.secondaryLabel)
+        assertEquals("DEF", phoneKeys["3"]?.secondaryLabel)
+        assertEquals("GHI", phoneKeys["4"]?.secondaryLabel)
+        assertEquals("JKL", phoneKeys["5"]?.secondaryLabel)
+        assertEquals("MNO", phoneKeys["6"]?.secondaryLabel)
+        assertEquals("PQRS", phoneKeys["7"]?.secondaryLabel)
+        assertEquals("TUV", phoneKeys["8"]?.secondaryLabel)
+        assertEquals("WXYZ", phoneKeys["9"]?.secondaryLabel)
+        assertEquals("+", phoneKeys["0"]?.secondaryLabel)
+        assertEquals(listOf("+", "0"), phoneKeys["0"]?.accents)
+        assertEquals("*", phone.rows[3][0].label)
+        assertEquals("#", phone.rows[3][2].label)
+
+        // FIELD_DATE, FIELD_TIME, FIELD_DATETIME tailored delimiters
+        val dateLabels = KeyboardLayoutFactory.createLayout(LanguageLayout.QWERTY, KeyboardMode.NUMPAD, fieldKind = KeyboardLayoutFactory.FIELD_DATE).rows.flatten().map { it.label }
+        assertTrue(listOf("/", "-", ".").all { it in dateLabels })
+
+        val timeLabels = KeyboardLayoutFactory.createLayout(LanguageLayout.QWERTY, KeyboardMode.NUMPAD, fieldKind = KeyboardLayoutFactory.FIELD_TIME).rows.flatten().map { it.label }
+        assertTrue(listOf(":", "-", ".").all { it in timeLabels })
+
+        val dtLabels = KeyboardLayoutFactory.createLayout(LanguageLayout.QWERTY, KeyboardMode.NUMPAD, fieldKind = KeyboardLayoutFactory.FIELD_DATETIME).rows.flatten().map { it.label }
+        assertTrue(listOf("/", "-", ":").all { it in dtLabels })
+
+        // FIELD_NUMBER in LOWERCASE must NOT get URL/email .com or / keys
+        val lowerNum = KeyboardLayoutFactory.createLayout(
+            language = LanguageLayout.QWERTY,
+            mode = KeyboardMode.LOWERCASE,
+            fieldKind = KeyboardLayoutFactory.FIELD_NUMBER,
+            showPeriodKey = true
+        )
+        val lowerDot = lowerNum.rows.flatten().first { it.label == "." }
+        assertFalse("FIELD_NUMBER lowercase '.' must not get .com", ".com" in lowerDot.accents)
+        assertFalse("FIELD_NUMBER lowercase must not get URL '/' key", lowerNum.rows.last().any { it.label == "/" })
     }
 
     @Test
